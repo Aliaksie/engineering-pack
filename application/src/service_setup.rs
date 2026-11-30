@@ -23,13 +23,14 @@ fn unbound(settings: &Value) -> bool {
         .any(|service| settings.pointer(&format!("/services/{service}")).is_none())
 }
 
-/// Keep the tracker identities the URLs in `prompt` name, never the prompt itself. Nothing is
-/// read or written when both services are bound or the prompt names no tracker.
+/// Keep the tracker identities the URLs the user wrote in `prompt` name, never the prompt
+/// itself; URLs in a report the host relays may belong to other projects. Nothing is read or
+/// written when both services are bound or the prompt names no tracker.
 pub(crate) fn remember(root: &Path, settings: &Value, prompt: &str) -> Result<(), Failure> {
     if !unbound(settings) {
         return Ok(());
     }
-    let found = discovery::trackers(prompt);
+    let found = discovery::trackers(&craft_engine::delivery::written(prompt));
     if found.is_empty() {
         return Ok(());
     }

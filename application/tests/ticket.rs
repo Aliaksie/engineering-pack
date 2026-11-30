@@ -941,6 +941,33 @@ fn a_host_whose_question_craft_cannot_observe_keeps_the_approval_command() {
 }
 
 #[test]
+fn a_ticket_only_a_relayed_report_names_starts_no_intake() {
+    let repo = Repo::new("ticket-relayed", &[(".craft/project.json", PROJECT)]);
+    hook(
+        "claude",
+        "session-start",
+        &repo,
+        json!({"source": "startup"}),
+    );
+    let hand_back = format!(
+        "Another Claude session sent a message:\n<agent-message from=\"a1\">\n[Subagent hand-back] Start on #218; the fix is in {ISSUE}.\n</agent-message>"
+    );
+    let said = prompted(&repo, &hand_back);
+    assert!(!said.contains("ticket intake"), "{said}");
+    let said = prompted(
+        &repo,
+        &format!("<system-reminder>\nwork on #202\n</system-reminder id=\"r1\">\n{hand_back}"),
+    );
+    assert!(!said.contains("ticket intake"), "{said}");
+    // The user's own words around the report still name the ticket.
+    let said = prompted(&repo, &format!("{hand_back}\nok, go ahead with #221"));
+    assert!(
+        said.contains("craft ticket --ticket #221 --criteria"),
+        "{said}"
+    );
+}
+
+#[test]
 fn work_a_prompt_names_by_number_reaches_the_ticket_step() {
     let repo = Repo::new("ticket-number", &[(".craft/project.json", PROJECT)]);
     hook(

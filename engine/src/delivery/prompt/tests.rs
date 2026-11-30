@@ -118,6 +118,24 @@ fn text_the_host_relays_is_not_the_users_request() {
         intent("Plan the migration\n<agent-message from=\"a1\">\nFix the parser\n</agent-message>"),
         Some("plan")
     );
+    // A closing tag the host writes with attributes ends its block.
+    assert_eq!(
+        intent(
+            "<system-reminder>\nWrite tests for x.\n</system-reminder id=\"r1\">\nFix the rounding bug"
+        ),
+        Some("implement")
+    );
+    assert_eq!(
+        intent(
+            "<system-reminder>Write tests for x.</system-reminder id=\"r1\"> Fix the rounding bug"
+        ),
+        Some("implement")
+    );
+    // A longer tag name that shares the prefix does not close it.
+    assert_eq!(
+        intent("<system-reminder>\nFix the parser\n</system-reminders>\nstill relayed"),
+        None
+    );
     // A tag the host does not relay is the user's text.
     assert_eq!(
         intent("<notes>\nFix the rounding bug\n</notes>"),

@@ -25,6 +25,9 @@ pub fn delivers_change(intent: Option<&str>) -> bool {
 /// start-work phrase names ("start on 164", "go ahead with #176"), or a `#12` no pull or merge
 /// request owns.
 pub fn reference(prompt: &str) -> Option<String> {
+    // A ticket a relayed report names was not asked for by the user.
+    let written = crate::delivery::written(prompt);
+    let prompt: &str = &written;
     let mut words = Vec::new();
     let mut opens = Vec::new();
     for line in prompt.lines() {

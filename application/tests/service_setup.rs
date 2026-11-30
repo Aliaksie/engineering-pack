@@ -87,6 +87,27 @@ fn a_github_remote_and_a_project_url_named_in_a_prompt_propose_the_github_projec
 }
 
 #[test]
+fn a_tracker_only_a_relayed_report_names_is_not_kept() {
+    let repo = Repo::new("service-setup-relayed", &[("README.md", "# shop\n")]);
+    let hand_back = "<agent-message from=\"a1\">\n[Subagent hand-back] See #3223 at https://github.com/other/tool/issues/3223 and https://github.com/users/other/projects/9.\n</agent-message>";
+    hook(&repo, "before-prompt", "S-1", json!({"prompt": hand_back}));
+    let kept = repo.root.join(".craft/state/notices/trackers.json");
+    assert!(!kept.exists(), "{:?}", fs::read_to_string(&kept));
+    assert_eq!(setup(&repo, &[])["services"]["tasks"]["status"], "none");
+
+    // A tracker the user's own words name next to the report is kept.
+    hook(
+        &repo,
+        "before-prompt",
+        "S-1",
+        json!({"prompt": format!("{hand_back}\nour board is https://github.com/users/acme/projects/3")}),
+    );
+    let kept = fs::read_to_string(&kept).unwrap();
+    assert!(kept.contains("acme"), "{kept}");
+    assert!(!kept.contains("other"), "{kept}");
+}
+
+#[test]
 fn a_configured_binding_is_kept_while_the_missing_one_is_added() {
     let repo = Repo::new(
         "service-setup-configured",

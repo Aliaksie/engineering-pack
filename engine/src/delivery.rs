@@ -144,6 +144,13 @@ pub fn plan(facts: &Facts, settings: &Value) -> Plan {
     }
 }
 
+/// What the user wrote in a prompt: text the host relays into it on its own (a background
+/// task's completion, a subagent's or another session's report, a reminder) left out. Intent,
+/// ticket and tracker detection all read the prompt through this.
+pub fn written(prompt: &str) -> std::borrow::Cow<'_, str> {
+    prompt::unrelayed(prompt)
+}
+
 /// The intent a prompt's own words ask for, whether or not its hint is shown.
 pub fn requested_intent(prompt: &str) -> Option<&'static str> {
     prompt::request(prompt).map(|request| request.intent)

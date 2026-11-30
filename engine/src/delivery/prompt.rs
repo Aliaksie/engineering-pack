@@ -759,7 +759,7 @@ const RELAYED: &[&str] = &["task-notification", "agent-message", "system-reminde
 
 /// The prompt without relayed blocks: from a line that opens a [`RELAYED`] tag to its closing
 /// tag, or to the end when it is not closed.
-fn unrelayed(prompt: &str) -> Cow<'_, str> {
+pub(super) fn unrelayed(prompt: &str) -> Cow<'_, str> {
     let opens = |line: &str| {
         let line = line.trim_start();
         RELAYED.iter().find(|name| {
@@ -772,28 +772,43 @@ fn unrelayed(prompt: &str) -> Cow<'_, str> {
         return Cow::Borrowed(prompt);
     }
     let mut out = String::with_capacity(prompt.len());
-    let mut inside: Option<String> = None;
+    let mut inside: Option<&str> = None;
     for line in prompt.split_inclusive('\n') {
-        match &inside {
-            Some(close) => {
-                if let Some(at) = line.find(close.as_str()) {
-                    out.push_str(&line[at + close.len()..]);
+        match inside {
+            Some(name) => {
+                if let Some(end) = closed(line, name) {
+                    out.push_str(&line[end..]);
                     inside = None;
                 }
             }
             None => match opens(line) {
-                Some(name) => {
-                    let close = format!("</{name}>");
-                    match line.find(&close) {
-                        Some(at) => out.push_str(&line[at + close.len()..]),
-                        None => inside = Some(close),
-                    }
-                }
+                Some(name) => match closed(line, name) {
+                    Some(end) => out.push_str(&line[end..]),
+                    None => inside = Some(name),
+                },
                 None => out.push_str(line),
             },
         }
     }
     Cow::Owned(out)
+}
+
+/// Where the text after the first closing `name` tag in `line` starts. A host may write the
+/// closing tag with attributes (`</system-reminder id="…">`).
+fn closed(line: &str, name: &str) -> Option<usize> {
+    let tag = format!("</{name}");
+    let mut from = 0;
+    while let Some(at) = line[from..].find(&tag) {
+        let rest = from + at + tag.len();
+        match line[rest..].chars().next() {
+            Some('>') => return Some(rest + 1),
+            Some(c) if c.is_whitespace() => {
+                return line[rest..].find('>').map(|end| rest + end + 1);
+            }
+            _ => from = rest,
+        }
+    }
+    None
 }
 
 /// The user's own words: relayed text is left out, and "so we plan this?" followed by pasted
