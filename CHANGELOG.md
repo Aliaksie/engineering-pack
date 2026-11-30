@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- A subagent's report, a background task's notification or a reminder that the host relays
+  into the prompt no longer starts a ticket intake for an issue it names, and the tracker URLs
+  it quotes are not kept for the `craft service-setup` proposal. Only the user's own words
+  around such a block name a ticket or a tracker. A closing tag the host writes with attributes
+  (`</system-reminder id="…">`) now ends its block, so the user's text after it is read.
+
 ## 0.0.9
 
 This release carries a ticket's acceptance criteria through the work. The criteria an issue

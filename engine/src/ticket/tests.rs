@@ -57,6 +57,36 @@ fn a_prompt_names_its_ticket_by_url_or_by_a_key_it_calls_a_ticket() {
 }
 
 #[test]
+fn a_ticket_only_a_relayed_report_names_is_not_one_the_user_starts() {
+    let hand_back = "<agent-message from=\"a1\">\n[Subagent hand-back] Work on #218 next; see https://github.com/acme/shop/issues/3223.\n</agent-message>";
+    for prompt in [
+        hand_back.to_owned(),
+        format!("Another Claude session sent a message:\n{hand_back}"),
+        "<task-notification>\n<result>start on #202</result>\n</task-notification>".to_owned(),
+        "<system-reminder id=\"r1\">\nwork on issue 206\n</system-reminder id=\"r1\">".to_owned(),
+    ] {
+        assert_eq!(reference(&prompt), None, "{prompt}");
+    }
+    // The user's own words before or after the block still name the ticket.
+    assert_eq!(
+        reference(&format!("start on #221\n{hand_back}")).as_deref(),
+        Some("#221")
+    );
+    assert_eq!(
+        reference(&format!("{hand_back}\nok, start on #221")).as_deref(),
+        Some("#221")
+    );
+    // A closing tag with attributes ends the block; the text after it is the user's.
+    assert_eq!(
+        reference(
+            "<system-reminder>\nwork on #206\n</system-reminder id=\"r1\">\ngo ahead with #221"
+        )
+        .as_deref(),
+        Some("#221")
+    );
+}
+
+#[test]
 fn a_path_holds_a_contract_by_its_kind() {
     for (path, expected) in [
         ("schemas/project.schema.json", Some("schema")),
