@@ -5,7 +5,8 @@
     "codex": "https://learn.chatgpt.com/docs/hooks",
     "cursor": "https://cursor.com/docs/agent/hooks",
     "copilot": "https://docs.github.com/en/copilot/reference/hooks-configuration",
-    "gemini": "https://geminicli.com/docs/hooks/reference"
+    "gemini": "https://geminicli.com/docs/hooks/reference",
+    "antigravity": "https://antigravity.google/docs/hooks"
   },
   "hosts": {
     "claude": {
@@ -53,6 +54,13 @@
       "AfterAgent": { "fields": ["systemMessage", "suppressOutput", "continue", "stopReason", "decision", "reason", "hookSpecificOutput"], "hookSpecificOutput": ["hookEventName", "clearContext"] },
       "SessionStart": { "fields": ["systemMessage", "suppressOutput", "hookSpecificOutput"], "hookSpecificOutput": ["hookEventName", "additionalContext"] },
       "PreCompress": { "fields": ["systemMessage", "suppressOutput"], "hookSpecificOutput": [] }
+    },
+    "antigravity": {
+      "SessionStart": { "fields": ["injectSteps"], "hookSpecificOutput": [] },
+      "PreInvocation": { "fields": ["injectSteps", "terminationBehavior"], "hookSpecificOutput": [] },
+      "PreToolUse": { "fields": ["decision", "reason", "permissionOverrides", "overwrite"], "hookSpecificOutput": [] },
+      "PostToolUse": { "fields": [], "hookSpecificOutput": [] },
+      "Stop": { "fields": ["decision", "reason"], "hookSpecificOutput": [] }
     }
   }
 }

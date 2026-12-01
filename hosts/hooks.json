@@ -320,6 +320,53 @@
     "contextBytes": 9000,
     "events": {}
   },
+  "antigravity": {
+    "skills": null,
+    "listing": {
+      "names": "flat",
+      "paths": true,
+      "instructions": [
+        "AGENTS.md",
+        "GEMINI.md"
+      ],
+      "projectSkills": [
+        ".agents/skills"
+      ],
+      "evidence": "observed"
+    },
+    "contextBytes": 9000,
+    "events": {
+      "before-tool": {
+        "name": "PreToolUse",
+        "context": false,
+        "deny": true,
+        "exitBlocks": false
+      },
+      "after-tool": {
+        "name": "PostToolUse",
+        "context": false,
+        "deny": false
+      },
+      "before-prompt": {
+        "name": "PreInvocation",
+        "context": true,
+        "deny": false,
+        "firstInvocation": true
+      },
+      "session-start": {
+        "name": "SessionStart",
+        "context": true,
+        "deny": false,
+        "notice": true
+      },
+      "turn-end": {
+        "name": "Stop",
+        "context": false,
+        "deny": false,
+        "continue": true
+      }
+    }
+  },
   "jetbrains": {
     "skills": ".agents/skills",
     "listing": {

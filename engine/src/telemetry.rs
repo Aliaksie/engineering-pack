@@ -16,6 +16,7 @@ const HOSTS: &[&str] = &[
     "agents",
     "jetbrains",
     "gemini-extension",
+    "antigravity",
 ];
 const COUNTS: &[&str] = &[
     "scratchBytes",

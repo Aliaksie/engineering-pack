@@ -115,29 +115,32 @@ Sources: [extension reference](https://geminicli.com/docs/extensions/reference/)
 
 ## Antigravity CLI
 
-Craft has no Antigravity adapter. Antigravity converts the Claude Code plugins on install,
-which gives their skills only:
+Each package is a native Antigravity plugin with its skills, hooks and bundled `craft`.
+Install each plugin from its folder:
 
 ```sh
 git clone --depth 1 --branch distribution https://github.com/Aliaksie/engineering-pack craft
-agy plugin install craft/claude/plugins/craft-engineering
-agy plugin install craft/claude/plugins/craft-delivery
+agy plugin install craft/antigravity/plugins/craft-engineering
+agy plugin install craft/antigravity/plugins/craft-delivery
 agy plugin list
 ```
 
-Install `craft-review` or `craft-stories` the same way when needed. Install each plugin folder:
-`agy plugin validate` cannot read the Craft marketplace file, and the Claude plugin folders do
-not validate as Antigravity plugins until `plugin install` converts them.
+Install `craft-review` or `craft-stories` the same way when needed. Installing replaces a
+plugin of the same name, including one converted from `craft/claude/plugins` by an earlier
+install, which kept skills only. Antigravity loads plugin hooks without asking for trust.
 
-The conversion keeps skills and drops hooks: no routing hints, standards at the edit, safety
-policy or session context, and `craft-review` cannot guard shell commands. Antigravity hooks
-take a different payload, tool names and response than Claude Code hooks, so Craft's hooks
-cannot be used there as they are. Skill names lose their plugin prefix, so
-`craft-engineering:workflow-review-change` and `craft-review:workflow-review-change` appear as
-one `workflow-review-change`; install only one of the two plugins if you need a predictable
-one.
+Skill names carry their package, for example `craft-review-workflow-review-change` and
+`craft-engineering-workflow-review-change`. The hooks give session context at start, prompt
+routing once per prompt, the safety policy and the `craft-review` shell guard before a
+command, and the turn-end review. Antigravity has no context channel at a tool call and no
+compaction or subagent events, so standards at an edit, checkpoints around compaction and
+delegated standards are not delivered. A plugin hook that fails to start is ignored, so the
+shell guard holds only while `craft` or its launcher answers. On Windows, Antigravity runs
+hook commands with `cmd`, which the generated command does not support; hooks have not run
+there. The Antigravity marketplace needs a hosted archive with a checksum, so Craft has no
+marketplace entry for it.
 
-Tested with Antigravity CLI 1.5.16. Sources: [plugins](https://antigravity.google/docs/plugins?tab=cli),
+Tested with Antigravity CLI 1.5.16 on macOS. Sources: [plugins](https://antigravity.google/docs/plugins?tab=cli),
 [hooks](https://antigravity.google/docs/hooks).
 
 ## JetBrains AI Assistant
@@ -219,6 +222,7 @@ separate token measurements and compaction verification.
 | Claude Code | `claude plugin marketplace update craft-capabilities`, then `claude plugin update <package>@craft-capabilities` per installed package |
 | Codex | `codex plugin marketplace upgrade engineering-pack` |
 | Gemini | `gemini extensions update engineering-pack`, then restart |
+| Antigravity | Pull the clone, then `agy plugin install` each plugin folder again |
 | Overlays | Review and merge regenerated files, preserving consumer changes |
 
 Verify the skills in a fresh session. Rolling updates can keep the same version; if a host
@@ -297,6 +301,7 @@ Building installs, trusts and connects nothing. `npm run build:distribution` ass
 | Copilot | `dist/copilot` | Merge `.github/skills`, instructions, hook configuration and supporting resources |
 | Gemini CLI | `dist/gemini` | Merge `.gemini/skills`, settings, GEMINI.md and supporting resources |
 | Gemini extension | `dist/gemini-extension` | `gemini extensions install ./dist/gemini-extension`; guidance only |
+| Antigravity | `dist/antigravity` | `agy plugin install ./dist/antigravity/plugins/<package>` per package |
 | JetBrains AI Chat | `dist/jetbrains` | Merge the project rule and resources; select Always in the IDE |
 | AGENTS / Agent Skills | `dist/agents` | Merge `.agents/skills` and resources; merge the instruction index into your own instructions |
 

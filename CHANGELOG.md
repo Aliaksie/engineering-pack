@@ -7,6 +7,12 @@
   it quotes are not kept for the `craft service-setup` proposal. Only the user's own words
   around such a block name a ticket or a tracker. A closing tag the host writes with attributes
   (`</system-reminder id="…">`) now ends its block, so the user's text after it is read.
+- Antigravity CLI has its own export: `antigravity/plugins/<package>` on the distribution branch,
+  installed with `agy plugin install`. Each plugin keeps its skills under package-prefixed names
+  and runs Craft's hooks with the bundled `craft`: session context at start, prompt routing once
+  per prompt, the safety policy and the `craft-review` shell guard before a command, and the
+  turn-end review. Installing replaces a plugin converted from the Claude Code export, which
+  kept skills only. Standards at an edit and compaction checkpoints are not delivered there.
 
 ## 0.0.9
 

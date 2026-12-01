@@ -308,6 +308,7 @@ fn tool(name: &str) -> &'static str {
         "pwsh",
         "exec_command",
         "run_shell_command",
+        "run_command",
     ]) {
         "shell"
     } else if any(&[
@@ -317,9 +318,13 @@ fn tool(name: &str) -> &'static str {
         "apply_patch",
         "replace",
         "write_file",
+        "edit_file",
+        "write_to_file",
+        "replace_file_content",
+        "multi_replace_file_content",
     ]) {
         "edit"
-    } else if any(&["read", "read_file", "view"]) {
+    } else if any(&["read", "read_file", "view", "view_file"]) {
         "read"
     } else {
         "other"
@@ -376,14 +381,19 @@ fn normalize(payload: &Value, host: &str, lifecycle: &str) -> Value {
 /// configuration layer declares once settings are loaded.
 fn normalized(payload: &Value, host: &str, lifecycle: &str) -> (Value, Value) {
     let mut unjudged = Value::Null;
+    // Antigravity nests the call as `toolCall: {name, args}` with capitalized argument names.
+    let call = &payload["toolCall"];
     let mut input = first(payload, &["tool_input", "toolArgs"])
+        .or_else(|| call.get("args"))
         .cloned()
         .unwrap_or(json!({}));
     if let Value::String(text) = &input {
         input = serde_json::from_str(&repair_surrogates(text)).unwrap_or(json!({}));
     }
     let text = |value: &Value| value.as_str().map(str::to_string);
-    let name = first(payload, &["tool_name", "toolName"]).map_or_else(String::new, js_string);
+    let name = first(payload, &["tool_name", "toolName"])
+        .or_else(|| call.get("name"))
+        .map_or_else(String::new, js_string);
     let cwd = text(&payload["cwd"]).unwrap_or_else(|| {
         std::env::current_dir()
             .map(|dir| dir.to_string_lossy().into_owned())
@@ -393,9 +403,13 @@ fn normalized(payload: &Value, host: &str, lifecycle: &str) -> (Value, Value) {
         "event": lifecycle, "host": host, "tool": tool(&name),
         "contextSupported": mapping(host, lifecycle).is_some_and(|m| m["context"] == true),
         "cwd": cwd,
-        "command": text(&input["command"]).or_else(|| text(&input["cmd"])).unwrap_or_default(),
+        "command": text(&input["command"]).or_else(|| text(&input["cmd"]))
+            .or_else(|| text(&input["CommandLine"])).unwrap_or_default(),
     });
-    if let Some(file) = text(&input["file_path"]).or_else(|| text(&input["path"])) {
+    if let Some(file) = text(&input["file_path"])
+        .or_else(|| text(&input["path"]))
+        .or_else(|| text(&input["Path"]))
+    {
         event["file"] = json!(file);
     } else if event["tool"] == "edit"
         && let Some(files) = input["command"]
@@ -412,14 +426,20 @@ fn normalized(payload: &Value, host: &str, lifecycle: &str) -> (Value, Value) {
     // `include`, Gemini `read_many_files`, notebooks and the files of a patch.
     if lifecycle == "before-tool" && event["tool"] != "shell" {
         let patch = event["files"].as_array().into_iter().flatten();
-        let named: Vec<&str> = ["file_path", "path", "absolute_path", "notebook_path"]
-            .iter()
-            .map(|key| &input[*key])
-            .chain(input["paths"].as_array().into_iter().flatten())
-            .chain(patch)
-            .filter_map(Value::as_str)
-            .take(NAMED_FILES)
-            .collect();
+        let named: Vec<&str> = [
+            "file_path",
+            "path",
+            "absolute_path",
+            "notebook_path",
+            "Path",
+        ]
+        .iter()
+        .map(|key| &input[*key])
+        .chain(input["paths"].as_array().into_iter().flatten())
+        .chain(patch)
+        .filter_map(Value::as_str)
+        .take(NAMED_FILES)
+        .collect();
         let filters: Vec<&str> = ["glob", "include"]
             .iter()
             .filter_map(|key| input[*key].as_str())
@@ -434,16 +454,32 @@ fn normalized(payload: &Value, host: &str, lifecycle: &str) -> (Value, Value) {
     if let Some(pattern) = text(&input["pattern"]).filter(|p| js_length(p) <= 256) {
         event["pattern"] = json!(pattern);
     }
-    event["prompt"] = json!(text(&payload["prompt"]).unwrap_or_default());
-    // The host is already continuing a stop a hook held: Claude, Codex and Gemini say so,
-    // Cursor counts the follow-ups it submitted.
-    if payload["stop_hook_active"] == true || payload["loop_count"].as_u64().is_some_and(|n| n > 0)
+    // Antigravity repeats the user's last message on every event; only a prompt event reads it.
+    let prompt = text(&payload["prompt"]).or_else(|| {
+        (lifecycle == "before-prompt")
+            .then(|| text(&payload["lastUserInput"]))
+            .flatten()
+    });
+    event["prompt"] = json!(prompt.unwrap_or_default());
+    // The host is already continuing a stop a hook held: Claude, Codex, Gemini and
+    // Antigravity say so, Cursor counts the follow-ups it submitted.
+    if payload["stop_hook_active"] == true
+        || payload["continuationActive"] == true
+        || payload["loop_count"].as_u64().is_some_and(|n| n > 0)
     {
         event["stopActive"] = json!(true);
     }
-    if let Some(session) = first(payload, &["session_id", "sessionId", "conversation_id"])
-        .and_then(Value::as_str)
-        .filter(|s| js_length(s) <= 512)
+    if let Some(session) = first(
+        payload,
+        &[
+            "session_id",
+            "sessionId",
+            "conversation_id",
+            "conversationId",
+        ],
+    )
+    .and_then(Value::as_str)
+    .filter(|s| js_length(s) <= 512)
     {
         event["session"] = json!(session);
     }
@@ -511,8 +547,10 @@ fn test_run(payload: &Value, host: &str, lifecycle: &str, command: &str) -> Opti
     }
     if let Some(error) = payload["error"].as_str() {
         let (head, rest) = error.split_once('\n').unwrap_or((error, ""));
+        // Claude reports `Exit code N` with the output after it; Antigravity `exit status N`.
         match head
             .strip_prefix("Exit code ")
+            .or_else(|| head.strip_prefix("exit status "))
             .and_then(|code| code.trim().parse().ok())
         {
             Some(code) => {
@@ -919,13 +957,29 @@ pub(crate) fn shaped(result: &Value, host: &str, lifecycle: &str) -> Shaped {
 /// The answer of a hook with nothing to say, where the host needs one. Cursor blocks a
 /// permission hook whose answer does not match its schema and has no neutral value; it treats
 /// `allow` as advisory, so the user's allowlist and approvals still apply. Other hosts keep
-/// their own flow on empty output.
+/// their own flow on empty output. Antigravity reads `{}` as nothing to add, except before a
+/// tool, where it refuses the call on `{}` and keeps its own permission flow on empty output.
 fn no_opinion(host: &str, lifecycle: &str) -> Option<Value> {
     match (host, lifecycle) {
         ("cursor", "before-tool") => Some(json!({"permission": "allow"})),
         ("cursor", "before-prompt") => Some(json!({"continue": true})),
+        ("antigravity", "before-tool") => None,
+        ("antigravity", _) => Some(json!({})),
         _ => None,
     }
+}
+
+/// Antigravity's context for the model as one injected system message; a notice is shown to
+/// the user beside it as markdown the model does not read.
+fn inject_steps(context: &str, notice: Option<&str>) -> Option<Value> {
+    if context.is_empty() && notice.is_none() {
+        return None;
+    }
+    let mut message = json!({"systemMessage": context});
+    if let Some(notice) = notice {
+        message["metadata"] = json!({"user_markdown": notice});
+    }
+    Some(json!({"injectSteps": [{"systemMessage": message}]}))
 }
 
 /// The host wire response for a decision.
@@ -941,14 +995,19 @@ fn serialize(result: &Value, host: &str, lifecycle: &str) -> Wire {
     let denied = result["decision"] == "deny" && mapping["deny"] == true;
     let reason = &result["reason"];
     let Shaped { context, stop, .. } = shaped(result, host, lifecycle);
-    // Claude can hand a tool call to the user instead of refusing it: a secret read waits
-    // for the person, who sees why; the model cannot approve it. Other hosts refuse it.
-    if host == "claude"
+    // Claude and Antigravity can hand a tool call to the user instead of refusing it: a secret
+    // read waits for the person, who sees why; the model cannot approve it. Antigravity's
+    // `force_ask` ignores an earlier "always allow". Other hosts refuse it.
+    if matches!(host, "claude" | "antigravity")
         && denied
         && let Some(ask) = result["ask"].as_str()
     {
-        let output = json!({"hookSpecificOutput": {"hookEventName": mapping["name"],
-            "permissionDecision": "ask", "permissionDecisionReason": ask}});
+        let output = if host == "claude" {
+            json!({"hookSpecificOutput": {"hookEventName": mapping["name"],
+                "permissionDecision": "ask", "permissionDecisionReason": ask}})
+        } else {
+            json!({"decision": "force_ask", "reason": ask})
+        };
         return Wire {
             stdout: format!("{output}\n"),
             ..empty
@@ -959,6 +1018,7 @@ fn serialize(result: &Value, host: &str, lifecycle: &str) -> Wire {
         let output = match host {
             "cursor" => json!({"followup_message": reason}),
             "gemini" => json!({"decision": "deny", "reason": reason}),
+            "antigravity" => json!({"decision": "continue", "reason": reason}),
             // Continues the turn as feedback, not as a hook error. Context reaches only the
             // model, so the user is shown the same list where the host shows a message.
             _ if mapping["holdAsContext"] == true => {
@@ -987,7 +1047,18 @@ fn serialize(result: &Value, host: &str, lifecycle: &str) -> Wire {
         "copilot" if lifecycle == "before-tool" => denied
             .then(|| json!({"permissionDecision": "deny", "permissionDecisionReason": reason})),
         "copilot" => (!context.is_empty()).then(|| json!({"additionalContext": context})),
-        "gemini" if denied => Some(json!({"decision": "deny", "reason": reason})),
+        "gemini" | "antigravity" if denied => Some(json!({"decision": "deny", "reason": reason})),
+        "antigravity" => {
+            let notice = result["notice"]
+                .as_str()
+                .filter(|_| mapping["notice"] == true);
+            return Wire {
+                stdout: inject_steps(&context, notice)
+                    .or_else(|| no_opinion(host, lifecycle))
+                    .map_or_else(String::new, |o| format!("{o}\n")),
+                ..empty
+            };
+        }
         "gemini" => (!context.is_empty()).then(
             || json!({"hookSpecificOutput": {"hookEventName": name, "additionalContext": context}}),
         ),
@@ -1034,12 +1105,28 @@ pub fn run(args: &[String], input: &mut dyn Read) -> (Wire, Option<Value>) {
     let (payload, status, input_error) = read_payload(input);
     let observational = hook.handler == "observe";
     let enforcement = hook.shell && hook.lifecycle == "before-tool";
+    // Antigravity runs its prompt hook before every model call of a turn; only the first is
+    // the user's prompt, and context given again would stay in the conversation twice.
+    if mapping(&hook.host, &hook.lifecycle).is_some_and(|m| m["firstInvocation"] == true)
+        && payload["invocationNum"].as_u64().is_some_and(|n| n > 0)
+    {
+        let answer = no_opinion(&hook.host, &hook.lifecycle);
+        return (
+            Wire {
+                stdout: answer.map_or_else(String::new, |a| format!("{a}\n")),
+                stderr: String::new(),
+                exit_code: 0,
+            },
+            None,
+        );
+    }
     let (mut event, named) = normalized(&payload, &hook.host, &hook.lifecycle);
     if status != "complete" {
         // Unread input whose tool is unknown may be a shell command: a shell policy judges it.
         if payload
             .get("tool_name")
             .or(payload.get("toolName"))
+            .or(payload.get("toolCall"))
             .is_none()
         {
             event["tool"] = json!("shell");
@@ -1088,6 +1175,13 @@ pub fn run(args: &[String], input: &mut dyn Read) -> (Wire, Option<Value>) {
     if let Some(error) =
         input_error.filter(|_| enforcement && !observational && result["decision"] != "deny")
     {
+        // A host that ignores a failing hook's exit status is refused in its own format.
+        if mapping(&hook.host, &hook.lifecycle).is_some_and(|m| m["exitBlocks"] == false) {
+            let denial = json!({"decision": "deny", "reason": format!("Policy could not be evaluated: {error}")});
+            let mut wire = serialize(&denial, &hook.host, &hook.lifecycle);
+            wire.stderr = format!("{error}\n");
+            return (wire, export);
+        }
         return (
             Wire {
                 stdout: String::new(),

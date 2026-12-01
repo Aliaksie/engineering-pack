@@ -12,7 +12,7 @@ The `craft` lines are what the released executable answered to Claude Code's hoo
 these steps, and to `craft check`; the agent's steps are scripted, not a model run.
 
 Engineering practices and workflows for AI coding agents, together with your project's own
-rules and skills, installed into Claude Code, Codex, Gemini, Cursor, Copilot, JetBrains AI
+rules and skills, installed into Claude Code, Codex, Gemini, Antigravity, Cursor, Copilot, JetBrains AI
 Assistant or any Agent Skills host from one source.
 
 Agents and hosts change; your engineering standards should not. Craft ships useful defaults,
@@ -219,6 +219,7 @@ Install only what you need; packages work alone and use each other when present.
 | Host | Skills | Hooks |
 |---|---|---|
 | Claude Code, Codex | Plugins | Yes |
+| Antigravity CLI | Plugins, installed per folder | Yes; none at an edit or around compaction |
 | Cursor, Copilot, Gemini CLI | Project overlay (Gemini also as an extension) | Yes, in the overlay |
 | JetBrains AI Assistant | Project rule | No |
 | Any Agent Skills host | `.agents/skills` overlay | No |

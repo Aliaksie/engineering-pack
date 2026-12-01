@@ -1,0 +1,310 @@
+{
+ "host": "antigravity",
+ "version": "1.5.16",
+ "observed": "2026-11-30",
+ "cases": [
+  {
+   "id": "session-start",
+   "lifecycle": "session-start",
+   "payload": {
+    "artifactDirectoryPath": "/home/user/.gemini/antigravity-cli/brain/40325f5b-cf33-43c2-b5ce-4721c34cb2c3",
+    "conversationId": "40325f5b-cf33-43c2-b5ce-4721c34cb2c3",
+    "cwd": "/work/shop",
+    "hookEventName": "SessionStart",
+    "lastUserInput": "Read note.txt, then append a line and run git status.",
+    "modelName": "gemini-4-hydrogen-low",
+    "transcriptPath": "/home/user/.gemini/antigravity-cli/brain/40325f5b-cf33-43c2-b5ce-4721c34cb2c3/.system_generated/logs/transcript_full.jsonl",
+    "workspacePaths": [
+     "/work/shop"
+    ]
+   },
+   "expect": {
+    "tool": "other"
+   }
+  },
+  {
+   "id": "before-prompt",
+   "lifecycle": "before-prompt",
+   "payload": {
+    "artifactDirectoryPath": "/home/user/.gemini/antigravity-cli/brain/40325f5b-cf33-43c2-b5ce-4721c34cb2c3",
+    "conversationId": "40325f5b-cf33-43c2-b5ce-4721c34cb2c3",
+    "cwd": "/work/shop",
+    "hookEventName": "PreInvocation",
+    "initialNumSteps": 1,
+    "invocationNum": 0,
+    "lastUserInput": "Read note.txt, then append a line and run git status.",
+    "modelName": "gemini-4-hydrogen-low",
+    "transcriptPath": "/home/user/.gemini/antigravity-cli/brain/40325f5b-cf33-43c2-b5ce-4721c34cb2c3/.system_generated/logs/transcript_full.jsonl",
+    "workspacePaths": [
+     "/work/shop"
+    ]
+   },
+   "expect": {
+    "tool": "other",
+    "prompt": "Read note.txt, then append a line and run git status."
+   }
+  },
+  {
+   "id": "before-tool-read-file",
+   "lifecycle": "before-tool",
+   "payload": {
+    "artifactDirectoryPath": "/home/user/.gemini/antigravity-cli/brain/40325f5b-cf33-43c2-b5ce-4721c34cb2c3",
+    "conversationId": "40325f5b-cf33-43c2-b5ce-4721c34cb2c3",
+    "cwd": "/work/shop",
+    "hookEventName": "PreToolUse",
+    "lastUserInput": "Read note.txt, then append a line and run git status.",
+    "modelName": "gemini-4-hydrogen-low",
+    "stepIdx": 2,
+    "toolCall": {
+     "args": {
+      "Path": "/work/shop/note.txt"
+     },
+     "id": "call_15564708805390992439",
+     "name": "read_file"
+    },
+    "transcriptPath": "/home/user/.gemini/antigravity-cli/brain/40325f5b-cf33-43c2-b5ce-4721c34cb2c3/.system_generated/logs/transcript_full.jsonl",
+    "workspacePaths": [
+     "/work/shop"
+    ]
+   },
+   "expect": {
+    "tool": "read",
+    "file": "/work/shop/note.txt"
+   }
+  },
+  {
+   "id": "after-tool-read-file",
+   "lifecycle": "after-tool",
+   "payload": {
+    "artifactDirectoryPath": "/home/user/.gemini/antigravity-cli/brain/40325f5b-cf33-43c2-b5ce-4721c34cb2c3",
+    "conversationId": "40325f5b-cf33-43c2-b5ce-4721c34cb2c3",
+    "cwd": "/work/shop",
+    "error": "",
+    "hookEventName": "PostToolUse",
+    "lastUserInput": "Read note.txt, then append a line and run git status.",
+    "modelName": "gemini-4-hydrogen-low",
+    "stepIdx": 2,
+    "toolCall": {
+     "args": {
+      "Path": "/work/shop/note.txt"
+     },
+     "id": "call_15564708805390992439",
+     "name": "read_file"
+    },
+    "transcriptPath": "/home/user/.gemini/antigravity-cli/brain/40325f5b-cf33-43c2-b5ce-4721c34cb2c3/.system_generated/logs/transcript_full.jsonl",
+    "workspacePaths": [
+     "/work/shop"
+    ]
+   },
+   "expect": {
+    "tool": "read",
+    "file": "/work/shop/note.txt"
+   }
+  },
+  {
+   "id": "before-tool-edit-file",
+   "lifecycle": "before-tool",
+   "payload": {
+    "artifactDirectoryPath": "/home/user/.gemini/antigravity-cli/brain/40325f5b-cf33-43c2-b5ce-4721c34cb2c3",
+    "conversationId": "40325f5b-cf33-43c2-b5ce-4721c34cb2c3",
+    "cwd": "/work/shop",
+    "hookEventName": "PreToolUse",
+    "lastUserInput": "Read note.txt, then append a line and run git status.",
+    "modelName": "gemini-4-hydrogen-low",
+    "stepIdx": 4,
+    "toolCall": {
+     "args": {
+      "Path": "/work/shop/note.txt",
+      "Replacement": "hello\nworld",
+      "Target": "hello"
+     },
+     "id": "call_2552431711735938191",
+     "name": "edit_file"
+    },
+    "transcriptPath": "/home/user/.gemini/antigravity-cli/brain/40325f5b-cf33-43c2-b5ce-4721c34cb2c3/.system_generated/logs/transcript_full.jsonl",
+    "workspacePaths": [
+     "/work/shop"
+    ]
+   },
+   "expect": {
+    "tool": "edit",
+    "file": "/work/shop/note.txt"
+   }
+  },
+  {
+   "id": "after-tool-edit-file",
+   "lifecycle": "after-tool",
+   "payload": {
+    "artifactDirectoryPath": "/home/user/.gemini/antigravity-cli/brain/40325f5b-cf33-43c2-b5ce-4721c34cb2c3",
+    "conversationId": "40325f5b-cf33-43c2-b5ce-4721c34cb2c3",
+    "cwd": "/work/shop",
+    "error": "",
+    "hookEventName": "PostToolUse",
+    "lastUserInput": "Read note.txt, then append a line and run git status.",
+    "modelName": "gemini-4-hydrogen-low",
+    "stepIdx": 4,
+    "toolCall": {
+     "args": {
+      "Path": "/work/shop/note.txt",
+      "Replacement": "hello\nworld",
+      "Target": "hello"
+     },
+     "id": "call_2552431711735938191",
+     "name": "edit_file"
+    },
+    "transcriptPath": "/home/user/.gemini/antigravity-cli/brain/40325f5b-cf33-43c2-b5ce-4721c34cb2c3/.system_generated/logs/transcript_full.jsonl",
+    "workspacePaths": [
+     "/work/shop"
+    ]
+   },
+   "expect": {
+    "tool": "edit",
+    "file": "/work/shop/note.txt"
+   }
+  },
+  {
+   "id": "before-tool-run-command",
+   "lifecycle": "before-tool",
+   "payload": {
+    "artifactDirectoryPath": "/home/user/.gemini/antigravity-cli/brain/40325f5b-cf33-43c2-b5ce-4721c34cb2c3",
+    "conversationId": "40325f5b-cf33-43c2-b5ce-4721c34cb2c3",
+    "cwd": "/work/shop",
+    "hookEventName": "PreToolUse",
+    "lastUserInput": "Read note.txt, then append a line and run git status.",
+    "modelName": "gemini-4-hydrogen-low",
+    "stepIdx": 5,
+    "toolCall": {
+     "args": {
+      "CommandLine": "git status",
+      "WaitMsBeforeAsync": 5000,
+      "toolSummary": "Git status check"
+     },
+     "id": "call_2552431711735935418",
+     "name": "run_command"
+    },
+    "transcriptPath": "/home/user/.gemini/antigravity-cli/brain/40325f5b-cf33-43c2-b5ce-4721c34cb2c3/.system_generated/logs/transcript_full.jsonl",
+    "workspacePaths": [
+     "/work/shop"
+    ]
+   },
+   "expect": {
+    "tool": "shell",
+    "command": "git status"
+   }
+  },
+  {
+   "id": "before-tool-write-file",
+   "lifecycle": "before-tool",
+   "payload": {
+    "artifactDirectoryPath": "/home/user/.gemini/antigravity-cli/brain/aa1e3210-ba45-4bab-aa5f-3266747cb289",
+    "conversationId": "aa1e3210-ba45-4bab-aa5f-3266747cb289",
+    "cwd": "/work/shop",
+    "hookEventName": "PreToolUse",
+    "lastUserInput": "Read note.txt, then append a line and run git status.",
+    "modelName": "gemini-4-hydrogen-low",
+    "stepIdx": 2,
+    "toolCall": {
+     "args": {
+      "Content": "one",
+      "Path": "/work/shop/todo.txt"
+     },
+     "id": "call_11663496334113539214",
+     "name": "write_file"
+    },
+    "transcriptPath": "/home/user/.gemini/antigravity-cli/brain/aa1e3210-ba45-4bab-aa5f-3266747cb289/.system_generated/logs/transcript_full.jsonl",
+    "workspacePaths": [
+     "/work/shop"
+    ]
+   },
+   "expect": {
+    "tool": "edit",
+    "file": "/work/shop/todo.txt"
+   }
+  },
+  {
+   "id": "after-tool-write-file",
+   "lifecycle": "after-tool",
+   "payload": {
+    "artifactDirectoryPath": "/home/user/.gemini/antigravity-cli/brain/aa1e3210-ba45-4bab-aa5f-3266747cb289",
+    "conversationId": "aa1e3210-ba45-4bab-aa5f-3266747cb289",
+    "cwd": "/work/shop",
+    "error": "",
+    "hookEventName": "PostToolUse",
+    "lastUserInput": "Read note.txt, then append a line and run git status.",
+    "modelName": "gemini-4-hydrogen-low",
+    "stepIdx": 2,
+    "toolCall": {
+     "args": {
+      "Content": "one",
+      "Path": "/work/shop/todo.txt"
+     },
+     "id": "call_11663496334113539214",
+     "name": "write_file"
+    },
+    "transcriptPath": "/home/user/.gemini/antigravity-cli/brain/aa1e3210-ba45-4bab-aa5f-3266747cb289/.system_generated/logs/transcript_full.jsonl",
+    "workspacePaths": [
+     "/work/shop"
+    ]
+   },
+   "expect": {
+    "tool": "edit",
+    "file": "/work/shop/todo.txt"
+   }
+  },
+  {
+   "id": "after-tool-run-command",
+   "lifecycle": "after-tool",
+   "payload": {
+    "artifactDirectoryPath": "/home/user/.gemini/antigravity-cli/brain/aa1e3210-ba45-4bab-aa5f-3266747cb289",
+    "conversationId": "aa1e3210-ba45-4bab-aa5f-3266747cb289",
+    "cwd": "/work/shop",
+    "error": "",
+    "hookEventName": "PostToolUse",
+    "lastUserInput": "Read note.txt, then append a line and run git status.",
+    "modelName": "gemini-4-hydrogen-low",
+    "stepIdx": 3,
+    "toolCall": {
+     "args": {
+      "CommandLine": "git status",
+      "WaitMsBeforeAsync": 5000,
+      "toolSummary": "Git status check"
+     },
+     "id": "call_11663496334113539565",
+     "name": "run_command"
+    },
+    "transcriptPath": "/home/user/.gemini/antigravity-cli/brain/aa1e3210-ba45-4bab-aa5f-3266747cb289/.system_generated/logs/transcript_full.jsonl",
+    "workspacePaths": [
+     "/work/shop"
+    ]
+   },
+   "expect": {
+    "tool": "shell",
+    "command": "git status"
+   }
+  },
+  {
+   "id": "turn-end",
+   "lifecycle": "turn-end",
+   "payload": {
+    "artifactDirectoryPath": "/home/user/.gemini/antigravity-cli/brain/aa1e3210-ba45-4bab-aa5f-3266747cb289",
+    "continuationActive": false,
+    "conversationId": "aa1e3210-ba45-4bab-aa5f-3266747cb289",
+    "cwd": "/work/shop",
+    "error": "",
+    "executionNum": 0,
+    "fullyIdle": true,
+    "hookEventName": "Stop",
+    "lastUserInput": "Read note.txt, then append a line and run git status.",
+    "modelName": "gemini-4-hydrogen-low",
+    "terminationReason": "NO_TOOL_CALL",
+    "transcriptPath": "/home/user/.gemini/antigravity-cli/brain/aa1e3210-ba45-4bab-aa5f-3266747cb289/.system_generated/logs/transcript_full.jsonl",
+    "workspacePaths": [
+     "/work/shop"
+    ]
+   },
+   "expect": {
+    "tool": "other"
+   }
+  }
+ ]
+}

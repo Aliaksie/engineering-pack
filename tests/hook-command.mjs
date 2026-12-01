@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process';
 
 // A package hook as its host runs it: the generated launcher with the registered arguments.
 export function hookPackage(exportRoot, host, pkg) {
-  return path.join(exportRoot, host === 'claude' ? 'plugins' : 'packages', pkg);
+  return path.join(exportRoot, ['claude', 'antigravity'].includes(host) ? 'plugins' : 'packages', pkg);
 }
 export function hookCommand(packageRoot, host, hook) {
   const manifest = JSON.parse(fs.readFileSync(path.join(packageRoot, 'source-capability.json'), 'utf8'));

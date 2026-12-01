@@ -42,6 +42,7 @@
     "build:cursor": "node tooling/build.mjs cursor",
     "build:copilot": "node tooling/build.mjs copilot",
     "build:gemini": "node tooling/build.mjs gemini",
+    "build:antigravity": "node tooling/build.mjs antigravity",
     "test:unit": "node tooling/run-tests.mjs",
     "hooks:report": "node tooling/hook-report.mjs",
     "locate": "node tooling/craft.mjs locate",
