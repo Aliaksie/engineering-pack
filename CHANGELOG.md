@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- The installation guide lists, for each shipped host integration, the host builds Craft was
+  run in, by Craft release: when, how it was installed, whether the check loaded Craft in the
+  host or only read release notes, which features worked, and a link to the evidence. Hosts
+  with no recorded run, including Cursor, Gemini CLI and JetBrains, say so, and every host
+  states why no minimum version is declared.
 - OpenCode can use Craft's skills: add the distribution clone's `skills` folder to `skills` in
   `opencode.json`. OpenCode lists every package's skills under package-prefixed names, and a
   skill runs its package's bundled `craft` from the clone. There are no OpenCode hooks. A

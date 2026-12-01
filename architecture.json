@@ -33,7 +33,7 @@
     "hosts": {
       "kind": "host-adapter",
       "responsibility": "Host hook mapping, session, feature and planning capability tables read by the build and embedded in craft.",
-      "allow": ["*.mjs", "capabilities.json", "hooks.json", "planning.json", "session.json"],
+      "allow": ["*.mjs", "capabilities.json", "hooks.json", "planning.json", "session.json", "verified.json"],
       "maxFileLines": 300,
       "dependsOn": [],
       "shipped": false
