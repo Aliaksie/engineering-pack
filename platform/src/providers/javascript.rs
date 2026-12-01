@@ -2,7 +2,7 @@
 use crate::providers::syntax::{Language, Vocabulary};
 use craft_engine::Extraction;
 
-pub const PROVIDER: &str = "javascript-tree-sitter-0.25.0/v4";
+pub const PROVIDER: &str = "javascript-tree-sitter-0.25.0/v5";
 
 pub const LANGUAGE: Language = Language {
     name: "js",
@@ -26,6 +26,7 @@ pub const LANGUAGE: Language = Language {
         "js:imports",
         "js:imports-name",
         "js:invokes-syntax",
+        "js:references-syntax",
     ],
     import: None,
 };
@@ -99,6 +100,24 @@ mod tests {
             [
                 ("js:imports", "node:fs", None),
                 ("js:dynamic-import", "./plugin.js", None),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_function_passed_as_a_value_is_cited_only_where_the_source_binds_its_name() {
+        use crate::providers::syntax::tests::rows;
+        let source = b"import { parseOrder } from './order.js';\nfunction rank(a, b) { return a - b; }\nexport function total(inputs, prices) {\n  const sorted = inputs.sort(rank);\n  return inputs.map(parseOrder).reduce(sum, 0);\n}\nexport const routes = { parse: parseOrder, list: [rank], local: prices };\nexport function pick() { const f = rank; return parseOrder; }\n";
+        let result = extract("checkout.js", source).unwrap();
+        assert_eq!(
+            rows(&result, "references"),
+            [
+                ("js:references-syntax", "rank", Some("total")),
+                ("js:references-syntax", "parseOrder", Some("total")),
+                ("js:references-syntax", "parseOrder", None),
+                ("js:references-syntax", "rank", None),
+                ("js:references-syntax", "rank", Some("pick")),
+                ("js:references-syntax", "parseOrder", Some("pick")),
             ]
         );
     }

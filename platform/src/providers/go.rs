@@ -2,7 +2,7 @@
 //! callee; an import names a package path as written.
 use crate::providers::syntax::{Language, Vocabulary};
 
-pub const PROVIDER: &str = "go-tree-sitter-0.25.0/v1";
+pub const PROVIDER: &str = "go-tree-sitter-0.25.0/v2";
 
 pub const LANGUAGE: Language = Language {
     name: "go",
@@ -19,6 +19,7 @@ pub const LANGUAGE: Language = Language {
         "go:declares-variable",
         "go:imports",
         "go:invokes-syntax",
+        "go:references-syntax",
     ],
     import: None,
 };
@@ -59,6 +60,19 @@ mod tests {
             [
                 ("go:imports", "net/http", None),
                 ("go:imports", "github.com/x/log", None),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_function_passed_as_a_value_is_cited_only_where_the_source_binds_its_name() {
+        let source = b"package orders\n\nimport \"sort\"\n\nfunc less(a, b int) bool { return a < b }\n\nfunc Sorted(xs []int, n int) func(int, int) bool {\n\tsort.Slice(xs, n)\n\tcmp := less\n\t_ = cmp\n\treturn less\n}\n";
+        let result = LANGUAGE.extract("orders.go", source).unwrap();
+        assert_eq!(
+            rows(&result, "references"),
+            [
+                ("go:references-syntax", "less", Some("Sorted")),
+                ("go:references-syntax", "less", Some("Sorted")),
             ]
         );
     }

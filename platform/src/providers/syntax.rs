@@ -20,8 +20,10 @@ pub type Import = fn(Node, &str) -> Option<String>;
 /// How a query's capture names map to evidence kinds.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Vocabulary {
-    /// Craft's own queries: `@declares[.sub]`, `@invokes`, `@references`, `@imports[.sub]`,
-    /// `@dynamic-import`, with `@name`, `@target`, `@container` and `@boundary`.
+    /// Craft's own queries: `@declares[.sub]`, `@invokes`, `@references`, `@references.bound`,
+    /// `@imports[.sub]`, `@dynamic-import`, with `@name`, `@target`, `@container` and
+    /// `@boundary`. `@references.bound` is a bare name used as a value, kept only where the same
+    /// source declares a function or method or imports a name spelled that way.
     Craft,
     /// A grammar's shipped tags query: `@definition.X` declares, `@reference.call` invokes,
     /// and function or method definitions own the calls inside them.
@@ -52,6 +54,8 @@ enum Role {
 /// What one capture name means.
 enum Meaning {
     Fact(Role, String),
+    /// A reference kept only when the source binds its name to a function or an import.
+    Bound(String),
     Name,
     Target,
     Container,
@@ -71,6 +75,7 @@ impl Language {
             (Vocabulary::Craft, "references") => {
                 Meaning::Fact(Role::Invokes, kind("references-syntax"))
             }
+            (Vocabulary::Craft, "references.bound") => Meaning::Bound(kind("references-syntax")),
             (Vocabulary::Craft, "dynamic-import") => {
                 Meaning::Fact(Role::Imports, kind("dynamic-import"))
             }
@@ -119,7 +124,7 @@ impl Language {
             .capture_names()
             .iter()
             .filter_map(|capture| match self.meaning(capture) {
-                Meaning::Fact(_, kind) => Some(kind),
+                Meaning::Fact(_, kind) | Meaning::Bound(kind) => Some(kind),
                 _ => None,
             })
             .collect();
@@ -136,6 +141,7 @@ impl Language {
             .iter()
             .filter_map(|capture| match self.meaning(capture) {
                 Meaning::Fact(role, kind) => Some((kind, role == Role::Invokes)),
+                Meaning::Bound(kind) => Some((kind, true)),
                 _ => None,
             })
             .collect()
@@ -193,9 +199,14 @@ impl Language {
                 continue;
             }
             let (mut fact, mut name, mut target, mut container) = (None, None, None, false);
+            let mut bound = false;
             for capture in found.captures() {
                 match &meanings[capture.index as usize] {
                     Meaning::Fact(role, kind) => fact = Some((role.to_owned(), kind, capture.node)),
+                    Meaning::Bound(kind) => {
+                        fact = Some((Role::Invokes, kind, capture.node));
+                        bound = true;
+                    }
                     Meaning::Name => name = Some(capture.node),
                     Meaning::Target => target = Some(capture.node),
                     Meaning::Container => container = true,
@@ -226,6 +237,7 @@ impl Language {
                         anchor: node,
                         container: container || tags,
                         pattern,
+                        bound: false,
                     }
                 }
                 Role::Invokes => {
@@ -240,6 +252,7 @@ impl Language {
                         anchor: name,
                         container: false,
                         pattern,
+                        bound,
                     }
                 }
                 Role::Imports => {
@@ -263,6 +276,7 @@ impl Language {
                         anchor: node,
                         container: false,
                         pattern,
+                        bound: false,
                     }
                 }
             };
@@ -292,6 +306,18 @@ impl Language {
                 return Err("extraction record bound exceeded".into());
             }
         }
+        // A bare name used as a value is evidence only where this source gives that name to a
+        // function, a method or an import; otherwise it is far more often a local value.
+        let binds: HashSet<String> = facts
+            .iter()
+            .filter(|f| match f.role {
+                Role::Declares => f.kind.ends_with("-function") || f.kind.ends_with("-method"),
+                Role::Imports => f.kind.ends_with("-name"),
+                Role::Invokes => false,
+            })
+            .map(|f| f.name.clone())
+            .collect();
+        facts.retain(|f| !f.bound || binds.contains(&f.name));
         // Source order, an enclosing node before what it encloses.
         facts.sort_by_key(|f| {
             (
@@ -358,6 +384,8 @@ struct Fact<'tree> {
     container: bool,
     /// The query pattern that named the kind.
     pattern: usize,
+    /// A `@references.bound` reference, kept only when the source binds its name.
+    bound: bool,
 }
 
 /// A node that is a syntax error or lies inside one: what the parser recovered there is not

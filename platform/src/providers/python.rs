@@ -2,7 +2,7 @@
 //! callee, and an import names a module as written.
 use crate::providers::syntax::{Language, Vocabulary};
 
-pub const PROVIDER: &str = "python-tree-sitter-0.25.0/v1";
+pub const PROVIDER: &str = "python-tree-sitter-0.25.0/v2";
 
 pub const LANGUAGE: Language = Language {
     name: "python",
@@ -19,6 +19,7 @@ pub const LANGUAGE: Language = Language {
         "python:imports",
         "python:imports-name",
         "python:invokes-syntax",
+        "python:references-syntax",
     ],
     import: None,
 };
@@ -62,6 +63,19 @@ mod tests {
                 ("python:imports", "a.b", None),
                 ("python:imports", ".x", None),
                 ("python:imports-name", "y", None),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_function_passed_as_a_value_is_cited_only_where_the_source_binds_its_name() {
+        let source = b"from orders import parse_order\n\ndef rank(item):\n    return item.score\n\ndef total(items, limit):\n    ranked = sorted(items, key=rank)\n    return list(map(parse_order, ranked[:limit]))\n";
+        let result = LANGUAGE.extract("checkout.py", source).unwrap();
+        assert_eq!(
+            rows(&result, "references"),
+            [
+                ("python:references-syntax", "rank", Some("total")),
+                ("python:references-syntax", "parse_order", Some("total")),
             ]
         );
     }
