@@ -27,6 +27,16 @@
 (call_expression function: (member_expression property: (private_property_identifier) @name)) @invokes
 (new_expression constructor: (identifier) @name) @invokes
 
+; A function passed or stored as a value: `items.map(parseOrder)`, `[a, b]`, `{ key: handler }`,
+; `return f`, `x = f`, `const g = f`. Kept only for a name this source declares as a function or
+; method or imports (`@references.bound`).
+(arguments (identifier) @name @references.bound)
+(array (identifier) @name @references.bound)
+(pair value: (identifier) @name @references.bound)
+(return_statement (identifier) @name @references.bound)
+(assignment_expression right: (identifier) @name @references.bound)
+(variable_declarator value: (identifier) @name @references.bound)
+
 (import_statement source: (string) @target) @imports
 (export_statement source: (string) @target) @imports
 ((call_expression

@@ -2,8 +2,8 @@
 //! declarations. No type checking: a call names a token, not a resolved callee.
 use crate::providers::syntax::{Language, Vocabulary};
 
-pub const PROVIDER: &str = "typescript-tree-sitter-0.23.2/v1";
-pub const TSX_PROVIDER: &str = "tsx-tree-sitter-0.23.2/v1";
+pub const PROVIDER: &str = "typescript-tree-sitter-0.23.2/v2";
+pub const TSX_PROVIDER: &str = "tsx-tree-sitter-0.23.2/v2";
 
 const KINDS: &[&str] = &[
     "ts:declares-class",
@@ -18,6 +18,7 @@ const KINDS: &[&str] = &[
     "ts:imports",
     "ts:imports-name",
     "ts:invokes-syntax",
+    "ts:references-syntax",
 ];
 
 fn query() -> String {
@@ -124,6 +125,16 @@ mod tests {
                 .extract("src/ok.ts", b"export const a = 1\n")
                 .unwrap()
                 .partial
+        );
+    }
+
+    #[test]
+    fn a_function_passed_as_a_value_is_cited_only_where_the_source_binds_its_name() {
+        let source = b"import { parseOrder } from './order'\nexport function total(inputs: string[], scale: number): number {\n  return inputs.map(parseOrder).length * scale\n}\n";
+        let result = LANGUAGE.extract("src/checkout.ts", source).unwrap();
+        assert_eq!(
+            rows(&result, "references"),
+            [("ts:references-syntax", "parseOrder", Some("total"))]
         );
     }
 }

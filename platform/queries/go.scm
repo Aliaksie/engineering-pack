@@ -11,4 +11,11 @@
 (call_expression function: (identifier) @name) @invokes
 (call_expression function: (selector_expression field: (field_identifier) @name)) @invokes
 
+; A function passed or stored as a value: `sort.Slice(xs, less)`, `return handler`, `f := g`.
+; Kept only for a name this source declares as a function or method (`@references.bound`).
+(argument_list (identifier) @name @references.bound)
+(return_statement (expression_list (identifier) @name @references.bound))
+(assignment_statement right: (expression_list (identifier) @name @references.bound))
+(short_var_declaration right: (expression_list (identifier) @name @references.bound))
+
 (import_spec path: (_) @target) @imports

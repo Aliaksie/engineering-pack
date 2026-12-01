@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- OpenCode can use Craft's skills: add the distribution clone's `skills` folder to `skills` in
+  `opencode.json`. OpenCode lists every package's skills under package-prefixed names, and a
+  skill runs its package's bundled `craft` from the clone. There are no OpenCode hooks. A
+  project skill with the same ID as a Craft skill does not replace it.
+- `craft locate --callers` in JavaScript, TypeScript, Python and Go also finds a function passed
+  or stored as a value by its bare name, such as `items.map(parseOrder)`, `sorted(xs, key=rank)`
+  or `sort.Slice(xs, less)`. The name must be declared as a function or method, or imported by
+  name, in the same file. Before, such a use was missing while the answer still reported
+  complete coverage. Stored Project Intelligence for these languages is rebuilt on the next
+  lookup.
 - A subagent's report, a background task's notification or a reminder that the host relays
   into the prompt no longer starts a ticket intake for an issue it names, and the tracker URLs
   it quotes are not kept for the `craft service-setup` proposal. Only the user's own words

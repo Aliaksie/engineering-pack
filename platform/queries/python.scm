@@ -15,6 +15,16 @@
 (call function: (identifier) @name) @invokes
 (call function: (attribute attribute: (identifier) @name)) @invokes
 
+; A function passed or stored as a value: `map(parse_order, items)`, `sorted(xs, key=rank)`,
+; `[a, b]`, `{"k": handler}`, `return f`, `g = f`. Kept only for a name this source declares as a
+; function or method or imports by name (`@references.bound`).
+(argument_list (identifier) @name @references.bound)
+(keyword_argument value: (identifier) @name @references.bound)
+(list (identifier) @name @references.bound)
+(pair value: (identifier) @name @references.bound)
+(return_statement (identifier) @name @references.bound)
+(assignment right: (identifier) @name @references.bound)
+
 (import_statement name: (dotted_name) @target @imports)
 (import_statement name: (aliased_import name: (dotted_name) @target @imports))
 (import_from_statement module_name: (_) @target @imports)
