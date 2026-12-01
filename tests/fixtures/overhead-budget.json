@@ -4,7 +4,7 @@
   "hosts": {
     "claude": {
       "always": 4657,
-      "hooks": 2109,
+      "hooks": 2125,
       "session": 5266,
       "guidance": {
         "implement": 16394,
@@ -18,7 +18,7 @@
     },
     "codex": {
       "always": 5942,
-      "hooks": 2106,
+      "hooks": 2122,
       "session": 5264,
       "guidance": {
         "implement": 16394,
@@ -60,7 +60,7 @@
     },
     "gemini": {
       "always": 6553,
-      "hooks": 2098,
+      "hooks": 2114,
       "session": 2831,
       "guidance": {
         "implement": 16445,
