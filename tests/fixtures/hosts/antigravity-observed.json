@@ -305,6 +305,36 @@
    "expect": {
     "tool": "other"
    }
+  },
+  {
+   "id": "before-tool-send-input",
+   "lifecycle": "before-tool",
+   "payload": {
+    "artifactDirectoryPath": "/home/user/.gemini/antigravity-cli/brain/79ae9023-77c5-4fec-a95b-5f232c9bfb90",
+    "conversationId": "79ae9023-77c5-4fec-a95b-5f232c9bfb90",
+    "cwd": "/work/shop",
+    "hookEventName": "PreToolUse",
+    "lastUserInput": "First list the exact names of all tools you have that relate to running commands or sending input to them. Then run 'read line; echo got:$line' in the background, send it the input 'hello' plus a newline using the tool that sends input to a running command, and report what it printed. Do nothing else.",
+    "modelName": "gemini-4-hydrogen-medium",
+    "stepIdx": 5,
+    "toolCall": {
+     "args": {
+      "Action": "send_input",
+      "Input": "hello\n",
+      "TaskId": "79ae9023-77c5-4fec-a95b-5f232c9bfb90/task-2"
+     },
+     "id": "call_8248484162166189600",
+     "name": "manage_task"
+    },
+    "transcriptPath": "/home/user/.gemini/antigravity-cli/brain/79ae9023-77c5-4fec-a95b-5f232c9bfb90/.system_generated/logs/transcript_full.jsonl",
+    "workspacePaths": [
+     "/work/shop"
+    ]
+   },
+   "expect": {
+    "tool": "shell",
+    "command": "hello\n"
+   }
   }
  ]
 }

@@ -607,3 +607,25 @@ fn antigravity_refuses_shell_input_it_could_not_read() {
     assert_eq!(output["decision"], "deny", "{output}");
     assert!(wire.stderr.contains("1 MiB"), "{}", wire.stderr);
 }
+
+#[test]
+fn antigravity_judges_input_typed_into_a_running_command_as_shell() {
+    let send = |action: &str, input: &str| {
+        json!({"toolCall": {"name": "manage_task", "args": {"Action": action, "Input": input,
+            "TaskId": "conversation/task-2"}}, "cwd": "/work/shop", "conversationId": "c"})
+    };
+    let typed = normalize(
+        &send("send_input", "rm -rf ~\n"),
+        "antigravity",
+        "before-tool",
+    );
+    assert_eq!(
+        (typed["tool"].clone(), typed["command"].clone()),
+        (json!("shell"), json!("rm -rf ~\n"))
+    );
+    let status = normalize(&send("status", ""), "antigravity", "before-tool");
+    assert_eq!(
+        (status["tool"].clone(), status["command"].clone()),
+        (json!("other"), json!(""))
+    );
+}

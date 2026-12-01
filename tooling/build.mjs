@@ -43,7 +43,7 @@ export function build(repo, target) {
   try {
     const reports = packages.map((item) => ADAPTERS[target].emit(item, packages, stage, path.join(repo, 'hosts')));
     ADAPTERS[target].finish(packages, stage);
-        for (const { manifest } of packages) {
+    for (const { manifest } of packages) {
       const destination = path.join(stage, packageFolder(target), manifest.name);
       const adapter = reports.find(entry => entry.package === manifest.name);
       fs.appendFileSync(path.join(destination, instructionsFile(target)), `\n${setupNotice(adapter.hooks, setupControls(target))}\n`);
@@ -77,7 +77,12 @@ export function build(repo, target) {
           if (parts[0] === 'skills' && parts.length > 1) parts[1] = skillName(item.manifest.name, parts[1], target);
           if (relative === 'capability.json') parts[0] = 'source-capability.json';
           if (relative === 'AGENTS.md') parts[0] = instructionsFile(target);
-          return path.join(stage, packageFolder(target), item.manifest.name, ...parts);
+          const destination = path.join(stage, packageFolder(target), item.manifest.name);
+          // An export without Markdown workflows ships each one only as its skill.
+          if (parts[0] === 'workflows' && parts.length === 2 && !fs.existsSync(path.join(destination, 'workflows'))) {
+            return path.join(destination, 'skills', skillName(item.manifest.name, `workflow-${path.basename(parts[1], '.md')}`, target), 'SKILL.md');
+          }
+          return path.join(destination, ...parts);
         }
         return path.join(stage, path.relative(repo, resolved));
       });

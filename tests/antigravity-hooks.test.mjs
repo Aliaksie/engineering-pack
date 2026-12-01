@@ -47,9 +47,11 @@ test('each package is a native plugin with root hooks and distinct skill names',
       assert.ok(name.startsWith(`${pkg}-`), name);
       for (const [event, handlers] of Object.entries(events)) {
         const grouped = ['PreToolUse', 'PostToolUse'].includes(event);
+        // A shell hook also sees input typed into a running command.
+        if (grouped) assert.deepEqual(handlers.map(handler => handler.matcher),
+          /--scope shell/.test(handlers[0].hooks[0].command) ? ['run_command', 'manage_task'] : ['*'], name);
         for (const handler of handlers) {
           const run = grouped ? handler.hooks[0] : handler;
-          if (grouped) assert.equal(handler.matcher, /--scope shell/.test(run.command) ? 'run_command' : '*', run.command);
           assert.equal(registeredHook(run.command).root, '${PLUGIN_ROOT:-.}');
           assert.ok(!/\bnode\b/.test(run.command), 'hooks need no Node.js');
         }
@@ -72,6 +74,9 @@ test('read-only review refuses publishing in Antigravity format and leaves other
     const allowed = hook(pkg, name, command(dir, 'git status --short'));
     assert.deepEqual([allowed.status, allowed.stdout], [0, ''], `${pkg} ${name}: ${allowed.stderr}`);
   }
+  const typed = hook('craft-review', 'read-only', { ...common(dir),
+    toolCall: { id: 'call-2', name: 'manage_task', args: { Action: 'send_input', Input: 'gh pr comment 1 --body hi\n', TaskId: 'conversation-1/task-2' } } });
+  assert.equal(answer(typed)?.decision, 'deny', typed.stdout + typed.stderr);
   const unread = hook('craft-review', 'read-only', command(dir, `gh pr comment 1 --body ${'x'.repeat(1024 * 1024 + 16)}`));
   assert.equal(unread.status, 0, unread.stderr);
   assert.equal(answer(unread).decision, 'deny');

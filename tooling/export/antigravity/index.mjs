@@ -7,6 +7,8 @@ import { hookArguments, shellHook } from '../launcher.mjs';
 
 // Events whose handlers sit in a `{matcher, hooks}` group; the others list handlers directly.
 const GROUPED = new Set(['PreToolUse', 'PostToolUse']);
+// Tools that reach a shell: a command, and input typed into one already running.
+const SHELL_TOOLS = ['run_command', 'manage_task'];
 
 // Antigravity runs a plugin's hooks from the plugin folder with `PLUGIN_ROOT` set; the variable
 // is not substituted into the command, so the host shell reads it.
@@ -16,7 +18,8 @@ export function hooks(item) {
     const mapping = hookMapping('antigravity', definition);
     if (!mapping) continue;
     const handler = { type: 'command', command: shellHook('${PLUGIN_ROOT:-.}', hookArguments('antigravity', definition, item).join(' ')), timeout: 10 };
-    const handlers = GROUPED.has(mapping.name) ? [{ matcher: definition.tool === 'shell' ? 'run_command' : '*', hooks: [handler] }] : [handler];
+    const handlers = !GROUPED.has(mapping.name) ? [handler]
+      : (definition.tool === 'shell' ? SHELL_TOOLS : ['*']).map(matcher => ({ matcher, hooks: [handler] }));
     named[`${item.manifest.name}-${definition.name}`] = { [mapping.name]: handlers };
   }
   return named;

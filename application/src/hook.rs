@@ -406,6 +406,12 @@ fn normalized(payload: &Value, host: &str, lifecycle: &str) -> (Value, Value) {
         "command": text(&input["command"]).or_else(|| text(&input["cmd"]))
             .or_else(|| text(&input["CommandLine"])).unwrap_or_default(),
     });
+    // Antigravity types into a command it started through `manage_task`: that input reaches a
+    // shell as surely as the command did, so shell policy judges it as one.
+    if name.eq_ignore_ascii_case("manage_task") && input["Action"] == "send_input" {
+        event["tool"] = json!("shell");
+        event["command"] = json!(text(&input["Input"]).unwrap_or_default());
+    }
     if let Some(file) = text(&input["file_path"])
         .or_else(|| text(&input["path"]))
         .or_else(|| text(&input["Path"]))
