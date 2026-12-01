@@ -196,5 +196,11 @@ mod launcher_tests {
             "run `'/p q/bin/craft' check --stage commit`; `craft` alone and craft-delivery:plan stay"
         );
         assert_eq!(named_by(text, "craft"), text);
+        // A quoted Windows path is put in literally; the caller encodes the text afterwards.
+        let windows = r#""C:\Program Files\craft\bin\craft.cmd""#;
+        assert_eq!(
+            named_by("`craft task-start --ready`", windows),
+            format!("`{windows} task-start --ready`")
+        );
     }
 }

@@ -146,6 +146,7 @@ pub(super) fn session_view(status: &Value) -> String {
     }
     let check = &status["lastCheck"];
     if check.is_object() {
+        let changed = format!("tree changed since, run {} check again", crate::craft());
         lines.push(format!(
             "Checks: {} at {} ({} run, {} passed, {} skipped, {} left) {}; {}",
             shown(&check["result"]),
@@ -157,7 +158,7 @@ pub(super) fn session_view(status: &Value) -> String {
             shown(&check["at"]),
             match check["current"].as_bool() {
                 Some(true) => "tree unchanged since",
-                Some(false) => "tree changed since, run craft check again",
+                Some(false) => changed.as_str(),
                 None => "tree not fingerprinted",
             }
         ));

@@ -1363,6 +1363,59 @@ fn commands_the_model_runs_name_the_packages_own_launcher() {
         "{next}"
     );
     assert!(!next.contains("`craft "), "{next}");
+
+    // Open questions: the decision is taken again with the same command, by the launcher.
+    let asked = launched_run(
+        &bundle,
+        &repo,
+        &[
+            "ticket",
+            "--work",
+            "pricing",
+            "--criteria",
+            "unclear",
+            "--questions",
+            "2",
+            "--json",
+        ],
+        "",
+    );
+    let asked: Value = serde_json::from_str(&asked).unwrap();
+    let next = asked["next"].as_str().unwrap();
+    assert!(next.contains(&format!("`{launcher} ticket`")), "{next}");
+    assert!(!next.contains("`craft"), "{next}");
+
+    // A refusal names the command that clears it by the launcher too.
+    let refused = launched_fail(
+        &bundle,
+        &repo,
+        &[
+            "ticket",
+            "--work",
+            "pricing",
+            "--approve",
+            "--session",
+            "S9",
+        ],
+    );
+    assert!(
+        refused.contains(&format!("`{launcher} ticket")),
+        "{refused}"
+    );
+    assert!(!refused.contains("`craft "), "{refused}");
+}
+
+/// The stderr of a `craft <args>` the launcher starts that fails as invalid input.
+fn launched_fail(bundle: &std::path::Path, repo: &Repo, args: &[&str]) -> String {
+    let output = std::process::Command::new(env!("CARGO_BIN_EXE_craft"))
+        .args(args)
+        .current_dir(repo.path())
+        .env("CRAFT_PACKAGE_ROOT", bundle)
+        .env("CRAFT_EVIDENCE_WARM", "0")
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(2), "{output:?}");
+    String::from_utf8_lossy(&output.stderr).into_owned()
 }
 
 /// Antigravity starts the session and each model call with an injected message: the launcher
