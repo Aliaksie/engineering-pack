@@ -47,6 +47,9 @@ export function renderText(text, packages, platform) {
 
 // Rebase actual Markdown links when native skill names change. Logical prose references
 // and filesystem references are different concerns.
+// The repository files a release tag names; links to them stay valid wherever an export lands.
+export const releaseSource = version => `https://github.com/Aliaksie/engineering-pack/blob/v${version}`;
+
 export function rewriteLinks(text, sourceFile, targetFile, mapTarget, paths = path) {
   return text.replace(/\]\(([^)\s]+)\)/g, (match, href) => {
     if (/^(?:[a-z]+:|#)/i.test(href)) return match;

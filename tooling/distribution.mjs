@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from './build.mjs';
-import { copy, rewriteLinks, write, writeJson } from './export/export.mjs';
+import { copy, releaseSource, rewriteLinks, write, writeJson } from './export/export.mjs';
 import { files } from './lib/capabilities.mjs';
 import { validateMarketplace } from './validate-marketplace.mjs';
 import { packVersion } from './version.mjs';
@@ -47,7 +47,7 @@ export function assembleDistribution(repo) {
     // without assuming that the rest of the marketplace was installed alongside it.
     // Stable promotes these bytes unchanged, so links pin the release tag rather than a
     // channel branch. The tag names a source revision, so adapter copies map to their source.
-    const source = `https://github.com/Aliaksie/engineering-pack/blob/v${version}`;
+    const source = releaseSource(version);
     // Antigravity installs each plugin from its folder; it has no local marketplace.
     const antigravity = fs.readdirSync(path.join(stage, 'antigravity/plugins')).map(name => `./antigravity/plugins/${name}`);
     for (const directory of [...claude.plugins.map(plugin => plugin.source), ...codex.plugins.map(plugin => plugin.source.path), ...antigravity]) {

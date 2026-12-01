@@ -27,7 +27,7 @@ export function workspace(platform) {
       }
       writeJson(output, HOSTS[platform].config, platform === 'gemini' ? { hooks: events } : { version: 1, hooks: events });
       if (platform === 'gemini') write(output, 'GEMINI.md', 'Read [AGENTS.md](AGENTS.md) for the shared capability index.\n');
-      if (platform === 'copilot') write(output, '.github/copilot-instructions.md', 'Read [AGENTS.md](../AGENTS.md) for the shared capability index.\n');
+      if (platform === 'copilot') write(output, '.github/copilot-instructions.md', 'Read `AGENTS.md` at the repository root for the shared capability index.\n');
     }
   };
 }
