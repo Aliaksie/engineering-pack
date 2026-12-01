@@ -7,6 +7,9 @@
   host or only read release notes, which features worked, and a link to the evidence. Hosts
   with no recorded run, including Cursor, Gemini CLI and JetBrains, say so, and every host
   states why no minimum version is declared.
+- `craft doctor` and the session-start notice no longer say that `codex exec` prints `Failed`
+  for every Craft hook it skips: it does so for a hook whose approval no longer matches the
+  plugin, and skips a hook never approved, as after a first install, without a word.
 - OpenCode can use Craft's skills: add the distribution clone's `skills` folder to `skills` in
   `opencode.json`. OpenCode lists every package's skills under package-prefixed names, and a
   skill runs its package's bundled `craft` from the clone. There are no OpenCode hooks. A
