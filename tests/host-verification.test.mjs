@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { BEGIN, CAPABILITIES, DOC, END, RECORDS, render, splice, validate } from '../tooling/host-verification.mjs';
+import { BEGIN, CAPABILITIES, DOC, END, RECORDS, render, splice, update, validate } from '../tooling/host-verification.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const read = file => fs.readFileSync(new URL(file, `file://${root}`), 'utf8');
@@ -65,4 +65,25 @@ test('checks for a release after the pack version are marked as not yet released
 test('a guide without markers is refused rather than rewritten', () => {
   assert.throws(() => splice('# Installation\n', render(data(), version)), /no verified-hosts markers/);
   assert.equal(splice(`a\n${BEGIN}\nold\n${END}\nb`, 'new'), 'a\nnew\nb');
+});
+
+test('a record without features is reported instead of failing the render', () => {
+  const records = data();
+  delete records.records[0].features;
+  assert.match(validate(records, adapters).join('\n'), /records\[0\]: features must be an object/);
+});
+
+test('only host sessions count as builds run, and builds with a suffix still sort', () => {
+  const records = data();
+  records.records.push({ ...records.records[0], host: 'cursor', build: '2.0.1', check: 'bundled-command' },
+    { ...records.records[0], host: 'claude', build: '2.1.400-beta' }, { ...records.records[0], host: 'claude', build: '2.1.9' });
+  const section = render(records, version);
+  assert.match(section, /\| Cursor \|[^\n]*\| No recorded host run \|/);
+  assert.match(section, /\| Claude Code \| [^|]+ \| [^|]+ \| 2\.1\.9, 2\.1\.319, 2\.1\.325, 2\.1\.333, 2\.1\.400-beta \|/);
+});
+
+test('regenerating keeps a CRLF guide in CRLF', () => {
+  const doc = `a\r\n${BEGIN}\r\nold\r\n${END}\r\nb\r\n`;
+  assert.equal(update(doc, 'one\ntwo'), 'a\r\none\r\ntwo\r\nb\r\n');
+  assert.equal(update('a\n' + BEGIN + END + '\n', 'x'), 'a\nx\n');
 });

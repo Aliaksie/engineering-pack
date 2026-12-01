@@ -233,35 +233,35 @@ observed.
 
 | Date | Host build | Craft revision | Installed from | Check | Result | Evidence |
 |---|---|---|---|---|---|---|
-| 2026-12-01 | Antigravity CLI 1.5.16 | `8bc6209` | Plugins from a local distribution build | Host session | worked: Prompt routing, Model runs craft | [link](https://github.com/Aliaksie/engineering-pack/pull/233) |
-| 2026-12-01 | Antigravity CLI 1.5.16 | `18a1999` | agy plugin install from the exported plugin folders | Host session | worked: Installs, Session context, Prompt routing, Safety policy. failed: Model runs craft. not delivered: Standards at an edit, Subagent standards. The model ran a bare craft, which no host puts on PATH; fixed by #233. Not run on Windows. | [link](https://github.com/Aliaksie/engineering-pack/pull/225) |
-| 2026-12-01 | Claude Code 2.1.333 (macOS) | `8bc6209` | Plugins loaded with --plugin-dir from a local distribution build, claude -p | Host session | worked: Session context, Prompt routing, Standards at an edit, Safety policy, Model runs craft. unverified: Turn-end review. The policy refused a recursive delete outside the project both as an ordinary tool call and as a skill's inline command, which Claude Code hands to the model to run through the Bash tool; a .env read was asked about. The turn-end review had nothing to say. | [link](https://github.com/Aliaksie/engineering-pack/pull/234) |
-| 2026-12-01 | Claude Code 2.1.333 (macOS) | `8bc6209` | Same plugins with the bundled runtime removed, claude -p | Host session | worked: Session context, Safety policy. unverified: Prompt routing, Standards at an edit, Turn-end review. Degraded: each package said once that it was inactive and craft-review denied every shell command, including the tests. Routing, standards, recorded test runs, the turn-end review and telemetry could not be observed. | [link](https://github.com/Aliaksie/engineering-pack/pull/234) |
-| 2026-12-01 | Claude Code 2.1.333 (macOS) | `8bc6209` | Same plugins, claude -p --no-session-persistence | Host session | worked: Session context, Prompt routing, Standards at an edit, Model runs craft. Degraded: no transcript on disk. Craft reads none, so its hooks and commands were unaffected; session resume and context restored after compaction could not be checked. | [link](https://github.com/Aliaksie/engineering-pack/pull/234) |
-| 2026-12-01 | Codex CLI 0.172.0 (macOS) | `8bc6209` | Marketplace added from a local distribution build into a separate CODEX_HOME, codex exec | Host session | worked: Installs, Skills, Model runs craft. unverified: Session context, Safety policy. The hooks were never approved, so Codex skipped them without printing Failed; craft doctor named the session that ran no Craft hook. | [link](https://github.com/Aliaksie/engineering-pack/pull/234) |
-| 2026-12-01 | Copilot CLI 1.0.118 (macOS) | `8bc6209` | Project overlay with the native runtime, copilot --trust-folder -p | Host session | worked: Session context, Skills, Model runs craft. unverified: Prompt routing, Safety policy, Turn-end review. Hooks ran at session start, before and after every tool and at turn end. Copilot's own path permission stopped the delete before Craft's policy saw it. | [link](https://github.com/Aliaksie/engineering-pack/pull/234) |
-| 2026-12-01 | Copilot CLI 1.0.118 | `8bc6209` | Project overlay with the native runtime | Host session | worked: Skills, Model runs craft | [link](https://github.com/Aliaksie/engineering-pack/pull/233) |
-| 2026-12-01 | OpenCode 2.4.3 (macOS) | `8bc6209` | Local distribution build, skills folder in opencode.json | Host session | worked: Skills. unverified: Model runs craft. The skill names the bundled craft path; on a 4-file fixture the model searched with grep instead. | [link](https://github.com/Aliaksie/engineering-pack/pull/233) |
-| 2026-12-01 | OpenCode 2.4.3 (macOS) | `796315e` | distribution-next, skills folder in opencode.json | Host session | worked: Installs, Skills, Model runs craft | [link](https://github.com/Aliaksie/engineering-pack/pull/232) |
+| 2026-12-01 | Antigravity CLI 1.5.16 | `8bc6209` | Plugins from a local distribution build | Host session | Worked: Prompt routing, Model runs craft | [link](https://github.com/Aliaksie/engineering-pack/pull/233) |
+| 2026-12-01 | Antigravity CLI 1.5.16 | `18a1999` | agy plugin install from the exported plugin folders | Host session | Worked: Installs, Session context, Prompt routing, Safety policy. Failed: Model runs craft. Not delivered: Standards at an edit, Subagent standards. The model ran a bare craft, which no host puts on PATH; fixed by #233. Not run on Windows. | [link](https://github.com/Aliaksie/engineering-pack/pull/225) |
+| 2026-12-01 | Claude Code 2.1.333 (macOS) | `8bc6209` | Plugins loaded with --plugin-dir from a local distribution build, claude -p | Host session | Worked: Session context, Prompt routing, Standards at an edit, Safety policy, Model runs craft. Unverified: Turn-end review. The policy refused a recursive delete outside the project both as an ordinary tool call and as a skill's inline command, which Claude Code hands to the model to run through the Bash tool; a .env read was asked about. The turn-end review had nothing to say. | [link](https://github.com/Aliaksie/engineering-pack/pull/234) |
+| 2026-12-01 | Claude Code 2.1.333 (macOS) | `8bc6209` | Same plugins with the bundled runtime removed, claude -p | Host session | Worked: Session context, Safety policy. Unverified: Prompt routing, Standards at an edit, Turn-end review. Degraded: each package said once that it was inactive and craft-review denied every shell command, including the tests. Routing, standards, recorded test runs, the turn-end review and telemetry could not be observed. | [link](https://github.com/Aliaksie/engineering-pack/pull/234) |
+| 2026-12-01 | Claude Code 2.1.333 (macOS) | `8bc6209` | Same plugins, claude -p --no-session-persistence | Host session | Worked: Session context, Prompt routing, Standards at an edit, Model runs craft. Degraded: no transcript on disk. Craft reads none, so its hooks and commands were unaffected; session resume and context restored after compaction could not be checked. | [link](https://github.com/Aliaksie/engineering-pack/pull/234) |
+| 2026-12-01 | Codex CLI 0.172.0 (macOS) | `8bc6209` | Marketplace added from a local distribution build into a separate CODEX_HOME, codex exec | Host session | Worked: Installs, Skills, Model runs craft. Unverified: Session context, Safety policy. The hooks were never approved, so Codex skipped them without printing Failed; craft doctor named the session that ran no Craft hook. | [link](https://github.com/Aliaksie/engineering-pack/pull/234) |
+| 2026-12-01 | Copilot CLI 1.0.118 (macOS) | `8bc6209` | Project overlay with the native runtime, copilot --trust-folder -p | Host session | Worked: Session context, Skills, Model runs craft. Unverified: Prompt routing, Safety policy, Turn-end review. Hooks ran at session start, before and after every tool and at turn end. Copilot's own path permission stopped the delete before Craft's policy saw it. | [link](https://github.com/Aliaksie/engineering-pack/pull/234) |
+| 2026-12-01 | Copilot CLI 1.0.118 | `8bc6209` | Project overlay with the native runtime | Host session | Worked: Skills, Model runs craft | [link](https://github.com/Aliaksie/engineering-pack/pull/233) |
+| 2026-12-01 | OpenCode 2.4.3 (macOS) | `8bc6209` | Local distribution build, skills folder in opencode.json | Host session | Worked: Skills. Unverified: Model runs craft. The skill names the bundled craft path; on a 4-file fixture the model searched with grep instead. | [link](https://github.com/Aliaksie/engineering-pack/pull/233) |
+| 2026-12-01 | OpenCode 2.4.3 (macOS) | `796315e` | distribution-next, skills folder in opencode.json | Host session | Worked: Installs, Skills, Model runs craft | [link](https://github.com/Aliaksie/engineering-pack/pull/232) |
 
 #### Craft 0.0.9
 
 | Date | Host build | Craft revision | Installed from | Check | Result | Evidence |
 |---|---|---|---|---|---|---|
-| 2026-11-26 | Codex CLI 0.172.0 | `e1b3598` | Installed plugins with matching hook approvals, codex exec | Host session | worked: Session context. Interactive session not checked. | [link](https://github.com/Aliaksie/engineering-pack/pull/212) |
+| 2026-11-26 | Codex CLI 0.172.0 | `e1b3598` | Installed plugins with matching hook approvals, codex exec | Host session | Worked: Session context. Interactive session not checked. | [link](https://github.com/Aliaksie/engineering-pack/pull/212) |
 
 #### Craft 0.0.8
 
 | Date | Host build | Craft revision | Installed from | Check | Result | Evidence |
 |---|---|---|---|---|---|---|
-| 2026-11-24 | Antigravity CLI 1.5.16 | `c46d5ab` | agy plugin install from the Claude plugin folders of a distribution clone | Host session | worked: Installs, Skills. Skills only: native Antigravity hooks were added after this release. | [link](https://github.com/Aliaksie/engineering-pack/pull/203) |
+| 2026-11-24 | Antigravity CLI 1.5.16 | `c46d5ab` | agy plugin install from the Claude plugin folders of a distribution clone | Host session | Worked: Installs, Skills. Skills only: native Antigravity hooks were added after this release. | [link](https://github.com/Aliaksie/engineering-pack/pull/203) |
 
 #### Craft 0.0.7
 
 | Date | Host build | Craft revision | Installed from | Check | Result | Evidence |
 |---|---|---|---|---|---|---|
-| 2026-11-16 | Claude Code 2.1.325 | `c86cef1` | distribution-next candidate, claude -p | Host session | worked: Prompt routing, Safety policy, Turn-end review. Headless: shows what the model received, not the prompts a person sees. | [link](https://github.com/Aliaksie/engineering-pack/pull/122) |
-| 2026-11-16 | Codex CLI 0.169 | `c86cef1` | distribution-next candidate, codex exec | Host session | worked: Prompt routing, Safety policy, Turn-end review. Headless: shows what the model received, not the prompts a person sees. | [link](https://github.com/Aliaksie/engineering-pack/pull/122) |
+| 2026-11-16 | Claude Code 2.1.325 | `c86cef1` | distribution-next candidate, claude -p | Host session | Worked: Prompt routing, Safety policy, Turn-end review. Headless: shows what the model received, not the prompts a person sees. | [link](https://github.com/Aliaksie/engineering-pack/pull/122) |
+| 2026-11-16 | Codex CLI 0.169 | `c86cef1` | distribution-next candidate, codex exec | Host session | Worked: Prompt routing, Safety policy, Turn-end review. Headless: shows what the model received, not the prompts a person sees. | [link](https://github.com/Aliaksie/engineering-pack/pull/122) |
 
 #### Craft 0.0.6
 
@@ -276,8 +276,15 @@ observed.
 
 | Date | Host build | Craft revision | Installed from | Check | Result | Evidence |
 |---|---|---|---|---|---|---|
-| 2026-11-09 | Claude Code 2.1.319 | `14e28b3` | Plugins from a local build | Host session | worked: Subagent standards | [link](https://github.com/Aliaksie/engineering-pack/pull/71) |
-| 2026-11-09 | Codex CLI 0.166.0 | `14e28b3` | Plugins from a local build | Host session | worked: Subagent standards | [link](https://github.com/Aliaksie/engineering-pack/pull/71) |
+| 2026-11-09 | Claude Code 2.1.319 | `14e28b3` | Plugins from a local build | Host session | Worked: Subagent standards | [link](https://github.com/Aliaksie/engineering-pack/pull/71) |
+| 2026-11-09 | Codex CLI 0.166.0 | `14e28b3` | Plugins from a local build | Host session | Worked: Subagent standards | [link](https://github.com/Aliaksie/engineering-pack/pull/71) |
+
+#### Craft 0.0.4
+
+| Date | Host build | Craft revision | Installed from | Check | Result | Evidence |
+|---|---|---|---|---|---|---|
+| 2026-11-05 | Claude Code 2.1.299 | `6193ca1` | None | Release notes reviewed | A plugin hook that cannot start or answer now refuses the action; Craft's launcher still answers without a runtime. | [link](https://github.com/Aliaksie/engineering-pack/pull/60) |
+| 2026-11-05 | Codex CLI 0.164.0 | `6193ca1` | None | Release notes reviewed | Hook approval is bound to plugin content, so each Craft update needs trust again; from 0.150 an untrusted project loads no AGENTS.md. | [link](https://github.com/Aliaksie/engineering-pack/pull/60) |
 
 <!-- verified-hosts:end -->
 

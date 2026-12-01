@@ -60,7 +60,9 @@ export function validate(data, adapters) {
     if (!text(record.route)) problems.push(`${at}: route is required`);
     if (!CHECKS[record.check]) problems.push(`${at}: check must be one of ${Object.keys(CHECKS).join(', ')}`);
     if (record.os !== null && !text(record.os)) problems.push(`${at}: os must be a name or null`);
-    for (const [feature, result] of Object.entries(record.features ?? {})) {
+    const observed = record.features;
+    if (!observed || typeof observed !== 'object' || Array.isArray(observed)) problems.push(`${at}: features must be an object, empty for a release-notes review`);
+    for (const [feature, result] of Object.entries(observed ?? {})) {
       if (!features[feature]) problems.push(`${at}: unknown feature ${feature}`);
       if (!RESULTS[result]) problems.push(`${at}: ${feature} result must be one of ${Object.keys(RESULTS).join(', ')}`);
     }
@@ -73,20 +75,26 @@ export function validate(data, adapters) {
 
 const cell = value => String(value).replaceAll('|', '\\|').replaceAll('\n', ' ');
 
+// Dotted builds compare by each part's leading number (`400-beta` as 400), then as text; a
+// build that does not start with a number (a surface name for an unversioned service) sorts
+// after numbered ones, by text.
 function compareVersions(a, b) {
-  const left = a.split(/[.-]/).map(Number);
-  const right = b.split(/[.-]/).map(Number);
+  const left = a.split('.').map(part => parseInt(part, 10));
+  const right = b.split('.').map(part => parseInt(part, 10));
+  if (Number.isNaN(left[0]) || Number.isNaN(right[0]))
+    return Number.isNaN(left[0]) - Number.isNaN(right[0]) || a.localeCompare(b);
   for (let i = 0; i < Math.max(left.length, right.length); i += 1) {
-    const difference = (left[i] ?? 0) - (right[i] ?? 0);
+    const difference = (Number.isNaN(left[i]) ? 0 : left[i] ?? 0) - (Number.isNaN(right[i]) ? 0 : right[i] ?? 0);
     if (difference) return difference;
   }
-  return 0;
+  return a.localeCompare(b);
 }
 
 function outcome(record, features) {
   const groups = Object.keys(RESULTS).map(result => {
     const names = Object.entries(record.features).filter(([, value]) => value === result).map(([name]) => features[name]);
-    return names.length ? `${RESULTS[result]}: ${names.join(', ')}` : '';
+    const label = RESULTS[result];
+    return names.length ? `${label[0].toUpperCase()}${label.slice(1)}: ${names.join(', ')}` : '';
   }).filter(Boolean);
   if (record.note) groups.push(record.note);
   return groups.join('. ').replace(/\.\./g, '.') || '—';
@@ -94,7 +102,7 @@ function outcome(record, features) {
 
 // `version` is the pack version; checks recorded for a later release ran on its candidate.
 export function render(data, version) {
-  const sessions = data.records.filter(record => record.check !== 'release-notes');
+  const sessions = data.records.filter(record => record.check === 'host-session');
   const summary = Object.entries(data.hosts).map(([id, host]) => {
     const own = sessions.filter(record => record.host === id);
     const builds = [...new Set(own.map(record => record.build))].sort(compareVersions);
@@ -140,6 +148,13 @@ export function render(data, version) {
   ].join('\n');
 }
 
+// The guide with its section replaced, keeping the file's line endings.
+export function update(doc, section) {
+  const crlf = doc.includes('\r\n');
+  const next = splice(doc.replace(/\r\n/g, '\n'), section);
+  return crlf ? next.replace(/\n/g, '\r\n') : next;
+}
+
 export function splice(doc, section) {
   const start = doc.indexOf(BEGIN);
   const end = doc.indexOf(END);
@@ -157,9 +172,9 @@ function main(argv) {
     return;
   }
   const target = path.join(repository, DOC);
-  const current = fs.readFileSync(target, 'utf8').replace(/\r\n/g, '\n');
+  const current = fs.readFileSync(target, 'utf8');
   const { version } = JSON.parse(fs.readFileSync(path.join(repository, 'package.json'), 'utf8'));
-  const expected = splice(current, render(data, version));
+  const expected = update(current, render(data, version));
   if (argv.includes('--check')) {
     if (current !== expected) {
       console.error(`${DOC} is out of date; run npm run docs:hosts`);
@@ -167,7 +182,7 @@ function main(argv) {
     }
     return;
   }
-  fs.writeFileSync(target, expected);
+  if (current !== expected) fs.writeFileSync(target, expected);
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main(process.argv.slice(2));

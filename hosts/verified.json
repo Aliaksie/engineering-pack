@@ -204,6 +204,18 @@
       "craft": { "release": "0.0.5", "revision": "14e28b3" }, "route": "Plugins from a local build",
       "check": "host-session", "features": { "subagent": "worked" },
       "evidence": "https://github.com/Aliaksie/engineering-pack/pull/71"
+    },
+    {
+      "host": "claude", "build": "2.1.299", "os": null, "date": "2026-11-05",
+      "craft": { "release": "0.0.4", "revision": "6193ca1" }, "route": "None",
+      "check": "release-notes", "features": {}, "note": "A plugin hook that cannot start or answer now refuses the action; Craft's launcher still answers without a runtime.",
+      "evidence": "https://github.com/Aliaksie/engineering-pack/pull/60"
+    },
+    {
+      "host": "codex", "build": "0.164.0", "os": null, "date": "2026-11-05",
+      "craft": { "release": "0.0.4", "revision": "6193ca1" }, "route": "None",
+      "check": "release-notes", "features": {}, "note": "Hook approval is bound to plugin content, so each Craft update needs trust again; from 0.150 an untrusted project loads no AGENTS.md.",
+      "evidence": "https://github.com/Aliaksie/engineering-pack/pull/60"
     }
   ]
 }
