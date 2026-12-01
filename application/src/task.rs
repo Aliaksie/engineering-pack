@@ -229,7 +229,8 @@ pub fn start(
         .is_some_and(|criteria| !criteria.is_empty())
     {
         result["views"] = json!(format!(
-            "craft acceptance-view --view qa|product|architecture --session {name}"
+            "{} acceptance-view --view qa|product|architecture --session {name}",
+            crate::craft()
         ));
     }
     for (key, value) in [

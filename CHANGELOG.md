@@ -19,6 +19,12 @@
   commands. Before, a host without hooks such as OpenCode was told only `<package-root>`, and the
   intake told the model to run `craft`, which no host puts on `PATH`, so Antigravity could not
   run it.
+- Every Craft command the model is told to run names the package's bundled `craft` by its path
+  when Craft runs from an installed package: plan, task, check and approval steps, a held
+  commit's reason, the next ready task and delegated task starts, not only the ticket and work
+  intake. Before, these said `craft`, which ran only while the model still had the session's
+  first message naming the launcher. The configure-service skill names the bundled `craft` for
+  `service-setup` instead of a bare `craft`.
 - The Cursor, Copilot, Gemini CLI, JetBrains and AGENTS overlays no longer ship Craft's `docs/`
   and `schemas/` folders; their links to them name the release on GitHub. Merged into a project,
   those folders read as the project's own: Craft's ADRs appeared in `craft locate --decisions`,

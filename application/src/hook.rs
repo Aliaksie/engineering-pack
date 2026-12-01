@@ -759,6 +759,11 @@ fn pieces(result: &Value, host: &str) -> Vec<Piece> {
     if let Some(offer) = result.get("work") {
         push(WORK, 1, work_line(offer));
     }
+    for piece in &mut pieces {
+        if let std::borrow::Cow::Owned(text) = crate::launched(&piece.text) {
+            piece.text = text;
+        }
+    }
     pieces
 }
 
@@ -956,7 +961,7 @@ pub(crate) fn shaped(result: &Value, host: &str, lifecycle: &str) -> Shaped {
         let piece = Piece {
             name: "stop review",
             rank: 0,
-            text: stop_line(summary),
+            text: crate::launched(&stop_line(summary)).into_owned(),
         };
         shaped.stop = Some(budget::fit(vec![piece], ceiling(host)).text);
     }
@@ -1002,7 +1007,11 @@ fn serialize(result: &Value, host: &str, lifecycle: &str) -> Wire {
         return empty;
     };
     let denied = result["decision"] == "deny" && mapping["deny"] == true;
-    let reason = &result["reason"];
+    // A refusal names the command that clears it; the reason is text, so the launcher is
+    // named before it is encoded.
+    let reason = &result["reason"]
+        .as_str()
+        .map_or(Value::Null, |reason| json!(crate::launched(reason)));
     let Shaped { context, stop, .. } = shaped(result, host, lifecycle);
     // Claude and Antigravity can hand a tool call to the user instead of refusing it: a secret
     // read waits for the person, who sees why; the model cannot approve it. Antigravity's
