@@ -5,6 +5,8 @@ description: Choose task-relevant modules, guidance and execution roles using pr
 
 # Resolve scope before loading context
 
+`<package-root>`: `../..` is the package root, relative to this skill's directory (`bin\craft.cmd` on Windows).
+
 When a task crosses boundaries or the next skill is unclear, ask the deterministic router:
 
 ```text

@@ -6,6 +6,11 @@
   `opencode.json`. OpenCode lists every package's skills under package-prefixed names, and a
   skill runs its package's bundled `craft` from the clone. There are no OpenCode hooks. A
   project skill with the same ID as a Craft skill does not replace it.
+- Skills that run Craft say where the package's bundled `craft` is relative to the skill
+  folder, and hooks name it by its path at session start and in the ticket and work intake
+  commands. Before, a host without hooks such as OpenCode was told only `<package-root>`, and the
+  intake told the model to run `craft`, which no host puts on `PATH`, so Antigravity could not
+  run it.
 - `craft locate --callers` in JavaScript, TypeScript, Python and Go also finds a function passed
   or stored as a value by its bare name, such as `items.map(parseOrder)`, `sorted(xs, key=rank)`
   or `sort.Slice(xs, less)`. The name must be declared as a function or method, or imported by

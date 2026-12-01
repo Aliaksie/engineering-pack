@@ -13,7 +13,8 @@ macro_rules! hook_template {
     };
 }
 
-hook_template!(SESSION, "session", ["identity"]);
+hook_template!(SESSION, "session", ["identity", "launcher"]);
+hook_template!(LAUNCHER, "launcher", ["launcher"]);
 hook_template!(HANDOFF, "handoff", ["handoff"]);
 hook_template!(PLANNING, "planning", ["planning"]);
 hook_template!(PLANS, "plans", ["plans"]);
@@ -41,6 +42,7 @@ pub fn templates() -> Vec<&'static Template> {
     let mut all = craft_engine::text::templates();
     all.extend([
         &SESSION,
+        &LAUNCHER,
         &HANDOFF,
         &PLANNING,
         &PLANS,

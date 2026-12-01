@@ -1230,3 +1230,69 @@ fn the_document_a_request_that_changes_no_code_writes_is_offered_no_delivery_cho
     let edit = before("claude", &repo, "Edit", file(&repo, "engine/a.rs"));
     assert!(edit.contains("Craft work intake"), "{edit}");
 }
+
+/// `craft hook claude <lifecycle>` for the delivery package, run from the package at `bundle`
+/// as its launcher starts it: no host puts that package's `craft` on PATH.
+fn launched(bundle: &std::path::Path, lifecycle: &str, repo: &Repo, extra: Value) -> String {
+    use std::io::Write;
+    let mut payload = json!({"session_id": "S1", "cwd": repo.path()});
+    for (key, value) in extra.as_object().unwrap() {
+        payload[key] = value.clone();
+    }
+    let mut child = std::process::Command::new(env!("CARGO_BIN_EXE_craft"))
+        .args(["hook", "claude", lifecycle])
+        .args(["--package", "craft-delivery", "--handler", "deliver"])
+        .env("CRAFT_PACKAGE_ROOT", bundle)
+        .env("CRAFT_EVIDENCE_WARM", "0")
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(payload.to_string().as_bytes())
+        .unwrap();
+    let output = child.wait_with_output().unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    if stdout.is_empty() {
+        return String::new();
+    }
+    context(&serde_json::from_str(&stdout).unwrap())
+}
+
+#[test]
+fn commands_the_model_runs_name_the_packages_own_launcher() {
+    let repo = Repo::new("ticket-launcher", &[(".craft/project.json", PROJECT)]);
+    let bundle = std::path::Path::new(repo.path()).join("home/plugins/craft delivery");
+    std::fs::create_dir_all(bundle.join("bin")).unwrap();
+    std::fs::write(bundle.join("bin/craft"), "#!/bin/sh\n").unwrap();
+    let launcher = std::fs::canonicalize(bundle.join("bin/craft")).unwrap();
+    let launcher = launcher.to_str().unwrap();
+
+    let started = launched(
+        &bundle,
+        "session-start",
+        &repo,
+        json!({"source": "startup"}),
+    );
+    assert!(started.contains(&format!("as `'{launcher}'`")), "{started}");
+    let said = launched(
+        &bundle,
+        "before-prompt",
+        &repo,
+        json!({"prompt": format!("let's implement {ISSUE}"), "hook_event_name": "UserPromptSubmit"}),
+    );
+    // One shell word, though the path holds a space.
+    assert!(
+        said.contains(&format!("`'{launcher}' ticket --ticket {ISSUE} --criteria")),
+        "{said}"
+    );
+}

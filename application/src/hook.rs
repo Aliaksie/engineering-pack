@@ -676,11 +676,14 @@ pub(crate) const WORK: &str = "work intake";
 /// piece of its own, so a long list never costs the identity.
 fn session_pieces(session: &Value, pieces: &mut Vec<Piece>) {
     let identity = json!({"id": session["id"], "task": session["task"]});
+    let craft = session["craft"].as_str().map_or(String::new(), |launcher| {
+        text::LAUNCHER.render(&[("launcher", launcher)])
+    });
     let mut push = |name, rank, text| pieces.push(Piece { name, rank, text });
     push(
         "session identity",
         0,
-        text::SESSION.render(&[("identity", &identity.to_string())]),
+        text::SESSION.render(&[("identity", &identity.to_string()), ("launcher", &craft)]),
     );
     if let Some(handoff) = session.get("handoff") {
         push(

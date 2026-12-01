@@ -43,6 +43,32 @@ mod workers;
 /// Set by the package launcher: the root of the installed package this executable serves.
 pub(crate) const PACKAGE_ROOT: &str = "CRAFT_PACKAGE_ROOT";
 
+/// The installed package's `bin/craft` launcher, by its physical path, when this executable
+/// was started through one; `None` in a source checkout or a bare build.
+pub(crate) fn package_launcher() -> Option<std::path::PathBuf> {
+    let root = std::env::var_os(PACKAGE_ROOT).filter(|root| !root.is_empty())?;
+    craft_platform::state::physical(&std::path::Path::new(&root).join("bin/craft")).ok()
+}
+
+/// How text the model runs names Craft: the package launcher as one shell word, since no
+/// host puts it on `PATH`, else `craft`.
+pub(crate) fn craft_command() -> String {
+    match package_launcher()
+        .as_deref()
+        .and_then(std::path::Path::to_str)
+    {
+        Some(path)
+            if path
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || "/._-+:@".contains(c)) =>
+        {
+            path.to_owned()
+        }
+        Some(path) => craft_engine::checks::gates::quote(path),
+        None => "craft".to_owned(),
+    }
+}
+
 /// What one `craft` invocation writes and exits with.
 pub struct Outcome {
     pub exit_code: i32,

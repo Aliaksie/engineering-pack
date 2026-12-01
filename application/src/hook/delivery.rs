@@ -257,7 +257,8 @@ pub fn run(event: &Event, recorder: &mut Recorder, hook: &Operation) -> Result<V
                 "read": crate::ticket::read_with(&settings, &reference).unwrap_or_default()});
         } else {
             let mut command = format!(
-                "craft ticket --ticket {reference} --criteria clear|unclear|missing --questions <n> [--label <name>]... [--path <file>]... [--affects schema|config|state|hooks|api]... --host {}",
+                "{} ticket --ticket {reference} --criteria clear|unclear|missing --questions <n> [--label <name>]... [--path <file>]... [--affects schema|config|state|hooks|api]... --host {}",
+                crate::craft_command(),
                 event.host
             );
             if let Some(session) = session {
@@ -292,7 +293,8 @@ pub fn run(event: &Event, recorder: &mut Recorder, hook: &Operation) -> Result<V
         {
             Ok(true) => {
                 decision["work"] = json!({"command": format!(
-                    "craft ticket --work <name> --criteria clear|unclear|missing --questions <n> --path <file>... --host {} --session {session}",
+                    "{} ticket --work <name> --criteria clear|unclear|missing --questions <n> --path <file> [--path <file>]... --host {} --session {session}",
+                    crate::craft_command(),
                     event.host
                 )});
             }
@@ -953,6 +955,9 @@ fn decide(
                 Ok(_) => {}
                 Err(_) => recorder.report("state", "STATE_UNAVAILABLE", Map::new(), hook),
             }
+        }
+        if crate::package_launcher().is_some() {
+            identity["craft"] = json!(crate::craft_command());
         }
         decision["session"] = identity;
     }
