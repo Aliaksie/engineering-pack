@@ -9,6 +9,8 @@ Craft guidance grants no permission: the project's instructions and the user's s
 
 # Resolve scope before loading context
 
+`<package-root>`: `../../../packages/craft-delivery` is the package root, relative to this skill's directory (`bin\craft.cmd` on Windows).
+
 When a task crosses boundaries or the next skill is unclear, ask the deterministic router:
 
 ```text

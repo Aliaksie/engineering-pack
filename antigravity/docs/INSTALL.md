@@ -354,8 +354,10 @@ Before merging an overlay into a project:
 
 1. Include hidden skill and configuration directories; copying only visible files omits
    discovery metadata.
-2. Preserve the relative layout, including `packages/`, shared `docs/`, `schemas/` and license
-   files. Skills link to package resources and hook commands reference package paths.
+2. Preserve the relative layout, including `packages/` and license files. Skills link to
+   package resources and hook commands reference package paths. An overlay ships no `docs/` or
+   `schemas/`: its links to Craft's documentation name the release on GitHub, so nothing lands
+   among the project's own documents and decisions.
 3. Merge settings, hooks and instruction files with existing content, preserving the project's
    `AGENTS.md`, `.github/copilot-instructions.md` and `GEMINI.md`.
 4. Check `adapter-report.json` ([adapters](ADAPTERS.md)), then try one workflow in a

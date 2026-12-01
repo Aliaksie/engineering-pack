@@ -19,7 +19,7 @@ When the work starts from a ticket (an issue URL or tracker key), read it and lo
 the work will change, then run `<package-root>/bin/craft ticket` with its facts before editing:
 whether its acceptance criteria are clear, unclear or missing, its open questions, labels and
 those files. Follow the `next` it prints: work directly, offer the user a plan first, or ask
-the ticket's questions.
+the ticket's questions. `<package-root>`: `../..` is the package root, relative to this skill's directory.
 
 Start from what already exists: a request, accepted plan, partial implementation or review
 finding. Preserve one compact task record containing scope, acceptance conditions, decisions,

@@ -14,6 +14,8 @@ Git, the code host and the task tracker have different identities and permission
 Do not choose an account, remote or project merely because a tool can reach it. Local story
 text needs no tracker connection.
 
+`<package-root>`: `../../../packages/craft-delivery` is the package root, relative to this skill's directory (`bin\craft.cmd` on Windows).
+
 Use the exported runtime:
 
 ```text
