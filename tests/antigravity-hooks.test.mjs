@@ -1,0 +1,108 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { registeredHook } from './hook-command.mjs';
+
+// Antigravity runs a plugin's hooks with `sh -c` from the plugin folder, `PLUGIN_ROOT` set and
+// the payload on stdin. It refuses a tool call on `{}` and ignores a failing exit status.
+const repo = fileURLToPath(new URL('../', import.meta.url));
+const exportRoot = path.join(repo, 'dist', 'antigravity');
+const read = file => JSON.parse(fs.readFileSync(file, 'utf8'));
+const packages = fs.readdirSync(path.join(exportRoot, 'plugins'));
+const { CRAFT_NATIVE_BINARY: binary, ...plain } = process.env;
+
+function project(t, config = { review: { readOnly: true } }) {
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'antigravity hooks ')));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(dir, '.git'));
+  fs.mkdirSync(path.join(dir, '.craft'));
+  fs.writeFileSync(path.join(dir, '.craft/project.json'), JSON.stringify({ formatVersion: 1, ...config }));
+  return dir;
+}
+// The registered command of one package hook, run as the host runs it.
+function hook(pkg, name, payload, { env = process.env } = {}) {
+  const root = path.join(exportRoot, 'plugins', pkg);
+  const [entry] = Object.values(read(path.join(root, 'hooks.json'))[`${pkg}-${name}`]);
+  const command = (entry[0].hooks ?? entry)[0].command;
+  return spawnSync('sh', ['-c', command], { cwd: root, env: { ...env, PLUGIN_ROOT: root }, input: JSON.stringify(payload), encoding: 'utf8' });
+}
+const common = cwd => ({ conversationId: 'conversation-1', cwd, workspacePaths: [cwd], hookEventName: 'PreToolUse', lastUserInput: 'review this change' });
+const command = (cwd, line) => ({ ...common(cwd), toolCall: { id: 'call-1', name: 'run_command', args: { CommandLine: line } } });
+const answer = result => result.stdout.trim() ? JSON.parse(result.stdout) : null;
+
+test('each package is a native plugin with root hooks and distinct skill names', () => {
+  const skills = [];
+  for (const pkg of packages) {
+    const root = path.join(exportRoot, 'plugins', pkg);
+    assert.equal(read(path.join(root, 'plugin.json')).name, pkg);
+    // Root AGENTS.md and Markdown workflows are reported as never loaded by the host.
+    assert.ok(!fs.existsSync(path.join(root, 'AGENTS.md')) && !fs.existsSync(path.join(root, 'workflows')), pkg);
+    assert.ok(fs.existsSync(path.join(root, 'PACKAGE.md')), pkg);
+    const hooks = read(path.join(root, 'hooks.json'));
+    for (const [name, events] of Object.entries(hooks)) {
+      assert.ok(name.startsWith(`${pkg}-`), name);
+      for (const [event, handlers] of Object.entries(events)) {
+        const grouped = ['PreToolUse', 'PostToolUse'].includes(event);
+        // A shell hook also sees input typed into a running command.
+        if (grouped) assert.deepEqual(handlers.map(handler => handler.matcher),
+          /--scope shell/.test(handlers[0].hooks[0].command) ? ['run_command', 'manage_task'] : ['*'], name);
+        for (const handler of handlers) {
+          const run = grouped ? handler.hooks[0] : handler;
+          assert.equal(registeredHook(run.command).root, '${PLUGIN_ROOT:-.}');
+          assert.ok(!/\bnode\b/.test(run.command), 'hooks need no Node.js');
+        }
+      }
+    }
+    skills.push(...fs.readdirSync(path.join(root, 'skills')));
+  }
+  assert.equal(new Set(skills).size, skills.length);
+  assert.ok(skills.includes('craft-review-workflow-review-change') && skills.includes('craft-engineering-workflow-review-change'));
+});
+
+test('read-only review refuses publishing in Antigravity format and leaves other calls to the host', t => {
+  const dir = project(t);
+  const denied = hook('craft-review', 'read-only', command(dir, 'gh pr comment 1 --body hi'));
+  assert.equal(denied.status, 0, denied.stderr);
+  assert.equal(answer(denied).decision, 'deny');
+  assert.match(answer(denied).reason, /read-only review/);
+  // `{}` would refuse the call: a call Craft lets through gets no answer at all.
+  for (const [pkg, name] of [['craft-review', 'read-only'], ['craft-delivery', 'routing'], ['craft-engineering', 'observe-before-tool']]) {
+    const allowed = hook(pkg, name, command(dir, 'git status --short'));
+    assert.deepEqual([allowed.status, allowed.stdout], [0, ''], `${pkg} ${name}: ${allowed.stderr}`);
+  }
+  const typed = hook('craft-review', 'read-only', { ...common(dir),
+    toolCall: { id: 'call-2', name: 'manage_task', args: { Action: 'send_input', Input: 'gh pr comment 1 --body hi\n', TaskId: 'conversation-1/task-2' } } });
+  assert.equal(answer(typed)?.decision, 'deny', typed.stdout + typed.stderr);
+  const unread = hook('craft-review', 'read-only', command(dir, `gh pr comment 1 --body ${'x'.repeat(1024 * 1024 + 16)}`));
+  assert.equal(unread.status, 0, unread.stderr);
+  assert.equal(answer(unread).decision, 'deny');
+});
+
+test('context arrives as injected system messages, once per prompt', t => {
+  const dir = project(t, { standards: [{ id: 'commits', anchor: 'conventional-commits' }] });
+  const started = answer(hook('craft-delivery', 'restore', { ...common(dir), hookEventName: 'SessionStart' }));
+  assert.match(started.injectSteps[0].systemMessage.systemMessage, /^Craft session/);
+  const prompt = invocation => hook('craft-delivery', 'prompt-routing', { ...common(dir), hookEventName: 'PreInvocation', invocationNum: invocation, initialNumSteps: 1 });
+  const first = answer(prompt(0));
+  assert.ok(first.injectSteps[0].systemMessage.systemMessage.length > 0, JSON.stringify(first));
+  assert.deepEqual(answer(prompt(1)), {});
+  const after = hook('craft-delivery', 'milestone', { ...command(dir, 'git status'), hookEventName: 'PostToolUse', error: '' });
+  assert.deepEqual([after.status, answer(after)], [0, {}]);
+});
+
+test('without a bundled runtime, shell policy still refuses and the session says the package is inactive', { skip: !binary && 'needs CRAFT_NATIVE_BINARY to tell the runtime from its absence' }, t => {
+  const dir = project(t);
+  const denied = hook('craft-review', 'read-only', command(dir, 'gh pr comment 1 --body hi'), { env: plain });
+  assert.equal(denied.status, 0, denied.stderr);
+  assert.deepEqual(answer(denied), { decision: 'deny', reason: 'Policy could not be evaluated: bundled native runtime unavailable' });
+  assert.equal(hook('craft-delivery', 'routing', command(dir, 'git status'), { env: plain }).stdout, '');
+  const started = answer(hook('craft-delivery', 'restore', { ...common(dir), hookEventName: 'SessionStart' }, { env: plain }));
+  const message = started.injectSteps[0].systemMessage;
+  assert.match(message.systemMessage, /^craft-delivery is inactive/);
+  assert.match(message.metadata.user_markdown, /^craft-delivery is inactive/);
+  assert.ok(!fs.existsSync(path.join(dir, '.craft/state')), 'no runtime ran');
+});

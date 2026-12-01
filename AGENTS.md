@@ -10,7 +10,7 @@ CI, Node 26 for forward checks. Rust 1.90+ builds the runtime.
 
 | Command | Purpose |
 |---|---|
-| `npm run build` | Export Claude, Codex, Cursor, Copilot, Gemini, JetBrains and AGENTS bundles into dist |
+| `npm run build` | Export Claude, Codex, Cursor, Copilot, Gemini, Antigravity, JetBrains and AGENTS bundles into dist |
 | `npm run build:native` | Build the native `craft` bundle for the current platform |
 | `npm run build:distribution` | Assemble `dist/distribution` with the published branch layout |
 | `npm run check:fast` | The CI fast gate locally: sources, exports, architecture, Rust format and clippy; no tests |

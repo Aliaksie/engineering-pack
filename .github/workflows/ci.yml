@@ -181,7 +181,7 @@ jobs:
           for runner in ubuntu-latest ubuntu-arm macos-latest windows-latest; do
             gh run download "$GITHUB_RUN_ID" --name "native-${runner}-${GITHUB_SHA}" --dir .eval-results/native
           done
-          for target in claude codex cursor copilot gemini agents gemini-extension jetbrains distribution; do
+          for target in claude codex cursor copilot gemini antigravity agents gemini-extension jetbrains distribution; do
             node tooling/native-install.mjs .eval-results/native "dist/$target"
           done
       - name: Validate exports

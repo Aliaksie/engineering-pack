@@ -86,6 +86,20 @@
         "explore": 3866
       }
     },
+    "antigravity": {
+      "always": 7520,
+      "hooks": 1900,
+      "session": 1560,
+      "guidance": {
+        "implement": 16384,
+        "verify": 11676,
+        "review": 16001,
+        "plan": 12244,
+        "locate": 4114,
+        "investigate": 4114,
+        "explore": 3866
+      }
+    },
     "jetbrains": {
       "always": 11037,
       "hooks": 0,

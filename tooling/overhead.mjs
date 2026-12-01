@@ -12,6 +12,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { HOSTS } from '../hosts/registry.mjs';
+import { packageFolder } from './build.mjs';
 import { frontmatter } from './lib/capabilities.mjs';
 
 const repository = fileURLToPath(new URL('../', import.meta.url));
@@ -24,7 +25,7 @@ function skillFiles(exportRoot, host) {
     const folder = path.join(exportRoot, skills);
     return fs.existsSync(folder) ? fs.readdirSync(folder).sort().map(dir => ({ pkg: null, dir, file: path.join(folder, dir, 'SKILL.md') })) : [];
   }
-  const base = path.join(exportRoot, host === 'claude' ? 'plugins' : 'packages');
+  const base = path.join(exportRoot, packageFolder(host));
   return PACKAGES.filter(pkg => fs.existsSync(path.join(base, pkg, 'skills'))).flatMap(pkg =>
     fs.readdirSync(path.join(base, pkg, 'skills')).sort().map(dir => ({ pkg, dir, file: path.join(base, pkg, 'skills', dir, 'SKILL.md') })));
 }
@@ -65,12 +66,14 @@ export const SCENARIOS = [
   { id: 'after-edit', lifecycle: 'after-tool', tool: 'edit', file: 'src/total.mjs' },
   { id: 'callers-question', lifecycle: 'before-prompt', prompt: 'Who calls computeTotal?' },
 ];
-const TOOL = { edit: { claude: 'Edit', codex: 'apply_patch', cursor: 'Write', copilot: 'edit', gemini: 'replace' }, other: {} };
+const TOOL = { edit: { claude: 'Edit', codex: 'apply_patch', cursor: 'Write', copilot: 'edit', gemini: 'replace', antigravity: 'edit_file' }, other: {} };
 
 function payload(host, cwd, session, scenario) {
   const file = scenario.file ? path.join(cwd, scenario.file) : undefined;
   if (host === 'copilot') return { sessionId: session, cwd, prompt: scenario.prompt, toolName: TOOL.edit.copilot, toolArgs: file ? { path: file } : {} };
   const tool = scenario.tool ? TOOL[scenario.tool][host] ?? 'Edit' : undefined;
+  if (host === 'antigravity') return { conversationId: session, cwd, lastUserInput: scenario.prompt ?? '', invocationNum: 0,
+    hookEventName: HOSTS[host].events[scenario.lifecycle]?.name, ...(tool ? { toolCall: { name: tool, args: file ? { Path: file } : {} } } : {}) };
   return { session_id: session, cwd, prompt: scenario.prompt, tool_name: tool, tool_input: file ? { file_path: file } : {}, hook_event_name: HOSTS[host].events[scenario.lifecycle]?.name };
 }
 
@@ -119,7 +122,9 @@ function answers(binary, host, hooks, lifecycle, root, input, machine) {
     const args = ['hook', host, hook.event, '--package', hook.pkg, '--handler', hook.handler, '--scope', 'any'];
     const child = spawnSync(binary, args, { cwd: root, input: JSON.stringify(input), encoding: 'utf8', env: { ...process.env, CRAFT_EVIDENCE_WARM: '0' } });
     if (child.status !== 0 && child.status !== 2) throw new Error(`${host} ${hook.pkg} ${hook.event}: ${child.stderr}`);
-    return Buffer.byteLength(portable(child.stdout ?? '', machine));
+    // Antigravity requires `{}` from a hook with nothing to add; the model never sees it.
+    const output = host === 'antigravity' && child.stdout.trim() === '{}' ? '' : child.stdout ?? '';
+    return Buffer.byteLength(portable(output, machine));
   });
 }
 

@@ -440,3 +440,192 @@ fn a_planned_delivery_names_the_hosts_own_agent_tool_only_where_the_table_does()
         assert_eq!(reviewer(host), Reviewer::IfAvailable, "{host:?}");
     }
 }
+
+/// Payloads a released Antigravity CLI sent to Craft's hooks, recorded live: the call is
+/// nested as `toolCall: {name, args}` with capitalized argument names.
+#[test]
+fn observed_antigravity_payloads_name_their_tool_file_command_and_prompt() {
+    let observed: Value = serde_json::from_str(include_str!(
+        "../../../tests/fixtures/hosts/antigravity-observed.json"
+    ))
+    .unwrap();
+    let cases = observed["cases"].as_array().unwrap();
+    assert!(cases.len() >= 10);
+    for case in cases {
+        let lifecycle = case["lifecycle"].as_str().unwrap();
+        let event = normalize(&case["payload"], "antigravity", lifecycle);
+        let expect = &case["expect"];
+        let id = &case["id"];
+        assert_eq!(event["tool"], expect["tool"], "{id}");
+        assert_eq!(event["file"], expect["file"], "{id} file");
+        assert_eq!(
+            event["command"],
+            expect.get("command").cloned().unwrap_or(json!("")),
+            "{id}"
+        );
+        // The user's message rides on every event; only the prompt event reads it.
+        assert_eq!(
+            event["prompt"],
+            expect.get("prompt").cloned().unwrap_or(json!("")),
+            "{id}"
+        );
+        assert_eq!(event["session"], case["payload"]["conversationId"], "{id}");
+        assert_eq!(event["cwd"], "/work/shop", "{id}");
+    }
+}
+
+#[test]
+fn antigravity_reads_a_failed_command_and_a_continued_stop() {
+    let failed = json!({"toolCall": {"name": "run_command", "args": {"CommandLine": "cargo test"}},
+        "error": "exit status 101", "cwd": "/work"});
+    let verdict = test_run(&failed, "antigravity", "after-tool", "cargo test").unwrap();
+    assert_eq!(verdict["result"], "failed", "{verdict}");
+    let passed = json!({"toolCall": {"name": "run_command", "args": {"CommandLine": "cargo test"}},
+        "error": "", "cwd": "/work"});
+    assert!(test_run(&passed, "antigravity", "after-tool", "cargo test").is_none());
+    let stop = |active| {
+        normalize(
+            &json!({"continuationActive": active}),
+            "antigravity",
+            "turn-end",
+        )
+    };
+    assert_eq!(stop(true)["stopActive"], true);
+    assert!(stop(false).get("stopActive").is_none());
+}
+
+/// Antigravity refuses a tool call whose hook answers `{}`; an empty answer keeps its own
+/// permission flow. Other events take `{}` as nothing to add.
+#[test]
+fn antigravity_answers_in_its_own_wire() {
+    let wire = |result: Value, lifecycle| serialize(&result, "antigravity", lifecycle).stdout;
+    let parsed = |text: String| serde_json::from_str::<Value>(&text).unwrap();
+    assert_eq!(wire(json!({"decision": "allow"}), "before-tool"), "");
+    assert_eq!(
+        parsed(wire(
+            json!({"decision": "deny", "reason": "R"}),
+            "before-tool"
+        )),
+        json!({"decision": "deny", "reason": "R"})
+    );
+    // A secret read is the person's to approve, past any earlier "always allow".
+    assert_eq!(
+        parsed(wire(
+            json!({"decision": "deny", "rule": "read-secret-file", "reason": "R", "ask": "A"}),
+            "before-tool"
+        )),
+        json!({"decision": "force_ask", "reason": "A"})
+    );
+    for lifecycle in ["after-tool", "before-prompt", "session-start", "turn-end"] {
+        assert_eq!(
+            wire(json!({"decision": "allow"}), lifecycle),
+            "{}\n",
+            "{lifecycle}"
+        );
+    }
+    let session = parsed(wire(
+        json!({"decision": "allow", "notice": "N", "session": {"id": "s", "task": null}}),
+        "session-start",
+    ));
+    let message = &session["injectSteps"][0]["systemMessage"];
+    assert!(
+        message["systemMessage"]
+            .as_str()
+            .unwrap()
+            .starts_with("Craft session"),
+        "{session}"
+    );
+    assert_eq!(message["metadata"]["user_markdown"], "N");
+    // A prompt hint has no notice for the user.
+    let hint = parsed(wire(
+        json!({"decision": "allow", "notice": "N", "context": {"kind": "routing", "skills": ["s"]}}),
+        "before-prompt",
+    ));
+    assert!(
+        hint["injectSteps"][0]["systemMessage"]
+            .get("metadata")
+            .is_none(),
+        "{hint}"
+    );
+    let held = parsed(wire(
+        json!({"decision": "allow", "stop": {"findings": [{"rule": "todo-marker"}]}}),
+        "turn-end",
+    ));
+    assert_eq!(held["decision"], "continue");
+    assert!(
+        held["reason"]
+            .as_str()
+            .unwrap()
+            .starts_with("Craft stop review")
+    );
+}
+
+/// The prompt hook runs before every model call of a turn; only the first is the prompt.
+#[test]
+fn antigravity_answers_later_model_calls_of_a_prompt_without_deciding() {
+    let args: Vec<String> = [
+        "antigravity",
+        "before-prompt",
+        "--package",
+        "craft-delivery",
+        "--handler",
+        "deliver",
+        "--scope",
+        "any",
+    ]
+    .map(String::from)
+    .to_vec();
+    let payload = json!({"invocationNum": 3, "lastUserInput": "fix it", "cwd": "/nonexistent"});
+    let (wire, export) = run(&args, &mut payload.to_string().as_bytes());
+    assert_eq!(wire.stdout, "{}\n");
+    assert_eq!(wire.exit_code, 0);
+    assert!(export.is_none());
+}
+
+/// Antigravity ignores a failing hook's exit status, so shell policy that could not read its
+/// input refuses in the host's format instead.
+#[test]
+fn antigravity_refuses_shell_input_it_could_not_read() {
+    let args: Vec<String> = [
+        "antigravity",
+        "before-tool",
+        "--package",
+        "craft-review",
+        "--handler",
+        "review-read-only",
+        "--scope",
+        "shell",
+    ]
+    .map(String::from)
+    .to_vec();
+    let command = format!("gh pr comment 1 --body {}", "x".repeat(MAX_INPUT));
+    let payload = json!({"toolCall": {"name": "run_command", "args": {"CommandLine": command}},
+        "cwd": std::env::temp_dir()});
+    let (wire, _) = run(&args, &mut payload.to_string().as_bytes());
+    assert_eq!(wire.exit_code, 0, "{}", wire.stderr);
+    let output: Value = serde_json::from_str(&wire.stdout).unwrap();
+    assert_eq!(output["decision"], "deny", "{output}");
+    assert!(wire.stderr.contains("1 MiB"), "{}", wire.stderr);
+}
+
+#[test]
+fn antigravity_judges_input_typed_into_a_running_command_as_shell() {
+    let send = |action: &str, input: &str| {
+        json!({"toolCall": {"name": "manage_task", "args": {"Action": action, "Input": input,
+            "TaskId": "conversation/task-2"}}, "cwd": "/work/shop", "conversationId": "c"})
+    };
+    let typed = normalize(
+        &send("send_input", "rm -rf ~\n"),
+        "antigravity",
+        "before-tool",
+    );
+    assert_eq!(
+        (typed["tool"].clone(), typed["command"].clone()),
+        (json!("shell"), json!("rm -rf ~\n"))
+    );
+    let status = normalize(&send("status", ""), "antigravity", "before-tool");
+    assert_eq!(
+        (status["tool"].clone(), status["command"].clone()),
+        (json!("other"), json!(""))
+    );
+}

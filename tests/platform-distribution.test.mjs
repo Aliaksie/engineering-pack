@@ -60,7 +60,7 @@ test('new distributions are reproducible and do not activate hooks or MCP', t =>
 test('GitHub branch exposes all native entry points and reproducible plugin sources', t => {
   const fixture = fs.mkdtempSync(path.join(os.tmpdir(), 'github-distribution-'));
   t.after(() => fs.rmSync(fixture, { recursive: true, force: true }));
-  for (const host of ['gemini-extension', 'claude', 'codex', 'jetbrains']) copy(path.join(repo, 'dist', host), path.join(fixture, 'dist', host));
+  for (const host of ['gemini-extension', 'claude', 'codex', 'jetbrains', 'antigravity']) copy(path.join(repo, 'dist', host), path.join(fixture, 'dist', host));
   fs.copyFileSync(path.join(repo,'package.json'),path.join(fixture,'package.json'));
   const output = assembleDistribution(fixture);
   const snapshot = () => files(output).map(file => [path.relative(output, file), fs.readFileSync(file, 'utf8')]);
@@ -74,6 +74,11 @@ test('GitHub branch exposes all native entry points and reproducible plugin sour
   for (const plugin of codex.plugins) {
     assert.equal(read(path.join(output, plugin.source.path, '.codex-plugin/plugin.json')).name, plugin.name);
     assert.ok(fs.existsSync(path.join(output, plugin.source.path, 'bin/craft')));
+  }
+  for (const name of fs.readdirSync(path.join(output, 'antigravity/plugins'))) {
+    const plugin = path.join(output, 'antigravity/plugins', name);
+    assert.equal(read(path.join(plugin, 'plugin.json')).name, name);
+    assert.ok(fs.existsSync(path.join(plugin, 'hooks.json')) && fs.existsSync(path.join(plugin, 'bin/craft')), name);
   }
   // Stable promotes candidate bytes unchanged: links must name the release, not a channel.
   const version = read(path.join(fixture, 'package.json')).version;
@@ -93,7 +98,7 @@ test('GitHub branch exposes all native entry points and reproducible plugin sour
 test('GitHub branch rejects plugin links to generated files outside the plugin', t => {
   const fixture = fs.mkdtempSync(path.join(os.tmpdir(), 'github-distribution-'));
   t.after(() => fs.rmSync(fixture, { recursive: true, force: true }));
-  for (const host of ['gemini-extension', 'claude', 'codex', 'jetbrains']) copy(path.join(repo, 'dist', host), path.join(fixture, 'dist', host));
+  for (const host of ['gemini-extension', 'claude', 'codex', 'jetbrains', 'antigravity']) copy(path.join(repo, 'dist', host), path.join(fixture, 'dist', host));
   fs.copyFileSync(path.join(repo, 'package.json'), path.join(fixture, 'package.json'));
   const plugin = read(path.join(fixture, 'dist/claude/.claude-plugin/marketplace.json')).plugins[0].source;
   fs.writeFileSync(path.join(fixture, 'dist/claude', plugin, 'EXTRA.md'), '[report](../../adapter-report.json)\n');

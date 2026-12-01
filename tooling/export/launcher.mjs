@@ -32,8 +32,10 @@ export function fallback(platform, definition, item) {
     ? (shown || definition.event === 'after-compact' ? inactive : `${inactive} Tell the user once.`) : '';
   const notice = shown ? { systemMessage: inactive } : {};
   // Cursor blocks a permission hook whose answer does not match its schema, so a hook with
-  // nothing to say still answers there; other hosts keep their own flow on empty output.
-  const neutral = platform !== 'cursor' ? undefined : definition.event === 'before-tool' ? { permission: 'allow' }
+  // nothing to say still answers there; Antigravity takes `{}` as nothing to add, except before
+  // a tool, where `{}` refuses the call. Other hosts keep their own flow on empty output.
+  const neutral = platform === 'antigravity' ? definition.event === 'before-tool' ? undefined : {}
+    : platform !== 'cursor' ? undefined : definition.event === 'before-tool' ? { permission: 'allow' }
     : definition.event === 'before-prompt' ? { continue: true } : undefined;
   if (definition.handler === 'observe' && !context) return { stdout: neutral ? `${JSON.stringify(neutral)}\n` : '', stderr: '', exitCode: 0 };
   if (platform === 'claude' && denied) return { stdout: '', stderr: `${reason}\n`, exitCode: 2 };
@@ -45,6 +47,9 @@ export function fallback(platform, definition, item) {
   else if (platform === 'copilot') output = denied ? { permissionDecision: 'deny', permissionDecisionReason: reason }
     : definition.event !== 'before-tool' && context ? { additionalContext: context } : undefined;
   else if (platform === 'gemini') output = denied ? { decision: 'deny', reason } : context ? { ...notice, hookSpecificOutput: { hookEventName: mapping.name, additionalContext: context } } : undefined;
+  // Antigravity ignores a failing hook's exit status: only an answer refuses.
+  else if (platform === 'antigravity') output = denied ? { decision: 'deny', reason }
+    : context ? { injectSteps: [{ systemMessage: { systemMessage: context, ...(shown ? { metadata: { user_markdown: inactive } } : {}) } }] } : neutral;
   else output = denied ? { hookSpecificOutput: { hookEventName: mapping.name, permissionDecision: 'deny', permissionDecisionReason: reason } }
     : context ? { ...notice, hookSpecificOutput: { hookEventName: mapping.name, additionalContext: context } } : undefined;
   return { stdout: output ? `${JSON.stringify(output)}\n` : '', stderr: '', exitCode: 0 };

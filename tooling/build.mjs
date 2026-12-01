@@ -16,8 +16,13 @@ import * as copilot from './export/copilot/index.mjs';
 import * as gemini from './export/gemini/index.mjs';
 import * as geminiExtension from './export/gemini/extension.mjs';
 import * as jetbrains from './export/jetbrains/index.mjs';
+import * as antigravity from './export/antigravity/index.mjs';
 
-export const ADAPTERS = { claude, codex, cursor, copilot, gemini, agents, 'gemini-extension': geminiExtension, jetbrains };
+export const ADAPTERS = { claude, codex, cursor, copilot, gemini, agents, 'gemini-extension': geminiExtension, jetbrains, antigravity };
+// Plugin hosts keep each package under `plugins/`; the others under `packages/`.
+export const packageFolder = target => ['claude', 'antigravity'].includes(target) ? 'plugins' : 'packages';
+// The file holding each package's instructions, where a host would load `AGENTS.md` unasked.
+const instructionsFile = target => ADAPTERS[target].instructions ?? 'AGENTS.md';
 const MARKER = '.capability-build.json';
 
 export function build(repo, target) {
@@ -38,11 +43,10 @@ export function build(repo, target) {
   try {
     const reports = packages.map((item) => ADAPTERS[target].emit(item, packages, stage, path.join(repo, 'hosts')));
     ADAPTERS[target].finish(packages, stage);
-    const packageFolder = target === 'claude' ? 'plugins' : 'packages';
     for (const { manifest } of packages) {
-      const destination = path.join(stage, packageFolder, manifest.name);
+      const destination = path.join(stage, packageFolder(target), manifest.name);
       const adapter = reports.find(entry => entry.package === manifest.name);
-      fs.appendFileSync(path.join(destination, 'AGENTS.md'), `\n${setupNotice(adapter.hooks, setupControls(target))}\n`);
+      fs.appendFileSync(path.join(destination, instructionsFile(target)), `\n${setupNotice(adapter.hooks, setupControls(target))}\n`);
       const setup = {
         formatVersion: 1, adapter: target, hooks: adapter.hooks, sessionAdvice: adapter.sessionAdvice,
         controls: setupControls(target), featureSupport: featureSupport(target),
@@ -58,7 +62,7 @@ export function build(repo, target) {
     const license = path.join(repo, 'LICENSE');
     if (fs.existsSync(license)) {
       fs.copyFileSync(license, path.join(stage, 'LICENSE'));
-      for (const { manifest } of packages) fs.copyFileSync(license, path.join(stage, packageFolder, manifest.name, 'LICENSE'));
+      for (const { manifest } of packages) fs.copyFileSync(license, path.join(stage, packageFolder(target), manifest.name, 'LICENSE'));
     }
     copy(path.join(repo, 'docs'), path.join(stage, 'docs'));
     // Shared documentation can link into any package. Rebase those links to the
@@ -72,14 +76,20 @@ export function build(repo, target) {
           const parts = relative.split(path.sep);
           if (parts[0] === 'skills' && parts.length > 1) parts[1] = skillName(item.manifest.name, parts[1], target);
           if (relative === 'capability.json') parts[0] = 'source-capability.json';
-          return path.join(stage, packageFolder, item.manifest.name, ...parts);
+          if (relative === 'AGENTS.md') parts[0] = instructionsFile(target);
+          const destination = path.join(stage, packageFolder(target), item.manifest.name);
+          // An export without Markdown workflows ships each one only as its skill.
+          if (parts[0] === 'workflows' && parts.length === 2 && !fs.existsSync(path.join(destination, 'workflows'))) {
+            return path.join(destination, 'skills', skillName(item.manifest.name, `workflow-${path.basename(parts[1], '.md')}`, target), 'SKILL.md');
+          }
+          return path.join(destination, ...parts);
         }
         return path.join(stage, path.relative(repo, resolved));
       });
       fs.writeFileSync(targetFile, text);
     }
     if (fs.existsSync(path.join(repo, 'schemas'))) copy(path.join(repo, 'schemas'), path.join(stage, 'schemas'));
-    write(stage, 'AGENTS.md', `# AI Capability Packages\n\nRead the target repository's own instructions before using these optional capabilities.\n\n${reports.map((entry) => `- ${entry.package}: ${target === 'claude' ? 'plugins' : 'packages'}/${entry.package}/AGENTS.md`).join('\n')}\n\nSee adapter-report.json for feature support and limitations.\n`);
+    write(stage, 'AGENTS.md', `# AI Capability Packages\n\nRead the target repository's own instructions before using these optional capabilities.\n\n${reports.map((entry) => `- ${entry.package}: ${packageFolder(target)}/${entry.package}/${instructionsFile(target)}`).join('\n')}\n\nSee adapter-report.json for feature support and limitations.\n`);
     writeJson(stage, 'adapter-report.json', { formatVersion: 1, version, adapter: target, packages: reports });
     writeJson(stage, MARKER, { formatVersion: 1, version, adapter: target });
     fs.rmSync(output, { recursive: true, force: true });
@@ -116,8 +126,8 @@ export function checkBuild(repo, target) {
   for (const { manifest } of packages) {
     const entry = report.packages.find((entry) => entry.package === manifest.name);
     if (!entry || entry.version !== manifest.version) errors.push(`${target}: stale or missing ${manifest.name}`);
-    const base = path.join(directory, target === 'claude' ? 'plugins' : 'packages', manifest.name);
-    if (!fs.existsSync(path.join(base, 'AGENTS.md'))) errors.push(`${target}: missing package instructions`);
+    const base = path.join(directory, packageFolder(target), manifest.name);
+    if (!fs.existsSync(path.join(base, instructionsFile(target)))) errors.push(`${target}: missing package instructions`);
   }
   files(directory); // Reject symlinks in the export too.
   return errors;
@@ -127,7 +137,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.a
   const args = process.argv.slice(2);
   const target = args.length ? args[0] : 'all';
   if (args.length > 1 || (target !== 'all' && !Object.hasOwn(ADAPTERS, target))) {
-    process.stderr.write('usage: node tooling/build.mjs [all|claude|codex|cursor|copilot|gemini|agents|gemini-extension|jetbrains]\n');
+    process.stderr.write('usage: node tooling/build.mjs [all|claude|codex|cursor|copilot|gemini|agents|gemini-extension|jetbrains|antigravity]\n');
     process.exitCode = 2;
   } else {
     const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
