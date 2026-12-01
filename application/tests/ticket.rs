@@ -1274,8 +1274,14 @@ fn commands_the_model_runs_name_the_packages_own_launcher() {
     let bundle = std::path::Path::new(repo.path()).join("home/plugins/craft delivery");
     std::fs::create_dir_all(bundle.join("bin")).unwrap();
     std::fs::write(bundle.join("bin/craft"), "#!/bin/sh\n").unwrap();
+    std::fs::write(bundle.join("bin/craft.cmd"), "@echo off\r\n").unwrap();
     let launcher = std::fs::canonicalize(bundle.join("bin/craft")).unwrap();
     let launcher = launcher.to_str().unwrap();
+    // Windows names the cmd launcher, which every shell there runs, by its plain path.
+    let launcher = match launcher.strip_prefix(r"\\?\") {
+        Some(plain) => format!("\"{plain}.cmd\""),
+        None => format!("'{launcher}'"),
+    };
 
     let started = launched(
         &bundle,
@@ -1283,7 +1289,7 @@ fn commands_the_model_runs_name_the_packages_own_launcher() {
         &repo,
         json!({"source": "startup"}),
     );
-    assert!(started.contains(&format!("as `'{launcher}'`")), "{started}");
+    assert!(started.contains(&format!("as `{launcher}`")), "{started}");
     let said = launched(
         &bundle,
         "before-prompt",
@@ -1292,7 +1298,7 @@ fn commands_the_model_runs_name_the_packages_own_launcher() {
     );
     // One shell word, though the path holds a space.
     assert!(
-        said.contains(&format!("`'{launcher}' ticket --ticket {ISSUE} --criteria")),
+        said.contains(&format!("`{launcher} ticket --ticket {ISSUE} --criteria")),
         "{said}"
     );
 }

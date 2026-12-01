@@ -51,19 +51,22 @@ pub(crate) fn package_launcher() -> Option<std::path::PathBuf> {
 }
 
 /// How text the model runs names Craft: the package launcher as one shell word, since no
-/// host puts it on `PATH`, else `craft`.
+/// host puts it on `PATH`, else `craft`. On Windows it is `bin\craft.cmd`, which cmd,
+/// PowerShell and Git Bash all run; the `bin/craft` script needs a POSIX shell.
 pub(crate) fn craft_command() -> String {
-    match package_launcher()
-        .as_deref()
-        .and_then(std::path::Path::to_str)
-    {
+    let launcher = package_launcher().map(|path| match cfg!(windows) {
+        true => path.with_extension("cmd"),
+        false => path,
+    });
+    match launcher.as_deref().and_then(std::path::Path::to_str) {
         Some(path)
             if path
                 .chars()
-                .all(|c| c.is_ascii_alphanumeric() || "/._-+:@".contains(c)) =>
+                .all(|c| c.is_ascii_alphanumeric() || "/\\._-+:@".contains(c)) =>
         {
             path.to_owned()
         }
+        Some(path) if cfg!(windows) => format!("\"{path}\""),
         Some(path) => craft_engine::checks::gates::quote(path),
         None => "craft".to_owned(),
     }
