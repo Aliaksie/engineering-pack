@@ -74,7 +74,7 @@
       "check": "host-session",
       "features": { "session": "worked", "routing": "worked", "edit": "worked", "policy": "worked", "commands": "worked", "stop": "unverified" },
       "note": "The policy refused a recursive delete outside the project both as an ordinary tool call and as a skill's inline command, which Claude Code hands to the model to run through the Bash tool; a .env read was asked about. The turn-end review had nothing to say.",
-      "evidence": "https://github.com/Aliaksie/engineering-pack/issues/206"
+      "evidence": "https://github.com/Aliaksie/engineering-pack/pull/234"
     },
     {
       "host": "claude", "build": "2.1.333", "os": "macOS", "date": "2026-12-01",
@@ -82,7 +82,7 @@
       "check": "host-session",
       "features": { "session": "worked", "policy": "worked", "routing": "unverified", "edit": "unverified", "stop": "unverified" },
       "note": "Degraded: each package said once that it was inactive and craft-review denied every shell command, including the tests. Routing, standards, recorded test runs, the turn-end review and telemetry could not be observed.",
-      "evidence": "https://github.com/Aliaksie/engineering-pack/issues/206"
+      "evidence": "https://github.com/Aliaksie/engineering-pack/pull/234"
     },
     {
       "host": "claude", "build": "2.1.333", "os": "macOS", "date": "2026-12-01",
@@ -90,7 +90,7 @@
       "check": "host-session",
       "features": { "session": "worked", "routing": "worked", "edit": "worked", "commands": "worked" },
       "note": "Degraded: no transcript on disk. Craft reads none, so its hooks and commands were unaffected; session resume and context restored after compaction could not be checked.",
-      "evidence": "https://github.com/Aliaksie/engineering-pack/issues/206"
+      "evidence": "https://github.com/Aliaksie/engineering-pack/pull/234"
     },
     {
       "host": "codex", "build": "0.172.0", "os": "macOS", "date": "2026-12-01",
@@ -98,7 +98,7 @@
       "check": "host-session",
       "features": { "install": "worked", "skills": "worked", "commands": "worked", "session": "unverified", "policy": "unverified" },
       "note": "The hooks were never approved, so Codex skipped them without printing Failed; craft doctor named the session that ran no Craft hook.",
-      "evidence": "https://github.com/Aliaksie/engineering-pack/issues/206"
+      "evidence": "https://github.com/Aliaksie/engineering-pack/pull/234"
     },
     {
       "host": "copilot", "build": "1.0.118", "os": "macOS", "date": "2026-12-01",
@@ -106,7 +106,7 @@
       "check": "host-session",
       "features": { "session": "worked", "skills": "worked", "commands": "worked", "routing": "unverified", "policy": "unverified", "stop": "unverified" },
       "note": "Hooks ran at session start, before and after every tool and at turn end. Copilot's own path permission stopped the delete before Craft's policy saw it.",
-      "evidence": "https://github.com/Aliaksie/engineering-pack/issues/206"
+      "evidence": "https://github.com/Aliaksie/engineering-pack/pull/234"
     },
     {
       "host": "opencode", "build": "2.4.3", "os": "macOS", "date": "2026-12-01",
