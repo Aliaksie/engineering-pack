@@ -93,6 +93,27 @@
       "evidence": "https://github.com/Aliaksie/engineering-pack/pull/234"
     },
     {
+      "host": "antigravity", "build": "1.5.16", "os": "macOS", "date": "2026-12-01",
+      "craft": { "release": "0.0.10", "revision": "5ac926e" }, "route": "agy plugin install from a local distribution build with the native runtime, agy -p",
+      "check": "host-session", "features": { "install": "worked", "session": "worked", "routing": "worked", "commands": "worked" },
+      "note": "With no craft on PATH the model ran the bundled craft for the ticket intake, the plan-first choice, plan-create, the approval, task-start and every task-step; the change passed 6/6 tests.",
+      "evidence": "https://github.com/Aliaksie/engineering-pack/pull/235"
+    },
+    {
+      "host": "opencode", "build": "2.4.3", "os": "macOS", "date": "2026-12-01",
+      "craft": { "release": "0.0.10", "revision": "5ac926e" }, "route": "Local distribution build with the native runtime, skills folder in opencode.json",
+      "check": "host-session", "features": { "skills": "worked", "commands": "worked" },
+      "note": "From the configure-service skill alone the model ran the bundled craft service-setup and showed the proposed GitHub setup.",
+      "evidence": "https://github.com/Aliaksie/engineering-pack/pull/235"
+    },
+    {
+      "host": "copilot", "build": "1.0.118", "os": "macOS", "date": "2026-12-01",
+      "craft": { "release": "0.0.10", "revision": "5ac926e" }, "route": "Project overlay with the native runtime, copilot --trust-folder -p",
+      "check": "host-session", "features": { "session": "worked", "skills": "worked", "commands": "worked" },
+      "note": "The model ran the bundled craft route and craft check --stage commit; Copilot's own permission refused the staging command, so the commit gate was not reached.",
+      "evidence": "https://github.com/Aliaksie/engineering-pack/pull/235"
+    },
+    {
       "host": "codex", "build": "0.172.0", "os": "macOS", "date": "2026-12-01",
       "craft": { "release": "0.0.10", "revision": "8bc6209" }, "route": "Marketplace added from a local distribution build into a separate CODEX_HOME, codex exec",
       "check": "host-session",
