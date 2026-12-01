@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- OpenCode can use Craft's skills: add the distribution clone's `skills` folder to `skills` in
+  `opencode.json`. OpenCode lists every package's skills under package-prefixed names, and a
+  skill runs its package's bundled `craft` from the clone. There are no OpenCode hooks. A
+  project skill with the same ID as a Craft skill does not replace it.
 - A subagent's report, a background task's notification or a reminder that the host relays
   into the prompt no longer starts a ticket intake for an issue it names, and the tracker URLs
   it quotes are not kept for the `craft service-setup` proposal. Only the user's own words
