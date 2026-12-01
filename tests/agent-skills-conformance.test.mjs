@@ -85,3 +85,21 @@ test('hosts without plugin namespaces get one owner for each skill ID across ins
     }
   }
 });
+
+// A host without hooks gives the model only the skill text, so a command written against
+// `<package-root>` must say where that is from the skill folder and reach the bundled executable.
+test('a skill that runs Craft names a package root that holds the bundled executable', () => {
+  let checked = 0;
+  for (const { root, adapter } of adapters()) {
+    for (const folder of skillFolders(root)) {
+      const text = fs.readFileSync(path.join(folder, 'SKILL.md'), 'utf8');
+      if (!text.includes('<package-root>/bin/craft')) continue;
+      const label = path.relative(repo, folder);
+      const named = /`([^`]+)` is the package root, relative to this skill's directory/.exec(text);
+      assert.ok(named, `${label}: <package-root> is used but not defined`);
+      assert.ok(fs.existsSync(path.join(folder, named[1], 'bin', 'craft')), `${adapter}: ${label}: ${named[1]}/bin/craft does not exist`);
+      checked++;
+    }
+  }
+  assert.ok(checked, 'no exported skill runs Craft');
+});

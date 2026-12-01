@@ -76,3 +76,15 @@ test('GitHub-distributed plugins retain reachable links when installed in isolat
     }
   }
 });
+
+// A project overlay merges into the consumer's repository, where Craft's own docs would read
+// as the project's documentation and its ADRs as the project's decisions.
+test('project overlays carry no Craft docs or schemas and link to them at the release tag', () => {
+  const version = JSON.parse(readFileSync(path.join(checkout, 'package.json'), 'utf8')).version;
+  for (const host of ['agents', 'copilot', 'cursor', 'gemini', 'jetbrains']) {
+    const root = path.join(checkout, 'dist', host);
+    for (const folder of ['docs', 'schemas']) assert.ok(!existsSync(path.join(root, folder)), `${host} ships ${folder}/`);
+    const readme = readFileSync(path.join(root, 'packages/craft-delivery/README.md'), 'utf8');
+    assert.ok(readme.includes(`](https://github.com/Aliaksie/engineering-pack/blob/v${version}/docs/INTEGRATIONS.md)`), host);
+  }
+});

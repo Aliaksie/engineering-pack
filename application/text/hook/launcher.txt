@@ -1,0 +1,2 @@
+
+Run the `craft` commands that Craft names, here and in its output, as `{launcher}`: it is this package's bundled executable and need not be on PATH.

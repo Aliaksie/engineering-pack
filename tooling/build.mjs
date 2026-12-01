@@ -7,7 +7,7 @@ import { files, loadCapabilities } from './lib/capabilities.mjs';
 import { setupControls } from '../hosts/onboarding.mjs';
 import { featureSupport, planningSupport } from '../hosts/capabilities.mjs';
 
-import { copy, rewriteLinks, skillName, write, writeJson } from './export/export.mjs';
+import { copy, releaseSource, rewriteLinks, skillName, write, writeJson } from './export/export.mjs';
 import * as claude from './export/claude/index.mjs';
 import * as codex from './export/codex/index.mjs';
 import * as agents from './export/agents/index.mjs';
@@ -24,6 +24,8 @@ export const packageFolder = target => ['claude', 'antigravity'].includes(target
 // The file holding each package's instructions, where a host would load `AGENTS.md` unasked.
 const instructionsFile = target => ADAPTERS[target].instructions ?? 'AGENTS.md';
 const MARKER = '.capability-build.json';
+// Exports a consumer merges into its own repository rather than installs as a unit.
+const OVERLAYS = new Set(['cursor', 'copilot', 'gemini', 'jetbrains', 'agents']);
 
 export function build(repo, target) {
   const version = synchronizeVersion(repo, undefined, true, { cargo: false });
@@ -64,31 +66,43 @@ export function build(repo, target) {
       fs.copyFileSync(license, path.join(stage, 'LICENSE'));
       for (const { manifest } of packages) fs.copyFileSync(license, path.join(stage, packageFolder(target), manifest.name, 'LICENSE'));
     }
-    copy(path.join(repo, 'docs'), path.join(stage, 'docs'));
-    // Shared documentation can link into any package. Rebase those links to the
-    // adapter's package folder and native skill names, just as package docs do.
-    for (const source of files(path.join(repo, 'docs')).filter(file => file.endsWith('.md'))) {
-      const targetFile = path.join(stage, path.relative(repo, source));
-      const text = rewriteLinks(fs.readFileSync(source, 'utf8'), source, targetFile, resolved => {
-        for (const item of packages) {
-          const relative = path.relative(item.root, resolved);
-          if (relative === '..' || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) continue;
-          const parts = relative.split(path.sep);
-          if (parts[0] === 'skills' && parts.length > 1) parts[1] = skillName(item.manifest.name, parts[1], target);
-          if (relative === 'capability.json') parts[0] = 'source-capability.json';
-          if (relative === 'AGENTS.md') parts[0] = instructionsFile(target);
-          const destination = path.join(stage, packageFolder(target), item.manifest.name);
-          // An export without Markdown workflows ships each one only as its skill.
-          if (parts[0] === 'workflows' && parts.length === 2 && !fs.existsSync(path.join(destination, 'workflows'))) {
-            return path.join(destination, 'skills', skillName(item.manifest.name, `workflow-${path.basename(parts[1], '.md')}`, target), 'SKILL.md');
+    // A project overlay merges into the consumer's repository: Craft's own docs and schemas
+    // there would read as the project's documentation and decisions. Its links name the
+    // release tag instead; a plugin or extension keeps them in its own folder.
+    if (OVERLAYS.has(target)) {
+      for (const file of files(stage).filter(file => file.endsWith('.md'))) {
+        fs.writeFileSync(file, rewriteLinks(fs.readFileSync(file, 'utf8'), file, file, resolved => {
+          const [top, ...rest] = path.relative(stage, resolved).split(path.sep);
+          return ['docs', 'schemas'].includes(top) ? `${releaseSource(version)}/${[top, ...rest].map(encodeURIComponent).join('/')}` : resolved;
+        }));
+      }
+    } else {
+      copy(path.join(repo, 'docs'), path.join(stage, 'docs'));
+      // Shared documentation can link into any package. Rebase those links to the
+      // adapter's package folder and native skill names, just as package docs do.
+      for (const source of files(path.join(repo, 'docs')).filter(file => file.endsWith('.md'))) {
+        const targetFile = path.join(stage, path.relative(repo, source));
+        const text = rewriteLinks(fs.readFileSync(source, 'utf8'), source, targetFile, resolved => {
+          for (const item of packages) {
+            const relative = path.relative(item.root, resolved);
+            if (relative === '..' || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) continue;
+            const parts = relative.split(path.sep);
+            if (parts[0] === 'skills' && parts.length > 1) parts[1] = skillName(item.manifest.name, parts[1], target);
+            if (relative === 'capability.json') parts[0] = 'source-capability.json';
+            if (relative === 'AGENTS.md') parts[0] = instructionsFile(target);
+            const destination = path.join(stage, packageFolder(target), item.manifest.name);
+            // An export without Markdown workflows ships each one only as its skill.
+            if (parts[0] === 'workflows' && parts.length === 2 && !fs.existsSync(path.join(destination, 'workflows'))) {
+              return path.join(destination, 'skills', skillName(item.manifest.name, `workflow-${path.basename(parts[1], '.md')}`, target), 'SKILL.md');
+            }
+            return path.join(destination, ...parts);
           }
-          return path.join(destination, ...parts);
-        }
-        return path.join(stage, path.relative(repo, resolved));
-      });
-      fs.writeFileSync(targetFile, text);
+          return path.join(stage, path.relative(repo, resolved));
+        });
+        fs.writeFileSync(targetFile, text);
+      }
+      if (fs.existsSync(path.join(repo, 'schemas'))) copy(path.join(repo, 'schemas'), path.join(stage, 'schemas'));
     }
-    if (fs.existsSync(path.join(repo, 'schemas'))) copy(path.join(repo, 'schemas'), path.join(stage, 'schemas'));
     write(stage, 'AGENTS.md', `# AI Capability Packages\n\nRead the target repository's own instructions before using these optional capabilities.\n\n${reports.map((entry) => `- ${entry.package}: ${packageFolder(target)}/${entry.package}/${instructionsFile(target)}`).join('\n')}\n\nSee adapter-report.json for feature support and limitations.\n`);
     writeJson(stage, 'adapter-report.json', { formatVersion: 1, version, adapter: target, packages: reports });
     writeJson(stage, MARKER, { formatVersion: 1, version, adapter: target });
