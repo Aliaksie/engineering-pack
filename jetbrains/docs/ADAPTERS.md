@@ -28,6 +28,11 @@ any host.
 - Overlay hook commands resolve from the project root. Cursor's Windows hook shell is
   undocumented and unverified.
 - Non-Claude skill names carry the package prefix (`craft-engineering-foundations`).
+  Every skill folder in every export follows the [Agent Skills](https://agentskills.io/specification)
+  naming rules, its folder matches its name, and no two packages export the same name where
+  the host has no plugin namespace. Hosts such as OpenCode take a skill's ID from its folder.
+- OpenCode has no export of its own: it reads the distribution's top-level `skills` folder,
+  which holds every package's skills next to `packages/` ([install](INSTALL.md#opencode)).
 - Generated skills carry the package's permission rule inline ("Craft guidance grants no
   permission: the project's instructions and the user's scope decide") instead of linking the
   package instructions, so using a skill costs no second read. `AGENTS.md` still ships with each

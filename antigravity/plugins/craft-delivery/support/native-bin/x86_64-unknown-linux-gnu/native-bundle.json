@@ -6,15 +6,15 @@
   "protocolVersion": 1,
   "binaryVersion": "0.0.9",
   "schemaVersion": 5,
-  "provider": "javascript-tree-sitter-0.25.0/v4",
+  "provider": "javascript-tree-sitter-0.25.0/v5",
   "providers": [
-    "javascript-tree-sitter-0.25.0/v4",
+    "javascript-tree-sitter-0.25.0/v5",
     "java-tree-sitter-0.23.5/v3",
     "rust-tree-sitter-0.24.2/v3",
-    "typescript-tree-sitter-0.23.2/v1",
-    "tsx-tree-sitter-0.23.2/v1",
-    "python-tree-sitter-0.25.0/v1",
-    "go-tree-sitter-0.25.0/v1",
+    "typescript-tree-sitter-0.23.2/v2",
+    "tsx-tree-sitter-0.23.2/v2",
+    "python-tree-sitter-0.25.0/v2",
+    "go-tree-sitter-0.25.0/v2",
     "c-tree-sitter-0.24.2/v1",
     "cpp-tree-sitter-0.23.4/v1",
     "csharp-tree-sitter-0.23.5/tags-v1",
@@ -52,7 +52,7 @@
     "hook.work": "9f8694dce6bb1904d6033f749061597add75b10d7223aa7e6cf34b8c0c31a37a"
   },
   "compiler": "rustc 1.99.1 (58cf8f9c3 2026-10-13)",
-  "sourceRevision": "18a19995cba7509270a9065f9ebd91d5f376c7c6",
+  "sourceRevision": "796315e9b6eccb9288b31bc1ccd68811a3534803",
   "sourceDirty": false,
   "cargoLockSha256": "b4454f6ba716df4caa444845e331e31c8fad2f5639b737340b2a7407fcb73363",
   "files": [
@@ -68,13 +68,13 @@
     },
     {
       "path": "native-bin/craft",
-      "bytes": 30970744,
-      "sha256": "4ca6b098902f7d4359efcac77d8af5c11de780474aa9897ae43169f910bd4526"
+      "bytes": 30978424,
+      "sha256": "f5a98252fe4a259135952ecfed09d4bf5c5c40958dd8ff4a5b433425779cce2c"
     },
     {
       "path": "native-bin/runtime.json",
       "bytes": 263,
-      "sha256": "370f848e53fda582fc24b5f639a3aa4cc9d97c52e751d99dbf3f1def7a265c6b"
+      "sha256": "369d2d5a3f2cf4a2b42530d0621b92068b3cb98e6085eb81c4230222c2bc1382"
     },
     {
       "path": "notices/aho-corasick-1.1.5/COPYING",

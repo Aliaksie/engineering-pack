@@ -22,13 +22,17 @@ What each level does not do:
 
 - No language resolves a call to its declaration: rows are every call spelled with the name.
   A method call `a.f()` is cited by `f`; `new F()` (JavaScript, TypeScript) by `F`.
-- JavaScript and TypeScript: a function passed as a value (`app.use(handler)`) is not a call.
-  Functions are declared by `function`, by a variable, property or object key bound to an
-  arrow or function expression, and by class methods and fields.
+- A bare name used as a value (`app.use(handler)`, `map(parse_order, items)`,
+  `sort.Slice(xs, less)`, `return f`, `g = f`) counts as a reference in JavaScript,
+  TypeScript, Python and Go only when the same file declares a function or method of that
+  name or imports it by name (`import { handler }`, `from m import handler`). Any other bare
+  name is taken for a local value and not recorded; a Go function from another file of the
+  package passed as a value is therefore not found.
+- JavaScript and TypeScript: functions are declared by `function`, by a variable, property or
+  object key bound to an arrow or function expression, and by class methods and fields.
 - Python: calls in a class body outside a method have no enclosing function. Decorators are
   not calls.
-- Go: a function value passed as an argument is not a call. Top-level `var` and `const` are
-  declared; local ones are not.
+- Go: top-level `var` and `const` are declared; local ones are not.
 - Rust macro arguments are not parsed, so a call there is recorded from its `name(` spelling.
 - Basic languages record no imports (except C and C++ includes) and no functions passed as
   values. C# and PHP declarations are those of the grammar's own tags query (classes,
@@ -76,7 +80,7 @@ craft locate --root . --outline docs/guide.md
 | Question | Matches | Answered from |
 |---|---|---|
 | `--declaration <name>` | declared name | every language above |
-| `--callers <name>` | called function or method name, or a function passed as a value (a Java method reference, a lowercase Rust path such as `prompt::request` used as a value), with its enclosing declaration; a bare identifier passed as a value is not matched | every language above |
+| `--callers <name>` | called function or method name, or a function passed as a value (a Java method reference, a lowercase Rust path such as `prompt::request` used as a value, a bare name the same JavaScript, TypeScript, Python or Go file declares as a function or imports), with its enclosing declaration | every language above |
 | `--imports <target>` | an imported name (`import { X } from`, `from m import X`), or a module by its whole trailing path or module segments: `utils/buffer` matches `../utils/buffer.js`, `Gson` matches `com.google.gson.Gson`, `b` matches `crate::a::b` (one full path per Rust `use` leaf) | full languages, C and C++ includes |
 | `--section <heading>` | heading text | Markdown |
 | `--outline <document>` | every section of one document | Markdown |

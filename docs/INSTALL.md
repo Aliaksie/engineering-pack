@@ -143,6 +143,38 @@ marketplace entry for it.
 Tested with Antigravity CLI 1.5.16 on macOS. Sources: [plugins](https://antigravity.google/docs/plugins?tab=cli),
 [hooks](https://antigravity.google/docs/hooks).
 
+## OpenCode
+
+OpenCode reads Craft's skills from a clone of the distribution. Clone it once, outside your
+projects:
+
+```sh
+git clone --depth 1 --branch distribution https://github.com/Aliaksie/engineering-pack ~/craft
+```
+
+Then add its `skills` folder to `~/.config/opencode/opencode.json` for every project, or to
+a project's `opencode.json` for that project only:
+
+```json
+{ "skills": ["~/craft/skills"] }
+```
+
+Restart OpenCode and type `@craft-engineering-foundations` to load a skill, or let the agent
+choose one from its description. The folder holds every package's skills under their
+package-prefixed names, for example `craft-delivery-workflow-deliver-change`. Name that folder
+and not the clone: the clone also holds the other hosts' copies of the same skills. Skills find
+their package's guidance and bundled `craft` executable at `../../packages/<package>` from the
+skill folder, so keep the clone's layout intact.
+
+OpenCode gets guidance and the commands a skill runs through the shell tool. Craft registers
+no OpenCode hooks, so there is no prompt routing, safety policy or turn-end review. A `skills`
+entry takes precedence over skills OpenCode finds in `.opencode`, `.claude` and `.agents`
+folders, so a project skill does not replace a Craft skill of the same ID, even when the
+project's folder follows Craft's in the same `skills` list. Give your own skills other IDs.
+
+Tested with OpenCode 2.4.3 on macOS. Sources: [skills](https://opencode.ai/docs/skills/),
+[config](https://opencode.ai/docs/config/).
+
 ## JetBrains AI Assistant
 
 1. Download the [distribution ZIP](https://github.com/Aliaksie/engineering-pack/archive/refs/heads/distribution.zip),
@@ -223,6 +255,7 @@ separate token measurements and compaction verification.
 | Codex | `codex plugin marketplace upgrade engineering-pack` |
 | Gemini | `gemini extensions update engineering-pack`, then restart |
 | Antigravity | Pull the clone, then `agy plugin install` each plugin folder again |
+| OpenCode | `git -C ~/craft pull`, then restart OpenCode |
 | Overlays | Review and merge regenerated files, preserving consumer changes |
 
 Verify the skills in a fresh session. Rolling updates can keep the same version; if a host
@@ -304,6 +337,7 @@ Building installs, trusts and connects nothing. `npm run build:distribution` ass
 | Antigravity | `dist/antigravity` | `agy plugin install ./dist/antigravity/plugins/<package>` per package |
 | JetBrains AI Chat | `dist/jetbrains` | Merge the project rule and resources; select Always in the IDE |
 | AGENTS / Agent Skills | `dist/agents` | Merge `.agents/skills` and resources; merge the instruction index into your own instructions |
+| OpenCode | `dist/distribution/skills` | After `npm run build:distribution`, add the folder's absolute path to `skills` in `opencode.json` |
 
 `npm run build` writes exports without executables. To run commands and hooks locally, add
 the one for the current platform:
