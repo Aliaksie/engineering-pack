@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- OpenCode can use Craft: add the distribution clone's `opencode/skills` folder to `skills` and
+  `opencode/plugin` to `plugins` in `opencode.json`. OpenCode lists every package's skills under
+  package-prefixed names, and a skill runs its package's bundled `craft` from the clone. The
+  plugin runs Craft's hooks: the safety policy refuses tool calls, the session and routing
+  context and a resume after compaction reach the model as session instructions, context found
+  at a tool call is added to its result, and a turn-end review continues the turn. Subagent
+  sessions get the delegated work's standards. A project skill with the same ID as a Craft
+  skill does not replace it.
 - Each package's launcher moves from `bin/craft` and `bin\craft.cmd` to `support/craft` and
   `support\craft.cmd`. Claude Desktop's Cowork and claude.ai refuse a plugin with a top-level
   `bin/` folder, and Craft's plugins no longer have one. Every hook command names the new path,
@@ -36,13 +44,9 @@
 - `craft doctor` and the session-start notice no longer say that `codex exec` prints `Failed`
   for every Craft hook it skips: it does so for a hook whose approval no longer matches the
   plugin, and skips a hook never approved, as after a first install, without a word.
-- OpenCode can use Craft's skills: add the distribution clone's `skills` folder to `skills` in
-  `opencode.json`. OpenCode lists every package's skills under package-prefixed names, and a
-  skill runs its package's bundled `craft` from the clone. There are no OpenCode hooks. A
-  project skill with the same ID as a Craft skill does not replace it.
 - Skills that run Craft say where the package's bundled `craft` is relative to the skill
   folder, and hooks name it by its path at session start and in the ticket and work intake
-  commands. Before, a host without hooks such as OpenCode was told only `<package-root>`, and the
+  commands. Before, a skill was told only `<package-root>`, and the
   intake told the model to run `craft`, which no host puts on `PATH`, so Antigravity could not
   run it.
 - Every Craft command the model is told to run names the package's bundled `craft` by its path

@@ -8,7 +8,7 @@ import { files } from './lib/capabilities.mjs';
 import { validateMarketplace } from './validate-marketplace.mjs';
 import { packVersion } from './version.mjs';
 
-const targets = ['gemini-extension', 'claude', 'codex', 'jetbrains', 'antigravity'];
+const targets = ['gemini-extension', 'claude', 'codex', 'jetbrains', 'antigravity', 'opencode'];
 const marker = '.engineering-distribution.json';
 // Adapter roots copy these repository paths unchanged; other root files are generated.
 const sourceCopies = new Set(['docs', 'schemas', 'LICENSE']);
@@ -35,7 +35,7 @@ export function assembleDistribution(repo) {
   const stage = fs.mkdtempSync(path.join(dist, '.distribution-'));
   try {
     copy(path.join(dist, 'gemini-extension'), stage);
-    for (const target of ['claude', 'codex', 'jetbrains', 'antigravity']) copy(path.join(dist, target), path.join(stage, target));
+    for (const target of ['claude', 'codex', 'jetbrains', 'antigravity', 'opencode']) copy(path.join(dist, target), path.join(stage, target));
     const read = name => JSON.parse(fs.readFileSync(path.join(stage, name), 'utf8'));
     const claude = read('claude/.claude-plugin/marketplace.json');
     for (const plugin of claude.plugins) plugin.source = `./claude/${plugin.source.slice(2)}`;

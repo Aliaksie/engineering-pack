@@ -100,6 +100,20 @@
         "explore": 3866
       }
     },
+    "opencode": {
+      "always": 6600,
+      "hooks": 1950,
+      "session": 700,
+      "guidance": {
+        "implement": 16449,
+        "verify": 11676,
+        "review": 16014,
+        "plan": 12244,
+        "locate": 4114,
+        "investigate": 4114,
+        "explore": 3866
+      }
+    },
     "jetbrains": {
       "always": 11037,
       "hooks": 0,

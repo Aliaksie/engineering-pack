@@ -6,7 +6,8 @@
     "cursor": "https://cursor.com/docs/agent/hooks",
     "copilot": "https://docs.github.com/en/copilot/reference/hooks-configuration",
     "gemini": "https://geminicli.com/docs/hooks/reference",
-    "antigravity": "https://antigravity.google/docs/hooks"
+    "antigravity": "https://antigravity.google/docs/hooks",
+    "opencode": "Plugin hooks take no hook output: Craft's plugin reads these fields (tooling/export/opencode/plugin.mjs)"
   },
   "hosts": {
     "claude": {
@@ -61,6 +62,16 @@
       "PreToolUse": { "fields": ["decision", "reason", "permissionOverrides", "overwrite"], "hookSpecificOutput": [] },
       "PostToolUse": { "fields": [], "hookSpecificOutput": [] },
       "Stop": { "fields": ["decision", "reason"], "hookSpecificOutput": [] }
+    },
+    "opencode": {
+      "tool.execute.before": { "fields": ["decision", "reason"], "hookSpecificOutput": [] },
+      "tool.execute.after": { "fields": ["context"], "hookSpecificOutput": [] },
+      "session.prompt": { "fields": ["context"], "hookSpecificOutput": [] },
+      "session.start": { "fields": ["context"], "hookSpecificOutput": [] },
+      "subagent.start": { "fields": ["context"], "hookSpecificOutput": [] },
+      "session.compaction": { "fields": [], "hookSpecificOutput": [] },
+      "session.compaction.ended": { "fields": ["context"], "hookSpecificOutput": [] },
+      "session.execution.succeeded": { "fields": ["decision", "reason"], "hookSpecificOutput": [] }
     }
   }
 }

@@ -50,9 +50,9 @@
     },
     "opencode": {
       "name": "OpenCode",
-      "exports": [],
-      "integration": "Skills from the distribution, no hooks",
-      "bound": { "minimum": null, "reason": "No minimum known: OpenCode reads skills from a folder with no host version." }
+      "exports": ["opencode"],
+      "integration": "Skills and a hook plugin from the distribution",
+      "bound": { "minimum": null, "reason": "No minimum known: the hook plugin uses the plugin API of OpenCode 2.x and declares no host version." }
     },
     "jetbrains": {
       "name": "JetBrains AI Assistant",
@@ -68,6 +68,20 @@
     }
   },
   "records": [
+    {
+      "host": "codex", "build": "0.173.0", "os": "macOS", "date": "2026-12-02",
+      "craft": { "release": "0.0.10", "revision": "85df643" }, "route": "distribution-next marketplace, hooks approved with /hooks, codex exec --sandbox workspace-write",
+      "check": "host-session", "features": { "session": "worked", "routing": "worked", "policy": "worked", "commands": "worked", "stop": "unverified" },
+      "note": "The model gave the Craft session id and quoted the work intake; the PreToolUse hook refused cat .env under read-secret-file. Turn-end hooks ran but held no review, since the model ran the tests. Runs right after approving printed Failed for every hook; later runs did not.",
+      "evidence": "https://github.com/Aliaksie/engineering-pack/pull/242"
+    },
+    {
+      "host": "opencode", "build": "2.4.3", "os": "macOS", "date": "2026-12-02",
+      "craft": { "release": "0.0.10", "revision": "ee987b9" }, "route": "Local opencode export with the debug runtime, skills and plugin folders in opencode.json, opencode run",
+      "check": "host-session", "features": { "install": "worked", "session": "worked", "routing": "worked", "policy": "worked", "edit": "worked", "commands": "worked", "stop": "unverified" },
+      "note": "The plugin refused cat .env with the policy reason, gave the session and intake context before the first step, added routing hints to an edit's result and wrote the resume context back after a compaction. Turn-end hooks ran but held no review, so the continued turn was not seen.",
+      "evidence": "https://github.com/Aliaksie/engineering-pack/pull/242"
+    },
     {
       "host": "copilot", "build": "1.0.118", "os": "macOS", "date": "2026-12-02",
       "craft": { "release": "0.0.10", "revision": "e7ecb02" }, "route": "Project overlay from a local build with the native runtime, copilot --trust-folder -p",
