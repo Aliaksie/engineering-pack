@@ -69,6 +69,13 @@
   },
   "records": [
     {
+      "host": "opencode", "build": "2.4.3", "os": "macOS", "date": "2026-12-02",
+      "craft": { "release": "0.0.10", "revision": "ee987b9" }, "route": "Local opencode export with the debug runtime, skills and plugin folders in opencode.json, opencode run",
+      "check": "host-session", "features": { "install": "worked", "session": "worked", "routing": "worked", "policy": "worked", "edit": "worked", "commands": "worked", "stop": "unverified" },
+      "note": "The plugin refused cat .env with the policy reason, gave the session and intake context before the first step, added routing hints to an edit's result and wrote the resume context back after a compaction. Turn-end hooks ran but held no review, so the continued turn was not seen.",
+      "evidence": "https://github.com/Aliaksie/engineering-pack/pull/242"
+    },
+    {
       "host": "copilot", "build": "1.0.118", "os": "macOS", "date": "2026-12-02",
       "craft": { "release": "0.0.10", "revision": "e7ecb02" }, "route": "Project overlay from a local build with the native runtime, copilot --trust-folder -p",
       "check": "host-session", "features": { "session": "worked", "routing": "worked" },

@@ -248,7 +248,7 @@ where a host build is known to be required.
 | Cursor | Project overlay with hooks | Unknown | No recorded host run | — |
 | Gemini CLI | Extension (guidance only) or project overlay with hooks | Unknown | No recorded host run | — |
 | Antigravity CLI | Plugins with hooks | Unknown | 1.5.16 | 2026-12-01 |
-| OpenCode | Skills and a hook plugin from the distribution | Unknown | 2.4.3 | 2026-12-01 |
+| OpenCode | Skills and a hook plugin from the distribution | Unknown | 2.4.3 | 2026-12-02 |
 | JetBrains AI Assistant | Project rule, guidance only | Unknown | No recorded host run | — |
 | AGENTS / Agent Skills | Instruction and skill overlay, guidance only | Unknown | No recorded host run | — |
 
@@ -276,6 +276,7 @@ observed.
 | Date | Host build | Craft revision | Installed from | Check | Result | Evidence |
 |---|---|---|---|---|---|---|
 | 2026-12-02 | Copilot CLI 1.0.118 (macOS) | `e7ecb02` | Project overlay from a local build with the native runtime, copilot --trust-folder -p | Host session | Worked: Session context, Prompt routing. The model quoted the first sentence of Craft's work intake, given by the prompt hook. | [link](https://github.com/Aliaksie/engineering-pack/pull/240) |
+| 2026-12-02 | OpenCode 2.4.3 (macOS) | `ee987b9` | Local opencode export with the debug runtime, skills and plugin folders in opencode.json, opencode run | Host session | Worked: Installs, Session context, Prompt routing, Safety policy, Standards at an edit, Model runs craft. Unverified: Turn-end review. The plugin refused cat .env with the policy reason, gave the session and intake context before the first step, added routing hints to an edit's result and wrote the resume context back after a compaction. Turn-end hooks ran but held no review, so the continued turn was not seen. | [link](https://github.com/Aliaksie/engineering-pack/pull/242) |
 | 2026-12-01 | Antigravity CLI 1.5.16 (macOS) | `5ac926e` | agy plugin install from a local distribution build with the native runtime, agy -p | Host session | Worked: Installs, Session context, Prompt routing, Model runs craft. With no craft on PATH the model ran the bundled craft for the ticket intake, the plan-first choice, plan-create, the approval, task-start and every task-step; the change passed 6/6 tests. | [link](https://github.com/Aliaksie/engineering-pack/pull/235) |
 | 2026-12-01 | Antigravity CLI 1.5.16 | `8bc6209` | Plugins from a local distribution build | Host session | Worked: Prompt routing, Model runs craft | [link](https://github.com/Aliaksie/engineering-pack/pull/233) |
 | 2026-12-01 | Antigravity CLI 1.5.16 | `18a1999` | agy plugin install from the exported plugin folders | Host session | Worked: Installs, Session context, Prompt routing, Safety policy. Failed: Model runs craft. Not delivered: Standards at an edit, Subagent standards. The model ran a bare craft, which no host puts on PATH; fixed by #233. Not run on Windows. | [link](https://github.com/Aliaksie/engineering-pack/pull/225) |
