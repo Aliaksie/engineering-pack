@@ -41,7 +41,7 @@
       "preToolUse": { "fields": ["permissionDecision", "permissionDecisionReason", "modifiedArgs"], "hookSpecificOutput": [] },
       "postToolUse": { "fields": ["additionalContext", "modifiedResult"], "hookSpecificOutput": [] },
       "postToolUseFailure": { "fields": ["additionalContext"], "hookSpecificOutput": [] },
-      "userPromptSubmitted": { "fields": [], "hookSpecificOutput": [] },
+      "userPromptSubmitted": { "fields": ["additionalContext"], "hookSpecificOutput": [] },
       "sessionStart": { "fields": ["additionalContext"], "hookSpecificOutput": [] },
       "preCompact": { "fields": [], "hookSpecificOutput": [] },
       "agentStop": { "fields": ["decision", "reason"], "hookSpecificOutput": [] },
