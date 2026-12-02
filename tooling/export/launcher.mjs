@@ -47,6 +47,8 @@ export function fallback(platform, definition, item) {
   else if (platform === 'copilot') output = denied ? { permissionDecision: 'deny', permissionDecisionReason: reason }
     : definition.event !== 'before-tool' && context ? { additionalContext: context } : undefined;
   else if (platform === 'gemini') output = denied ? { decision: 'deny', reason } : context ? { ...notice, hookSpecificOutput: { hookEventName: mapping.name, additionalContext: context } } : undefined;
+  // Craft's OpenCode plugin refuses a tool call on a denial and places context itself.
+  else if (platform === 'opencode') output = denied ? { decision: 'deny', reason } : context ? { context } : undefined;
   // Antigravity ignores a failing hook's exit status: only an answer refuses.
   else if (platform === 'antigravity') output = denied ? { decision: 'deny', reason }
     : context ? { injectSteps: [{ systemMessage: { systemMessage: context, ...(shown ? { metadata: { user_markdown: inactive } } : {}) } }] } : neutral;

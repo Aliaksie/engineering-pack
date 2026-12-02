@@ -369,6 +369,65 @@
       }
     }
   },
+  "opencode": {
+    "skills": "skills",
+    "listing": {
+      "names": "flat",
+      "paths": true,
+      "instructions": [],
+      "projectSkills": [
+        ".opencode/skills",
+        ".claude/skills",
+        ".agents/skills"
+      ],
+      "evidence": "observed"
+    },
+    "contextBytes": 9000,
+    "events": {
+      "before-tool": {
+        "name": "tool.execute.before",
+        "context": false,
+        "deny": true
+      },
+      "after-tool": {
+        "name": "tool.execute.after",
+        "context": true,
+        "deny": false,
+        "outcome": "success"
+      },
+      "before-prompt": {
+        "name": "session.prompt",
+        "context": true,
+        "deny": false
+      },
+      "session-start": {
+        "name": "session.start",
+        "context": true,
+        "deny": false
+      },
+      "before-compact": {
+        "name": "session.compaction",
+        "context": false,
+        "deny": false
+      },
+      "after-compact": {
+        "name": "session.compaction.ended",
+        "context": true,
+        "deny": false
+      },
+      "turn-end": {
+        "name": "session.execution.succeeded",
+        "context": false,
+        "deny": false,
+        "continue": true
+      },
+      "agent-start": {
+        "name": "subagent.start",
+        "context": true,
+        "deny": false
+      }
+    }
+  },
   "jetbrains": {
     "skills": ".agents/skills",
     "listing": {

@@ -71,7 +71,7 @@ jobs:
             gh run download "$GITHUB_RUN_ID" --name "native-${runner}-${GITHUB_SHA}" --dir .eval-results/native
           done
           node tooling/native-release.mjs .eval-results/native .eval-results/release
-          for target in claude codex cursor copilot gemini antigravity agents gemini-extension jetbrains distribution; do
+          for target in claude codex cursor copilot gemini antigravity opencode agents gemini-extension jetbrains distribution; do
             node tooling/native-install.mjs .eval-results/native "dist/$target"
           done
       - name: Archive distributions
@@ -80,7 +80,7 @@ jobs:
           RELEASE_REVISION: ${{ steps.version.outputs.revision }}
         run: |
           mkdir -p .eval-results/release
-          for target in claude codex cursor copilot gemini antigravity agents gemini-extension jetbrains distribution; do
+          for target in claude codex cursor copilot gemini antigravity opencode agents gemini-extension jetbrains distribution; do
             tar -czf ".eval-results/release/engineering-pack-${RELEASE_VERSION}-${target}.tar.gz" -C "dist/${target}" .
           done
           printf 'Version: %s\nSource: %s\nRelease revision: %s\n' "$RELEASE_VERSION" "$GITHUB_SHA" "$RELEASE_REVISION" > .eval-results/release/PROVENANCE.txt

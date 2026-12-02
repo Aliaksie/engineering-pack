@@ -50,9 +50,9 @@
     },
     "opencode": {
       "name": "OpenCode",
-      "exports": [],
-      "integration": "Skills from the distribution, no hooks",
-      "bound": { "minimum": null, "reason": "No minimum known: OpenCode reads skills from a folder with no host version." }
+      "exports": ["opencode"],
+      "integration": "Skills and a hook plugin from the distribution",
+      "bound": { "minimum": null, "reason": "No minimum known: the hook plugin uses the plugin API of OpenCode 2.x and declares no host version." }
     },
     "jetbrains": {
       "name": "JetBrains AI Assistant",

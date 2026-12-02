@@ -66,7 +66,7 @@ export const SCENARIOS = [
   { id: 'after-edit', lifecycle: 'after-tool', tool: 'edit', file: 'src/total.mjs' },
   { id: 'callers-question', lifecycle: 'before-prompt', prompt: 'Who calls computeTotal?' },
 ];
-const TOOL = { edit: { claude: 'Edit', codex: 'apply_patch', cursor: 'Write', copilot: 'edit', gemini: 'replace', antigravity: 'edit_file' }, other: {} };
+const TOOL = { edit: { claude: 'Edit', codex: 'apply_patch', cursor: 'Write', copilot: 'edit', gemini: 'replace', antigravity: 'edit_file', opencode: 'edit' }, other: {} };
 
 function payload(host, cwd, session, scenario) {
   const file = scenario.file ? path.join(cwd, scenario.file) : undefined;
@@ -74,6 +74,9 @@ function payload(host, cwd, session, scenario) {
   const tool = scenario.tool ? TOOL[scenario.tool][host] ?? 'Edit' : undefined;
   if (host === 'antigravity') return { conversationId: session, cwd, lastUserInput: scenario.prompt ?? '', invocationNum: 0,
     hookEventName: HOSTS[host].events[scenario.lifecycle]?.name, ...(tool ? { toolCall: { name: tool, args: file ? { Path: file } : {} } } : {}) };
+  // Craft's OpenCode plugin passes OpenCode's own event with the session's directory.
+  if (host === 'opencode') return { sessionID: session, cwd, ...(scenario.prompt ? { prompt: { text: scenario.prompt } } : {}),
+    ...(tool ? { tool, input: file ? { path: file } : {} } : {}) };
   return { session_id: session, cwd, prompt: scenario.prompt, tool_name: tool, tool_input: file ? { file_path: file } : {}, hook_event_name: HOSTS[host].events[scenario.lifecycle]?.name };
 }
 

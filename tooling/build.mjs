@@ -17,8 +17,9 @@ import * as gemini from './export/gemini/index.mjs';
 import * as geminiExtension from './export/gemini/extension.mjs';
 import * as jetbrains from './export/jetbrains/index.mjs';
 import * as antigravity from './export/antigravity/index.mjs';
+import * as opencode from './export/opencode/index.mjs';
 
-export const ADAPTERS = { claude, codex, cursor, copilot, gemini, agents, 'gemini-extension': geminiExtension, jetbrains, antigravity };
+export const ADAPTERS = { claude, codex, cursor, copilot, gemini, agents, 'gemini-extension': geminiExtension, jetbrains, antigravity, opencode };
 // Plugin hosts keep each package under `plugins/`; the others under `packages/`.
 export const packageFolder = target => ['claude', 'antigravity'].includes(target) ? 'plugins' : 'packages';
 // The file holding each package's instructions, where a host would load `AGENTS.md` unasked.
@@ -151,7 +152,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.a
   const args = process.argv.slice(2);
   const target = args.length ? args[0] : 'all';
   if (args.length > 1 || (target !== 'all' && !Object.hasOwn(ADAPTERS, target))) {
-    process.stderr.write('usage: node tooling/build.mjs [all|claude|codex|cursor|copilot|gemini|agents|gemini-extension|jetbrains|antigravity]\n');
+    process.stderr.write('usage: node tooling/build.mjs [all|claude|codex|cursor|copilot|gemini|agents|gemini-extension|jetbrains|antigravity|opencode]\n');
     process.exitCode = 2;
   } else {
     const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');

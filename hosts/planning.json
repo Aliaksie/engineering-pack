@@ -293,6 +293,48 @@
       "path": "command"
     }
   },
+  "opencode": {
+    "question": {
+      "feature": null,
+      "tool": null,
+      "observe": {
+        "evidence": "unverified",
+        "what": "tool hooks run for every tool, but no recorded session shows a question tool's answer"
+      },
+      "control": "none",
+      "path": "command"
+    },
+    "approval": {
+      "feature": null,
+      "tool": null,
+      "observe": {
+        "evidence": "unverified",
+        "what": "no question tool whose answer a hook is seen to receive"
+      },
+      "control": "refuse: the before-tool hook refuses repository edits until the approval is recorded",
+      "path": "command"
+    },
+    "tasks": {
+      "feature": null,
+      "tool": null,
+      "observe": {
+        "evidence": "unverified",
+        "what": "no recorded session shows a task list tool in a hook payload"
+      },
+      "control": "none",
+      "path": "command"
+    },
+    "reviewer": {
+      "feature": "subagents",
+      "tool": null,
+      "observe": {
+        "evidence": "unverified",
+        "what": "a subagent session starts with its parent named, but no recorded session shows Craft starting a reviewer"
+      },
+      "control": "none: Craft offers the review; the user chooses whether it runs",
+      "path": "command"
+    }
+  },
   "jetbrains": {
     "question": {
       "feature": null,

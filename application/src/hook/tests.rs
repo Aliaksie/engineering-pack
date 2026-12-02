@@ -629,3 +629,92 @@ fn antigravity_judges_input_typed_into_a_running_command_as_shell() {
         (json!("other"), json!(""))
     );
 }
+
+/// Craft's OpenCode plugin passes OpenCode's own plugin event: the tool call, its result and
+/// the prompt read as they do on other hosts. A failed shell command still completes, with
+/// its exit code in the result.
+#[test]
+fn opencode_events_read_as_tool_calls_prompts_and_runs() {
+    let read =
+        |event: Value, lifecycle| normalize(&opencode_payload(&event), "opencode", lifecycle);
+    let edit = read(
+        json!({"sessionID": "ses_1", "cwd": "/work", "tool": "edit",
+            "input": {"path": "src/a.rs", "oldString": "a", "newString": "b"}}),
+        "after-tool",
+    );
+    assert_eq!(
+        (&edit["tool"], &edit["file"], &edit["session"], &edit["cwd"]),
+        (
+            &json!("edit"),
+            &json!("src/a.rs"),
+            &json!("ses_1"),
+            &json!("/work")
+        )
+    );
+    let shell = read(
+        json!({"sessionID": "ses_1", "tool": "shell", "input": {"command": "cat .env"}}),
+        "before-tool",
+    );
+    assert_eq!(
+        (&shell["tool"], &shell["command"]),
+        (&json!("shell"), &json!("cat .env"))
+    );
+    let prompt = read(
+        json!({"sessionID": "ses_1", "prompt": {"text": "fix it", "files": []}}),
+        "before-prompt",
+    );
+    assert_eq!(prompt["prompt"], "fix it");
+    let failed = opencode_payload(&json!({"sessionID": "ses_1", "tool": "shell",
+        "input": {"command": "cargo test"},
+        "result": {"output": {"output": "test result: FAILED. 1 passed; 1 failed", "exitCode": 101},
+            "metadata": {"exit": 101}}}));
+    let verdict = test_run(&failed, "opencode", "after-tool", "cargo test").unwrap();
+    assert_eq!(verdict["result"], "failed", "{verdict}");
+    let stop = |continued| {
+        read(
+            json!({"sessionID": "ses_1", "continued": continued}),
+            "turn-end",
+        )
+    };
+    assert_eq!(stop(true)["stopActive"], true);
+    assert!(stop(false).get("stopActive").is_none());
+}
+
+/// The plugin refuses a call on a denial, adds context where the event lets it reach the model
+/// and continues a held stop with its reason.
+#[test]
+fn opencode_answers_in_the_plugins_wire() {
+    let wire = |result: Value, lifecycle| serialize(&result, "opencode", lifecycle).stdout;
+    let parsed = |text: String| serde_json::from_str::<Value>(&text).unwrap();
+    assert_eq!(wire(json!({"decision": "allow"}), "before-tool"), "");
+    assert_eq!(
+        parsed(wire(
+            json!({"decision": "deny", "reason": "R", "ask": "A"}),
+            "before-tool"
+        )),
+        json!({"decision": "deny", "reason": "R"})
+    );
+    let session = parsed(wire(
+        json!({"decision": "allow", "notice": "N", "session": {"id": "s", "task": null}}),
+        "session-start",
+    ));
+    assert!(
+        session["context"]
+            .as_str()
+            .unwrap()
+            .starts_with("Craft session"),
+        "{session}"
+    );
+    assert!(session.get("notice").is_none());
+    let held = parsed(wire(
+        json!({"decision": "allow", "stop": {"findings": [{"rule": "todo-marker"}]}}),
+        "turn-end",
+    ));
+    assert_eq!(held["decision"], "continue");
+    assert!(
+        held["reason"]
+            .as_str()
+            .unwrap()
+            .starts_with("Craft stop review")
+    );
+}

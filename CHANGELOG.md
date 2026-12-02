@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- OpenCode runs Craft's hooks through a plugin in the distribution's `opencode` folder: add
+  `opencode/plugin` to `plugins` and `opencode/skills` to `skills` in `opencode.json`. Craft's
+  safety policy refuses tool calls, the session and routing context and a resume after
+  compaction reach the model as session instructions, context found at a tool call is added to
+  its result, and a turn-end review continues the turn. Subagent sessions get the delegated
+  work's standards. Before, OpenCode had Craft's skills only, without hooks.
 - Each package's launcher moves from `bin/craft` and `bin\craft.cmd` to `support/craft` and
   `support\craft.cmd`. Claude Desktop's Cowork and claude.ai refuse a plugin with a top-level
   `bin/` folder, and Craft's plugins no longer have one. Every hook command names the new path,

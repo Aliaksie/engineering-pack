@@ -147,35 +147,48 @@ Sources: [plugins](https://antigravity.google/docs/plugins?tab=cli),
 
 ## OpenCode
 
-OpenCode reads Craft's skills from a clone of the distribution. Clone it once, outside your
-projects:
+OpenCode reads Craft's skills and loads its hook plugin from a clone of the distribution. Clone
+it once, outside your projects:
 
 ```sh
 git clone --depth 1 --branch distribution https://github.com/Aliaksie/engineering-pack ~/craft
 ```
 
-Then add its `skills` folder to `~/.config/opencode/opencode.json` for every project, or to
-a project's `opencode.json` for that project only:
+Then add the clone's `opencode/skills` and `opencode/plugin` folders to
+`~/.config/opencode/opencode.json` for every project, or to a project's `opencode.json` for
+that project only:
 
 ```json
-{ "skills": ["~/craft/skills"] }
+{ "skills": ["~/craft/opencode/skills"], "plugins": ["~/craft/opencode/plugin"] }
 ```
 
 Restart OpenCode and type `@craft-engineering-foundations` to load a skill, or let the agent
 choose one from its description. The folder holds every package's skills under their
-package-prefixed names, for example `craft-delivery-workflow-deliver-change`. Name that folder
-and not the clone: the clone also holds the other hosts' copies of the same skills. Skills find
-their package's guidance and bundled `craft` executable at `../../packages/<package>` from the
-skill folder, so keep the clone's layout intact.
+package-prefixed names, for example `craft-delivery-workflow-deliver-change`. Skills find their
+package's guidance and bundled `craft` executable at `../../packages/<package>` from the skill
+folder, so keep the clone's layout intact.
 
-OpenCode gets guidance and the commands a skill runs through the shell tool. Craft registers
-no OpenCode hooks, so there is no prompt routing, safety policy or turn-end review. A `skills`
-entry takes precedence over skills OpenCode finds in `.opencode`, `.claude` and `.agents`
-folders, so a project skill does not replace a Craft skill of the same ID, even when the
-project's folder follows Craft's in the same `skills` list. Give your own skills other IDs.
+The plugin runs each package's hooks through its bundled `craft`:
+
+- Before a tool call, Craft's safety policy can refuse it; the model reads the reason.
+- After a tool call, routing hints and other context are added to the result the model reads.
+- At a session's first prompt, and at each prompt, Craft's session and routing context become
+  instructions entries of that session. A subagent's session gets the delegated work's
+  standards instead.
+- After compaction, the resume context becomes an instructions entry.
+- When a turn ends with work Craft holds for review, the plugin sends the review as the next
+  prompt of that session.
+
+OpenCode runs the plugin in its own process, so it needs no Node.js. Without a bundled runtime
+for the platform, shell policy stays closed and the session context says the package is
+inactive. A `skills` entry takes precedence over skills OpenCode finds in `.opencode`,
+`.claude` and `.agents` folders, so a project skill does not replace a Craft skill of the same
+ID, even when the project's folder follows Craft's in the same `skills` list. Give your own
+skills other IDs. The clone's top-level `skills` folder still works for guidance alone,
+without the plugin.
 
 Sources: [skills](https://opencode.ai/docs/skills/),
-[config](https://opencode.ai/docs/config/).
+[config](https://opencode.ai/docs/config/), [plugins](https://opencode.ai/docs/plugins/).
 
 ## JetBrains AI Assistant
 
@@ -235,7 +248,7 @@ where a host build is known to be required.
 | Cursor | Project overlay with hooks | Unknown | No recorded host run | — |
 | Gemini CLI | Extension (guidance only) or project overlay with hooks | Unknown | No recorded host run | — |
 | Antigravity CLI | Plugins with hooks | Unknown | 1.5.16 | 2026-12-01 |
-| OpenCode | Skills from the distribution, no hooks | Unknown | 2.4.3 | 2026-12-01 |
+| OpenCode | Skills and a hook plugin from the distribution | Unknown | 2.4.3 | 2026-12-01 |
 | JetBrains AI Assistant | Project rule, guidance only | Unknown | No recorded host run | — |
 | AGENTS / Agent Skills | Instruction and skill overlay, guidance only | Unknown | No recorded host run | — |
 
@@ -247,7 +260,7 @@ where a host build is known to be required.
 - **Cursor:** No minimum known: the overlay declares no host version.
 - **Gemini CLI:** No minimum known: neither the extension nor the overlay declares a host version.
 - **Antigravity CLI:** No minimum known: Antigravity plugin manifests declare no host version.
-- **OpenCode:** No minimum known: OpenCode reads skills from a folder with no host version.
+- **OpenCode:** No minimum known: the hook plugin uses the plugin API of OpenCode 2.x and declares no host version.
 - **JetBrains AI Assistant:** No minimum known: a project rule declares no host version.
 - **AGENTS / Agent Skills:** Not a host: the overlay is read by whichever agent the project uses.
 
@@ -469,7 +482,7 @@ Building installs, trusts and connects nothing. `npm run build:distribution` ass
 | Antigravity | `dist/antigravity` | `agy plugin install ./dist/antigravity/plugins/<package>` per package |
 | JetBrains AI Chat | `dist/jetbrains` | Merge the project rule and resources; select Always in the IDE |
 | AGENTS / Agent Skills | `dist/agents` | Merge `.agents/skills` and resources; merge the instruction index into your own instructions |
-| OpenCode | `dist/distribution/skills` | After `npm run build:distribution`, add the folder's absolute path to `skills` in `opencode.json` |
+| OpenCode | `dist/opencode` | Add the absolute paths of its `skills` and `plugin` folders to `skills` and `plugins` in `opencode.json` |
 
 `npm run build` writes exports without executables. To run commands and hooks locally, add
 the one for the current platform:

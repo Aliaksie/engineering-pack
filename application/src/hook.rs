@@ -335,6 +335,7 @@ fn tool(name: &str) -> &'static str {
         "write_to_file",
         "replace_file_content",
         "multi_replace_file_content",
+        "patch",
     ]) {
         "edit"
     } else if any(&["read", "read_file", "view", "view_file"]) {
@@ -380,6 +381,46 @@ fn patch_files(patch: &str) -> Vec<String> {
         }
     }
     files
+}
+
+/// OpenCode hands a plugin its own event: `{sessionID, tool, input, result}` at a tool call,
+/// `{prompt: {text}}` at a prompt. Craft's plugin passes it on with the session's directory
+/// and, at a turn end, `continued` when the turn is one Craft continued. The same facts under
+/// the field names other hosts send. A shell result is `{output: {output, exitCode}}`, other
+/// tools give their output text.
+fn opencode_payload(event: &Value) -> Value {
+    let mut payload = json!({
+        "cwd": event["cwd"], "session_id": event["sessionID"],
+        "tool_name": event["tool"], "tool_input": event["input"],
+        "prompt": event["prompt"]["text"],
+    });
+    let result = &event["result"];
+    if result.is_object() {
+        let output = &result["output"];
+        let text = output["output"].as_str().or(output.as_str()).map_or_else(
+            || {
+                result["content"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|part| part["text"].as_str())
+                    .collect::<Vec<_>>()
+                    .join("\n")
+            },
+            str::to_owned,
+        );
+        let exit = output["exitCode"]
+            .as_i64()
+            .or(result["metadata"]["exit"].as_i64());
+        payload["tool_response"] = json!({"output": text, "exit_code": exit});
+    }
+    if event["continued"] == true {
+        payload["stop_hook_active"] = json!(true);
+    }
+    if let Some(fields) = payload.as_object_mut() {
+        fields.retain(|_, value| !value.is_null());
+    }
+    payload
 }
 
 /// The normalized event alone, as the frozen host contracts record it.
@@ -1070,7 +1111,7 @@ fn serialize(result: &Value, host: &str, lifecycle: &str) -> Wire {
         let output = match host {
             "cursor" => json!({"followup_message": reason}),
             "gemini" => json!({"decision": "deny", "reason": reason}),
-            "antigravity" => json!({"decision": "continue", "reason": reason}),
+            "antigravity" | "opencode" => json!({"decision": "continue", "reason": reason}),
             // Continues the turn as feedback, not as a hook error. Context reaches only the
             // model, so the user is shown the same list where the host shows a message.
             _ if mapping["holdAsContext"] == true => {
@@ -1099,7 +1140,11 @@ fn serialize(result: &Value, host: &str, lifecycle: &str) -> Wire {
         "copilot" if lifecycle == "before-tool" => denied
             .then(|| json!({"permissionDecision": "deny", "permissionDecisionReason": reason})),
         "copilot" => (!context.is_empty()).then(|| json!({"additionalContext": context})),
-        "gemini" | "antigravity" if denied => Some(json!({"decision": "deny", "reason": reason})),
+        "gemini" | "antigravity" | "opencode" if denied => {
+            Some(json!({"decision": "deny", "reason": reason}))
+        }
+        // Craft's OpenCode plugin adds the context where the event lets it reach the model.
+        "opencode" => (!context.is_empty()).then(|| json!({"context": context})),
         "antigravity" => {
             let notice = result["notice"]
                 .as_str()
@@ -1154,7 +1199,10 @@ pub fn run(args: &[String], input: &mut dyn Read) -> (Wire, Option<Value>) {
             );
         }
     };
-    let (payload, status, input_error) = read_payload(input);
+    let (mut payload, status, input_error) = read_payload(input);
+    if hook.host == "opencode" {
+        payload = opencode_payload(&payload);
+    }
     let observational = hook.handler == "observe";
     let enforcement = hook.shell && hook.lifecycle == "before-tool";
     // Antigravity runs its prompt hook before every model call of a turn; only the first is
