@@ -7,8 +7,9 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { registeredHook } from './hook-command.mjs';
 
-// Antigravity runs a plugin's hooks with `sh -c` from the plugin folder, `PLUGIN_ROOT` set and
-// the payload on stdin. It refuses a tool call on `{}` and ignores a failing exit status.
+// Antigravity runs a plugin's hooks with `sh -c`, or with cmd on Windows, from the plugin folder,
+// `PLUGIN_ROOT` set and the payload on stdin. It refuses a tool call on `{}` and ignores a
+// failing exit status.
 const repo = fileURLToPath(new URL('../', import.meta.url));
 const exportRoot = path.join(repo, 'dist', 'antigravity');
 const read = file => JSON.parse(fs.readFileSync(file, 'utf8'));
@@ -28,7 +29,8 @@ function hook(pkg, name, payload, { env = process.env } = {}) {
   const root = path.join(exportRoot, 'plugins', pkg);
   const [entry] = Object.values(read(path.join(root, 'hooks.json'))[`${pkg}-${name}`]);
   const command = (entry[0].hooks ?? entry)[0].command;
-  return spawnSync('sh', ['-c', command], { cwd: root, env: { ...env, PLUGIN_ROOT: root }, input: JSON.stringify(payload), encoding: 'utf8' });
+  const [file, args] = process.platform === 'win32' ? ['cmd.exe', ['/d', '/s', '/c', `"${command}"`]] : ['sh', ['-c', command]];
+  return spawnSync(file, args, { cwd: root, env: { ...env, PLUGIN_ROOT: root }, input: JSON.stringify(payload), encoding: 'utf8', windowsVerbatimArguments: true });
 }
 const common = cwd => ({ conversationId: 'conversation-1', cwd, workspacePaths: [cwd], hookEventName: 'PreToolUse', lastUserInput: 'review this change' });
 const command = (cwd, line) => ({ ...common(cwd), toolCall: { id: 'call-1', name: 'run_command', args: { CommandLine: line } } });
@@ -69,10 +71,11 @@ test('read-only review refuses publishing in Antigravity format and leaves other
   assert.equal(denied.status, 0, denied.stderr);
   assert.equal(answer(denied).decision, 'deny');
   assert.match(answer(denied).reason, /read-only review/);
-  // `{}` would refuse the call: a call Craft lets through gets no answer at all.
+  // `{}` would refuse the call: a call Craft lets through gets no answer at all, and the line
+  // of the command meant for the other shell says nothing.
   for (const [pkg, name] of [['craft-review', 'read-only'], ['craft-delivery', 'routing'], ['craft-engineering', 'observe-before-tool']]) {
     const allowed = hook(pkg, name, command(dir, 'git status --short'));
-    assert.deepEqual([allowed.status, allowed.stdout], [0, ''], `${pkg} ${name}: ${allowed.stderr}`);
+    assert.deepEqual([allowed.status, allowed.stdout, allowed.stderr], [0, '', ''], `${pkg} ${name}`);
   }
   const typed = hook('craft-review', 'read-only', { ...common(dir),
     toolCall: { id: 'call-2', name: 'manage_task', args: { Action: 'send_input', Input: 'gh pr comment 1 --body hi\n', TaskId: 'conversation-1/task-2' } } });

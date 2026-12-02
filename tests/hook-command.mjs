@@ -17,6 +17,14 @@ export function hookCommand(packageRoot, host, hook) {
 // The package root and arguments of a registered command in any of its forms: the host shell
 // selecting the runtime itself (sh or PowerShell), or a plain launcher call (Gemini).
 export function registeredHook(text) {
+  // One command for sh and cmd: a cmd first line, then the sh command with the same arguments.
+  const [first, rest] = text.split(/\n(.*)$/s);
+  if (rest !== undefined) {
+    const cmd = /^craft_cmd='2 2>nul ' : \|\| bin\\craft\.cmd (hook \S.*)$/.exec(first);
+    const hook = registeredHook(rest);
+    if (!cmd || cmd[1] !== hook.args) throw new Error(`cmd and sh arguments differ: ${text}`);
+    return hook;
+  }
   const selected = /^\$?r ?= ?"([^"]+)"; .*(?:exec "\$r\/bin\/craft"|& "\$r\\bin\\craft\.cmd") (hook \S.*?)(?:; exit \$LASTEXITCODE)?$/.exec(text);
   if (selected) {
     const [, root, args] = selected;

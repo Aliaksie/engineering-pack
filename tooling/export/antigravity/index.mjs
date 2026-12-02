@@ -3,21 +3,21 @@ import path from 'node:path';
 import { hookMapping } from '../../../hosts/registry.mjs';
 import { files } from '../../lib/capabilities.mjs';
 import { preparePackage, report, rewriteLinks, write, writeJson } from '../export.mjs';
-import { hookArguments, shellHook } from '../launcher.mjs';
+import { hookArguments, portableHook } from '../launcher.mjs';
 
 // Events whose handlers sit in a `{matcher, hooks}` group; the others list handlers directly.
 const GROUPED = new Set(['PreToolUse', 'PostToolUse']);
 // Tools that reach a shell: a command, and input typed into one already running.
 const SHELL_TOOLS = ['run_command', 'manage_task'];
 
-// Antigravity runs a plugin's hooks from the plugin folder with `PLUGIN_ROOT` set; the variable
-// is not substituted into the command, so the host shell reads it.
+// Antigravity runs a plugin's hooks from the plugin folder with `PLUGIN_ROOT` set, with sh, or
+// with cmd on Windows; the variable is not substituted into the command, so the shell reads it.
 export function hooks(item) {
   const named = {};
   for (const definition of item.manifest.hooks) {
     const mapping = hookMapping('antigravity', definition);
     if (!mapping) continue;
-    const handler = { type: 'command', command: shellHook('${PLUGIN_ROOT:-.}', hookArguments('antigravity', definition, item).join(' ')), timeout: 10 };
+    const handler = { type: 'command', command: portableHook('${PLUGIN_ROOT:-.}', hookArguments('antigravity', definition, item).join(' ')), timeout: 10 };
     const handlers = !GROUPED.has(mapping.name) ? [handler]
       : (definition.tool === 'shell' ? SHELL_TOOLS : ['*']).map(matcher => ({ matcher, hooks: [handler] }));
     named[`${item.manifest.name}-${definition.name}`] = { [mapping.name]: handlers };
@@ -51,7 +51,6 @@ export function emit(item, packages, output) {
   return { ...result, instructions: 'PACKAGE.md-on-demand', limitations: [
     'No compaction or subagent events: checkpoints before compaction, restore after it and delegated standards are not delivered.',
     'A hook that cannot start is ignored by the host; shell policy holds only while the bundled runtime or its launcher answers.',
-    'On Windows the host runs hook commands with cmd, which the generated POSIX command does not support; hooks have not run there.',
     'A marketplace entry needs a hosted archive with its sha256; install each plugin from its folder.'
   ] };
 }
