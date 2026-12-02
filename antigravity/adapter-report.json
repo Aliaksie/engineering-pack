@@ -302,7 +302,6 @@
       "limitations": [
         "No compaction or subagent events: checkpoints before compaction, restore after it and delegated standards are not delivered.",
         "A hook that cannot start is ignored by the host; shell policy holds only while the bundled runtime or its launcher answers.",
-        "On Windows the host runs hook commands with cmd, which the generated POSIX command does not support; hooks have not run there.",
         "A marketplace entry needs a hosted archive with its sha256; install each plugin from its folder."
       ]
     },
@@ -599,7 +598,6 @@
       "limitations": [
         "No compaction or subagent events: checkpoints before compaction, restore after it and delegated standards are not delivered.",
         "A hook that cannot start is ignored by the host; shell policy holds only while the bundled runtime or its launcher answers.",
-        "On Windows the host runs hook commands with cmd, which the generated POSIX command does not support; hooks have not run there.",
         "A marketplace entry needs a hosted archive with its sha256; install each plugin from its folder."
       ]
     },
@@ -894,7 +892,6 @@
       "limitations": [
         "No compaction or subagent events: checkpoints before compaction, restore after it and delegated standards are not delivered.",
         "A hook that cannot start is ignored by the host; shell policy holds only while the bundled runtime or its launcher answers.",
-        "On Windows the host runs hook commands with cmd, which the generated POSIX command does not support; hooks have not run there.",
         "A marketplace entry needs a hosted archive with its sha256; install each plugin from its folder."
       ]
     },
@@ -1179,7 +1176,6 @@
       "limitations": [
         "No compaction or subagent events: checkpoints before compaction, restore after it and delegated standards are not delivered.",
         "A hook that cannot start is ignored by the host; shell policy holds only while the bundled runtime or its launcher answers.",
-        "On Windows the host runs hook commands with cmd, which the generated POSIX command does not support; hooks have not run there.",
         "A marketplace entry needs a hosted archive with its sha256; install each plugin from its folder."
       ]
     }

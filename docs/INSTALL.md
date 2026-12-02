@@ -138,8 +138,8 @@ standards, hints and answers found at a tool call reach the model once, at its n
 call. It has no compaction or subagent events, so checkpoints around compaction and
 delegated standards are not delivered. A plugin hook that fails to start is ignored, so the
 shell guard holds only while `craft` or its launcher answers. On Windows, Antigravity runs
-hook commands with `cmd`, which the generated command does not support; hooks have not run
-there. The Antigravity marketplace needs a hosted archive with a checksum, so Craft has no
+hook commands with `cmd`; each hook command runs there through the plugin's `bin\craft.cmd`.
+The Antigravity marketplace needs a hosted archive with a checksum, so Craft has no
 marketplace entry for it.
 
 Sources: [plugins](https://antigravity.google/docs/plugins?tab=cli),

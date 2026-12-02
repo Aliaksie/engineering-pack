@@ -1,7 +1,7 @@
 {
   "formatVersion": 1,
   "packVersion": "0.0.9",
-  "sourceRevision": "512adfec01311da04988a9e9dcd89644e77066b0",
+  "sourceRevision": "ec11e8799577f8eb3939abc4eee2a5482300e30c",
   "cargoLockSha256": "b4454f6ba716df4caa444845e331e31c8fad2f5639b737340b2a7407fcb73363",
   "artifacts": [
     {
@@ -36,7 +36,7 @@
       "platform": "win32",
       "arch": "x64",
       "executable": "x86_64-pc-windows-msvc/native-bin/craft.exe",
-      "sha256": "c38d056c04b2d86e677772e8037e9beaff8b4df95d3a2787ce6db4f7556fe0ce",
+      "sha256": "cef65b1941716a76d5cc46ab791c416a3206d89c9edfe794d8cb73e281e6d763",
       "binaryVersion": "0.0.9",
       "sourceDirty": false
     }
