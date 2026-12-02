@@ -1,6 +1,19 @@
 # Changelog
 
-## Unreleased
+## 0.0.10
+
+This release makes Craft work much the same on each host it ships for. OpenCode and
+Antigravity CLI get their own exports, with Craft's hooks; Copilot CLI gets prompt routing;
+Antigravity's hooks run on Windows and its tool hooks reach the model; and every Craft command
+the model is told to run names the package's bundled `craft` by its path, so it runs on hosts
+that put nothing on `PATH`. Each package's launcher moves out of `bin/`, which Claude Desktop's
+Cowork and claude.ai refuse. The installation guide now lists, per host, the host builds this
+release ran in and which features worked there: Claude Code, Codex, Copilot CLI, OpenCode and
+Antigravity CLI were run with this release's builds; Cursor, Gemini CLI and JetBrains have no
+recorded run. No host session showed a turn-end review continuing the turn, so that feature is
+listed as unverified on every host.
+
+New hosts:
 
 - OpenCode can use Craft: add the distribution clone's `opencode/skills` folder to `skills` and
   `opencode/plugin` to `plugins` in `opencode.json`. OpenCode lists every package's skills under
@@ -10,6 +23,21 @@
   at a tool call is added to its result, and a turn-end review continues the turn. Subagent
   sessions get the delegated work's standards. A project skill with the same ID as a Craft
   skill does not replace it.
+- Antigravity CLI has its own export: `antigravity/plugins/<package>` on the distribution branch,
+  installed with `agy plugin install`. Each plugin keeps its skills under package-prefixed names
+  and runs Craft's hooks with the bundled `craft`: session context at start, prompt routing once
+  per prompt, the safety policy and the `craft-review` shell guard before a command, and the
+  turn-end review. Installing replaces a plugin converted from the Claude Code export, which
+  kept skills only. Compaction checkpoints are not delivered there.
+- In Antigravity, the standards, hints and answers Craft finds at a tool call, such as an
+  edit that misses a declared standard, reach the model at its next model call, once. Before,
+  Antigravity's tool hooks could not add context and they were not shown.
+- Craft's Antigravity hooks run on Windows. Antigravity runs a hook command with `cmd` there,
+  and each command now starts the plugin's `support\craft.cmd`. Before, the command was for `sh`
+  only, so no hook ran and the shell guard was not enforced.
+
+Hosts already supported:
+
 - Each package's launcher moves from `bin/craft` and `bin\craft.cmd` to `support/craft` and
   `support\craft.cmd`. Claude Desktop's Cowork and claude.ai refuse a plugin with a top-level
   `bin/` folder, and Craft's plugins no longer have one. Every hook command names the new path,
@@ -18,43 +46,9 @@
   routing hints and a task resume after compaction. Copilot CLI shows a prompt hook's context
   from 1.0.65, and from every installed package from 1.0.111. Before, Craft gave Copilot no
   context at a prompt.
-- Each export's adapter report lists what its host leaves out, read from the host table:
-  prompt routing, context after compaction, standards for subagents, or hooks altogether. It
-  no longer says that live host loading was not tested; host runs are listed under Verified
-  hosts in the install guide.
-- Craft's Antigravity hooks run on Windows. Antigravity runs a hook command with `cmd` there,
-  and each command now starts the plugin's `support\craft.cmd`. Before, the command was for `sh`
-  only, so no hook ran and the shell guard was not enforced.
-- In Antigravity, the standards, hints and answers Craft finds at a tool call, such as an
-  edit that misses a declared standard, reach the model at its next model call, once. Before,
-  Antigravity's tool hooks could not add context and they were not shown. The Antigravity
-  export report no longer lists this as a limitation.
-- Answering numbered options with "do 1", "go with 2" or "continue 3" no longer starts the
-  ticket intake for issue 1, 2 or 3. After `do`, `go with` and `continue`, a ticket is named
-  as `#176`, `issue 176` or a key such as `SHOP-12`; "start on 164" and "go ahead with 176"
-  still name a bare number.
-- The ticket intake shows the work plan's tasks as a complete example, with `dependsOn` and
-  `acceptance` as lists, and `craft plan-create` refuses a single acceptance text by saying it
-  must be a list.
-- The installation guide lists, for each shipped host integration, the host builds Craft was
-  run in, by Craft release: when, how it was installed, whether the check loaded Craft in the
-  host or only read release notes, which features worked, and a link to the evidence. Hosts
-  with no recorded run, including Cursor, Gemini CLI and JetBrains, say so, and every host
-  states why no minimum version is declared.
 - `craft doctor` and the session-start notice no longer say that `codex exec` prints `Failed`
   for every Craft hook it skips: it does so for a hook whose approval no longer matches the
   plugin, and skips a hook never approved, as after a first install, without a word.
-- Skills that run Craft say where the package's bundled `craft` is relative to the skill
-  folder, and hooks name it by its path at session start and in the ticket and work intake
-  commands. Before, a skill was told only `<package-root>`, and the
-  intake told the model to run `craft`, which no host puts on `PATH`, so Antigravity could not
-  run it.
-- Every Craft command the model is told to run names the package's bundled `craft` by its path
-  when Craft runs from an installed package: plan, task, check and approval steps, a held
-  commit's reason, the next ready task and delegated task starts, not only the ticket and work
-  intake. Before, these said `craft`, which ran only while the model still had the session's
-  first message naming the launcher. The configure-service skill names the bundled `craft` for
-  `service-setup` instead of a bare `craft`.
 - The Cursor, Copilot, Gemini CLI, JetBrains and AGENTS overlays no longer ship Craft's `docs/`
   and `schemas/` folders; their links to them name the release on GitHub. Merged into a project,
   those folders read as the project's own: Craft's ADRs appeared in `craft locate --decisions`,
@@ -62,23 +56,57 @@
 - The Copilot overlay's `.github/copilot-instructions.md` names `AGENTS.md` at the repository
   root. Before, its link was relative to `.github/`, and Copilot CLI looked for the file one
   folder above the project.
+
+What each host was checked with:
+
+- The installation guide lists, for each shipped host integration, the host builds Craft was
+  run in, by Craft release: when, how it was installed, whether the check loaded Craft in the
+  host or only read release notes, which features worked, and a link to the evidence. Hosts
+  with no recorded run, including Cursor, Gemini CLI and JetBrains, say so, and every host
+  states why no minimum version is declared.
+- Each export's adapter report lists what its host leaves out, read from the host table:
+  prompt routing, context after compaction, standards for subagents, or hooks altogether. It
+  no longer says that live host loading was not tested; host runs are listed under Verified
+  hosts in the install guide.
+
+Commands the model runs:
+
+- Skills that run Craft say where the package's bundled `craft` is relative to the skill
+  folder, and hooks name it by its path at session start and in the ticket and work intake
+  commands. Before, a skill was told only `<package-root>`, and the intake told the model to
+  run `craft`, which no host puts on `PATH`, so Antigravity could not run it.
+- Every Craft command the model is told to run names the package's bundled `craft` by its path
+  when Craft runs from an installed package: plan, task, check and approval steps, a held
+  commit's reason, the next ready task and delegated task starts, not only the ticket and work
+  intake. Before, these said `craft`, which ran only while the model still had the session's
+  first message naming the launcher. The configure-service skill names the bundled `craft` for
+  `service-setup` instead of a bare `craft`.
+
+Ticket intake:
+
+- A background task's notification, a reminder the host relays into the prompt, or a
+  subagent's message in an `<agent-message>` block no longer starts a ticket intake for an
+  issue it names, and the tracker URLs it quotes are not kept for the `craft service-setup`
+  proposal. Only the user's own words around such a block name a ticket or a tracker. A closing
+  tag the host writes with attributes (`</system-reminder id="…">`) now ends its block, so the
+  user's text after it is read. A subagent's final report that Claude Code relays outside such
+  a block can still start one (#243).
+- Answering numbered options with "do 1", "go with 2" or "continue 3" no longer starts the
+  ticket intake for issue 1, 2 or 3. After `do`, `go with` and `continue`, a ticket is named
+  as `#176`, `issue 176` or a key such as `SHOP-12`; "start on 164" and "go ahead with 176"
+  still name a bare number.
+- The ticket intake shows the work plan's tasks as a complete example, with `dependsOn` and
+  `acceptance` as lists, and `craft plan-create` refuses a single acceptance text by saying it
+  must be a list.
+
+Project Intelligence:
+
 - `craft locate --callers` in JavaScript, TypeScript, Python and Go also finds a function passed
   or stored as a value by its bare name, such as `items.map(parseOrder)`, `sorted(xs, key=rank)`
   or `sort.Slice(xs, less)`. The name must be declared as a function or method, or imported by
   name, in the same file. Before, such a use was missing while the answer still reported
   complete coverage. Stored Project Intelligence for these languages is rebuilt on the next
   lookup.
-- A subagent's report, a background task's notification or a reminder that the host relays
-  into the prompt no longer starts a ticket intake for an issue it names, and the tracker URLs
-  it quotes are not kept for the `craft service-setup` proposal. Only the user's own words
-  around such a block name a ticket or a tracker. A closing tag the host writes with attributes
-  (`</system-reminder id="…">`) now ends its block, so the user's text after it is read.
-- Antigravity CLI has its own export: `antigravity/plugins/<package>` on the distribution branch,
-  installed with `agy plugin install`. Each plugin keeps its skills under package-prefixed names
-  and runs Craft's hooks with the bundled `craft`: session context at start, prompt routing once
-  per prompt, the safety policy and the `craft-review` shell guard before a command, and the
-  turn-end review. Installing replaces a plugin converted from the Claude Code export, which
-  kept skills only. Standards at an edit and compaction checkpoints are not delivered there.
 
 ## 0.0.9
 

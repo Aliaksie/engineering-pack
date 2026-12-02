@@ -270,7 +270,7 @@ executable from the export without the host. A release-notes review read the hos
 and ran nothing. "Not delivered" is a known host limit; "unverified" was looked for and not
 observed.
 
-#### Craft 0.0.10 (not yet released)
+#### Craft 0.0.10
 
 | Date | Host build | Craft revision | Installed from | Check | Result | Evidence |
 |---|---|---|---|---|---|---|
