@@ -231,7 +231,7 @@ where a host build is known to be required.
 |---|---|---|---|---|
 | Claude Code | Plugins with hooks | Unknown | 2.1.319, 2.1.325, 2.1.333 | 2026-12-01 |
 | Codex CLI | Plugins with hooks | Unknown | 0.166.0, 0.169, 0.172.0 | 2026-12-01 |
-| Copilot CLI | Project overlay with hooks | Unknown | 1.0.118 | 2026-12-01 |
+| Copilot CLI | Project overlay with hooks | Unknown | 1.0.118 | 2026-12-02 |
 | Cursor | Project overlay with hooks | Unknown | No recorded host run | — |
 | Gemini CLI | Extension (guidance only) or project overlay with hooks | Unknown | No recorded host run | — |
 | Antigravity CLI | Plugins with hooks | Unknown | 1.5.16 | 2026-12-01 |
@@ -262,6 +262,7 @@ observed.
 
 | Date | Host build | Craft revision | Installed from | Check | Result | Evidence |
 |---|---|---|---|---|---|---|
+| 2026-12-02 | Copilot CLI 1.0.118 (macOS) | `e7ecb02` | Project overlay from a local build with the native runtime, copilot --trust-folder -p | Host session | Worked: Session context, Prompt routing. The model quoted the first sentence of Craft's work intake, given by the prompt hook. | [link](https://github.com/Aliaksie/engineering-pack/pull/240) |
 | 2026-12-01 | Antigravity CLI 1.5.16 (macOS) | `5ac926e` | agy plugin install from a local distribution build with the native runtime, agy -p | Host session | Worked: Installs, Session context, Prompt routing, Model runs craft. With no craft on PATH the model ran the bundled craft for the ticket intake, the plan-first choice, plan-create, the approval, task-start and every task-step; the change passed 6/6 tests. | [link](https://github.com/Aliaksie/engineering-pack/pull/235) |
 | 2026-12-01 | Antigravity CLI 1.5.16 | `8bc6209` | Plugins from a local distribution build | Host session | Worked: Prompt routing, Model runs craft | [link](https://github.com/Aliaksie/engineering-pack/pull/233) |
 | 2026-12-01 | Antigravity CLI 1.5.16 | `18a1999` | agy plugin install from the exported plugin folders | Host session | Worked: Installs, Session context, Prompt routing, Safety policy. Failed: Model runs craft. Not delivered: Standards at an edit, Subagent standards. The model ran a bare craft, which no host puts on PATH; fixed by #233. Not run on Windows. | [link](https://github.com/Aliaksie/engineering-pack/pull/225) |
