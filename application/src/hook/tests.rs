@@ -411,8 +411,8 @@ fn a_hint_over_the_ceiling_keeps_its_answer() {
     let answer = json!({"question": "who calls apply", "rows": ["src/a.rs:3 in run: apply()"]});
     let result = json!({"decision": "allow", "context": {"kind": "routing", "data": {
         "intent": "investigate", "answer": answer, "standards": standards}}});
-    // Cursor and Copilot show no context at a prompt.
-    for host in ["claude", "codex", "gemini"] {
+    // Cursor shows no context at a prompt.
+    for host in ["claude", "codex", "copilot", "gemini"] {
         let shaped = shaped(&result, host, "before-prompt");
         assert!(shaped.context.len() <= ceiling(host), "{host}");
         assert!(

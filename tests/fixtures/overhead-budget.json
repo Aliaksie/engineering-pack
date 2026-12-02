@@ -46,8 +46,8 @@
     },
     "copilot": {
       "always": 6941,
-      "hooks": 320,
-      "session": 1541,
+      "hooks": 1906,
+      "session": 2484,
       "guidance": {
         "implement": 16445,
         "verify": 11676,

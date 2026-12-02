@@ -48,7 +48,7 @@ any host.
 | Claude Code | PreToolUse JSON denial; exit 2 only when the runtime cannot start | PreCompact snapshot; SessionStart compact delivers the task resume |
 | Codex | PreToolUse JSON denial | PreCompact snapshot; SessionStart compact delivers the task resume |
 | Cursor | preToolUse permission response | preCompact is observational; task resume at the next tool result |
-| Copilot | preToolUse denial; no output otherwise | preCompact is a notification; task resume at the next tool result |
+| Copilot | preToolUse denial; no output otherwise | preCompact is a notification; task resume at the next prompt |
 | Gemini CLI | BeforeTool denial | PreCompress is advisory; task resume at the next prompt |
 | Antigravity | PreToolUse `decision: deny`, `force_ask` for a secret read; no output otherwise | No compaction event; task resume at the next prompt |
 | AGENTS | Not installed | Explicit checkpoint CLI only |

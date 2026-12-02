@@ -28,7 +28,7 @@
       "name": "Copilot CLI",
       "exports": ["copilot"],
       "integration": "Project overlay with hooks",
-      "bound": { "minimum": null, "reason": "No minimum known: the overlay declares no host version." }
+      "bound": { "minimum": null, "reason": "No minimum known: the overlay declares no host version. Prompt routing reaches the model from 1.0.65, and from every package only from 1.0.111; before that, only the last prompt hook's context arrived." }
     },
     "cursor": {
       "name": "Cursor",
@@ -68,6 +68,13 @@
     }
   },
   "records": [
+    {
+      "host": "copilot", "build": "1.0.118", "os": "macOS", "date": "2026-12-02",
+      "craft": { "release": "0.0.10", "revision": "e7ecb02" }, "route": "Project overlay from a local build with the native runtime, copilot --trust-folder -p",
+      "check": "host-session", "features": { "session": "worked", "routing": "worked" },
+      "note": "The model quoted the first sentence of Craft's work intake, given by the prompt hook.",
+      "evidence": "https://github.com/Aliaksie/engineering-pack/pull/240"
+    },
     {
       "host": "claude", "build": "2.1.333", "os": "macOS", "date": "2026-12-01",
       "craft": { "release": "0.0.10", "revision": "8bc6209" }, "route": "Plugins loaded with --plugin-dir from a local distribution build, claude -p",

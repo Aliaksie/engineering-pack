@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- In Copilot CLI, Craft's prompt routing reaches the model with each prompt: the work intake,
+  routing hints and a task resume after compaction. Copilot CLI shows a prompt hook's context
+  from 1.0.65, and from every installed package from 1.0.111. Before, Craft gave Copilot no
+  context at a prompt.
+- Each export's adapter report lists what its host leaves out, read from the host table:
+  prompt routing, context after compaction, standards for subagents, or hooks altogether. It
+  no longer says that live host loading was not tested; host runs are listed under Verified
+  hosts in the install guide.
 - Craft's Antigravity hooks run on Windows. Antigravity runs a hook command with `cmd` there,
   and each command now starts the plugin's `bin\craft.cmd`. Before, the command was for `sh`
   only, so no hook ran and the shell guard was not enforced.
