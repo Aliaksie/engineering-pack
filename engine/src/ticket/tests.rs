@@ -28,7 +28,10 @@ fn a_prompt_names_its_ticket_by_url_or_by_a_key_it_calls_a_ticket() {
         ("yes, close 132 and start on 133", Some("133")),
         ("yes go ahead with 132 and clean the board", Some("132")),
         ("pick up SHOP-12 next", Some("SHOP-12")),
-        ("do 176 next", Some("176")),
+        ("do #176 next", Some("#176")),
+        ("go with SHOP-12", Some("SHOP-12")),
+        ("continue with issue 12", Some("12")),
+        ("start on 5", Some("5")),
         ("let's look at #176 today", Some("#176")),
         ("work on #9: the parser", Some("#9")),
         // Not a ticket: a pull request, a commit, an encoding name, a bare number.
@@ -51,6 +54,14 @@ fn a_prompt_names_its_ticket_by_url_or_by_a_key_it_calls_a_ticket() {
         ),
         ("go ahead with:\n  2) move the items", None),
         ("go ahead with\n1. pick up #176", Some("#176")),
+        // A bare number after a phrase that also picks an offered option is that option.
+        ("do 1", None),
+        ("ok, do 1", None),
+        ("go with 2", None),
+        ("continue 3", None),
+        ("continue with 2, then stop", None),
+        ("do 176 next", None),
+        ("1", None),
     ] {
         assert_eq!(reference(prompt).as_deref(), expected, "{prompt}");
     }

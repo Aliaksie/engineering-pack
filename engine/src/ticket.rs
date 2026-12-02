@@ -62,18 +62,23 @@ pub fn reference(prompt: &str) -> Option<String> {
     // things and "fix UTF-8 handling" names an encoding.
     let started = (0..words.len()).find_map(|at| {
         let id = id(words[at]);
-        let after = START.iter().any(|phrase| {
-            at >= phrase.len()
-                && lower[at - phrase.len()..at]
-                    .iter()
-                    .zip(phrase.iter())
-                    .all(|(word, start)| word == start)
-        });
+        let follows = |phrases: &[&[&str]]| {
+            phrases.iter().any(|phrase| {
+                at >= phrase.len()
+                    && lower[at - phrase.len()..at]
+                        .iter()
+                        .zip(phrase.iter())
+                        .all(|(word, start)| word == start)
+            })
+        };
+        let after = follows(START);
+        // "do 1" or "go with 2" picks one of the options the agent offered.
+        let bare = !follows(PICK);
         let ends = id.len() < words[at].len()
             || lower
                 .get(at + 1)
                 .is_none_or(|next| CLAUSE.contains(&next.as_str()));
-        let item = id.starts_with('#') && number(&id) || (key(&id) || number(&id)) && ends;
+        let item = id.starts_with('#') && number(&id) || (key(&id) || number(&id) && bare) && ends;
         // `1.` or `2)` opening a line numbers a list item.
         let marker = opens[at]
             && words[at]
@@ -112,6 +117,15 @@ const START: &[&[&str]] = &[
     &["fix"],
     &["tackle"],
     &["do"],
+];
+
+/// Start-work phrases that also answer numbered options: after them a ticket needs `#12`, an
+/// issue word or a key, not a bare number.
+const PICK: &[&[&str]] = &[
+    &["do"],
+    &["go", "with"],
+    &["continue"],
+    &["continue", "with"],
 ];
 
 /// Words that may follow a bare number a start-work phrase names: "fix 3 tests" counts things,

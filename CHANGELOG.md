@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Answering numbered options with "do 1", "go with 2" or "continue 3" no longer starts the
+  ticket intake for issue 1, 2 or 3. After `do`, `go with` and `continue`, a ticket is named
+  as `#176`, `issue 176` or a key such as `SHOP-12`; "start on 164" and "go ahead with 176"
+  still name a bare number.
 - The ticket intake shows the work plan's tasks as a complete example, with `dependsOn` and
   `acceptance` as lists, and `craft plan-create` refuses a single acceptance text by saying it
   must be a list.
