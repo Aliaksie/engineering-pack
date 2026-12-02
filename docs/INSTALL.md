@@ -184,8 +184,7 @@ for the platform, shell policy stays closed and the session context says the pac
 inactive. A `skills` entry takes precedence over skills OpenCode finds in `.opencode`,
 `.claude` and `.agents` folders, so a project skill does not replace a Craft skill of the same
 ID, even when the project's folder follows Craft's in the same `skills` list. Give your own
-skills other IDs. The clone's top-level `skills` folder still works for guidance alone,
-without the plugin.
+skills other IDs.
 
 Sources: [skills](https://opencode.ai/docs/skills/),
 [config](https://opencode.ai/docs/config/), [plugins](https://opencode.ai/docs/plugins/).
