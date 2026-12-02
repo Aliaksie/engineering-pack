@@ -219,7 +219,7 @@
       },
       "before-prompt": {
         "name": "userPromptSubmitted",
-        "context": false,
+        "context": true,
         "deny": false
       },
       "session-start": {

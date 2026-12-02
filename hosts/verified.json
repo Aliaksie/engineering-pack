@@ -28,7 +28,7 @@
       "name": "Copilot CLI",
       "exports": ["copilot"],
       "integration": "Project overlay with hooks",
-      "bound": { "minimum": null, "reason": "No minimum known: the overlay declares no host version." }
+      "bound": { "minimum": null, "reason": "No minimum known: the overlay declares no host version. Prompt routing reaches the model from 1.0.65, and from every package only from 1.0.111; before that, only the last prompt hook's context arrived." }
     },
     "cursor": {
       "name": "Cursor",

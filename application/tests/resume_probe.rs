@@ -11,7 +11,7 @@ use support::{Repo, bundle};
 fn hook(repo: &Repo, host: &str, lifecycle: &str, session: &str, extra: Value) -> Value {
     let context_supported = !matches!(
         (host, lifecycle),
-        (_, "before-compact" | "turn-end") | ("cursor" | "copilot", "before-prompt")
+        (_, "before-compact" | "turn-end") | ("cursor", "before-prompt")
     );
     let mut facts = json!({
         "handler": "deliver", "host": host, "package": "craft-delivery", "lifecycle": lifecycle,
@@ -193,8 +193,8 @@ fn compaction_resumes_the_task_once_with_its_decisions() {
 
 #[test]
 fn a_host_without_a_restore_event_resumes_at_the_next_event_that_can_show_it() {
-    // Cursor and Copilot cannot show prompt context, so the resume waits for a tool result.
-    for host in ["cursor", "copilot"] {
+    // Copilot shows context at a prompt; Cursor cannot, so its resume waits for a tool result.
+    for (host, at) in [("copilot", "before-prompt"), ("cursor", "after-tool")] {
         let repo = Repo::new(
             &format!("resume-{host}"),
             &[("value.mjs", "export const value = 1;\n")],
@@ -208,11 +208,19 @@ fn a_host_without_a_restore_event_resumes_at_the_next_event_that_can_show_it() {
             "S1",
             json!({"prompt": "continue"}),
         );
-        assert!(resumed(&prompt).is_none(), "{host}");
         let tool = hook(&repo, host, "after-tool", "S1", json!({}));
-        assert_resume(resumed(&tool).expect("resume at the first tool result"));
+        let (first, later) = if at == "before-prompt" {
+            (&prompt, &tool)
+        } else {
+            assert!(resumed(&prompt).is_none(), "{host}");
+            (&tool, &tool)
+        };
+        assert_resume(resumed(first).unwrap_or_else(|| panic!("{host} resumes at {at}")));
         let again = hook(&repo, host, "after-tool", "S1", json!({}));
         assert!(resumed(&again).is_none(), "{host} delivered once: {again}");
+        if at == "before-prompt" {
+            assert!(resumed(later).is_none(), "{host} delivered once: {later}");
+        }
     }
 }
 

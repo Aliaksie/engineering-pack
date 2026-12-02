@@ -48,8 +48,8 @@ export function emit(item, packages, output) {
   const readme = fs.readFileSync(path.join(destination, 'README.md'), 'utf8');
   write(destination, 'README.md', `${readme}\n## Antigravity install\n\nFrom this folder's parent:\n\n\`\`\`text\nagy plugin install ./${manifest.name}\n\`\`\`\n`);
   const result = report(manifest, 'antigravity', skills, manifest.hooks.length ? 'native-hooks' : 'none', manifest.mcp.length ? 'declarations-only-not-registered' : 'none');
-  return { ...result, instructions: 'PACKAGE.md-on-demand', limitations: [
-    'No compaction or subagent events: checkpoints before compaction, restore after it and delegated standards are not delivered.',
+  return { ...result, instructions: 'PACKAGE.md-on-demand', limitations: [...result.limitations,
+    'No compaction event: no checkpoint is saved before compaction.',
     'A hook that cannot start is ignored by the host; shell policy holds only while the bundled runtime or its launcher answers.',
     'A marketplace entry needs a hosted archive with its sha256; install each plugin from its folder.'
   ] };

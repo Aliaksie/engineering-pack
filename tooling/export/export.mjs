@@ -150,6 +150,21 @@ export const sessionAdvice = (host, name) => ({ entry: 'bin/craft', args: ['stat
     apply: host === 'claude' ? 'explicit-display-only' : 'manual-native-controls', permissionSuggestions: 'explicit-only; never applied' },
   activation: 'explicit-only; no statusline settings or hooks changed' });
 
+// What a host's hook table leaves out, read from the table so the report changes with it. Which
+// host builds ran each Craft release is recorded under Verified hosts in docs/INSTALL.md.
+export function hookLimits(platform) {
+  const events = HOSTS[platform]?.events ?? {};
+  if (!Object.keys(events).length) return ['Lifecycle hooks are not installed: guidance only, and no safety policy is enforced.'];
+  const shows = event => events[event]?.context || events[event]?.nextCall;
+  return [
+    ...(!events['before-tool']?.deny ? ['No tool call can be refused: the safety policy is not enforced.'] : []),
+    ...(!shows('before-prompt') ? [`Prompt routing does not reach the model: ${events['before-prompt']?.name ?? 'no prompt event'} takes no context; a task resume comes with the next tool result.`] : []),
+    ...(!shows('after-compact') ? ['No event after compaction takes context: a task resume comes at the next event that can show it.'] : []),
+    ...(!shows('agent-start') ? ['No subagent start event takes context: delegated work gets no standards from Craft.'] : []),
+    ...(!events['turn-end'] ? ['No turn-end event: no turn-end review.'] : [])
+  ];
+}
+
 export function report(manifest, platform, skills, hookStatus, mcpStatus) {
   return {
     package: manifest.name, version: manifest.version, adapter: platform, sourceManifest: 'source-capability.json', skills,
@@ -162,8 +177,8 @@ export function report(manifest, platform, skills, hookStatus, mcpStatus) {
     featureSupport: featureSupport(platform),
     planningSupport: planningSupport(platform),
     sessionAdvice: sessionAdvice(platform, manifest.name),
-    limitations: platform === 'agents' ? ['Lifecycle hooks are not installed.', 'MCP declarations require host-specific registration.']
-      : platform === 'codex' ? ['Local plugin export; hooks require host support and trust. Live host loading has not been tested.']
-      : ['Live host loading has not been tested.']
+    limitations: [...hookLimits(platform),
+      ...(platform === 'agents' ? ['MCP declarations require host-specific registration.'] : []),
+      ...(platform === 'codex' ? ['Hooks run only after the user approves them in Codex.'] : [])]
   };
 }

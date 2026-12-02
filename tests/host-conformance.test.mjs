@@ -140,6 +140,17 @@ test('the adapter report lists each source hook with its host support', () => {
   }
 });
 
+test('the adapter report names what the host table leaves out, and only that', () => {
+  for (const host of [...native, 'antigravity']) {
+    const limits = read(path.join(root, 'dist', host, 'adapter-report.json')).packages[0].limitations.join('\n');
+    const events = HOSTS[host].events;
+    const shows = event => Boolean(events[event]?.context || events[event]?.nextCall);
+    assert.equal(/Prompt routing does not reach the model/.test(limits), !shows('before-prompt'), `${host}: ${limits}`);
+    assert.equal(/No subagent start event/.test(limits), !shows('agent-start'), `${host}: ${limits}`);
+    assert.equal(/after compaction/.test(limits), !shows('after-compact'), `${host}: ${limits}`);
+  }
+});
+
 test('every supported hook answers in its host wire format and injects context only where declared', (t) => {
   const dir = fixture(t);
   for (const host of native) for (const hook of sources) {
