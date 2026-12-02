@@ -336,9 +336,7 @@
         },
         "activation": "explicit-only; no statusline settings or hooks changed"
       },
-      "limitations": [
-        "Live host loading has not been tested."
-      ]
+      "limitations": []
     },
     {
       "package": "craft-engineering",
@@ -656,9 +654,7 @@
         },
         "activation": "explicit-only; no statusline settings or hooks changed"
       },
-      "limitations": [
-        "Live host loading has not been tested."
-      ]
+      "limitations": []
     },
     {
       "package": "craft-review",
@@ -972,9 +968,7 @@
         },
         "activation": "explicit-only; no statusline settings or hooks changed"
       },
-      "limitations": [
-        "Live host loading has not been tested."
-      ]
+      "limitations": []
     },
     {
       "package": "craft-stories",
@@ -1280,9 +1274,7 @@
         },
         "activation": "explicit-only; no statusline settings or hooks changed"
       },
-      "limitations": [
-        "Live host loading has not been tested."
-      ]
+      "limitations": []
     }
   ]
 }

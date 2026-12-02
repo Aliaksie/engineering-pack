@@ -300,7 +300,9 @@
         "activation": "explicit-only; no statusline settings or hooks changed"
       },
       "limitations": [
-        "No compaction or subagent events: checkpoints before compaction, restore after it and delegated standards are not delivered.",
+        "No event after compaction takes context: a task resume comes at the next event that can show it.",
+        "No subagent start event takes context: delegated work gets no standards from Craft.",
+        "No compaction event: no checkpoint is saved before compaction.",
         "A hook that cannot start is ignored by the host; shell policy holds only while the bundled runtime or its launcher answers.",
         "A marketplace entry needs a hosted archive with its sha256; install each plugin from its folder."
       ]
@@ -596,7 +598,9 @@
         "activation": "explicit-only; no statusline settings or hooks changed"
       },
       "limitations": [
-        "No compaction or subagent events: checkpoints before compaction, restore after it and delegated standards are not delivered.",
+        "No event after compaction takes context: a task resume comes at the next event that can show it.",
+        "No subagent start event takes context: delegated work gets no standards from Craft.",
+        "No compaction event: no checkpoint is saved before compaction.",
         "A hook that cannot start is ignored by the host; shell policy holds only while the bundled runtime or its launcher answers.",
         "A marketplace entry needs a hosted archive with its sha256; install each plugin from its folder."
       ]
@@ -890,7 +894,9 @@
         "activation": "explicit-only; no statusline settings or hooks changed"
       },
       "limitations": [
-        "No compaction or subagent events: checkpoints before compaction, restore after it and delegated standards are not delivered.",
+        "No event after compaction takes context: a task resume comes at the next event that can show it.",
+        "No subagent start event takes context: delegated work gets no standards from Craft.",
+        "No compaction event: no checkpoint is saved before compaction.",
         "A hook that cannot start is ignored by the host; shell policy holds only while the bundled runtime or its launcher answers.",
         "A marketplace entry needs a hosted archive with its sha256; install each plugin from its folder."
       ]
@@ -1174,7 +1180,9 @@
         "activation": "explicit-only; no statusline settings or hooks changed"
       },
       "limitations": [
-        "No compaction or subagent events: checkpoints before compaction, restore after it and delegated standards are not delivered.",
+        "No event after compaction takes context: a task resume comes at the next event that can show it.",
+        "No subagent start event takes context: delegated work gets no standards from Craft.",
+        "No compaction event: no checkpoint is saved before compaction.",
         "A hook that cannot start is ignored by the host; shell policy holds only while the bundled runtime or its launcher answers.",
         "A marketplace entry needs a hosted archive with its sha256; install each plugin from its folder."
       ]

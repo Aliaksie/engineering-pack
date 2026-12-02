@@ -270,7 +270,7 @@
         "activation": "explicit-only; no statusline settings or hooks changed"
       },
       "limitations": [
-        "Lifecycle hooks are not installed.",
+        "Lifecycle hooks are not installed: guidance only, and no safety policy is enforced.",
         "MCP declarations require host-specific registration."
       ]
     },
@@ -535,7 +535,7 @@
         "activation": "explicit-only; no statusline settings or hooks changed"
       },
       "limitations": [
-        "Lifecycle hooks are not installed.",
+        "Lifecycle hooks are not installed: guidance only, and no safety policy is enforced.",
         "MCP declarations require host-specific registration."
       ]
     },
@@ -791,7 +791,7 @@
         "activation": "explicit-only; no statusline settings or hooks changed"
       },
       "limitations": [
-        "Lifecycle hooks are not installed.",
+        "Lifecycle hooks are not installed: guidance only, and no safety policy is enforced.",
         "MCP declarations require host-specific registration."
       ]
     },
@@ -1044,7 +1044,7 @@
         "activation": "explicit-only; no statusline settings or hooks changed"
       },
       "limitations": [
-        "Lifecycle hooks are not installed.",
+        "Lifecycle hooks are not installed: guidance only, and no safety policy is enforced.",
         "MCP declarations require host-specific registration."
       ]
     }

@@ -319,7 +319,7 @@
         "activation": "explicit-only; no statusline settings or hooks changed"
       },
       "limitations": [
-        "Local plugin export; hooks require host support and trust. Live host loading has not been tested."
+        "Hooks run only after the user approves them in Codex."
       ]
     },
     {
@@ -627,7 +627,7 @@
         "activation": "explicit-only; no statusline settings or hooks changed"
       },
       "limitations": [
-        "Local plugin export; hooks require host support and trust. Live host loading has not been tested."
+        "Hooks run only after the user approves them in Codex."
       ]
     },
     {
@@ -931,7 +931,7 @@
         "activation": "explicit-only; no statusline settings or hooks changed"
       },
       "limitations": [
-        "Local plugin export; hooks require host support and trust. Live host loading has not been tested."
+        "Hooks run only after the user approves them in Codex."
       ]
     },
     {
@@ -1227,7 +1227,7 @@
         "activation": "explicit-only; no statusline settings or hooks changed"
       },
       "limitations": [
-        "Local plugin export; hooks require host support and trust. Live host loading has not been tested."
+        "Hooks run only after the user approves them in Codex."
       ]
     }
   ]
