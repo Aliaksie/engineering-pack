@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 1064" width="880" height="1064" role="img" aria-labelledby="t d">
-<title id="t">One task with Craft 0.0.9</title>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 1056" width="880" height="1056" role="img" aria-labelledby="t d">
+<title id="t">One task with Craft 0.0.10</title>
 <desc id="d">An agent adds discount codes to orders. Craft answers its search with the declaration and callers from the project index, reports an import that breaks the declared module dependencies and a test run that executed no test, asks before a .env file is read, holds a commit until the project's declared check has passed, reports a commit message that is not a Conventional Commit; it says nothing once each is fixed, refuses a forced push and ends the turn with one summary line.</desc>
 <style>
 text{font:12.5px ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;fill:#c9d1d9;white-space:pre}
@@ -18,64 +18,64 @@ text{font:12.5px ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",mo
 @keyframes s10{0%,79.05%{opacity:0}80.00%,97%{opacity:1}100%{opacity:0}}
 @media (prefers-reduced-motion:reduce){.scene{animation:none}}
 </style>
-<rect width="880" height="1064" rx="10" fill="#0d1117"/>
-<rect x="0.5" y="0.5" width="879" height="1063" rx="10" fill="none" stroke="#30363d"/>
+<rect width="880" height="1056" rx="10" fill="#0d1117"/>
+<rect x="0.5" y="0.5" width="879" height="1055" rx="10" fill="none" stroke="#30363d"/>
 <text x="24" y="30" class="head">One task: add discount codes to orders</text>
-<text x="24" y="50" class="sub">Craft 0.0.9 answering Claude Code's hooks: its lines are its own output, no model involved.</text>
+<text x="24" y="50" class="sub">Craft 0.0.10 answering Claude Code's hooks: its lines are its own output, no model involved.</text>
 <g class="scene" style="animation-name:s0">
 <text x="24" y="78"><tspan class="who">agent  </tspan><tspan x="84" class="act">Grep "total"</tspan></text>
 <text x="24" y="96"><tspan class="who">craft  </tspan><tspan x="84" class="info">Project Intelligence for the search just run (verified declaration and callers, complete</tspan></text>
-<text x="24" y="114"><tspan class="who"></tspan><tspan x="84" class="info">coverage; no authorization implied): {"question":"callers</tspan></text>
-<text x="24" y="132"><tspan class="who"></tspan><tspan x="84" class="info">total","scopes":["."],"complete":true,"rows":["src/adapters/invoice.ts:2 in invoice: export</tspan></text>
-<text x="24" y="150"><tspan class="who"></tspan><tspan x="84" class="info">const invoice = (lines: number[]) =&gt; ({ amount: total(lines)</tspan></text>
-<text x="24" y="168"><tspan class="who"></tspan><tspan x="84" class="info">});"],"basis":"name","use":"Verified Project Intelligence rows from the current files with</tspan></text>
-<text x="24" y="186"><tspan class="who"></tspan><tspan x="84" class="info">complete coverage of this scope: they answer this question without another search; name rows</tspan></text>
-<text x="24" y="204"><tspan class="who"></tspan><tspan x="84" class="info">spell the asked name in syntax, not a resolved target","declaration":"src/domain/order.ts:1:</tspan></text>
-<text x="24" y="222"><tspan class="who"></tspan><tspan x="84" class="info">export const total = (lines: number[]) =&gt; lines.reduce((a, b) =&gt; a + b, 0);"}</tspan></text>
+<text x="24" y="114"><tspan class="who"></tspan><tspan x="84" class="info">coverage; no authorization implied): {"question":"callers total","scopes":["."],</tspan></text>
+<text x="24" y="132"><tspan class="who"></tspan><tspan x="84" class="info">"complete":true,"rows":["src/adapters/invoice.ts:2 in invoice: export const invoice =</tspan></text>
+<text x="24" y="150"><tspan class="who"></tspan><tspan x="84" class="info">(lines: number[]) =&gt; ({ amount: total(lines) });"],"basis":"name","use":"Verified Project</tspan></text>
+<text x="24" y="168"><tspan class="who"></tspan><tspan x="84" class="info">Intelligence rows from the current files with complete coverage of this scope: they answer</tspan></text>
+<text x="24" y="186"><tspan class="who"></tspan><tspan x="84" class="info">this question without another search; name rows spell the asked name in syntax, not a</tspan></text>
+<text x="24" y="204"><tspan class="who"></tspan><tspan x="84" class="info">resolved target","declaration":"src/domain/order.ts:1: export const total = (lines:</tspan></text>
+<text x="24" y="222"><tspan class="who"></tspan><tspan x="84" class="info">number[]) =&gt; lines.reduce((a, b) =&gt; a + b, 0);"}</tspan></text>
 </g>
 <g class="scene" style="animation-name:s1">
 <text x="24" y="250"><tspan class="who">agent  </tspan><tspan x="84" class="act">edit src/domain/order.ts          adds: import { db } from "../adapters/db"</tspan></text>
 <text x="24" y="268"><tspan class="who">craft  </tspan><tspan x="84" class="warn">Project standards not met by what was just written (deterministic anchor check; report only,</tspan></text>
-<text x="24" y="286"><tspan class="who"></tspan><tspan x="84" class="warn">fix or tell the user why not):</tspan></text>
-<text x="24" y="304"><tspan class="who"></tspan><tspan x="84" class="warn">[{"standard":"rings","anchor":"hexagonal-architecture",</tspan></text>
-<text x="24" y="322"><tspan class="who"></tspan><tspan x="84" class="warn">"findings":[{"rule":"undeclared-dependency","line":1,"message":"imports ../adapters/db from</tspan></text>
-<text x="24" y="340"><tspan class="who"></tspan><tspan x="84" class="warn">module adapters; module domain does not declare dependsOn adapters"}]}]</tspan></text>
+<text x="24" y="286"><tspan class="who"></tspan><tspan x="84" class="warn">fix or tell the user why not): [{"standard":"rings","anchor":"hexagonal-architecture",</tspan></text>
+<text x="24" y="304"><tspan class="who"></tspan><tspan x="84" class="warn">"findings":[{"rule":"undeclared-dependency","line":1,"message":"imports ../adapters/db from</tspan></text>
+<text x="24" y="322"><tspan class="who"></tspan><tspan x="84" class="warn">module adapters; module domain does not declare dependsOn adapters"}]}]</tspan></text>
 </g>
 <g class="scene" style="animation-name:s2">
-<text x="24" y="368"><tspan class="who">agent  </tspan><tspan x="84" class="act">edit src/domain/order.ts          removes the import</tspan></text>
-<text x="24" y="386"><tspan class="who">craft  </tspan><tspan x="84" class="quiet">nothing to say</tspan></text>
+<text x="24" y="350"><tspan class="who">agent  </tspan><tspan x="84" class="act">edit src/domain/order.ts          removes the import</tspan></text>
+<text x="24" y="368"><tspan class="who">craft  </tspan><tspan x="84" class="quiet">nothing to say</tspan></text>
 </g>
 <g class="scene" style="animation-name:s3">
-<text x="24" y="414"><tspan class="who">agent  </tspan><tspan x="84" class="act">$ node --test --test-name-pattern=discount</tspan></text>
-<text x="24" y="432"><tspan class="who">craft  </tspan><tspan x="84" class="warn">Craft test evidence: the test command just run executed no test, so it verifies nothing (a</tspan></text>
-<text x="24" y="450"><tspan class="who"></tspan><tspan x="84" class="warn">filter or skip matched everything). Run tests that exercise the change before reporting them</tspan></text>
-<text x="24" y="468"><tspan class="who"></tspan><tspan x="84" class="warn">as passing: {"runner":"node","reason":"zero-tests","executed":0,"skipped":0,"command":"node</tspan></text>
-<text x="24" y="486"><tspan class="who"></tspan><tspan x="84" class="warn">--test --test-name-pattern=discount"}</tspan></text>
+<text x="24" y="396"><tspan class="who">agent  </tspan><tspan x="84" class="act">$ node --test --test-name-pattern=discount</tspan></text>
+<text x="24" y="414"><tspan class="who">craft  </tspan><tspan x="84" class="warn">Craft test evidence: the test command just run executed no test, so it verifies nothing (a</tspan></text>
+<text x="24" y="432"><tspan class="who"></tspan><tspan x="84" class="warn">filter or skip matched everything). Run tests that exercise the change before reporting them</tspan></text>
+<text x="24" y="450"><tspan class="who"></tspan><tspan x="84" class="warn">as passing: {"runner":"node","reason":"zero-tests","executed":0,"skipped":0,"command":"node</tspan></text>
+<text x="24" y="468"><tspan class="who"></tspan><tspan x="84" class="warn">--test --test-name-pattern=discount"}</tspan></text>
 </g>
 <g class="scene" style="animation-name:s4">
-<text x="24" y="514"><tspan class="who">agent  </tspan><tspan x="84" class="act">$ cat .env</tspan></text>
-<text x="24" y="532"><tspan class="who">craft  </tspan><tspan x="84" class="warn">Craft: `.env` commonly holds secrets (safety rule `read-secret-file`). Allow only if the</tspan></text>
-<text x="24" y="550"><tspan class="who"></tspan><tspan x="84" class="warn">model should see its content.</tspan></text>
-<text x="24" y="568"><tspan class="who">host   </tspan><tspan x="84" class="quiet">Claude Code asks you before the read; other hosts refuse it</tspan></text>
+<text x="24" y="496"><tspan class="who">agent  </tspan><tspan x="84" class="act">$ cat .env</tspan></text>
+<text x="24" y="514"><tspan class="who">craft  </tspan><tspan x="84" class="warn">Craft: `.env` commonly holds secrets (safety rule `read-secret-file`). Allow only if the</tspan></text>
+<text x="24" y="532"><tspan class="who"></tspan><tspan x="84" class="warn">model should see its content.</tspan></text>
+<text x="24" y="550"><tspan class="who">host   </tspan><tspan x="84" class="quiet">Claude Code asks you before the read; other hosts refuse it</tspan></text>
 </g>
 <g class="scene" style="animation-name:s5">
-<text x="24" y="596"><tspan class="who">agent  </tspan><tspan x="84" class="act">$ git commit -am 'fixed discounts'</tspan></text>
-<text x="24" y="614"><tspan class="who">craft  </tspan><tspan x="84" class="deny">Craft holds this commit: the declared commit-stage check domain-1 covers changed files and</tspan></text>
-<text x="24" y="632"><tspan class="who"></tspan><tspan x="84" class="deny">has not passed on the current files. Run `craft check --stage commit --session</tspan></text>
-<text x="24" y="650"><tspan class="who"></tspan><tspan x="84" class="deny">demo-session-1`, fix what it reports, then commit. (routing.commitGate: false turns this</tspan></text>
-<text x="24" y="668"><tspan class="who"></tspan><tspan x="84" class="deny">off.)</tspan></text>
+<text x="24" y="578"><tspan class="who">agent  </tspan><tspan x="84" class="act">$ git commit -am 'fixed discounts'</tspan></text>
+<text x="24" y="596"><tspan class="who">craft  </tspan><tspan x="84" class="deny">Craft holds this commit: the declared commit-stage check domain-1 covers changed files and</tspan></text>
+<text x="24" y="614"><tspan class="who"></tspan><tspan x="84" class="deny">has not passed on the current files. Run `~/.claude/plugins/cache/craft-capabilities/</tspan></text>
+<text x="24" y="632"><tspan class="who"></tspan><tspan x="84" class="deny">craft-delivery/0.0.10/support/craft check --stage commit --session demo-session-1`, fix what</tspan></text>
+<text x="24" y="650"><tspan class="who"></tspan><tspan x="84" class="deny">it reports, then commit. (routing.commitGate: false turns this off.)</tspan></text>
 </g>
 <g class="scene" style="animation-name:s6">
-<text x="24" y="696"><tspan class="who">agent  </tspan><tspan x="84" class="act">$ craft check --stage commit --session demo-session-1</tspan></text>
+<text x="24" y="678"><tspan class="who">agent  </tspan><tspan x="84" class="act">$ ~/.claude/plugins/cache/craft-capabilities/craft-delivery/0.0.10/support/craft check</tspan></text>
+<text x="24" y="696"><tspan class="who"></tspan><tspan x="84" class="act">--stage commit --session demo-session-1</tspan></text>
 <text x="24" y="714"><tspan class="who">craft  </tspan><tspan x="84" class="good">passed domain-1 (commit): node --test</tspan></text>
 <text x="24" y="732"><tspan class="who"></tspan><tspan x="84" class="good">checks at commit: passed — 1 run, 1 passed, 0 not passed, 0 left to a later stage</tspan></text>
 </g>
 <g class="scene" style="animation-name:s7">
 <text x="24" y="760"><tspan class="who">agent  </tspan><tspan x="84" class="act">$ git commit -am 'fixed discounts'</tspan></text>
 <text x="24" y="778"><tspan class="who">craft  </tspan><tspan x="84" class="warn">Project standards not met by what was just written (deterministic anchor check; report only,</tspan></text>
-<text x="24" y="796"><tspan class="who"></tspan><tspan x="84" class="warn">fix or tell the user why not):</tspan></text>
-<text x="24" y="814"><tspan class="who"></tspan><tspan x="84" class="warn">[{"standard":"commits","anchor":"conventional-commits","findings":[{"rule":"header",</tspan></text>
-<text x="24" y="832"><tspan class="who"></tspan><tspan x="84" class="warn">"message":"the type must be followed by `: ` and a description","line":1}]}]</tspan></text>
+<text x="24" y="796"><tspan class="who"></tspan><tspan x="84" class="warn">fix or tell the user why not): [{"standard":"commits","anchor":"conventional-commits",</tspan></text>
+<text x="24" y="814"><tspan class="who"></tspan><tspan x="84" class="warn">"findings":[{"rule":"header","message":"the type must be followed by `: ` and a</tspan></text>
+<text x="24" y="832"><tspan class="who"></tspan><tspan x="84" class="warn">description","line":1}]}]</tspan></text>
 </g>
 <g class="scene" style="animation-name:s8">
 <text x="24" y="860"><tspan class="who">agent  </tspan><tspan x="84" class="act">$ git commit --amend -m 'feat(domain): add discount codes to orders'</tspan></text>

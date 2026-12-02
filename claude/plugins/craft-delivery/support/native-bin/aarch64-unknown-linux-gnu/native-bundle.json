@@ -1,10 +1,10 @@
 {
   "formatVersion": 1,
-  "packVersion": "0.0.9",
+  "packVersion": "0.0.10",
   "target": "aarch64-unknown-linux-gnu",
   "profile": "release",
   "protocolVersion": 1,
-  "binaryVersion": "0.0.9",
+  "binaryVersion": "0.0.10",
   "schemaVersion": 5,
   "provider": "javascript-tree-sitter-0.25.0/v5",
   "providers": [
@@ -53,9 +53,9 @@
     "hook.work": "9f8694dce6bb1904d6033f749061597add75b10d7223aa7e6cf34b8c0c31a37a"
   },
   "compiler": "rustc 1.99.1 (58cf8f9c3 2026-10-13)",
-  "sourceRevision": "85df643c3698591b118265a888fab28ddabed668",
+  "sourceRevision": "442f48dd32aef48e3ba2410e46351f1d4cda68f1",
   "sourceDirty": false,
-  "cargoLockSha256": "b4454f6ba716df4caa444845e331e31c8fad2f5639b737340b2a7407fcb73363",
+  "cargoLockSha256": "aa3d49be1c55894421e2a414d3ea6a4f6f61c6e6b7fedb6e0cd1297a428ff823",
   "files": [
     {
       "path": "dependencies.json",
@@ -69,13 +69,13 @@
     },
     {
       "path": "native-bin/craft",
-      "bytes": 29405552,
-      "sha256": "1e542b6b2a6ab60e271105befd41505dc678408924088e27c5ea87bd86d4adca"
+      "bytes": 29471088,
+      "sha256": "199720839f435ad3eade6308558d66eecca106a91cb2eb5cf1655f144c2280b8"
     },
     {
       "path": "native-bin/runtime.json",
       "bytes": 266,
-      "sha256": "3cfcf21706a61c79d477c4808d1cd6af0357a0691400d02d6abdb3dfc435935b"
+      "sha256": "7907054ddb56f72ff1d2fe7e3b8688f5dd1bae7c5a4f7c1d89fe63f8f9bfd794"
     },
     {
       "path": "notices/aho-corasick-1.1.5/COPYING",

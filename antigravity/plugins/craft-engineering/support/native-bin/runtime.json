@@ -1,16 +1,16 @@
 {
   "formatVersion": 1,
-  "packVersion": "0.0.9",
-  "sourceRevision": "85df643c3698591b118265a888fab28ddabed668",
-  "cargoLockSha256": "b4454f6ba716df4caa444845e331e31c8fad2f5639b737340b2a7407fcb73363",
+  "packVersion": "0.0.10",
+  "sourceRevision": "442f48dd32aef48e3ba2410e46351f1d4cda68f1",
+  "cargoLockSha256": "aa3d49be1c55894421e2a414d3ea6a4f6f61c6e6b7fedb6e0cd1297a428ff823",
   "artifacts": [
     {
       "target": "x86_64-unknown-linux-gnu",
       "platform": "linux",
       "arch": "x64",
       "executable": "x86_64-unknown-linux-gnu/native-bin/craft",
-      "sha256": "9dcc2ea37706fb71f99702d3b5a89e54b5c6a5703808d4e4ca9bc4a9461285f9",
-      "binaryVersion": "0.0.9",
+      "sha256": "b351cf3d46263bea22e2fe96dcff7572d4ce7409df9256ced31b92a77557bdcb",
+      "binaryVersion": "0.0.10",
       "sourceDirty": false
     },
     {
@@ -18,8 +18,8 @@
       "platform": "linux",
       "arch": "arm64",
       "executable": "aarch64-unknown-linux-gnu/native-bin/craft",
-      "sha256": "1e542b6b2a6ab60e271105befd41505dc678408924088e27c5ea87bd86d4adca",
-      "binaryVersion": "0.0.9",
+      "sha256": "199720839f435ad3eade6308558d66eecca106a91cb2eb5cf1655f144c2280b8",
+      "binaryVersion": "0.0.10",
       "sourceDirty": false
     },
     {
@@ -27,8 +27,8 @@
       "platform": "darwin",
       "arch": "arm64",
       "executable": "aarch64-apple-darwin/native-bin/craft",
-      "sha256": "0e91d48e15fd6875fb70b840fdddf0d8234b82b0e2d11d3235de3fc9e21267b8",
-      "binaryVersion": "0.0.9",
+      "sha256": "dd3646abda14617f49f62697a211d48d93cb5ac8faf4b16b140124df38f08fb9",
+      "binaryVersion": "0.0.10",
       "sourceDirty": false
     },
     {
@@ -36,8 +36,8 @@
       "platform": "win32",
       "arch": "x64",
       "executable": "x86_64-pc-windows-msvc/native-bin/craft.exe",
-      "sha256": "d7d34ea37fdaf100ca5afebd0ba1083bdf2bd6469458bc72f3d514b148a131c8",
-      "binaryVersion": "0.0.9",
+      "sha256": "a03062285c13682023a1b199382b07d8bb9e02cf1b4363788a5596da0a48c358",
+      "binaryVersion": "0.0.10",
       "sourceDirty": false
     }
   ]
