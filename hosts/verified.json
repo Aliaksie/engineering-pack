@@ -69,6 +69,13 @@
   },
   "records": [
     {
+      "host": "codex", "build": "0.173.0", "os": "macOS", "date": "2026-12-02",
+      "craft": { "release": "0.0.10", "revision": "85df643" }, "route": "distribution-next marketplace, hooks approved with /hooks, codex exec --sandbox workspace-write",
+      "check": "host-session", "features": { "session": "worked", "routing": "worked", "policy": "worked", "commands": "worked", "stop": "unverified" },
+      "note": "The model gave the Craft session id and quoted the work intake; the PreToolUse hook refused cat .env under read-secret-file. Turn-end hooks ran but held no review, since the model ran the tests. Runs right after approving printed Failed for every hook; later runs did not.",
+      "evidence": "https://github.com/Aliaksie/engineering-pack/pull/242"
+    },
+    {
       "host": "opencode", "build": "2.4.3", "os": "macOS", "date": "2026-12-02",
       "craft": { "release": "0.0.10", "revision": "ee987b9" }, "route": "Local opencode export with the debug runtime, skills and plugin folders in opencode.json, opencode run",
       "check": "host-session", "features": { "install": "worked", "session": "worked", "routing": "worked", "policy": "worked", "edit": "worked", "commands": "worked", "stop": "unverified" },
