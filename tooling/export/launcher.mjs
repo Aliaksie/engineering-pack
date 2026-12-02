@@ -69,6 +69,13 @@ export function shellHook(root, args) {
     + `if [ -x "$b" ]; then CRAFT_PACKAGE_ROOT="$r" "$b" ${args}; s=$?; [ "$s" -le 2 ] && exit "$s"; CRAFT_NATIVE_FAILED=1; export CRAFT_NATIVE_FAILED; fi; `
     + `exec "$r/bin/craft" ${args}`;
 }
+// One command for a host that registers a single command string and runs it with sh, or with cmd
+// on Windows, from the package root. cmd reads only the first line: there `craft_cmd` is no
+// command, so it fails with its message sent to nul and hands over to the cmd launcher. sh
+// assigns a variable there, runs `:` and goes on to the second line, the sh hook.
+export function portableHook(root, args) {
+  return `craft_cmd='2 2>nul ' : || bin\\craft.cmd ${args}\n${shellHook(root, args)}`;
+}
 export function powershellHook(root, args) {
   const windows = nativeTargets.find(({ platform }) => platform === 'win32').target;
   return `$r = "${root}"; $b = if ($env:CRAFT_NATIVE_BINARY) { $env:CRAFT_NATIVE_BINARY } else { "$r\\${executable(windows).replaceAll('/', '\\')}" }; `

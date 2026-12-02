@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Craft's Antigravity hooks run on Windows. Antigravity runs a hook command with `cmd` there,
+  and each command now starts the plugin's `bin\craft.cmd`. Before, the command was for `sh`
+  only, so no hook ran and the shell guard was not enforced.
 - In Antigravity, the standards, hints and answers Craft finds at a tool call, such as an
   edit that misses a declared standard, reach the model at its next model call, once. Before,
   Antigravity's tool hooks could not add context and they were not shown. The Antigravity
