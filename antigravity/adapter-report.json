@@ -37,6 +37,7 @@
           "context": false,
           "deny": true,
           "exitBlocks": false,
+          "nextCall": true,
           "event": "before-tool",
           "tool": "any",
           "handler": "deliver"
@@ -74,6 +75,7 @@
           "name": "PostToolUse",
           "context": false,
           "deny": false,
+          "nextCall": true,
           "event": "after-tool",
           "tool": "any",
           "handler": "deliver"
@@ -298,7 +300,6 @@
         "activation": "explicit-only; no statusline settings or hooks changed"
       },
       "limitations": [
-        "Tool hooks take no context: standards and hints at an edit are not shown, and tool results add nothing.",
         "No compaction or subagent events: checkpoints before compaction, restore after it and delegated standards are not delivered.",
         "A hook that cannot start is ignored by the host; shell policy holds only while the bundled runtime or its launcher answers.",
         "On Windows the host runs hook commands with cmd, which the generated POSIX command does not support; hooks have not run there.",
@@ -365,6 +366,7 @@
           "context": false,
           "deny": true,
           "exitBlocks": false,
+          "nextCall": true,
           "event": "before-tool",
           "tool": "any",
           "handler": "observe"
@@ -375,6 +377,7 @@
           "name": "PostToolUse",
           "context": false,
           "deny": false,
+          "nextCall": true,
           "event": "after-tool",
           "tool": "any",
           "handler": "observe"
@@ -594,7 +597,6 @@
         "activation": "explicit-only; no statusline settings or hooks changed"
       },
       "limitations": [
-        "Tool hooks take no context: standards and hints at an edit are not shown, and tool results add nothing.",
         "No compaction or subagent events: checkpoints before compaction, restore after it and delegated standards are not delivered.",
         "A hook that cannot start is ignored by the host; shell policy holds only while the bundled runtime or its launcher answers.",
         "On Windows the host runs hook commands with cmd, which the generated POSIX command does not support; hooks have not run there.",
@@ -625,6 +627,7 @@
           "context": false,
           "deny": true,
           "exitBlocks": false,
+          "nextCall": true,
           "event": "before-tool",
           "tool": "shell",
           "handler": "review-read-only"
@@ -658,6 +661,7 @@
           "context": false,
           "deny": true,
           "exitBlocks": false,
+          "nextCall": true,
           "event": "before-tool",
           "tool": "any",
           "handler": "observe"
@@ -668,6 +672,7 @@
           "name": "PostToolUse",
           "context": false,
           "deny": false,
+          "nextCall": true,
           "event": "after-tool",
           "tool": "any",
           "handler": "observe"
@@ -887,7 +892,6 @@
         "activation": "explicit-only; no statusline settings or hooks changed"
       },
       "limitations": [
-        "Tool hooks take no context: standards and hints at an edit are not shown, and tool results add nothing.",
         "No compaction or subagent events: checkpoints before compaction, restore after it and delegated standards are not delivered.",
         "A hook that cannot start is ignored by the host; shell policy holds only while the bundled runtime or its launcher answers.",
         "On Windows the host runs hook commands with cmd, which the generated POSIX command does not support; hooks have not run there.",
@@ -942,6 +946,7 @@
           "context": false,
           "deny": true,
           "exitBlocks": false,
+          "nextCall": true,
           "event": "before-tool",
           "tool": "any",
           "handler": "observe"
@@ -952,6 +957,7 @@
           "name": "PostToolUse",
           "context": false,
           "deny": false,
+          "nextCall": true,
           "event": "after-tool",
           "tool": "any",
           "handler": "observe"
@@ -1171,7 +1177,6 @@
         "activation": "explicit-only; no statusline settings or hooks changed"
       },
       "limitations": [
-        "Tool hooks take no context: standards and hints at an edit are not shown, and tool results add nothing.",
         "No compaction or subagent events: checkpoints before compaction, restore after it and delegated standards are not delivered.",
         "A hook that cannot start is ignored by the host; shell policy holds only while the bundled runtime or its launcher answers.",
         "On Windows the host runs hook commands with cmd, which the generated POSIX command does not support; hooks have not run there.",

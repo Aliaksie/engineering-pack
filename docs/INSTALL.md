@@ -133,8 +133,9 @@ install, which kept skills only. Antigravity loads plugin hooks without asking f
 Skill names carry their package, for example `craft-review-workflow-review-change` and
 `craft-engineering-workflow-review-change`. The hooks give session context at start, prompt
 routing once per prompt, the safety policy and the `craft-review` shell guard before a
-command, and the turn-end review. Antigravity has no context channel at a tool call and no
-compaction or subagent events, so standards at an edit, checkpoints around compaction and
+command, and the turn-end review. Antigravity has no context channel at a tool call, so
+standards, hints and answers found at a tool call reach the model once, at its next model
+call. It has no compaction or subagent events, so checkpoints around compaction and
 delegated standards are not delivered. A plugin hook that fails to start is ignored, so the
 shell guard holds only while `craft` or its launcher answers. On Windows, Antigravity runs
 hook commands with `cmd`, which the generated command does not support; hooks have not run
