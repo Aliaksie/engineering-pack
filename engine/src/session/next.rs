@@ -168,7 +168,7 @@ pub fn line(facts: &Facts) -> Option<String> {
             format!("{} declared checks cover", facts.unrun_checks)
         };
         return Some(format!(
-            "craft check --stage commit ({checks} files changed since it last ran)"
+            "`craft check --stage commit` ({checks} files changed since it last ran)"
         ));
     }
     if let Some((criterion, task)) = &facts.unevidenced {
@@ -181,7 +181,7 @@ pub fn line(facts: &Facts) -> Option<String> {
     }
     if let Some(Ready { plan, task, goal }) = &facts.ready {
         return Some(format!(
-            "plan task {task} ({goal}) is ready: craft task-start --plan {plan} --ready"
+            "plan task {task} ({goal}) is ready: `craft task-start --plan {plan} --ready`"
         ));
     }
     let (percent, checkpoint) = facts.context?;
@@ -220,7 +220,7 @@ mod tests {
         assert_eq!(
             line(&facts).as_deref(),
             Some(
-                "craft check --stage commit (2 declared checks cover files changed since it last ran)"
+                "`craft check --stage commit` (2 declared checks cover files changed since it last ran)"
             )
         );
     }
@@ -254,7 +254,7 @@ mod tests {
             ready: Some(ready),
             context: Some((90, Checkpoint::Missing)),
         };
-        assert!(line(&facts).unwrap().starts_with("craft check"));
+        assert!(line(&facts).unwrap().starts_with("`craft check"));
         facts.unrun_checks = 0;
         assert_eq!(
             line(&facts).as_deref(),
@@ -271,7 +271,7 @@ mod tests {
         facts.review = None;
         assert_eq!(
             line(&facts).as_deref(),
-            Some("plan task t2 (Add the export) is ready: craft task-start --plan p --ready")
+            Some("plan task t2 (Add the export) is ready: `craft task-start --plan p --ready`")
         );
         facts.ready = None;
         assert!(line(&facts).unwrap().starts_with("context 90 %"));

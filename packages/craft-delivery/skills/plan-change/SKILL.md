@@ -58,8 +58,8 @@ change ordering and the limits of recovery. Distinguish undoing a code edit from
 external effect. Preserve durable rationale in `craft-delivery:write-adr` only when it needs
 its own maintained record.
 
-Keep the plan internal by default. With the bundled runtime, a `craft plan-create` work plan
-is the store: when `craft ticket` names a plan for the work, record the plan there with its
+Keep the plan internal by default. With the bundled runtime, Craft's work plan (`plan-create`)
+is the store: when Craft's ticket intake names a plan for the work, record the plan there with its
 tasks, show it to the user and follow the approval step it gives. Otherwise use an existing
 private task/checkpoint store or the conversation. Sessions claim the work plan's tasks; child tasks carry their owned `scope.paths`, acceptance or `contract` and
 expected `returns`. Track scope, acceptance, decisions, completed/remaining units, checks and commit IDs in

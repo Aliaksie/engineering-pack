@@ -258,7 +258,7 @@ pub fn run(event: &Event, recorder: &mut Recorder, hook: &Operation) -> Result<V
         } else {
             let mut command = format!(
                 "{} ticket --ticket {reference} --criteria clear|unclear|missing --questions <n> [--label <name>]... [--path <file>]... [--affects schema|config|state|hooks|api]... --host {}",
-                crate::craft_command(),
+                crate::craft(),
                 event.host
             );
             if let Some(session) = session {
@@ -294,7 +294,7 @@ pub fn run(event: &Event, recorder: &mut Recorder, hook: &Operation) -> Result<V
             Ok(true) => {
                 decision["work"] = json!({"command": format!(
                     "{} ticket --work <name> --criteria clear|unclear|missing --questions <n> --path <file> [--path <file>]... --host {} --session {session}",
-                    crate::craft_command(),
+                    crate::craft(),
                     event.host
                 )});
             }
@@ -957,7 +957,7 @@ fn decide(
             }
         }
         if crate::package_launcher().is_some() {
-            identity["craft"] = json!(crate::craft_command());
+            identity["craft"] = json!(crate::craft());
         }
         decision["session"] = identity;
     }

@@ -72,7 +72,7 @@ fn wrote(repo: &Repo, file: &str, text: &str) {
     hook("after-tool", repo, call);
 }
 
-const CHECK: &str = "Craft next: craft check --stage commit (1 declared check covers files changed since it last ran)";
+const CHECK: &str = "Craft next: `craft check --stage commit` (1 declared check covers files changed since it last ran)";
 
 #[test]
 fn a_changed_file_a_check_covers_names_the_check_until_it_runs() {
@@ -250,7 +250,7 @@ fn a_completed_plan_task_names_the_next_ready_one() {
     assert_eq!(
         notice(&repo).as_deref(),
         Some(
-            "Craft next: plan task second (Document the API) is ready: craft task-start --plan api --ready"
+            "Craft next: plan task second (Document the API) is ready: `craft task-start --plan api --ready`"
         )
     );
 }

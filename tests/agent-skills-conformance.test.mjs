@@ -103,3 +103,17 @@ test('a skill that runs Craft names a package root that holds the bundled execut
   }
   assert.ok(checked, 'no exported skill runs Craft');
 });
+
+// Only the hooks name the launcher, and a host may run none, so skill text never asks the model
+// to run a bare `craft <command>`: no host puts `craft` on PATH.
+test('exported skills name Craft commands through the bundled executable', () => {
+  for (const { root, adapter } of adapters()) {
+    for (const folder of skillFolders(root)) {
+      const files = fs.readdirSync(folder, { recursive: true }).filter(file => file.endsWith('.md'));
+      for (const file of files) {
+        const text = fs.readFileSync(path.join(folder, file), 'utf8');
+        assert.ok(!/`craft [a-z]/.test(text), `${adapter}: ${path.relative(repo, path.join(folder, file))}: names a bare craft command`);
+      }
+    }
+  }
+});

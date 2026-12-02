@@ -353,7 +353,7 @@ fn accept(
             saved["revision"], saved["revision"]
         ),
         None => format!(
-            "Plan with craft-delivery:plan-change and record it with `craft plan-create --plan {plan}{} --goal \"<outcome>\" --data <tasks.json>`, tasks as {{\"tasks\": [{{\"id\", \"goal\", \"dependsOn\", \"acceptance\"}}]}}.",
+            "Plan with craft-delivery:plan-change and record it with `craft plan-create --plan {plan}{} --goal \"<outcome>\" --data <tasks.json>`, tasks as {{\"tasks\": [{{\"id\": \"t1\", \"goal\": \"<outcome>\", \"dependsOn\": [], \"acceptance\": [\"<observable check>\"]}}]}}: `dependsOn` and `acceptance` are lists.",
             ticket::plan_reference(reference)
                 .map(|linked| format!(" --reference {linked}"))
                 .unwrap_or_default()

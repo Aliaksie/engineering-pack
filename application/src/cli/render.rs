@@ -146,6 +146,7 @@ pub(super) fn session_view(status: &Value) -> String {
     }
     let check = &status["lastCheck"];
     if check.is_object() {
+        let changed = format!("tree changed since, run {} check again", crate::craft());
         lines.push(format!(
             "Checks: {} at {} ({} run, {} passed, {} skipped, {} left) {}; {}",
             shown(&check["result"]),
@@ -157,7 +158,7 @@ pub(super) fn session_view(status: &Value) -> String {
             shown(&check["at"]),
             match check["current"].as_bool() {
                 Some(true) => "tree unchanged since",
-                Some(false) => "tree changed since, run craft check again",
+                Some(false) => changed.as_str(),
                 None => "tree not fingerprinted",
             }
         ));
@@ -596,7 +597,10 @@ pub(super) fn queue_receipt(result: &Value) -> String {
     };
     let mut lines = vec![match result["next"].as_str() {
         Some(task) => {
-            format!("Next: {task} — craft task-start --plan {plan} --task {task} (or --ready)")
+            format!(
+                "Next: {task} — {} task-start --plan {plan} --task {task} (or --ready)",
+                crate::craft()
+            )
         }
         None => format!("Next: none ready in plan {plan}"),
     }];
@@ -625,7 +629,7 @@ pub(super) fn queue_receipt(result: &Value) -> String {
         .flatten()
         .any(|i| i["stale"] == true || i["orphaned"] == true);
     if stale {
-        lines.push(format!("Stale or orphaned claims continue only with: craft task-start --plan {plan} --task <task> --take-over"));
+        lines.push(format!("Stale or orphaned claims continue only with: {} task-start --plan {plan} --task <task> --take-over", crate::craft()));
     }
     format!("{}\n", lines.join("\n"))
 }

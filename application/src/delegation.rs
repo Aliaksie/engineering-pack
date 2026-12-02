@@ -280,7 +280,8 @@ pub fn assign(request: Assign) -> Result<Value, Failure> {
         .unwrap_or_else(|reason| json!({"status": "unavailable", "reason": reason}));
     let quoted = worker.replace('\'', "'\\''");
     let start = format!(
-        "craft task-start --root '{}' --session '{quoted}' --plan {id} --task {task}",
+        "{} task-start --root '{}' --session '{quoted}' --plan {id} --task {task}",
+        crate::craft(),
         root.display()
     );
     Ok(json!({
@@ -408,8 +409,9 @@ pub fn integrate(
         let next = if escalated == true {
             "The attempt budget is spent; the user decides: resolve and complete the task, then plan-integrate again, or plan-integrate --discard.".to_string()
         } else {
+            let craft = crate::craft();
             format!(
-                "craft task-start --session <id> --plan {id} --task {task}; in each worktree merge the listed commit, resolve the conflicts, run the checks, task-step --complete, then craft plan-integrate again. If they cannot be resolved: craft plan-integrate --escalate --reason \"...\"."
+                "{craft} task-start --session <id> --plan {id} --task {task}; in each worktree merge the listed commit, resolve the conflicts, run the checks, task-step --complete, then {craft} plan-integrate again. If they cannot be resolved: {craft} plan-integrate --escalate --reason \"...\"."
             )
         };
         return Ok(json!({

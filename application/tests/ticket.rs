@@ -1231,17 +1231,13 @@ fn the_document_a_request_that_changes_no_code_writes_is_offered_no_delivery_cho
     assert!(edit.contains("Craft work intake"), "{edit}");
 }
 
-/// `craft hook claude <lifecycle>` for the delivery package, run from the package at `bundle`
-/// as its launcher starts it: no host puts that package's `craft` on PATH.
-fn launched(bundle: &std::path::Path, lifecycle: &str, repo: &Repo, extra: Value) -> String {
+/// `craft <args>` for the delivery package, run from the package at `bundle` as its launcher
+/// starts it, with `input` on stdin: no host puts that package's `craft` on PATH.
+fn launched_run(bundle: &std::path::Path, repo: &Repo, args: &[&str], input: &str) -> String {
     use std::io::Write;
-    let mut payload = json!({"session_id": "S1", "cwd": repo.path()});
-    for (key, value) in extra.as_object().unwrap() {
-        payload[key] = value.clone();
-    }
     let mut child = std::process::Command::new(env!("CARGO_BIN_EXE_craft"))
-        .args(["hook", "claude", lifecycle])
-        .args(["--package", "craft-delivery", "--handler", "deliver"])
+        .args(args)
+        .current_dir(repo.path())
         .env("CRAFT_PACKAGE_ROOT", bundle)
         .env("CRAFT_EVIDENCE_WARM", "0")
         .stdin(std::process::Stdio::piped())
@@ -1253,7 +1249,7 @@ fn launched(bundle: &std::path::Path, lifecycle: &str, repo: &Repo, extra: Value
         .stdin
         .take()
         .unwrap()
-        .write_all(payload.to_string().as_bytes())
+        .write_all(input.as_bytes())
         .unwrap();
     let output = child.wait_with_output().unwrap();
     assert!(
@@ -1261,16 +1257,44 @@ fn launched(bundle: &std::path::Path, lifecycle: &str, repo: &Repo, extra: Value
         "{}",
         String::from_utf8_lossy(&output.stderr)
     );
-    let stdout = String::from_utf8_lossy(&output.stdout);
+    String::from_utf8_lossy(&output.stdout).into_owned()
+}
+
+/// `craft hook <host> <lifecycle>` for the delivery package as its launcher starts it: the
+/// context the model receives.
+fn launched(
+    bundle: &std::path::Path,
+    host: &str,
+    lifecycle: &str,
+    repo: &Repo,
+    payload: Value,
+) -> String {
+    let args = [
+        "hook",
+        host,
+        lifecycle,
+        "--package",
+        "craft-delivery",
+        "--handler",
+        "deliver",
+    ];
+    let stdout = launched_run(bundle, repo, &args, &payload.to_string());
     if stdout.is_empty() {
         return String::new();
     }
-    context(&serde_json::from_str(&stdout).unwrap())
+    let output: Value = serde_json::from_str(&stdout).unwrap();
+    match host {
+        "antigravity" => output["injectSteps"][0]["systemMessage"]["systemMessage"]
+            .as_str()
+            .unwrap_or_default()
+            .to_owned(),
+        _ => context(&output),
+    }
 }
 
-#[test]
-fn commands_the_model_runs_name_the_packages_own_launcher() {
-    let repo = Repo::new("ticket-launcher", &[(".craft/project.json", PROJECT)]);
+/// A package at `home/plugins/craft delivery` in `repo` and how the model is told to run its
+/// launcher: one shell word, though the path holds a space.
+fn package(repo: &Repo) -> (std::path::PathBuf, String) {
     let bundle = std::path::Path::new(repo.path()).join("home/plugins/craft delivery");
     std::fs::create_dir_all(bundle.join("bin")).unwrap();
     std::fs::write(bundle.join("bin/craft"), "#!/bin/sh\n").unwrap();
@@ -1282,23 +1306,175 @@ fn commands_the_model_runs_name_the_packages_own_launcher() {
         Some(plain) => format!("\"{plain}.cmd\""),
         None => format!("'{launcher}'"),
     };
+    (bundle, launcher)
+}
 
+#[test]
+fn commands_the_model_runs_name_the_packages_own_launcher() {
+    let repo = Repo::new("ticket-launcher", &[(".craft/project.json", PROJECT)]);
+    let (bundle, launcher) = package(&repo);
     let started = launched(
         &bundle,
+        "claude",
         "session-start",
         &repo,
-        json!({"source": "startup"}),
+        json!({"session_id": "S1", "cwd": repo.path(), "source": "startup"}),
     );
     assert!(started.contains(&format!("as `{launcher}`")), "{started}");
     let said = launched(
         &bundle,
+        "claude",
         "before-prompt",
         &repo,
-        json!({"prompt": format!("let's implement {ISSUE}"), "hook_event_name": "UserPromptSubmit"}),
+        json!({"session_id": "S1", "cwd": repo.path(), "prompt": format!("let's implement {ISSUE}"), "hook_event_name": "UserPromptSubmit"}),
     );
-    // One shell word, though the path holds a space.
     assert!(
         said.contains(&format!("`{launcher} ticket --ticket {ISSUE} --criteria")),
         "{said}"
     );
+
+    // The plan step the model reads long after the session line: every command it names
+    // runs the launcher, not a `craft` no host puts on PATH.
+    let accepted = launched_run(
+        &bundle,
+        &repo,
+        &[
+            "ticket",
+            "--ticket",
+            ISSUE,
+            "--accept",
+            "plan",
+            "--session",
+            "S1",
+            "--host",
+            "claude",
+            "--json",
+        ],
+        "",
+    );
+    let accepted: Value = serde_json::from_str(&accepted).unwrap();
+    let next = accepted["next"].as_str().unwrap();
+    assert!(
+        next.contains(&format!("`{launcher} plan-create --plan")),
+        "{next}"
+    );
+    assert!(
+        next.contains(&format!("`{launcher} ticket --ticket")),
+        "{next}"
+    );
+    assert!(!next.contains("`craft "), "{next}");
+
+    // The tasks the hint shows are taken as written; one acceptance text alone is refused as
+    // not a list.
+    let plan = next
+        .split("plan-create --plan ")
+        .nth(1)
+        .and_then(|rest| rest.split_whitespace().next())
+        .unwrap();
+    let example = next
+        .split("tasks as ")
+        .nth(1)
+        .and_then(|rest| rest.split(": `dependsOn`").next())
+        .unwrap();
+    let mut tasks: Value = serde_json::from_str(example).unwrap();
+    let data = std::path::Path::new(repo.path()).join("tasks.json");
+    let create = ["plan-create", "--plan", plan, "--goal", "Pricing", "--data"];
+    let data_arg = data.to_str().unwrap();
+    let single = tasks["tasks"][0]["acceptance"][0].take();
+    tasks["tasks"][0]["acceptance"] = single;
+    std::fs::write(&data, tasks.to_string()).unwrap();
+    let refused = launched_fail(&bundle, &repo, &[&create[..], &[data_arg]].concat());
+    assert!(refused.contains("must be a list"), "{refused}");
+    std::fs::write(&data, example).unwrap();
+    launched_run(
+        &bundle,
+        &repo,
+        &[&create[..], &[data_arg, "--json"]].concat(),
+        "",
+    );
+
+    // Open questions: the decision is taken again with the same command, by the launcher.
+    let asked = launched_run(
+        &bundle,
+        &repo,
+        &[
+            "ticket",
+            "--work",
+            "pricing",
+            "--criteria",
+            "unclear",
+            "--questions",
+            "2",
+            "--json",
+        ],
+        "",
+    );
+    let asked: Value = serde_json::from_str(&asked).unwrap();
+    let next = asked["next"].as_str().unwrap();
+    assert!(next.contains(&format!("`{launcher} ticket`")), "{next}");
+    assert!(!next.contains("`craft"), "{next}");
+
+    // A refusal names the command that clears it by the launcher too.
+    let refused = launched_fail(
+        &bundle,
+        &repo,
+        &[
+            "ticket",
+            "--work",
+            "pricing",
+            "--approve",
+            "--session",
+            "S9",
+        ],
+    );
+    assert!(
+        refused.contains(&format!("`{launcher} ticket")),
+        "{refused}"
+    );
+    assert!(!refused.contains("`craft "), "{refused}");
+}
+
+/// The stderr of a `craft <args>` the launcher starts that fails as invalid input.
+fn launched_fail(bundle: &std::path::Path, repo: &Repo, args: &[&str]) -> String {
+    let output = std::process::Command::new(env!("CARGO_BIN_EXE_craft"))
+        .args(args)
+        .current_dir(repo.path())
+        .env("CRAFT_PACKAGE_ROOT", bundle)
+        .env("CRAFT_EVIDENCE_WARM", "0")
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(2), "{output:?}");
+    String::from_utf8_lossy(&output.stderr).into_owned()
+}
+
+/// Antigravity starts the session and each model call with an injected message: the launcher
+/// is named there, and so in every command an intake names.
+#[test]
+fn antigravity_sessions_name_the_packages_own_launcher() {
+    let repo = Repo::new("ticket-launcher-agy", &[(".craft/project.json", PROJECT)]);
+    let (bundle, launcher) = package(&repo);
+    let payload = |event: &str, prompt: &str| {
+        json!({"conversationId": "S1", "cwd": repo.path(), "hookEventName": event,
+            "lastUserInput": prompt, "invocationNum": 0})
+    };
+    let started = launched(
+        &bundle,
+        "antigravity",
+        "session-start",
+        &repo,
+        payload("SessionStart", "hello"),
+    );
+    assert!(started.contains(&format!("as `{launcher}`")), "{started}");
+    let said = launched(
+        &bundle,
+        "antigravity",
+        "before-prompt",
+        &repo,
+        payload("PreInvocation", &format!("let's implement {ISSUE}")),
+    );
+    assert!(
+        said.contains(&format!("`{launcher} ticket --ticket {ISSUE} --criteria")),
+        "{said}"
+    );
+    assert!(!said.contains("`craft "), "{said}");
 }

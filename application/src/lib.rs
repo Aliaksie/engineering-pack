@@ -72,6 +72,26 @@ pub(crate) fn craft_command() -> String {
     }
 }
 
+/// [`craft_command`] for this process, resolved once.
+pub(crate) fn craft() -> &'static str {
+    static NAME: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    NAME.get_or_init(craft_command)
+}
+
+/// `text` with each command it quotes as `` `craft …` `` naming the package launcher, so a
+/// command the model reads anywhere runs without `craft` on `PATH`, even after the session
+/// line naming the launcher has left its context. Applied to text before it is encoded.
+pub(crate) fn launched(text: &str) -> std::borrow::Cow<'_, str> {
+    named_by(text, craft())
+}
+
+fn named_by<'a>(text: &'a str, craft: &str) -> std::borrow::Cow<'a, str> {
+    if craft == "craft" || !text.contains("`craft ") {
+        return std::borrow::Cow::Borrowed(text);
+    }
+    std::borrow::Cow::Owned(text.replace("`craft ", &format!("`{craft} ")))
+}
+
 /// What one `craft` invocation writes and exits with.
 pub struct Outcome {
     pub exit_code: i32,
@@ -161,5 +181,26 @@ pub fn evaluate(request: Value) -> Value {
         Err(failure) => {
             json!({"formatVersion":PROTOCOL_VERSION,"ok":false,"error":{"code":"INVALID_INPUT","message":failure.message}})
         }
+    }
+}
+
+#[cfg(test)]
+mod launcher_tests {
+    use super::named_by;
+
+    #[test]
+    fn quoted_commands_name_the_launcher_and_other_text_stays() {
+        let text = "run `craft check --stage commit`; `craft` alone and craft-delivery:plan stay";
+        assert_eq!(
+            named_by(text, "'/p q/bin/craft'"),
+            "run `'/p q/bin/craft' check --stage commit`; `craft` alone and craft-delivery:plan stay"
+        );
+        assert_eq!(named_by(text, "craft"), text);
+        // A quoted Windows path is put in literally; the caller encodes the text afterwards.
+        let windows = r#""C:\Program Files\craft\bin\craft.cmd""#;
+        assert_eq!(
+            named_by("`craft task-start --ready`", windows),
+            format!("`{windows} task-start --ready`")
+        );
     }
 }

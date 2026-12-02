@@ -1930,6 +1930,16 @@ pub fn main(argv: &[String]) -> i32 {
     outcome.exit_code
 }
 
+/// The next step a result names, with its `craft` commands naming the package launcher.
+fn launched_next(mut value: Value) -> Value {
+    if let Some(next) = value["next"].as_str()
+        && let std::borrow::Cow::Owned(named) = crate::launched(next)
+    {
+        value["next"] = json!(named);
+    }
+    value
+}
+
 fn execute(argv: &[String], structured: bool) -> Outcome {
     let (action, args) = argv
         .split_first()
@@ -1992,11 +2002,17 @@ fn execute(argv: &[String], structured: bool) -> Outcome {
             export: recorder.finish(),
         };
     };
-    let result = parse(action, args).and_then(|options| match command.handler {
-        Handler::Run(run) => run(&options, &mut recorder, &operation),
-        Handler::Workspace(action) => workspace(action, &options, &mut recorder, &operation),
-        Handler::Review(_) | Handler::Evidence => unreachable!("dispatched before parsing"),
-    });
+    let result = parse(action, args)
+        .and_then(|options| match command.handler {
+            Handler::Run(run) => run(&options, &mut recorder, &operation),
+            Handler::Workspace(action) => workspace(action, &options, &mut recorder, &operation),
+            Handler::Review(_) | Handler::Evidence => unreachable!("dispatched before parsing"),
+        })
+        .map(launched_next)
+        .map_err(|mut failure| {
+            failure.message = crate::launched(&failure.message).into_owned();
+            failure
+        });
     let outcome = match &result {
         Ok(value) => {
             recorder.complete(
