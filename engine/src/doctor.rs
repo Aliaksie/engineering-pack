@@ -25,7 +25,7 @@ fn runtime(bundle: &Value) -> (Value, bool) {
         (_, "ok") if bundle["sha256"] != "ok" => {
             "bundled runtime does not match its manifest digest".to_owned()
         }
-        (_, "ok") if bundle["launcher"] != true => "launcher bin/craft is missing".to_owned(),
+        (_, "ok") if bundle["launcher"] != true => "launcher support/craft is missing".to_owned(),
         (_, "ok") => {
             return (
                 check(
@@ -254,9 +254,9 @@ fn status_line(
         ));
     }
     let launcher = if facts["windows"] == true {
-        format!("{bundle}/bin/craft.cmd")
+        format!("{bundle}/support/craft.cmd")
     } else {
-        format!("{bundle}/bin/craft")
+        format!("{bundle}/support/craft")
     };
     let name = package(id);
     if found["configured"] != true {

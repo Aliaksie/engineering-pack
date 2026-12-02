@@ -145,8 +145,8 @@ export function mcpServers(manifest, platform) {
 }
 
 // The explicit status read an installed package offers on this host.
-export const sessionAdvice = (host, name) => ({ entry: 'bin/craft', args: ['statusline', host, '--package', name], ...SESSION[host],
-  setup: { entry: 'bin/craft', args: ['host-setup', '--host', host, '--package', name],
+export const sessionAdvice = (host, name) => ({ entry: 'support/craft', args: ['statusline', host, '--package', name], ...SESSION[host],
+  setup: { entry: 'support/craft', args: ['host-setup', '--host', host, '--package', name],
     apply: host === 'claude' ? 'explicit-display-only' : 'manual-native-controls', permissionSuggestions: 'explicit-only; never applied' },
   activation: 'explicit-only; no statusline settings or hooks changed' });
 
@@ -172,7 +172,7 @@ export function report(manifest, platform, skills, hookStatus, mcpStatus) {
     standards: 'included-on-demand', evals: 'included-not-executed', tools: 'included-not-executed',
     hooks: hookStatus, mcp: mcpStatus,
     hookMappings: manifest.hooks.map((definition) => ({ id: definition.name, normalizedEvent: definition.event, ...(hookMapping(platform, definition) ?? { supported: false }) })),
-    runtime: 'bin/craft',
+    runtime: 'support/craft',
     executionControls: setupControls(platform).execution,
     featureSupport: featureSupport(platform),
     planningSupport: planningSupport(platform),

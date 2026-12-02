@@ -73,12 +73,12 @@ test('GitHub branch exposes all native entry points and reproducible plugin sour
   const codex = read(path.join(output, '.agents/plugins/marketplace.json'));
   for (const plugin of codex.plugins) {
     assert.equal(read(path.join(output, plugin.source.path, '.codex-plugin/plugin.json')).name, plugin.name);
-    assert.ok(fs.existsSync(path.join(output, plugin.source.path, 'bin/craft')));
+    assert.ok(fs.existsSync(path.join(output, plugin.source.path, 'support/craft')));
   }
   for (const name of fs.readdirSync(path.join(output, 'antigravity/plugins'))) {
     const plugin = path.join(output, 'antigravity/plugins', name);
     assert.equal(read(path.join(plugin, 'plugin.json')).name, name);
-    assert.ok(fs.existsSync(path.join(plugin, 'hooks.json')) && fs.existsSync(path.join(plugin, 'bin/craft')), name);
+    assert.ok(fs.existsSync(path.join(plugin, 'hooks.json')) && fs.existsSync(path.join(plugin, 'support/craft')), name);
   }
   // Stable promotes candidate bytes unchanged: links must name the release, not a channel.
   const version = read(path.join(fixture, 'package.json')).version;

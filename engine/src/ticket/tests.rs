@@ -273,7 +273,7 @@ fn an_agent_shell_command_records_an_approval_however_it_is_wrapped() {
     for (command, expected) in [
         ("craft ticket --ticket '#7' --approve --session s1", true),
         (
-            "/opt/bin/craft ticket --approve --ticket 7 --session s",
+            "/opt/support/craft ticket --approve --ticket 7 --session s",
             true,
         ),
         (

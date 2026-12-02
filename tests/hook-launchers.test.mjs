@@ -89,7 +89,7 @@ test('registered hook commands start the bundled runtime without the launcher', 
     const reason = result => `${result.stderr}${result.stdout}`;
     // A launcher that only records being started.
     const marker = path.join(root, `${host}-launcher-started`);
-    const launchers = ['bin/craft', 'bin/craft.cmd'].map(name => [path.join(packageRoot, name), fs.readFileSync(path.join(packageRoot, name))]);
+    const launchers = ['support/craft', 'support/craft.cmd'].map(name => [path.join(packageRoot, name), fs.readFileSync(path.join(packageRoot, name))]);
     fs.writeFileSync(launchers[0][0], `#!/bin/sh\necho started >> "${marker}"\nexit 1\n`);
     fs.writeFileSync(launchers[1][0], `@echo started>>"${marker}"\r\nexit /b 1\r\n`);
     for (const [field, form, direct] of plan) {

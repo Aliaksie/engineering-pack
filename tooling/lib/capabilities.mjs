@@ -108,7 +108,7 @@ export function validateCapability(root, manifest) {
   });
   for (const key of ['tools', 'hooks', 'mcp']) check(() => unique(manifest[key].map((entry) => entry.name), key));
   for (const tool of manifest.tools) check(() => {
-    // A native tool is a command of the bundled runtime, run as `bin/craft <command>`.
+    // A native tool is a command of the bundled runtime, run as `support/craft <command>`.
     const native = tool.runtime === 'native';
     for (const key of Object.keys(tool)) if (!['name', native ? 'command' : 'path', 'runtime', 'network'].includes(key)) throw new Error(`unknown tool field: ${key}`);
     if (!NAME.test(tool.name) || !['node', 'bash', 'native'].includes(tool.runtime) || !['none', 'read', 'write'].includes(tool.network)) throw new Error('invalid tool declaration');

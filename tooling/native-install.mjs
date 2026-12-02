@@ -9,11 +9,11 @@ import { files } from './lib/capabilities.mjs';
 import { nativeTargets, releaseTargets, validateNativeBundles } from './native-release.mjs';
 
 // Build-time assembly only. Each independently cached plugin carries its own runtime,
-// where its `bin/craft` launcher selects it: `support/native-bin/<target>/`.
+// where its `support/craft` launcher selects it: `support/native-bin/<target>/`.
 export function installNativeArtifacts({ destination, ...options }) {
   const bundles = validateNativeBundles(options);
-  const roots = files(destination).filter(file => file.endsWith(`${path.sep}bin${path.sep}craft`))
-    .map(file => path.resolve(path.dirname(file), '../support'));
+  const roots = files(destination).filter(file => file.endsWith(`${path.sep}support${path.sep}craft`))
+    .map(file => path.dirname(file));
   if (!roots.length) throw new Error('no package launcher found in distribution');
   const artifacts = bundles.map(({ target, executable, manifest }) => ({ ...nativeTargets.find(entry => entry.target === target),
     executable: `${target}/${executable}`, sha256: manifest.files.find(entry => entry.path === executable).sha256,

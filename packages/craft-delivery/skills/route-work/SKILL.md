@@ -5,12 +5,12 @@ description: Choose task-relevant modules, guidance and execution roles using pr
 
 # Resolve scope before loading context
 
-`<package-root>`: `../..` is the package root, relative to this skill's directory (`bin\craft.cmd` on Windows).
+`<package-root>`: `../..` is the package root, relative to this skill's directory (`support\craft.cmd` on Windows).
 
 When a task crosses boundaries or the next skill is unclear, ask the deterministic router:
 
 ```text
-<package-root>/bin/craft route --root <project> --intent <intent> --file <path>
+<package-root>/support/craft route --root <project> --intent <intent> --file <path>
 ```
 
 In the authoring checkout, `npm run route -- ...` invokes the same runtime. Supply a supported
@@ -20,12 +20,12 @@ intent such as `implement`, `plan`, `review`, `story`, `investigate`, `locate`, 
 or `test-code` when that mode is established; only test-code requests select test editing,
 and no verification mode selects product-code implementation.
 
-Routing lists the declared checks and runs none. `<package-root>/bin/craft check --root
+Routing lists the declared checks and runs none. `<package-root>/support/craft check --root
 <project>` runs those of the uncommitted changes at `--stage step`, `commit` (default), `pr`
 or `ci`; a check it reports as left to a later stage, not started or timed out has not passed.
 
 A standard or switch the project file does not declare can come from the organization or user
-layer: `<package-root>/bin/craft config --root <project>` names the layer of each override.
+layer: `<package-root>/support/craft config --root <project>` names the layer of each override.
 
 Read the result as a declaration-based plan. Module owners, dependencies and checks still
 need verification in the consumer checkout. Review the `loading` evidence and missing context,

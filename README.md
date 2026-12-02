@@ -170,7 +170,7 @@ covered in [installation](docs/INSTALL.md).
 
 ## Try it
 
-1. Check the installation. `craft doctor --root <project>` (the executable is `bin/craft` in
+1. Check the installation. `craft doctor --root <project>` (the executable is `support/craft` in
    any installed package) reports from local files whether each host would run Craft: the
    package is enabled, its runtime is present, Codex trust and hook approvals are recorded,
    and when a hook last ran. Or start a session and ask the agent:

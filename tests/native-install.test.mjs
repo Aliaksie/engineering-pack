@@ -26,8 +26,8 @@ function fixture(t) {
       files: names.map(name => ({ path: name, bytes: Buffer.byteLength(target), sha256: hash(target) })) }));
   }
   // A package is found by its launcher; the export root has none.
-  fs.mkdirSync(path.join(options.destination, 'packages/example/bin'), { recursive: true });
-  fs.writeFileSync(path.join(options.destination, 'packages/example/bin/craft'), '#!/bin/sh\n');
+  fs.mkdirSync(path.join(options.destination, 'packages/example/support'), { recursive: true });
+  fs.writeFileSync(path.join(options.destination, 'packages/example/support/craft'), '#!/bin/sh\n');
   return options;
 }
 test('each package launcher gets every prebuilt target where it selects them', t => {

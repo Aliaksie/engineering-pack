@@ -70,9 +70,9 @@ pub fn is_bundle(path: &Path) -> bool {
 /// target, executable, sha256}` with `executable` and `sha256` as `ok|missing|mismatch|…`.
 pub fn bundle(path: &Path) -> Value {
     let launcher = if cfg!(windows) {
-        "bin/craft.cmd"
+        "support/craft.cmd"
     } else {
-        "bin/craft"
+        "support/craft"
     };
     let mut found =
         json!({"path": path.to_string_lossy(), "launcher": path.join(launcher).is_file()});

@@ -10,12 +10,12 @@ Git, the code host and the task tracker have different identities and permission
 Do not choose an account, remote or project merely because a tool can reach it. Local story
 text needs no tracker connection.
 
-`<package-root>`: `../..` is the package root, relative to this skill's directory (`bin\craft.cmd` on Windows).
+`<package-root>`: `../..` is the package root, relative to this skill's directory (`support\craft.cmd` on Windows).
 
 Use the exported runtime:
 
 ```text
-<package-root>/bin/craft operation --root <project> --operation <name> --params <json>
+<package-root>/support/craft operation --root <project> --operation <name> --params <json>
 ```
 
 The authoring equivalent is `npm run operation -- ...`. Supported normalized operations

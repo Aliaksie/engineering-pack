@@ -1296,10 +1296,10 @@ fn launched(
 /// launcher: one shell word, though the path holds a space.
 fn package(repo: &Repo) -> (std::path::PathBuf, String) {
     let bundle = std::path::Path::new(repo.path()).join("home/plugins/craft delivery");
-    std::fs::create_dir_all(bundle.join("bin")).unwrap();
-    std::fs::write(bundle.join("bin/craft"), "#!/bin/sh\n").unwrap();
-    std::fs::write(bundle.join("bin/craft.cmd"), "@echo off\r\n").unwrap();
-    let launcher = std::fs::canonicalize(bundle.join("bin/craft")).unwrap();
+    std::fs::create_dir_all(bundle.join("support")).unwrap();
+    std::fs::write(bundle.join("support/craft"), "#!/bin/sh\n").unwrap();
+    std::fs::write(bundle.join("support/craft.cmd"), "@echo off\r\n").unwrap();
+    let launcher = std::fs::canonicalize(bundle.join("support/craft")).unwrap();
     let launcher = launcher.to_str().unwrap();
     // Windows names the cmd launcher, which every shell there runs, by its plain path.
     let launcher = match launcher.strip_prefix(r"\\?\") {
