@@ -6,7 +6,7 @@
       "platform": "linux",
       "arch": "arm64",
       "executable": "craft",
-      "sha256": "e865220f07050f0c8b6db43036f3b2a10055636ce0c5b5fba3c23595b5d92405"
+      "sha256": "64be8fdb669667674fd0d1da04dbde053ded6a09e671fe1c972976d18c8757c1"
     }
   ]
 }
