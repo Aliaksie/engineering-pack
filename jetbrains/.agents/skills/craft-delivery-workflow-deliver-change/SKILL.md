@@ -20,7 +20,7 @@ carry the existing criterion IDs and checked source through the flow below; a pa
 unrelated check cannot certify completion.
 
 When the work starts from a ticket (an issue URL or tracker key), read it and locate the files
-the work will change, then run `<package-root>/bin/craft ticket` with its facts before editing:
+the work will change, then run `<package-root>/support/craft ticket` with its facts before editing:
 whether its acceptance criteria are clear, unclear or missing, its open questions, labels and
 those files. Follow the `next` it prints: work directly, offer the user a plan first, or ask
 the ticket's questions. `<package-root>`: `../../../packages/craft-delivery` is the package root, relative to this skill's directory.

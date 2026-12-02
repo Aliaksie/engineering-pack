@@ -4,7 +4,7 @@ Plan, implement, verify and maintain project context. Use `route-work` for modul
 routing and `resolve-service` for Git, codehost or task-tracker tool selection. Pasted tasks
 and local files work without a tracker; remote operations need explicit service bindings.
 
-Exported packages run the bundled native `craft` through `bin/craft`. It produces
+Exported packages run the bundled native `craft` through `support/craft`. It produces
 routing/tool plans without executing work. Optional lifecycle hooks route each prompt by the request it
 makes, record the session's intent and any planning document it writes as planning evidence,
 answer a certain single-name lookup, in the prompt or after the agent's own search, with cited

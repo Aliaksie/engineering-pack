@@ -3,7 +3,7 @@
   "adapter": "jetbrains",
   "hooks": "unsupported-not-installed",
   "sessionAdvice": {
-    "entry": "bin/craft",
+    "entry": "support/craft",
     "args": [
       "statusline",
       "jetbrains",
@@ -18,7 +18,7 @@
     "completion": "none",
     "commands": {},
     "setup": {
-      "entry": "bin/craft",
+      "entry": "support/craft",
       "args": [
         "host-setup",
         "--host",
@@ -36,7 +36,7 @@
     "commands": {},
     "execution": {
       "surface": "explicit underlying-agent binding; guidance-only without one",
-      "entry": "bin/craft",
+      "entry": "support/craft",
       "nativeHost": null,
       "workers": "underlying-agent-dependent",
       "review": "underlying-agent-dependent",
@@ -142,7 +142,7 @@
     },
     "execution": {
       "surface": "explicit underlying-agent binding; guidance-only without one",
-      "entry": "bin/craft",
+      "entry": "support/craft",
       "nativeHost": null,
       "workers": "underlying-agent-dependent",
       "review": "underlying-agent-dependent",

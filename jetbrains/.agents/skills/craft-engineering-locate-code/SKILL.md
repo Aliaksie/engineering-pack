@@ -11,10 +11,10 @@ Craft guidance grants no permission: the project's instructions and the user's s
 
 State the question and likely paths first. Search multiple related literal names in one bounded
 pass rather than repeatedly loading files into the strongest model's context. With a shell,
-run Craft's lookup before a plain text search. `<package-root>`: `../../../packages/craft-engineering` is the package root, relative to this skill's directory (`bin\craft.cmd` on Windows).
+run Craft's lookup before a plain text search. `<package-root>`: `../../../packages/craft-engineering` is the package root, relative to this skill's directory (`support\craft.cmd` on Windows).
 
 ```text
-<package-root>/bin/craft locate --root <project> --path src --term Dispatch --term receipt
+<package-root>/support/craft locate --root <project> --path src --term Dispatch --term receipt
 ```
 
 A routing hint's `lookup.run` is this command ready to run; add the question. A hint's `answer` holds verified rows with complete coverage for its question: answer from them, and search only beyond that question. From the source checkout, use `npm run locate -- ...`.

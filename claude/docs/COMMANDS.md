@@ -1,7 +1,7 @@
 # Commands
 
 Every exported package ships one native executable, `craft`, behind generated launchers:
-`<package-root>/bin/craft` for POSIX shells (including Git Bash) and `bin\craft.cmd` for cmd
+`<package-root>/support/craft` for POSIX shells (including Git Bash) and `support\craft.cmd` for cmd
 and PowerShell. A source checkout runs the same commands through the `npm run` scripts in
 `package.json` or as `target/debug/craft` after `cargo build`. No host puts `craft` on `PATH`:
 a skill that runs it says where its package root is relative to the skill folder, the session

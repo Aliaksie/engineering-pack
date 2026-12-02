@@ -4,7 +4,7 @@ To decide what a GitHub pull request you reviewed needs next, fetch it read-only
 consumer's authorized access, for example `gh api graphql -F owner=<owner> -F name=<repo>
 -F number=<n> -F query=@<skill-dir>/references/followup-pull-request.graphql > <file>` (or
 [followup-open.graphql](followup-open.graphql) for recently updated open PRs). Then
-run `bin/craft review-followup --observation <file> --reviewer <login>`. Each result carries a
+run `support/craft review-followup --observation <file> --reviewer <login>`. Each result carries a
 `status`: `new` (no contribution from you), `fixed-pending-verify` (a commit after your
 contribution, a head other than the one you last reviewed, or a participating thread resolved
 since), `answered`, `clean` (a later approval and none of your threads open), `stale`,

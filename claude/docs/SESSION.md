@@ -597,7 +597,7 @@ Missing, stale, invalid and cross-session usage remains unknown.
 A connected integration can also forward a bounded native event:
 
 ```sh
-"<package-root>/bin/craft" host-observe --host codex --session <thread-id> \
+"<package-root>/support/craft" host-observe --host codex --session <thread-id> \
   --root <project-root> --data native-event.json --observed-at <receive-time>
 ```
 

@@ -13,7 +13,7 @@ contract validated by `tooling/lib/capabilities.mjs` and described by
 | `workflows` | Markdown files with name/description frontmatter; exported as workflow skills |
 | `standards` | Canonical quality guidance, loaded when relevant |
 | `evals` | JSON scenarios: id, prompt and named rubric criteria |
-| `tools` | Executables with runtime and network effect declarations: a `native` `command` of the bundled runtime, run as `bin/craft <command>`, or a package `path` run by `node` or `bash` |
+| `tools` | Executables with runtime and network effect declarations: a `native` `command` of the bundled runtime, run as `support/craft <command>`, or a package `path` run by `node` or `bash` |
 | `hooks` | Normalized lifecycle handler declarations; v1 supports session, prompt, tool, compaction and turn events |
 | `mcp` | Optional server declarations; no live defaults or credential literals |
 | `optionalDependencies` | Other capabilities useful when installed; absence is a reported limitation |
@@ -48,7 +48,7 @@ A hook declaration names a normalized event, a tool scope and the native handler
 
 Hooks and native tools run in the bundled `craft` executable installed under the package's
 `support/native-bin/`. A registered hook command selects it with shell builtins and falls back
-to the generated `bin/craft` launcher (`bin/craft.cmd` on Windows) when the shell does not
+to the generated `support/craft` launcher (`support/craft.cmd` on Windows) when the shell does not
 name the platform or the executable fails to start; native tools use the launcher. Installed packages remain self-contained; do not
 import authoring tooling or a sibling package at runtime. Hook tools are `shell` or `any`;
 normalized events are `session-start`, `before-prompt`, `before-tool`, `after-tool`,

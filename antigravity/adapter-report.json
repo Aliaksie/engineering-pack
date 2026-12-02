@@ -107,10 +107,10 @@
           "supported": false
         }
       ],
-      "runtime": "bin/craft",
+      "runtime": "support/craft",
       "executionControls": {
         "surface": "integration-owned host transport driving the native worker, action and control phases",
-        "entry": "bin/craft",
+        "entry": "support/craft",
         "nativeHost": "antigravity",
         "workers": "native phases reserve capacity, bind the configured model and record observed lifecycle; the transport starts, observes and cancels workers",
         "review": "native phases claim the approved offer and record the scoped result; no semantic verdict inferred",
@@ -215,7 +215,7 @@
         },
         "execution": {
           "surface": "integration-owned host transport driving the native worker, action and control phases",
-          "entry": "bin/craft",
+          "entry": "support/craft",
           "nativeHost": "antigravity",
           "workers": "native phases reserve capacity, bind the configured model and record observed lifecycle; the transport starts, observes and cancels workers",
           "review": "native phases claim the approved offer and record the scoped result; no semantic verdict inferred",
@@ -271,7 +271,7 @@
         }
       },
       "sessionAdvice": {
-        "entry": "bin/craft",
+        "entry": "support/craft",
         "args": [
           "statusline",
           "antigravity",
@@ -286,7 +286,7 @@
         "completion": "none",
         "commands": {},
         "setup": {
-          "entry": "bin/craft",
+          "entry": "support/craft",
           "args": [
             "host-setup",
             "--host",
@@ -405,10 +405,10 @@
           "handler": "observe"
         }
       ],
-      "runtime": "bin/craft",
+      "runtime": "support/craft",
       "executionControls": {
         "surface": "integration-owned host transport driving the native worker, action and control phases",
-        "entry": "bin/craft",
+        "entry": "support/craft",
         "nativeHost": "antigravity",
         "workers": "native phases reserve capacity, bind the configured model and record observed lifecycle; the transport starts, observes and cancels workers",
         "review": "native phases claim the approved offer and record the scoped result; no semantic verdict inferred",
@@ -513,7 +513,7 @@
         },
         "execution": {
           "surface": "integration-owned host transport driving the native worker, action and control phases",
-          "entry": "bin/craft",
+          "entry": "support/craft",
           "nativeHost": "antigravity",
           "workers": "native phases reserve capacity, bind the configured model and record observed lifecycle; the transport starts, observes and cancels workers",
           "review": "native phases claim the approved offer and record the scoped result; no semantic verdict inferred",
@@ -569,7 +569,7 @@
         }
       },
       "sessionAdvice": {
-        "entry": "bin/craft",
+        "entry": "support/craft",
         "args": [
           "statusline",
           "antigravity",
@@ -584,7 +584,7 @@
         "completion": "none",
         "commands": {},
         "setup": {
-          "entry": "bin/craft",
+          "entry": "support/craft",
           "args": [
             "host-setup",
             "--host",
@@ -701,10 +701,10 @@
           "handler": "observe"
         }
       ],
-      "runtime": "bin/craft",
+      "runtime": "support/craft",
       "executionControls": {
         "surface": "integration-owned host transport driving the native worker, action and control phases",
-        "entry": "bin/craft",
+        "entry": "support/craft",
         "nativeHost": "antigravity",
         "workers": "native phases reserve capacity, bind the configured model and record observed lifecycle; the transport starts, observes and cancels workers",
         "review": "native phases claim the approved offer and record the scoped result; no semantic verdict inferred",
@@ -809,7 +809,7 @@
         },
         "execution": {
           "surface": "integration-owned host transport driving the native worker, action and control phases",
-          "entry": "bin/craft",
+          "entry": "support/craft",
           "nativeHost": "antigravity",
           "workers": "native phases reserve capacity, bind the configured model and record observed lifecycle; the transport starts, observes and cancels workers",
           "review": "native phases claim the approved offer and record the scoped result; no semantic verdict inferred",
@@ -865,7 +865,7 @@
         }
       },
       "sessionAdvice": {
-        "entry": "bin/craft",
+        "entry": "support/craft",
         "args": [
           "statusline",
           "antigravity",
@@ -880,7 +880,7 @@
         "completion": "none",
         "commands": {},
         "setup": {
-          "entry": "bin/craft",
+          "entry": "support/craft",
           "args": [
             "host-setup",
             "--host",
@@ -987,10 +987,10 @@
           "handler": "observe"
         }
       ],
-      "runtime": "bin/craft",
+      "runtime": "support/craft",
       "executionControls": {
         "surface": "integration-owned host transport driving the native worker, action and control phases",
-        "entry": "bin/craft",
+        "entry": "support/craft",
         "nativeHost": "antigravity",
         "workers": "native phases reserve capacity, bind the configured model and record observed lifecycle; the transport starts, observes and cancels workers",
         "review": "native phases claim the approved offer and record the scoped result; no semantic verdict inferred",
@@ -1095,7 +1095,7 @@
         },
         "execution": {
           "surface": "integration-owned host transport driving the native worker, action and control phases",
-          "entry": "bin/craft",
+          "entry": "support/craft",
           "nativeHost": "antigravity",
           "workers": "native phases reserve capacity, bind the configured model and record observed lifecycle; the transport starts, observes and cancels workers",
           "review": "native phases claim the approved offer and record the scoped result; no semantic verdict inferred",
@@ -1151,7 +1151,7 @@
         }
       },
       "sessionAdvice": {
-        "entry": "bin/craft",
+        "entry": "support/craft",
         "args": [
           "statusline",
           "antigravity",
@@ -1166,7 +1166,7 @@
         "completion": "none",
         "commands": {},
         "setup": {
-          "entry": "bin/craft",
+          "entry": "support/craft",
           "args": [
             "host-setup",
             "--host",

@@ -1,7 +1,7 @@
 # Host controls
 
 Worker delegation, review and compaction are native phases of `craft`. Each phase is one
-JSON request on standard input to `<package-root>/bin/craft` with no arguments (max 3 MiB):
+JSON request on standard input to `<package-root>/support/craft` with no arguments (max 3 MiB):
 
 ```json
 {"formatVersion": 1, "operation": "workers", "input": {"root": "/repo", "session": "s1", "task": "T1", "phase": "status"}}
