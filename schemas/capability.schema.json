@@ -96,7 +96,7 @@
           {
             "type": "object",
             "additionalProperties": false,
-            "description": "A command of the package's bundled craft runtime, run as bin/craft <command>.",
+            "description": "A command of the package's bundled craft runtime, run as support/craft <command>.",
             "properties": {
               "name": {
                 "type": "string",

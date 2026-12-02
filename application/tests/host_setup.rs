@@ -16,8 +16,8 @@ impl Fixture {
             std::process::id(),
             NEXT.fetch_add(1, Ordering::Relaxed)
         ));
-        fs::create_dir_all(path.join("bundle/bin")).unwrap();
-        fs::write(path.join("bundle/bin/craft"), "launcher").unwrap();
+        fs::create_dir_all(path.join("bundle/support")).unwrap();
+        fs::write(path.join("bundle/support/craft"), "launcher").unwrap();
         fs::create_dir_all(path.join("project")).unwrap();
         Self(path)
     }

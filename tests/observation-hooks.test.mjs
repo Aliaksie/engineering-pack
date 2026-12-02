@@ -55,7 +55,7 @@ for (const pkg of ['craft-engineering', 'craft-stories', 'craft-review']) for (c
       if (host === 'codex') assert.deepEqual(registeredHook(matches[0].commandWindows), { ...registration, root: '$env:PLUGIN_ROOT' });
       assert.ok(!/\bnode\b/.test(JSON.stringify(matches[0])), 'hooks need no Node.js');
       const launcher = path.join(registration.root.replace('${CLAUDE_PLUGIN_ROOT}', packageRoot).replace('${PLUGIN_ROOT}', packageRoot)
-        .replace(/^\.\/packages\//, `${root}/packages/`), 'bin/craft');
+        .replace(/^\.\/packages\//, `${root}/packages/`), 'support/craft');
       const result = spawnSync(process.platform === 'win32' ? `"${launcher}.cmd"` : launcher, registration.args.split(' '), {
         cwd: root, encoding: 'utf8', shell: process.platform === 'win32', input: JSON.stringify({
           cwd: root, session_id: 'PRIVATE_SESSION_MARKER', tool_name: 'Read',
@@ -140,7 +140,7 @@ test('guidance-only adapters report unsupported observational hooks without regi
       assert.ok(report.hookMappings.every(mapping => mapping.supported === false));
       assert.ok(!fs.existsSync(path.join(output, `packages/${report.package}/platform-hooks`)));
       // The launcher runs native tools and the status line; it answers no hook here.
-      const launcher = fs.readFileSync(path.join(output, `packages/${report.package}/bin/craft`), 'utf8');
+      const launcher = fs.readFileSync(path.join(output, `packages/${report.package}/support/craft`), 'utf8');
       assert.doesNotMatch(launcher, /^  'hook [a-z]/m, report.package);
     }
   }

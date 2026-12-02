@@ -40,10 +40,10 @@ points use the `workflow-` prefix, for example `/craft-stories:workflow-prepare-
 Installation does not configure a task tracker.
 
 Claude Code refuses an action when a plugin hook cannot start or return an answer. Each package
-ships `bin/craft` with runtimes for Linux x64 and arm64, macOS arm64 and Windows x64. On another
+ships `support/craft` with runtimes for Linux x64 and arm64, macOS arm64 and Windows x64. On another
 platform, or with a damaged runtime, the launcher still answers: the package says once that it
 is inactive, and `craft-review` denies every shell command because its policy cannot be
-evaluated. Reinstall the package if `bin/craft` itself is missing.
+evaluated. Reinstall the package if `support/craft` itself is missing.
 
 Sources: [plugins](https://code.claude.com/docs/en/plugins),
 [marketplaces](https://code.claude.com/docs/en/plugin-marketplaces),
@@ -138,7 +138,7 @@ standards, hints and answers found at a tool call reach the model once, at its n
 call. It has no compaction or subagent events, so checkpoints around compaction and
 delegated standards are not delivered. A plugin hook that fails to start is ignored, so the
 shell guard holds only while `craft` or its launcher answers. On Windows, Antigravity runs
-hook commands with `cmd`; each hook command runs there through the plugin's `bin\craft.cmd`.
+hook commands with `cmd`; each hook command runs there through the plugin's `support\craft.cmd`.
 The Antigravity marketplace needs a hosted archive with a checksum, so Craft has no
 marketplace entry for it.
 
@@ -336,16 +336,16 @@ failures apart.
 Where shell execution is available, a status read works without hooks:
 
 ```sh
-"<package-root>/bin/craft" statusline <host> --package <package> --root "<project-root>" --json
+"<package-root>/support/craft" statusline <host> --package <package> --root "<project-root>" --json
 ```
 
-Use `bin\craft.cmd` on Windows (`SETUP.json` names it as `sessionAdvice.entry`). Without
+Use `support\craft.cmd` on Windows (`SETUP.json` names it as `sessionAdvice.entry`). Without
 `--json` it serves as the Claude Code status line. The status read changes no host settings.
 
 To connect the display and inspect configuration choices, run the installed launcher:
 
 ```sh
-"<package-root>/bin/craft" host-setup --host claude --package craft-engineering --root "<project-root>"
+"<package-root>/support/craft" host-setup --host claude --package craft-engineering --root "<project-root>"
 ```
 
 The preview includes exact Claude display settings, supported controls, Craft context
@@ -366,7 +366,7 @@ command changes native auto-compaction or triggers it.
 For opt-in command permission rules, run:
 
 ```sh
-"<package-root>/bin/craft" permissions --host codex
+"<package-root>/support/craft" permissions --host codex
 ```
 
 Claude and Codex get suggestions scoped to that installed launcher's inspection subcommands.
@@ -396,7 +396,7 @@ installations; refresh each package and review hook trust again. See [releasing]
 
 ## Checking an installation
 
-`bin/craft doctor` (from any installed package, or `craft doctor --root <project>`) reports
+`support/craft doctor` (from any installed package, or `craft doctor --root <project>`) reports
 for the project whether each host would run Craft, from files only:
 
 - Claude Code: Craft packages in the install record that apply to the project, whether

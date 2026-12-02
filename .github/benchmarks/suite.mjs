@@ -164,7 +164,7 @@ for (const [layer, program] of Object.entries(gits)) {
 for (const { cell, event } of HOOKS) {
   const layers = {
     native: ['-N', `${quote(native)} ${hookArguments(event)}`],
-    launcher: ['-N', `${quote(path.join(plugin, windows ? 'bin/craft.cmd' : 'bin/craft'))} ${hookArguments(event)}`],
+    launcher: ['-N', `${quote(path.join(plugin, windows ? 'support/craft.cmd' : 'support/craft'))} ${hookArguments(event)}`],
     host: ['--shell', windows ? quote(bash) : bash, registered(event)]
   };
   for (const [layer, command] of Object.entries(layers)) {

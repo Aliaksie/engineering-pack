@@ -24,7 +24,7 @@ fn checkout(root: &Path) -> Option<(PathBuf, String)> {
     Some((PathBuf::from(top), prefix))
 }
 
-/// The launcher a hook runs: the installed package's `bin/craft` when this runs from one,
+/// The launcher a hook runs: the installed package's `support/craft` when this runs from one,
 /// otherwise this executable.
 fn launcher() -> Result<String, Failure> {
     let path = match crate::package_launcher() {

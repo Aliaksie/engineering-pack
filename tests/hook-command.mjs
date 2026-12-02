@@ -10,7 +10,7 @@ export function hookCommand(packageRoot, host, hook) {
   const manifest = JSON.parse(fs.readFileSync(path.join(packageRoot, 'source-capability.json'), 'utf8'));
   const definition = manifest.hooks.find(entry => entry.name === hook);
   if (!definition) throw new Error(`unknown hook ${hook}`);
-  const launcher = path.join(packageRoot, 'bin', 'craft');
+  const launcher = path.join(packageRoot, 'support', 'craft');
   const args = ['hook', host, definition.event, '--package', manifest.name, '--handler', definition.handler, '--scope', definition.tool === 'shell' ? 'shell' : 'any'];
   return { launcher, args, exists: fs.existsSync(launcher) };
 }
@@ -20,19 +20,19 @@ export function registeredHook(text) {
   // One command for sh and cmd: a cmd first line, then the sh command with the same arguments.
   const [first, rest] = text.split(/\n(.*)$/s);
   if (rest !== undefined) {
-    const cmd = /^craft_cmd='2 2>nul ' : \|\| bin\\craft\.cmd (hook \S.*)$/.exec(first);
+    const cmd = /^craft_cmd='2 2>nul ' : \|\| support\\craft\.cmd (hook \S.*)$/.exec(first);
     const hook = registeredHook(rest);
     if (!cmd || cmd[1] !== hook.args) throw new Error(`cmd and sh arguments differ: ${text}`);
     return hook;
   }
-  const selected = /^\$?r ?= ?"([^"]+)"; .*(?:exec "\$r\/bin\/craft"|& "\$r\\bin\\craft\.cmd") (hook \S.*?)(?:; exit \$LASTEXITCODE)?$/.exec(text);
+  const selected = /^\$?r ?= ?"([^"]+)"; .*(?:exec "\$r\/support\/craft"|& "\$r\\support\\craft\.cmd") (hook \S.*?)(?:; exit \$LASTEXITCODE)?$/.exec(text);
   if (selected) {
     const [, root, args] = selected;
     // The runtime itself gets the same arguments as the launcher it falls back to.
     if (!text.includes(`"$b" ${args}; `) && !text.includes(`& $b ${args}; `)) throw new Error(`runtime and launcher arguments differ: ${text}`);
     return { root, args, direct: true };
   }
-  const plain = /^"?([^" ]+?)\/bin\/craft"? (hook \S.*)$/.exec(text);
+  const plain = /^"?([^" ]+?)\/support\/craft"? (hook \S.*)$/.exec(text);
   if (!plain) throw new Error(`unrecognized hook command: ${text}`);
   return { root: plain[1], args: plain[2], direct: false };
 }

@@ -110,7 +110,7 @@ fn status_line(root: &Path) -> Value {
     else {
         return out;
     };
-    // `<bundle>/bin/craft` or `craft.cmd`: the bundle's runtime manifest names its version.
+    // `<bundle>/support/craft` or `craft.cmd`: the bundle's runtime manifest names its version.
     let bundle = state::physical(Path::new(launcher))
         .ok()
         .and_then(|path| path.parent()?.parent().map(Path::to_path_buf));

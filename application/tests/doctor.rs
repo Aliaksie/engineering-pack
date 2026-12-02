@@ -193,7 +193,7 @@ fn doctor_says_when_a_codex_update_left_its_hook_approvals_behind() {
     );
 
     // An update changes a file of the plugin; its hook declarations stay the same.
-    fs::write(plugin.join("bin/craft"), "#!/bin/sh\n# 0.0.6\n").unwrap();
+    fs::write(plugin.join("support/craft"), "#!/bin/sh\n# 0.0.6\n").unwrap();
     let (code, report) = doctor(&repo, &homes);
     assert_eq!(code, 0, "an approval to renew does not block: {report}");
     let found = approval(&report);
@@ -292,7 +292,7 @@ fn doctor_offers_the_claude_status_line_and_finds_one_left_behind() {
         .filter_map(Value::as_str)
         .find(|n| n.contains("host-setup --host claude --package craft-delivery"))
         .unwrap_or_else(|| panic!("{report}"));
-    assert!(offer.contains("bin/craft"), "{offer}");
+    assert!(offer.contains("support/craft"), "{offer}");
     assert_eq!(
         fs::read(&settings).unwrap(),
         before,
@@ -301,13 +301,13 @@ fn doctor_offers_the_claude_status_line_and_finds_one_left_behind() {
 
     write(Some(format!(
         "'{}' statusline claude --package 'craft-delivery' --native-stdin",
-        installed.join("bin/craft").display()
+        installed.join("support/craft").display()
     )));
     let (_, report) = doctor(&repo, &homes);
     assert_eq!(check(&report)["status"], "ok", "{report}");
 
     write(Some(
-        "'/gone/craft-delivery/0.0.4/bin/craft' statusline claude --package 'craft-delivery' --native-stdin"
+        "'/gone/craft-delivery/0.0.4/support/craft' statusline claude --package 'craft-delivery' --native-stdin"
             .into(),
     ));
     let (code, report) = doctor(&repo, &homes);
@@ -324,7 +324,7 @@ fn doctor_offers_the_claude_status_line_and_finds_one_left_behind() {
         support::installed_bundle(&copy, version);
         write(Some(format!(
             "'{}' statusline claude --package 'craft-delivery' --native-stdin",
-            copy.join("bin/craft").display()
+            copy.join("support/craft").display()
         )));
         let (_, report) = doctor(&repo, &homes);
         assert_eq!(check(&report)["status"], status, "{report}");

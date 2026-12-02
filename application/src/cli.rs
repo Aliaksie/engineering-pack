@@ -1,5 +1,5 @@
 //! `craft <command> [options]`: argument rules, rendering and exit codes of every command an
-//! installed package runs through its `bin/craft` launcher.
+//! installed package runs through its `support/craft` launcher.
 mod options;
 mod render;
 

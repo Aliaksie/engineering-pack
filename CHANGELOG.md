@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Each package's launcher moves from `bin/craft` and `bin\craft.cmd` to `support/craft` and
+  `support\craft.cmd`. Claude Desktop's Cowork and claude.ai refuse a plugin with a top-level
+  `bin/` folder, and Craft's plugins no longer have one. Every hook command names the new path,
+  so Codex asks to approve Craft's hooks again after this update.
 - In Copilot CLI, Craft's prompt routing reaches the model with each prompt: the work intake,
   routing hints and a task resume after compaction. Copilot CLI shows a prompt hook's context
   from 1.0.65, and from every installed package from 1.0.111. Before, Craft gave Copilot no
@@ -11,7 +15,7 @@
   no longer says that live host loading was not tested; host runs are listed under Verified
   hosts in the install guide.
 - Craft's Antigravity hooks run on Windows. Antigravity runs a hook command with `cmd` there,
-  and each command now starts the plugin's `bin\craft.cmd`. Before, the command was for `sh`
+  and each command now starts the plugin's `support\craft.cmd`. Before, the command was for `sh`
   only, so no hook ran and the shell guard was not enforced.
 - In Antigravity, the standards, hints and answers Craft finds at a tool call, such as an
   edit that misses a declared standard, reach the model at its next model call, once. Before,

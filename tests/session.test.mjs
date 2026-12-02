@@ -27,7 +27,7 @@ test('each export runs its reported status entry after relocation, with honest a
     const destination = path.join(root, host);
     fs.cpSync(path.join(bundle, host === 'claude' ? 'plugins' : 'packages', 'craft-delivery'), destination, { recursive: true });
     const report = JSON.parse(fs.readFileSync(path.join(bundle, 'adapter-report.json'), 'utf8')).packages.find((pkg) => pkg.package === 'craft-delivery');
-    assert.deepEqual([report.sessionAdvice.entry, ...report.sessionAdvice.args], ['bin/craft', 'statusline', host, '--package', 'craft-delivery']);
+    assert.deepEqual([report.sessionAdvice.entry, ...report.sessionAdvice.args], ['support/craft', 'statusline', host, '--package', 'craft-delivery']);
     const run = (args, stdin) => statusline(destination, report.sessionAdvice, args, stdin);
     const result = run(['--root', root, '--data', input, '--json']);
     assert.equal(result.status, 0, result.stderr);
@@ -100,7 +100,7 @@ test('Claude setup connects the relocated launcher and follows the native worktr
   const callback = spawnSync('sh', ['-c', settings.statusLine.command], { cwd: first, input, encoding: 'utf8' });
   assert.equal(callback.status, 0, callback.stderr);
   assert.match(callback.stdout, /Context 100\/1000 tokens \(10%\)/);
-  const inspect = project => statusline(destination, { entry: 'bin/craft', args: ['session'] }, ['--root', project, '--session', 'native-callback', '--json']);
+  const inspect = project => statusline(destination, { entry: 'support/craft', args: ['session'] }, ['--root', project, '--session', 'native-callback', '--json']);
   const observed = inspect(second);
   assert.equal(observed.status, 0, observed.stderr);
   assert.equal(JSON.parse(observed.stdout).usage.currentTokens, 100);

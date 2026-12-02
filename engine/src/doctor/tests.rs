@@ -102,7 +102,7 @@ fn codex_trust_approvals_and_duplicates_are_reported() {
     let mut facts = facts();
     facts["codex"]["trust"] = json!("untrusted");
     facts["codex"]["packages"][0]["unapproved"] = json!(3);
-    facts["codex"]["commands"] = json!([{"path": "/repo/.codex/hooks.json", "command": "/x/bin/craft hook codex before-tool --package craft-delivery"}]);
+    facts["codex"]["commands"] = json!([{"path": "/repo/.codex/hooks.json", "command": "/x/support/craft hook codex before-tool --package craft-delivery"}]);
     let report = report(&facts);
     let codex = host(&report, "codex").to_string();
     assert!(codex.contains("project untrusted"), "{codex}");
@@ -118,7 +118,7 @@ fn codex_trust_approvals_and_duplicates_are_reported() {
 fn claude_settings_hooks_and_two_marketplaces_are_duplicates() {
     let mut facts = facts();
     facts["claude"]["settings"][0]["commands"] =
-        json!(["/x/bin/craft hook claude before-tool --package craft-delivery"]);
+        json!(["/x/support/craft hook claude before-tool --package craft-delivery"]);
     let mut second = facts["claude"]["packages"][0].clone();
     second["id"] = json!("craft-delivery@other");
     facts["claude"]["packages"]
@@ -611,14 +611,17 @@ fn without_a_status_line_doctor_offers_the_setup_command_and_writes_nothing() {
     assert_eq!(next.len(), 1);
     let offer = next[0].as_str().unwrap();
     assert!(
-        offer.contains("'/p/bin/craft' host-setup --host claude --package craft-delivery --root '/repo' --apply"),
+        offer.contains("'/p/support/craft' host-setup --host claude --package craft-delivery --root '/repo' --apply"),
         "{offer}"
     );
     // Windows has no automatic setup: the offer is the preview with its manual guidance.
     facts["claude"]["windows"] = json!(true);
     let report = super::report(&facts);
     let offer = report["next"][0].as_str().unwrap();
-    assert!(offer.contains("'/p/bin/craft.cmd' host-setup"), "{offer}");
+    assert!(
+        offer.contains("'/p/support/craft.cmd' host-setup"),
+        "{offer}"
+    );
     assert!(!offer.contains("--apply"), "{offer}");
 }
 
@@ -626,7 +629,7 @@ fn without_a_status_line_doctor_offers_the_setup_command_and_writes_nothing() {
 fn a_status_line_is_ok_when_it_runs_an_installed_craft_and_off_when_custom() {
     let mut facts = facts();
     facts["claude"]["statusLine"] = json!({"configured": true, "source": "/repo/.claude/settings.local.json",
-        "launcher": "/p/bin/craft", "present": true, "packVersion": "0.0.5"});
+        "launcher": "/p/support/craft", "present": true, "packVersion": "0.0.5"});
     let report = super::report(&facts);
     assert_eq!(status_line(&report)["status"], "ok");
     assert!(report["next"].as_array().unwrap().is_empty());
@@ -646,14 +649,14 @@ fn a_status_line_left_on_an_old_or_removed_install_is_a_problem_with_the_replace
     for present in [true, false] {
         let mut facts = facts();
         facts["claude"]["statusLine"] = json!({"configured": true, "source": "/repo/.claude/settings.local.json",
-            "launcher": "/old/bin/craft", "present": present, "packVersion": if present { json!("0.0.4") } else { Value::Null }});
+            "launcher": "/old/support/craft", "present": present, "packVersion": if present { json!("0.0.4") } else { Value::Null }});
         let report = super::report(&facts);
         assert_eq!(status_line(&report)["status"], "problem");
         assert_eq!(report["blocking"], false);
         let next = report["next"][0].as_str().unwrap();
         assert!(
             next.contains(
-                "'/p/bin/craft' statusline claude --package 'craft-delivery' --native-stdin"
+                "'/p/support/craft' statusline claude --package 'craft-delivery' --native-stdin"
             ),
             "{next}"
         );

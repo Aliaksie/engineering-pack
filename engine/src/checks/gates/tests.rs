@@ -1,13 +1,13 @@
 use super::*;
 
-const LAUNCHER: &str = "/opt/craft it's/bin/craft";
+const LAUNCHER: &str = "/opt/craft it's/support/craft";
 
 #[test]
 fn hook_runs_the_commit_stage_from_the_project_folder() {
     let command = hook_command(LAUNCHER, "").unwrap();
     assert_eq!(
         command,
-        "'/opt/craft it'\"'\"'s/bin/craft' check --stage commit"
+        "'/opt/craft it'\"'\"'s/support/craft' check --stage commit"
     );
     let below = hook_command(LAUNCHER, "services/api/").unwrap();
     assert!(below.ends_with("check --stage commit --root 'services/api'"));

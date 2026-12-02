@@ -85,7 +85,7 @@ test('a standalone Codex package launcher reports without local authoring module
   const root = fixture(t);
   const exported = path.join(fixture(t), 'craft-delivery');
   fs.cpSync(path.resolve('dist/codex/packages/craft-delivery'), exported, { recursive: true });
-  assert.ok(fs.existsSync(path.join(exported, 'bin/craft')), 'build exports before this test');
+  assert.ok(fs.existsSync(path.join(exported, 'support/craft')), 'build exports before this test');
   const result = launch(exported, ['telemetry-report', '--root', root, '--session', 'private']);
   assert.equal(result.status, 0, result.stderr);
   assert.equal(JSON.parse(result.stdout).retainedEvents, 0);

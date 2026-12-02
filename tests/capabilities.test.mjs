@@ -124,7 +124,7 @@ test('all adapters preserve resources, separate names, and report actual feature
       assert.ok(instructions.includes(setup.hooks.startsWith('unsupported') ? 'registers no automatic hooks' : `\`${setup.hooks}\``), `${target}: notice lacks hook fact`);
       for (const command of Object.values(setup.controls.commands)) assert.ok(instructions.includes(`\`${command}\``), `${target}: notice lacks ${command}`);
       assert.match(instructions, /\(SETUP\.md\) only for that check or a setup, hook or usage question, not for ordinary work/);
-      for (const asset of [...manifest.standards, ...manifest.evals, ...manifest.tools.map((tool) => tool.runtime === 'native' ? 'bin/craft' : tool.path)]) {
+      for (const asset of [...manifest.standards, ...manifest.evals, ...manifest.tools.map((tool) => tool.runtime === 'native' ? 'support/craft' : tool.path)]) {
         assert.ok(fs.existsSync(path.join(directory, asset)), `${target}: missing ${asset}`);
       }
       for (const name of entry.skills) {

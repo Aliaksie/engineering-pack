@@ -243,7 +243,7 @@ fn bundle(request: &Request) -> Result<Vec<String>, Failure> {
         .clone()
         .or_else(|| std::env::var(crate::PACKAGE_ROOT).ok().filter(|root| !root.is_empty()))
         .map(|root| vec![root])
-        .ok_or_else(|| "statusline requires the installed package root: run it through the package's bin/craft or pass --bundle".into())
+        .ok_or_else(|| "statusline requires the installed package root: run it through the package's support/craft or pass --bundle".into())
 }
 
 /// `Context 150015/200000 tokens (75%) | Next: /compact`, with the host's own command names;

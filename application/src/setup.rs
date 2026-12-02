@@ -24,7 +24,7 @@ fn single_line(value: &str) -> bool {
 }
 
 fn launcher(bundle: &Path) -> Result<String, Failure> {
-    let path = state::physical(&bundle.join("bin/craft"))?;
+    let path = state::physical(&bundle.join("support/craft"))?;
     craft_platform::files::read_bounded(&path, 65_536)
         .map_err(|_| "setup requires the installed package's bounded launcher file")?;
     let value = path
@@ -44,7 +44,7 @@ pub(crate) fn permissions(host: &str, bundle: &Path) -> Result<Value, Failure> {
         "next":"Review these suggestions in the actual host surface before changing your own permission settings."});
     if cfg!(windows) {
         result["reason"] = json!(
-            "Permission suggestions target the POSIX launcher; use the Windows host's native approval controls for bin/craft.cmd."
+            "Permission suggestions target the POSIX launcher; use the Windows host's native approval controls for support/craft.cmd."
         );
         return Ok(result);
     }
@@ -135,7 +135,7 @@ pub(crate) fn run(
                         "use the preview's manual statusline guidance for Claude on Windows".into(),
                     );
                 }
-                report["display"] = json!({"status":"manual","surface":"Claude Code on Windows","next":"Use the native /statusline setup and the documented PowerShell or Git Bash configuration for bin/craft.cmd.","source":"https://code.claude.com/docs/en/statusline#windows-configuration"});
+                report["display"] = json!({"status":"manual","surface":"Claude Code on Windows","next":"Use the native /statusline setup and the documented PowerShell or Git Bash configuration for support/craft.cmd.","source":"https://code.claude.com/docs/en/statusline#windows-configuration"});
                 return Ok(report);
             }
             let command = format!(

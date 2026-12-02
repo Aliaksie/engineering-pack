@@ -32,9 +32,9 @@ export function readOnlyHook(repo) {
   if (!fs.existsSync(config)) throw new Error('build exports before measuring hooks');
   const command = JSON.parse(fs.readFileSync(config, 'utf8')).hooks.PreToolUse.flatMap(group => group.hooks)
     // Its arguments end the command, after the launcher it falls back to.
-    .map(hook => /exec "\$r\/bin\/craft" (hook claude before-tool .* --handler review-read-only .*)$/.exec(hook.command)).find(Boolean);
+    .map(hook => /exec "\$r\/support\/craft" (hook claude before-tool .* --handler review-read-only .*)$/.exec(hook.command)).find(Boolean);
   if (!command) throw new Error('no registered read-only review hook');
-  return { packageRoot, launcher: path.join(packageRoot, 'bin', 'craft'), args: command[1].split(' ') };
+  return { packageRoot, launcher: path.join(packageRoot, 'support', 'craft'), args: command[1].split(' ') };
 }
 const spawnHook = ({ launcher, args }, options) => process.platform === 'win32'
   ? spawnSync(`"${launcher}.cmd"`, args, { ...options, shell: true }) : spawnSync(launcher, args, { ...options, shell: false });

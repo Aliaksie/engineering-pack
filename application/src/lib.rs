@@ -43,16 +43,16 @@ mod workers;
 /// Set by the package launcher: the root of the installed package this executable serves.
 pub(crate) const PACKAGE_ROOT: &str = "CRAFT_PACKAGE_ROOT";
 
-/// The installed package's `bin/craft` launcher, by its physical path, when this executable
+/// The installed package's `support/craft` launcher, by its physical path, when this executable
 /// was started through one; `None` in a source checkout or a bare build.
 pub(crate) fn package_launcher() -> Option<std::path::PathBuf> {
     let root = std::env::var_os(PACKAGE_ROOT).filter(|root| !root.is_empty())?;
-    craft_platform::state::physical(&std::path::Path::new(&root).join("bin/craft")).ok()
+    craft_platform::state::physical(&std::path::Path::new(&root).join("support/craft")).ok()
 }
 
 /// How text the model runs names Craft: the package launcher as one shell word, since no
-/// host puts it on `PATH`, else `craft`. On Windows it is `bin\craft.cmd`, which cmd,
-/// PowerShell and Git Bash all run; the `bin/craft` script needs a POSIX shell.
+/// host puts it on `PATH`, else `craft`. On Windows it is `support\craft.cmd`, which cmd,
+/// PowerShell and Git Bash all run; the `support/craft` script needs a POSIX shell.
 pub(crate) fn craft_command() -> String {
     let launcher = package_launcher().map(|path| match cfg!(windows) {
         true => path.with_extension("cmd"),
@@ -192,12 +192,12 @@ mod launcher_tests {
     fn quoted_commands_name_the_launcher_and_other_text_stays() {
         let text = "run `craft check --stage commit`; `craft` alone and craft-delivery:plan stay";
         assert_eq!(
-            named_by(text, "'/p q/bin/craft'"),
-            "run `'/p q/bin/craft' check --stage commit`; `craft` alone and craft-delivery:plan stay"
+            named_by(text, "'/p q/support/craft'"),
+            "run `'/p q/support/craft' check --stage commit`; `craft` alone and craft-delivery:plan stay"
         );
         assert_eq!(named_by(text, "craft"), text);
         // A quoted Windows path is put in literally; the caller encodes the text afterwards.
-        let windows = r#""C:\Program Files\craft\bin\craft.cmd""#;
+        let windows = r#""C:\Program Files\craft\support\craft.cmd""#;
         assert_eq!(
             named_by("`craft task-start --ready`", windows),
             format!("`{windows} task-start --ready`")

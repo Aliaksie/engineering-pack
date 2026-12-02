@@ -204,9 +204,9 @@ pub fn installed_bundle(dir: &Path, version: &str) {
     let target = "test-target";
     let runtime = b"#!/bin/sh\nexit 0\n";
     let executable = format!("{target}/native-bin/craft");
-    fs::create_dir_all(dir.join("bin")).unwrap();
-    fs::write(dir.join("bin/craft"), "#!/bin/sh\n").unwrap();
-    fs::write(dir.join("bin/craft.cmd"), "@echo off\n").unwrap();
+    fs::create_dir_all(dir.join("support")).unwrap();
+    fs::write(dir.join("support/craft"), "#!/bin/sh\n").unwrap();
+    fs::write(dir.join("support/craft.cmd"), "@echo off\n").unwrap();
     let native = dir.join("support/native-bin");
     fs::create_dir_all(native.join(format!("{target}/native-bin"))).unwrap();
     fs::write(native.join(&executable), runtime).unwrap();

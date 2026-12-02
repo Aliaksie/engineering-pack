@@ -3,8 +3,8 @@ import path from 'node:path';
 import { hookMapping } from '../../hosts/registry.mjs';
 import { nativeTargets } from '../native-release.mjs';
 
-// Hook commands run the package's native runtime through a generated launcher: `bin/craft`
-// (POSIX sh, incl. Git Bash on Windows) and `bin/craft.cmd` (cmd and PowerShell). The
+// Hook commands run the package's native runtime through a generated launcher: `support/craft`
+// (POSIX sh, incl. Git Bash on Windows) and `support/craft.cmd` (cmd and PowerShell). The
 // launchers only select the bundled executable; without a working one they keep shell policy
 // closed and say once, when a session starts, that the package is inactive.
 const UNAVAILABLE = 'bundled native runtime unavailable';
@@ -67,14 +67,14 @@ export function shellHook(root, args) {
   return `r="${root}"; case "$OSTYPE:\${HOSTTYPE:-$CPUTYPE}" in ${cases.join(' ')} *) b= ;; esac; `
     + '[ -n "$CRAFT_NATIVE_BINARY" ] && b=$CRAFT_NATIVE_BINARY; '
     + `if [ -x "$b" ]; then CRAFT_PACKAGE_ROOT="$r" "$b" ${args}; s=$?; [ "$s" -le 2 ] && exit "$s"; CRAFT_NATIVE_FAILED=1; export CRAFT_NATIVE_FAILED; fi; `
-    + `exec "$r/bin/craft" ${args}`;
+    + `exec "$r/support/craft" ${args}`;
 }
 // One command for a host that registers a single command string and runs it with sh, or with cmd
 // on Windows, from the package root. cmd reads only the first line: there `craft_cmd` is no
 // command, so it fails with its message sent to nul and hands over to the cmd launcher. sh
 // assigns a variable there, runs `:` and goes on to the second line, the sh hook.
 export function portableHook(root, args) {
-  return `craft_cmd='2 2>nul ' : || bin\\craft.cmd ${args}\n${shellHook(root, args)}`;
+  return `craft_cmd='2 2>nul ' : || support\\craft.cmd ${args}\n${shellHook(root, args)}`;
 }
 export function powershellHook(root, args) {
   const windows = nativeTargets.find(({ platform }) => platform === 'win32').target;
@@ -82,7 +82,7 @@ export function powershellHook(root, args) {
     // An executable that cannot start throws instead of setting an exit code. A .NET check, not
     // Test-Path: that cmdlet autoloads a module, about 100 ms on every hook call.
     + `if ([System.IO.File]::Exists($b)) { $env:CRAFT_PACKAGE_ROOT = $r; $s = 3; try { & $b ${args}; $s = $LASTEXITCODE } catch {}; if ($s -ge 0 -and $s -le 2) { exit $s }; $env:CRAFT_NATIVE_FAILED = '1' }; `
-    + `& "$r\\bin\\craft.cmd" ${args}; exit $LASTEXITCODE`;
+    + `& "$r\\support\\craft.cmd" ${args}; exit $LASTEXITCODE`;
 }
 function sh(answers) {
   const cases = nativeTargets.map(({ target }) => `  ${PLATFORMS[target].join('|')}) binary="$here/../${executable(target)}" ;;`);
@@ -136,11 +136,11 @@ export function launchers(item, platform) {
     return { key: [args[0], args[1], args[2], args[6]].join(' '), wire: fallback(platform, definition, item) };
   }).filter(({ wire }) => wire.stdout || wire.stderr || wire.exitCode)
     .filter((answer, index, all) => all.findIndex(other => other.key === answer.key) === index);
-  return [['bin/craft', sh(answers)], ['bin/craft.cmd', cmd(answers)]];
+  return [['support/craft', sh(answers)], ['support/craft.cmd', cmd(answers)]];
 }
 export function emitLaunchers(item, destination, platform) {
   for (const [name, text] of launchers(item, platform)) {
-    fs.mkdirSync(path.join(destination, 'bin'), { recursive: true });
+    fs.mkdirSync(path.join(destination, path.dirname(name)), { recursive: true });
     fs.writeFileSync(path.join(destination, name), text, { mode: 0o755 });
     fs.chmodSync(path.join(destination, name), 0o755);
   }

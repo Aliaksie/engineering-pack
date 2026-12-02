@@ -44,11 +44,11 @@ export function nativeLocate(root, request, repositories) {
   return nativeRequest('locate', { root, request, ...(repositories ? { repositories } : {}) });
 }
 
-// `<package>/bin/craft <args>` as a person or skill runs it from an installed package.
+// `<package>/support/craft <args>` as a person or skill runs it from an installed package.
 export function launch(packageRoot, args, options = {}) {
   const spawnOptions = { encoding: 'utf8', ...options };
-  if (process.platform !== 'win32') return spawnSync(path.join(packageRoot, 'bin', 'craft'), args, spawnOptions);
+  if (process.platform !== 'win32') return spawnSync(path.join(packageRoot, 'support', 'craft'), args, spawnOptions);
   // Node starts .cmd files only through a shell, which takes the command line as written.
-  const line = [path.join(packageRoot, 'bin', 'craft.cmd'), ...args].map(arg => `"${arg}"`).join(' ');
+  const line = [path.join(packageRoot, 'support', 'craft.cmd'), ...args].map(arg => `"${arg}"`).join(' ');
   return spawnSync(line, { ...spawnOptions, shell: true });
 }
