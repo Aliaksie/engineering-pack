@@ -199,8 +199,8 @@ read on 2026-12-02.
 | Surface | Installs | Runs | Guidance only |
 |---|---|---|---|
 | Claude Desktop, Code tab | The Claude Code plugins above, from the plugin browser; it shares Claude Code's settings | Everything Claude Code runs: it is Claude Code | — |
-| Claude Desktop, Cowork | Not Craft's plugins: a plugin with a top-level `bin/` folder cannot be installed, and each Craft plugin ships `bin/craft` | — | — |
-| claude.ai chat and Projects | Not Craft's plugins, for the same reason | Plugin hooks are ignored in chat | Skills uploaded as ZIP files run as instructions; their scripts run in a sandbox |
+| Claude Desktop, Cowork | The Claude Code plugins, from a marketplace or uploaded under Customize > Plugins; Cowork refuses a plugin with a top-level `bin/` folder, which Craft's plugins do not have. Not yet tried | Hooks load, per the documentation; whether Craft's hooks run there is unverified | — |
+| claude.ai chat and Projects | The Claude Code plugins, uploaded or from a marketplace. Not yet tried | Plugin hooks are ignored in chat | Skills uploaded as ZIP files run as instructions; their scripts run in a sandbox |
 | Claude Code on the web | Plugins added to the claude.ai account; a repository's `.claude/` folder comes with the clone | Hooks run on an Ubuntu x86-64 machine | — |
 | VS Code, Claude Code extension | The Claude Code plugins above | The same plugins, hooks and skills as the CLI | — |
 | VS Code, GitHub Copilot Chat agent mode | The [Copilot overlay](#local-builds-and-project-overlays): it reads `.github/hooks/*.json` and `.github/skills` | The Copilot hook format, including a refused tool call; hooks there are in preview | — |
