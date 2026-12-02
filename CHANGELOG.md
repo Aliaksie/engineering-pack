@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- In Antigravity, the standards, hints and answers Craft finds at a tool call, such as an
+  edit that misses a declared standard, reach the model at its next model call, once. Before,
+  Antigravity's tool hooks could not add context and they were not shown. The Antigravity
+  export report no longer lists this as a limitation.
 - Answering numbered options with "do 1", "go with 2" or "continue 3" no longer starts the
   ticket intake for issue 1, 2 or 3. After `do`, `go with` and `continue`, a ticket is named
   as `#176`, `issue 176` or a key such as `SHOP-12`; "start on 164" and "go ahead with 176"

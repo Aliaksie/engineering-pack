@@ -88,7 +88,7 @@
     },
     "antigravity": {
       "always": 7520,
-      "hooks": 1900,
+      "hooks": 2150,
       "session": 1560,
       "guidance": {
         "implement": 16445,
