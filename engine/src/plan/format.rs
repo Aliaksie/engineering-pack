@@ -46,7 +46,7 @@ fn texts(value: Option<&Value>, bound: usize, what: &str) -> Result<Value> {
             Ok(Value::Array(items.clone()))
         }
         _ => Err(format!(
-            "{what} must be at most {bound} texts of 1..512 characters"
+            "{what} must be a list of at most {bound} texts of 1..512 characters"
         )),
     }
 }

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- The ticket intake shows the work plan's tasks as a complete example, with `dependsOn` and
+  `acceptance` as lists, and `craft plan-create` refuses a single acceptance text by saying it
+  must be a list.
 - The installation guide lists, for each shipped host integration, the host builds Craft was
   run in, by Craft release: when, how it was installed, whether the check loaded Craft in the
   host or only read release notes, which features worked, and a link to the evidence. Hosts

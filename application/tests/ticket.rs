@@ -1364,6 +1364,35 @@ fn commands_the_model_runs_name_the_packages_own_launcher() {
     );
     assert!(!next.contains("`craft "), "{next}");
 
+    // The tasks the hint shows are taken as written; one acceptance text alone is refused as
+    // not a list.
+    let plan = next
+        .split("plan-create --plan ")
+        .nth(1)
+        .and_then(|rest| rest.split_whitespace().next())
+        .unwrap();
+    let example = next
+        .split("tasks as ")
+        .nth(1)
+        .and_then(|rest| rest.split(": `dependsOn`").next())
+        .unwrap();
+    let mut tasks: Value = serde_json::from_str(example).unwrap();
+    let data = std::path::Path::new(repo.path()).join("tasks.json");
+    let create = ["plan-create", "--plan", plan, "--goal", "Pricing", "--data"];
+    let data_arg = data.to_str().unwrap();
+    let single = tasks["tasks"][0]["acceptance"][0].take();
+    tasks["tasks"][0]["acceptance"] = single;
+    std::fs::write(&data, tasks.to_string()).unwrap();
+    let refused = launched_fail(&bundle, &repo, &[&create[..], &[data_arg]].concat());
+    assert!(refused.contains("must be a list"), "{refused}");
+    std::fs::write(&data, example).unwrap();
+    launched_run(
+        &bundle,
+        &repo,
+        &[&create[..], &[data_arg, "--json"]].concat(),
+        "",
+    );
+
     // Open questions: the decision is taken again with the same command, by the launcher.
     let asked = launched_run(
         &bundle,
