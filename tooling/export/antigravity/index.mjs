@@ -49,7 +49,6 @@ export function emit(item, packages, output) {
   write(destination, 'README.md', `${readme}\n## Antigravity install\n\nFrom this folder's parent:\n\n\`\`\`text\nagy plugin install ./${manifest.name}\n\`\`\`\n`);
   const result = report(manifest, 'antigravity', skills, manifest.hooks.length ? 'native-hooks' : 'none', manifest.mcp.length ? 'declarations-only-not-registered' : 'none');
   return { ...result, instructions: 'PACKAGE.md-on-demand', limitations: [
-    'Tool hooks take no context: standards and hints at an edit are not shown, and tool results add nothing.',
     'No compaction or subagent events: checkpoints before compaction, restore after it and delegated standards are not delivered.',
     'A hook that cannot start is ignored by the host; shell policy holds only while the bundled runtime or its launcher answers.',
     'On Windows the host runs hook commands with cmd, which the generated POSIX command does not support; hooks have not run there.',

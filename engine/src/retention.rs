@@ -103,6 +103,7 @@ pub fn recognized(name: &str) -> bool {
             | "intent.json"
             | "delivered.json"
             | "restore.json"
+            | "next-call.json"
             | "test-runs.json"
             | "check-runs.json"
             | "stop-review.json"

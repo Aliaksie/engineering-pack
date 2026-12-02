@@ -107,13 +107,16 @@ export function spellings(value, placeholder) {
   return Object.fromEntries([...forms].sort((a, b) => b.length - a.length).map(form => [form, placeholder]));
 }
 
+// Context found at an event that reaches the model: in the hook's answer, or at the next model call.
+const injects = mapping => Boolean(mapping?.context || mapping?.nextCall);
+
 // The context-injecting hooks an export registers for a host.
 function registered(host) {
   const events = HOSTS[host].events ?? {};
   return PACKAGES.flatMap(pkg => {
     const manifest = path.join(repository, 'packages', pkg, 'capability.json');
     return JSON.parse(fs.readFileSync(manifest, 'utf8')).hooks.map(hook => ({ pkg, ...hook }));
-  }).filter(hook => events[hook.event]?.context && hook.handler !== 'review-read-only');
+  }).filter(hook => injects(events[hook.event]) && hook.handler !== 'review-read-only');
 }
 
 // Bytes each registered hook of one lifecycle returns for a payload, machine paths as placeholders.
@@ -140,8 +143,13 @@ export function hooks(exportRoot, host, binary) {
     const session = `overhead-${host}`;
     const scenarios = {};
     for (const scenario of SCENARIOS) {
-      const bytes = answers(binary, host, hooks, scenario.lifecycle, root, payload(host, root, session, scenario), machine).reduce((a, b) => a + b, 0);
-      if (events[scenario.lifecycle]?.context) scenarios[scenario.id] = bytes;
+      let bytes = answers(binary, host, hooks, scenario.lifecycle, root, payload(host, root, session, scenario), machine).reduce((a, b) => a + b, 0);
+      // Context held at a tool call is given at the model call after it.
+      if (events[scenario.lifecycle]?.nextCall) {
+        const next = { ...payload(host, root, session, { lifecycle: 'before-prompt' }), invocationNum: 1 };
+        bytes += answers(binary, host, hooks, 'before-prompt', root, next, machine).reduce((a, b) => a + b, 0);
+      }
+      if (injects(events[scenario.lifecycle])) scenarios[scenario.id] = bytes;
     }
     return { bytes: Object.values(scenarios).reduce((a, b) => a + b, 0), scenarios };
   } finally { fs.rmSync(root, { recursive: true, force: true }); }

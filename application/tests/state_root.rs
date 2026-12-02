@@ -488,6 +488,7 @@ fn state_clean_removes_an_idle_session_holding_any_record_the_runtime_writes() {
     let records = [
         "intent.json",
         "restore.json",
+        "next-call.json",
         "test-runs.json",
         "check-runs.json",
         "stop-review.json",

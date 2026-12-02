@@ -340,12 +340,14 @@
         "name": "PreToolUse",
         "context": false,
         "deny": true,
-        "exitBlocks": false
+        "exitBlocks": false,
+        "nextCall": true
       },
       "after-tool": {
         "name": "PostToolUse",
         "context": false,
-        "deny": false
+        "deny": false,
+        "nextCall": true
       },
       "before-prompt": {
         "name": "PreInvocation",

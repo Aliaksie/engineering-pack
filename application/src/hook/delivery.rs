@@ -467,6 +467,13 @@ fn account(
         return;
     };
     let root = event.root;
+    // Where the host takes no context at this tool call, the model is given it at its next call.
+    if crate::hook::holds_for_next_call(event.host, event.lifecycle)
+        && !shaped.context.is_empty()
+        && crate::hook::next_call::hold(root, session, &shaped.context).is_err()
+    {
+        recorder.report("state", "STATE_UNAVAILABLE", Map::new(), hook);
+    }
     let compacted = matches!(event.lifecycle, "before-compact" | "after-compact");
     let eventful = delivery.context_bytes > 0
         || delivery.dropped > 0

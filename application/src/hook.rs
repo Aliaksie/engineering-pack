@@ -13,6 +13,7 @@ use std::path::Path;
 pub(crate) mod delivered;
 pub(crate) mod delivery;
 pub mod host;
+pub(crate) mod next_call;
 mod safety;
 pub(crate) mod stop_review;
 pub(crate) mod text;
@@ -150,10 +151,22 @@ pub(crate) fn shows_notice(host: &str, lifecycle: &str) -> bool {
     mapping(host, lifecycle).is_some_and(|m| m["notice"] == true)
 }
 
+/// Whether context found at an event reaches the model: in the host's answer to it, or at the
+/// host's next model call where the event itself takes none.
+fn carries_context(mapping: &Value) -> bool {
+    mapping["context"] == true || mapping["nextCall"] == true
+}
+
+/// Whether context found at `lifecycle` on `host` is held for the host's next model call:
+/// Antigravity's tool hooks take no context, its hook before every model call does.
+pub(crate) fn holds_for_next_call(host: &str, lifecycle: &str) -> bool {
+    mapping(host, lifecycle).is_some_and(|m| m["nextCall"] == true)
+}
+
 /// Whether `lifecycle` is the one tool hook that delivers an edit's context on `host`: before
 /// the tool runs where the host shows context there, otherwise after it.
 pub(crate) fn delivers_edit_context(host: &str, lifecycle: &str) -> bool {
-    let shows = |lifecycle| mapping(host, lifecycle).is_some_and(|m| m["context"] == true);
+    let shows = |lifecycle| mapping(host, lifecycle).is_some_and(|m| carries_context(&m));
     match lifecycle {
         "before-tool" => shows("before-tool"),
         "after-tool" => !shows("before-tool") && shows("after-tool"),
@@ -401,7 +414,7 @@ fn normalized(payload: &Value, host: &str, lifecycle: &str) -> (Value, Value) {
     });
     let mut event = json!({
         "event": lifecycle, "host": host, "tool": tool(&name),
-        "contextSupported": mapping(host, lifecycle).is_some_and(|m| m["context"] == true),
+        "contextSupported": mapping(host, lifecycle).is_some_and(|m| carries_context(&m)),
         "cwd": cwd,
         "command": text(&input["command"]).or_else(|| text(&input["cmd"]))
             .or_else(|| text(&input["CommandLine"])).unwrap_or_default(),
@@ -939,7 +952,7 @@ pub(crate) fn shaped(result: &Value, host: &str, lifecycle: &str) -> Shaped {
         return shaped;
     };
     let denied = result["decision"] == "deny" && mapping["deny"] == true;
-    if mapping["context"] == true && !denied {
+    if carries_context(&mapping) && !denied {
         let pieces = pieces(result, host);
         let named: Vec<&'static str> = pieces
             .iter()
@@ -996,6 +1009,21 @@ fn inject_steps(context: &str, notice: Option<&str>) -> Option<Value> {
     Some(json!({"injectSteps": [{"systemMessage": message}]}))
 }
 
+/// The context held for this model call of the session the payload names, taken so it is
+/// given once; `None` without a session or held context.
+fn held_context(host: &str, payload: &Value) -> Option<String> {
+    let (event, _) = normalized(payload, host, "before-prompt");
+    let session = event["session"].as_str().filter(|s| !s.is_empty())?;
+    let cwd = crate::project::absolute(event["cwd"].as_str().unwrap_or("."));
+    let opened = project_directory(host)
+        .map(|directory| crate::project::absolute(&directory))
+        .filter(|directory| directory.is_dir());
+    let root = crate::project::project_root(opened.as_deref().unwrap_or(&cwd));
+    next_call::take(&root, session, ceiling(host))
+        .ok()
+        .flatten()
+}
+
 /// The host wire response for a decision.
 fn serialize(result: &Value, host: &str, lifecycle: &str) -> Wire {
     let empty = Wire {
@@ -1013,6 +1041,12 @@ fn serialize(result: &Value, host: &str, lifecycle: &str) -> Wire {
         .as_str()
         .map_or(Value::Null, |reason| json!(crate::launched(reason)));
     let Shaped { context, stop, .. } = shaped(result, host, lifecycle);
+    // Context held for the next model call is not in this answer: the delivery hook kept it.
+    let context = if mapping["nextCall"] == true {
+        String::new()
+    } else {
+        context
+    };
     // Claude and Antigravity can hand a tool call to the user instead of refusing it: a secret
     // read waits for the person, who sees why; the model cannot approve it. Antigravity's
     // `force_ask` ignores an earlier "always allow". Other hosts refuse it.
@@ -1124,11 +1158,17 @@ pub fn run(args: &[String], input: &mut dyn Read) -> (Wire, Option<Value>) {
     let observational = hook.handler == "observe";
     let enforcement = hook.shell && hook.lifecycle == "before-tool";
     // Antigravity runs its prompt hook before every model call of a turn; only the first is
-    // the user's prompt, and context given again would stay in the conversation twice.
+    // the user's prompt, and context given again would stay in the conversation twice. A
+    // later call gives the model what the delivery hook held at the tool calls before it.
     if mapping(&hook.host, &hook.lifecycle).is_some_and(|m| m["firstInvocation"] == true)
         && payload["invocationNum"].as_u64().is_some_and(|n| n > 0)
     {
-        let answer = no_opinion(&hook.host, &hook.lifecycle);
+        let held = (hook.handler == "deliver")
+            .then(|| held_context(&hook.host, &payload))
+            .flatten();
+        let answer = held
+            .and_then(|context| inject_steps(&context, None))
+            .or_else(|| no_opinion(&hook.host, &hook.lifecycle));
         return (
             Wire {
                 stdout: answer.map_or_else(String::new, |a| format!("{a}\n")),

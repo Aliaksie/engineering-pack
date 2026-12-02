@@ -94,6 +94,25 @@ test('context arrives as injected system messages, once per prompt', t => {
   assert.deepEqual([after.status, answer(after)], [0, {}]);
 });
 
+test('what an edit finds reaches the model at the next model call, once', t => {
+  const dir = project(t, { standards: [{ id: 'changelog', anchor: 'keep-a-changelog' }] });
+  const file = path.join(dir, 'CHANGELOG.md');
+  fs.writeFileSync(file, '# Changelog\n\n## Next\n\n### Misc\n- x\n');
+  const edit = { ...common(dir), toolCall: { id: 'call-3', name: 'edit_file', args: { Path: file, Target: '- x', Replacement: '- y' } } };
+  const prompt = invocation => answer(hook('craft-delivery', 'prompt-routing', { ...common(dir), hookEventName: 'PreInvocation', invocationNum: invocation, initialNumSteps: 1 }));
+  answer(hook('craft-delivery', 'prompt-routing', { ...common(dir), hookEventName: 'PreInvocation', invocationNum: 0, initialNumSteps: 1, lastUserInput: 'Update the changelog' }));
+  // The tool hooks answer as before: nothing before the call, `{}` after it.
+  const before = hook('craft-delivery', 'routing', edit);
+  assert.deepEqual([before.status, before.stdout], [0, ''], before.stderr);
+  const after = hook('craft-delivery', 'milestone', { ...edit, hookEventName: 'PostToolUse', error: '' });
+  assert.deepEqual([after.status, answer(after)], [0, {}], after.stderr);
+  const next = prompt(1);
+  const message = next.injectSteps?.[0]?.systemMessage?.systemMessage ?? '';
+  assert.match(message, /changelog/i, JSON.stringify(next));
+  assert.match(message, /keep-a-changelog/, JSON.stringify(next));
+  assert.deepEqual(prompt(2), {}, 'given once');
+});
+
 test('without a bundled runtime, shell policy still refuses and the session says the package is inactive', { skip: !binary && 'needs CRAFT_NATIVE_BINARY to tell the runtime from its absence' }, t => {
   const dir = project(t);
   const denied = hook('craft-review', 'read-only', command(dir, 'gh pr comment 1 --body hi'), { env: plain });
