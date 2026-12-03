@@ -70,12 +70,12 @@
     {
       "path": "native-bin/craft.exe",
       "bytes": 29872128,
-      "sha256": "8160aef5e32c7488c90235463c747dc52a47b2ebef3447e069740dc286e5067d"
+      "sha256": "99d3e2155a9f9faf9bd96918059fbd78efe47b03c498bf5e14f059be5fef9be7"
     },
     {
       "path": "native-bin/runtime.json",
       "bytes": 265,
-      "sha256": "f47c8f9c4a502f97b5e18bec28fa213439cbdae8fe853f48ae96f13a3ed5bbc4"
+      "sha256": "34a06868fa473d03027530a066c7069275bab2db8918cf5b25a44a80d3f3a077"
     },
     {
       "path": "notices/aho-corasick-1.1.5/COPYING",
