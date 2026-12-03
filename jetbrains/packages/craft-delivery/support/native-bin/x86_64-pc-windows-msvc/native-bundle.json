@@ -53,7 +53,7 @@
     "hook.work": "9f8694dce6bb1904d6033f749061597add75b10d7223aa7e6cf34b8c0c31a37a"
   },
   "compiler": "rustc 1.99.1 (58cf8f9c3 2026-10-13)",
-  "sourceRevision": "2235cadbbddc9ba02732fcc98f52c1c90fb2a9f6",
+  "sourceRevision": "587970ef13231355fbe0ab9200418c917180bbb2",
   "sourceDirty": false,
   "cargoLockSha256": "aa3d49be1c55894421e2a414d3ea6a4f6f61c6e6b7fedb6e0cd1297a428ff823",
   "files": [
@@ -69,13 +69,13 @@
     },
     {
       "path": "native-bin/craft.exe",
-      "bytes": 29872128,
-      "sha256": "99d3e2155a9f9faf9bd96918059fbd78efe47b03c498bf5e14f059be5fef9be7"
+      "bytes": 29874688,
+      "sha256": "17866d9bac40b09b407516761b20435097266e1527fb8cdcafb7b07b9d931f40"
     },
     {
       "path": "native-bin/runtime.json",
       "bytes": 265,
-      "sha256": "34a06868fa473d03027530a066c7069275bab2db8918cf5b25a44a80d3f3a077"
+      "sha256": "3d484bb08b50d7c162ffe28c140931c93033d40162d18b58e760bb2a89c7b2eb"
     },
     {
       "path": "notices/aho-corasick-1.1.5/COPYING",
