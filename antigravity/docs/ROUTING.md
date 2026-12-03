@@ -478,6 +478,13 @@ a file over 512 KiB or not UTF-8 text as not read, which fails an `error` rule; 
 path reads no content, so it also guards those files. `routing.standardChecks: false` turns
 rules off with the anchor checks.
 
+The same rules run in the session and only report there. A file the agent edits is checked
+against `HEAD` at once, and the tool result carries the findings `craft check` would give it
+at that moment. The turn-end review checks every file the turn changed, including files a
+shell command wrote, and lists each finding the session has not heard, with its severity. A finding is
+said once per file until a later check no longer finds it; the commit gate, the Git hook and
+CI are where an `error` finding stops the work.
+
 A rule that needs judgement is not a pattern: declare it as a `review` standard with a
 `checklist`, and the stop review and code review list it.
 
