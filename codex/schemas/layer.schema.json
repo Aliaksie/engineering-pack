@@ -381,7 +381,7 @@
               "check",
               "review"
             ],
-            "description": "advise: named when work reaches the scope; check: an anchor check or a run command; review: a checklist. Defaults from the declaration's form."
+            "description": "advise: named when work reaches the scope; check: an anchor check, a run command or a match rule; review: a checklist, for a rule that needs judgement. Defaults from the declaration's form."
           },
           "scope": {
             "type": "object",
@@ -497,6 +497,56 @@
               "maxLength": 200,
               "description": "One item, one line."
             }
+          },
+          "match": {
+            "type": "object",
+            "additionalProperties": false,
+            "description": "A rule Craft checks without a model on each changed file it selects, at every stage of `craft check`: so in the session's commit gate, a Git hook from `craft check --install-hook` and CI. `forbid` finds a pattern on the lines the change adds, `require` a pattern missing from the file; with neither, any change to a selected file is the finding. Patterns use Rust regex syntax and match one line at a time, with `^` and `$` at line ends. A pattern rule never reads a file that commonly holds secrets, and an unread file (over 512 KiB, not UTF-8) fails an `error` rule.",
+            "properties": {
+              "files": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 16,
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "description": "Project-relative path patterns the rule reads, in addition to `scope`: `*` and `?` stay within a folder, `**` spans folders, `{a,b}` is either (without `/`); a pattern without `/` matches the file name in any folder, and a folder is written `folder/**`. Every changed file in scope when absent."
+              },
+              "forbid": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 512,
+                "description": "A pattern no added line may match, such as a forbidden import or API."
+              },
+              "require": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 512,
+                "description": "A pattern the whole file must match, such as a required header."
+              },
+              "lines": {
+                "enum": [
+                  "added",
+                  "all"
+                ],
+                "description": "For `forbid`: `added` (default) reads the lines the change adds against `HEAD`, or against the merge base of `craft check --base`; `all` reads the whole file. A new file and `craft check --all` read every line; `--all` finds no change for a rule with neither pattern."
+              }
+            }
+          },
+          "severity": {
+            "enum": [
+              "info",
+              "warn",
+              "error"
+            ],
+            "description": "For a `match` rule: `error` fails `craft check` and so the commit gate, a Git hook and CI; `warn` and `info` are reported without failing."
+          },
+          "message": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "For a `match` rule: what each finding tells the agent or developer to do."
           },
           "when": {
             "type": "array",
