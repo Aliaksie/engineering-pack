@@ -50,10 +50,12 @@
     "hook.stop": "39fdba062a0d92975a1022aea81d12e9480498872a4c5a757ebde65ae6b6ed56",
     "hook.ticket": "eefc86bc620a471f46deaeb56f5409740d6b7c12699ffeaac72a57d80d47b40d",
     "hook.ticket-read": "070b32af6cfcd3ebe7b9e678d3b83b23ec0f8864597448606408afc01e3962ed",
-    "hook.work": "9f8694dce6bb1904d6033f749061597add75b10d7223aa7e6cf34b8c0c31a37a"
+    "hook.work": "9f8694dce6bb1904d6033f749061597add75b10d7223aa7e6cf34b8c0c31a37a",
+    "hook.kept-rules": "f35c081f4b330bd28122b19d8358a646864907d92c93ddff93b5d4d9c501eba0",
+    "hook.scope-standards": "e988f59196835a94d613948d0ad506cc98aef759ffc688e4fd1f85bcd838ba7b"
   },
   "compiler": "rustc 1.99.1 (58cf8f9c3 2026-10-13)",
-  "sourceRevision": "345f06ef48c057a3e38cb9cba67dae617a27de05",
+  "sourceRevision": "3dd186c58a238239b38ddcd584ef76e97ec4f2d5",
   "sourceDirty": false,
   "cargoLockSha256": "59cb940e7f3d023860286da8daaa32b54aa4d25f3bab8c4e428872933cb2b2ad",
   "files": [
@@ -69,13 +71,13 @@
     },
     {
       "path": "native-bin/craft",
-      "bytes": 28819840,
-      "sha256": "cf5f0d8bc794f7391e60bea2b64a00efa904522ed0958c964f77d97e3d4ebbc8"
+      "bytes": 28836384,
+      "sha256": "e265cb9e913c6efa5797c0cc0590dd05de7c9bc50eafcc2f3153bda9de7bf6f0"
     },
     {
       "path": "native-bin/runtime.json",
       "bytes": 262,
-      "sha256": "5fa50427fc1021be503a9717dd6348fcd3dedf2cc0ea9c33229fbeccb11791d4"
+      "sha256": "1b28b4d76cdffca8c78efa22ac3b5038ee91d89a9b4b1db152d8821a1e3bcd0f"
     },
     {
       "path": "notices/aho-corasick-1.1.5/COPYING",

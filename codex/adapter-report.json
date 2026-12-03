@@ -57,7 +57,7 @@
           "context": true,
           "deny": false,
           "notice": true,
-          "matcher": "startup|resume",
+          "matcher": "startup|resume|clear",
           "event": "session-start",
           "tool": "any",
           "handler": "deliver"
@@ -360,7 +360,7 @@
           "context": true,
           "deny": false,
           "notice": true,
-          "matcher": "startup|resume",
+          "matcher": "startup|resume|clear",
           "event": "session-start",
           "tool": "any",
           "handler": "observe"
@@ -664,7 +664,7 @@
           "context": true,
           "deny": false,
           "notice": true,
-          "matcher": "startup|resume",
+          "matcher": "startup|resume|clear",
           "event": "session-start",
           "tool": "any",
           "handler": "observe"
@@ -960,7 +960,7 @@
           "context": true,
           "deny": false,
           "notice": true,
-          "matcher": "startup|resume",
+          "matcher": "startup|resume|clear",
           "event": "session-start",
           "tool": "any",
           "handler": "observe"

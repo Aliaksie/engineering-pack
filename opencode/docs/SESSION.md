@@ -41,6 +41,27 @@ craft session    --root <project> --session <host-id>
   cannot be superseded again. A user decision records what the user said and grants no
   authorization. `task-decision` is different: it answers an [offer](#recommendations-for-review-delegation-and-compaction).
 
+### Kept rules
+
+A rule the user states for the repository, not one task, is kept with one command and comes
+back until the user drops it:
+
+```sh
+craft keep-rule --root <project> --text "Never touch the migrations"
+craft keep-rule --root <project> --list
+craft keep-rule --root <project> --drop r1
+```
+
+The repository keeps up to 16 rules of 4096 bytes together; one more is refused, not dropped.
+Every worktree of the repository shares them. When a session starts, resumes, compacts or
+clears, hooks that can add context restate the kept rules first, then the check and review
+standards of the session's scope even when no task is bound. A host that reports no event
+after compaction restates them at its next prompt or tool result. A session started by
+`/clear` gets the scope standards of the session it replaced but not its task. The host does
+not say which session that was, so Craft takes the same host's most recently active other
+session in the worktree: with two sessions of one host open in the same worktree, a cleared
+one may get the other's standards. Kept rules grant no authorization.
+
 ### Session identity and handoff
 
 When a session starts or its context is restored, hooks that can add context begin with the
