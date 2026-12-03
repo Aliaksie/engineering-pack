@@ -1,11 +1,11 @@
 {
   "formatVersion": 1,
-  "version": "0.0.9",
+  "version": "0.0.10",
   "adapter": "jetbrains",
   "packages": [
     {
       "package": "craft-delivery",
-      "version": "0.0.9",
+      "version": "0.0.10",
       "adapter": "jetbrains",
       "sourceManifest": "source-capability.json",
       "skills": [
@@ -76,10 +76,10 @@
           "supported": false
         }
       ],
-      "runtime": "bin/craft",
+      "runtime": "support/craft",
       "executionControls": {
         "surface": "explicit underlying-agent binding; guidance-only without one",
-        "entry": "bin/craft",
+        "entry": "support/craft",
         "nativeHost": null,
         "workers": "underlying-agent-dependent",
         "review": "underlying-agent-dependent",
@@ -184,7 +184,7 @@
         },
         "execution": {
           "surface": "explicit underlying-agent binding; guidance-only without one",
-          "entry": "bin/craft",
+          "entry": "support/craft",
           "nativeHost": null,
           "workers": "underlying-agent-dependent",
           "review": "underlying-agent-dependent",
@@ -239,7 +239,7 @@
         }
       },
       "sessionAdvice": {
-        "entry": "bin/craft",
+        "entry": "support/craft",
         "args": [
           "statusline",
           "jetbrains",
@@ -254,7 +254,7 @@
         "completion": "none",
         "commands": {},
         "setup": {
-          "entry": "bin/craft",
+          "entry": "support/craft",
           "args": [
             "host-setup",
             "--host",
@@ -268,13 +268,13 @@
         "activation": "explicit-only; no statusline settings or hooks changed"
       },
       "limitations": [
-        "Lifecycle hooks are not installed.",
+        "Lifecycle hooks are not installed: guidance only, and no safety policy is enforced.",
         "MCP declarations require host-specific registration."
       ]
     },
     {
       "package": "craft-engineering",
-      "version": "0.0.9",
+      "version": "0.0.10",
       "adapter": "jetbrains",
       "sourceManifest": "source-capability.json",
       "skills": [
@@ -339,10 +339,10 @@
           "supported": false
         }
       ],
-      "runtime": "bin/craft",
+      "runtime": "support/craft",
       "executionControls": {
         "surface": "explicit underlying-agent binding; guidance-only without one",
-        "entry": "bin/craft",
+        "entry": "support/craft",
         "nativeHost": null,
         "workers": "underlying-agent-dependent",
         "review": "underlying-agent-dependent",
@@ -447,7 +447,7 @@
         },
         "execution": {
           "surface": "explicit underlying-agent binding; guidance-only without one",
-          "entry": "bin/craft",
+          "entry": "support/craft",
           "nativeHost": null,
           "workers": "underlying-agent-dependent",
           "review": "underlying-agent-dependent",
@@ -502,7 +502,7 @@
         }
       },
       "sessionAdvice": {
-        "entry": "bin/craft",
+        "entry": "support/craft",
         "args": [
           "statusline",
           "jetbrains",
@@ -517,7 +517,7 @@
         "completion": "none",
         "commands": {},
         "setup": {
-          "entry": "bin/craft",
+          "entry": "support/craft",
           "args": [
             "host-setup",
             "--host",
@@ -531,13 +531,13 @@
         "activation": "explicit-only; no statusline settings or hooks changed"
       },
       "limitations": [
-        "Lifecycle hooks are not installed.",
+        "Lifecycle hooks are not installed: guidance only, and no safety policy is enforced.",
         "MCP declarations require host-specific registration."
       ]
     },
     {
       "package": "craft-review",
-      "version": "0.0.9",
+      "version": "0.0.10",
       "adapter": "jetbrains",
       "sourceManifest": "source-capability.json",
       "skills": [
@@ -593,10 +593,10 @@
           "supported": false
         }
       ],
-      "runtime": "bin/craft",
+      "runtime": "support/craft",
       "executionControls": {
         "surface": "explicit underlying-agent binding; guidance-only without one",
-        "entry": "bin/craft",
+        "entry": "support/craft",
         "nativeHost": null,
         "workers": "underlying-agent-dependent",
         "review": "underlying-agent-dependent",
@@ -701,7 +701,7 @@
         },
         "execution": {
           "surface": "explicit underlying-agent binding; guidance-only without one",
-          "entry": "bin/craft",
+          "entry": "support/craft",
           "nativeHost": null,
           "workers": "underlying-agent-dependent",
           "review": "underlying-agent-dependent",
@@ -756,7 +756,7 @@
         }
       },
       "sessionAdvice": {
-        "entry": "bin/craft",
+        "entry": "support/craft",
         "args": [
           "statusline",
           "jetbrains",
@@ -771,7 +771,7 @@
         "completion": "none",
         "commands": {},
         "setup": {
-          "entry": "bin/craft",
+          "entry": "support/craft",
           "args": [
             "host-setup",
             "--host",
@@ -785,13 +785,13 @@
         "activation": "explicit-only; no statusline settings or hooks changed"
       },
       "limitations": [
-        "Lifecycle hooks are not installed.",
+        "Lifecycle hooks are not installed: guidance only, and no safety policy is enforced.",
         "MCP declarations require host-specific registration."
       ]
     },
     {
       "package": "craft-stories",
-      "version": "0.0.9",
+      "version": "0.0.10",
       "adapter": "jetbrains",
       "sourceManifest": "source-capability.json",
       "skills": [
@@ -844,10 +844,10 @@
           "supported": false
         }
       ],
-      "runtime": "bin/craft",
+      "runtime": "support/craft",
       "executionControls": {
         "surface": "explicit underlying-agent binding; guidance-only without one",
-        "entry": "bin/craft",
+        "entry": "support/craft",
         "nativeHost": null,
         "workers": "underlying-agent-dependent",
         "review": "underlying-agent-dependent",
@@ -952,7 +952,7 @@
         },
         "execution": {
           "surface": "explicit underlying-agent binding; guidance-only without one",
-          "entry": "bin/craft",
+          "entry": "support/craft",
           "nativeHost": null,
           "workers": "underlying-agent-dependent",
           "review": "underlying-agent-dependent",
@@ -1007,7 +1007,7 @@
         }
       },
       "sessionAdvice": {
-        "entry": "bin/craft",
+        "entry": "support/craft",
         "args": [
           "statusline",
           "jetbrains",
@@ -1022,7 +1022,7 @@
         "completion": "none",
         "commands": {},
         "setup": {
-          "entry": "bin/craft",
+          "entry": "support/craft",
           "args": [
             "host-setup",
             "--host",
@@ -1036,7 +1036,7 @@
         "activation": "explicit-only; no statusline settings or hooks changed"
       },
       "limitations": [
-        "Lifecycle hooks are not installed.",
+        "Lifecycle hooks are not installed: guidance only, and no safety policy is enforced.",
         "MCP declarations require host-specific registration."
       ]
     }

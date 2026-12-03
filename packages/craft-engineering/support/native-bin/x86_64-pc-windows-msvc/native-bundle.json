@@ -1,20 +1,20 @@
 {
   "formatVersion": 1,
-  "packVersion": "0.0.9",
+  "packVersion": "0.0.10",
   "target": "x86_64-pc-windows-msvc",
   "profile": "release",
   "protocolVersion": 1,
-  "binaryVersion": "0.0.9",
+  "binaryVersion": "0.0.10",
   "schemaVersion": 5,
-  "provider": "javascript-tree-sitter-0.25.0/v4",
+  "provider": "javascript-tree-sitter-0.25.0/v5",
   "providers": [
-    "javascript-tree-sitter-0.25.0/v4",
+    "javascript-tree-sitter-0.25.0/v5",
     "java-tree-sitter-0.23.5/v3",
     "rust-tree-sitter-0.24.2/v3",
-    "typescript-tree-sitter-0.23.2/v1",
-    "tsx-tree-sitter-0.23.2/v1",
-    "python-tree-sitter-0.25.0/v1",
-    "go-tree-sitter-0.25.0/v1",
+    "typescript-tree-sitter-0.23.2/v2",
+    "tsx-tree-sitter-0.23.2/v2",
+    "python-tree-sitter-0.25.0/v2",
+    "go-tree-sitter-0.25.0/v2",
     "c-tree-sitter-0.24.2/v1",
     "cpp-tree-sitter-0.23.4/v1",
     "csharp-tree-sitter-0.23.5/tags-v1",
@@ -28,7 +28,8 @@
     "safety.refuse-unexpanded": "0c8db5d34ceb977970635bac1fef5759e16bc892293d5df0f1b043adfa5b3647",
     "safety.refuse-secret": "fc3f7bd2013770982a10f66faf6c2d6f4cb37122fac2caee4d724d7d12f91489",
     "safety.ask-secret": "f00821e1b820d5aaaa3ee41b0231556a00a6f4ecfdbfb4fcaa85eb21094a8ba0",
-    "hook.session": "802f806d54dfa54df7fb0baf2fe28bded59989d9de6902db2e662f89bbe50a84",
+    "hook.session": "18c7d9a9f11f673a7956b34a208990af128148f8352c8d17f635fff08316b992",
+    "hook.launcher": "9ff9c9849a4a8959e49b6baa2502310495b0b4a416ce6f7726fd7ab9990a7aca",
     "hook.handoff": "1811caee6509f7848c6a6e5f54468ada4ec4c42f0b5dcf9d849b659d48704e2b",
     "hook.planning": "ec853b0a608395c8ebf801763343f709071de1d798921b135a85fe253c99e74d",
     "hook.plans": "b36fe7c0a2bae3c936545c517f1094938aef44de0abaed4b0bd2c10dd7fab128",
@@ -52,9 +53,9 @@
     "hook.work": "9f8694dce6bb1904d6033f749061597add75b10d7223aa7e6cf34b8c0c31a37a"
   },
   "compiler": "rustc 1.99.1 (58cf8f9c3 2026-10-13)",
-  "sourceRevision": "1e129e6bf09a8521f24e914ce21b7cd6e1656cc1",
+  "sourceRevision": "2235cadbbddc9ba02732fcc98f52c1c90fb2a9f6",
   "sourceDirty": false,
-  "cargoLockSha256": "b4454f6ba716df4caa444845e331e31c8fad2f5639b737340b2a7407fcb73363",
+  "cargoLockSha256": "aa3d49be1c55894421e2a414d3ea6a4f6f61c6e6b7fedb6e0cd1297a428ff823",
   "files": [
     {
       "path": "dependencies.json",
@@ -68,13 +69,13 @@
     },
     {
       "path": "native-bin/craft.exe",
-      "bytes": 29818368,
-      "sha256": "0b02d25d52851cc0fa9ef31c1dbe49b761eddc20fd77c793c139e267dd568ec6"
+      "bytes": 29872128,
+      "sha256": "99d3e2155a9f9faf9bd96918059fbd78efe47b03c498bf5e14f059be5fef9be7"
     },
     {
       "path": "native-bin/runtime.json",
       "bytes": 265,
-      "sha256": "742be145026780aa567aa8d7de088d39ec1e68160997a24fb67c4328e37dee24"
+      "sha256": "34a06868fa473d03027530a066c7069275bab2db8918cf5b25a44a80d3f3a077"
     },
     {
       "path": "notices/aho-corasick-1.1.5/COPYING",

@@ -13,10 +13,10 @@ Reports classify findings as high/medium/low and recommend `approve`, `request-c
 `needs-verification`. A clean review can explicitly say the change looks good for approval;
 missing required evidence prevents that conclusion. Recommendations do not post approvals.
 
-`bin/craft review-prepare` snapshots a local Git revision range without running project code.
-`bin/craft review-check` validates the returned findings against that snapshot. Publication
+`support/craft review-prepare` snapshots a local Git revision range without running project code.
+`support/craft review-check` validates the returned findings against that snapshot. Publication
 belongs to a separately authorized job, which must check that the remote base and head still
-match; `bin/craft review-publication` turns a checked review into a comment-only plan for it.
-`bin/craft review-followup` reads a fetched GitHub pull request and says
-what its reviewer should do next, without storing anything. On Windows, use `bin\craft.cmd`.
-See [review integration](https://github.com/Aliaksie/engineering-pack/blob/v0.0.9/docs/REVIEW.md) and [service bindings](https://github.com/Aliaksie/engineering-pack/blob/v0.0.9/docs/INTEGRATIONS.md).
+match; `support/craft review-publication` turns a checked review into a comment-only plan for it.
+`support/craft review-followup` reads a fetched GitHub pull request and says
+what its reviewer should do next, without storing anything. On Windows, use `support\craft.cmd`.
+See [review integration](https://github.com/Aliaksie/engineering-pack/blob/v0.0.10/docs/REVIEW.md) and [service bindings](https://github.com/Aliaksie/engineering-pack/blob/v0.0.10/docs/INTEGRATIONS.md).

@@ -20,6 +20,7 @@ any host.
 | Cursor | `.cursor/skills` and hook overlay | Project overlay | Declarations only |
 | Copilot | `.github/skills`, instructions and hook overlay | `bash` and `powershell` fields | Declarations only |
 | Gemini CLI | `.gemini/skills`, `GEMINI.md` and settings overlay | Bash, or PowerShell on Windows | Declarations only |
+| Antigravity | `plugin.json` per package, installed from its folder | `hooks.json` at the plugin root, run by `sh` | Declarations only |
 | AGENTS / Agent Skills | `.agents/skills` and instruction bundle | None | None |
 
 - Codex gets no root Agent Plugins 1.0 `plugin.json`: Codex 0.163.0 skips hook loading for that
@@ -27,6 +28,14 @@ any host.
 - Overlay hook commands resolve from the project root. Cursor's Windows hook shell is
   undocumented and unverified.
 - Non-Claude skill names carry the package prefix (`craft-engineering-foundations`).
+  Every skill folder in every export follows the [Agent Skills](https://agentskills.io/specification)
+  naming rules, its folder matches its name, and no two packages export the same name where
+  the host has no plugin namespace. Hosts such as OpenCode take a skill's ID from its folder.
+- OpenCode reads the export's `skills` folder and loads `plugin/`, which OpenCode runs in its own
+  process: it passes each plugin hook's event to the packages' bundled `craft hook opencode` and
+  applies the answer. A denial throws, so the tool call fails with the reason; context goes into
+  the tool result or a session instructions entry; a held stop is sent as the next prompt. The
+  decisions stay in the runtime ([install](INSTALL.md#opencode)).
 - Generated skills carry the package's permission rule inline ("Craft guidance grants no
   permission: the project's instructions and the user's scope decide") instead of linking the
   package instructions, so using a skill costs no second read. `AGENTS.md` still ships with each
@@ -42,8 +51,9 @@ any host.
 | Claude Code | PreToolUse JSON denial; exit 2 only when the runtime cannot start | PreCompact snapshot; SessionStart compact delivers the task resume |
 | Codex | PreToolUse JSON denial | PreCompact snapshot; SessionStart compact delivers the task resume |
 | Cursor | preToolUse permission response | preCompact is observational; task resume at the next tool result |
-| Copilot | preToolUse denial; no output otherwise | preCompact is a notification; task resume at the next tool result |
+| Copilot | preToolUse denial; no output otherwise | preCompact is a notification; task resume at the next prompt |
 | Gemini CLI | BeforeTool denial | PreCompress is advisory; task resume at the next prompt |
+| Antigravity | PreToolUse `decision: deny`, `force_ask` for a secret read; no output otherwise | No compaction event; task resume at the next prompt |
 | AGENTS | Not installed | Explicit checkpoint CLI only |
 
 Checked against the [Claude](https://code.claude.com/docs/en/hooks),
@@ -52,8 +62,13 @@ Checked against the [Claude](https://code.claude.com/docs/en/hooks),
 [Gemini](https://geminicli.com/docs/hooks/reference/) references on 2026-10-16; Cursor and
 Copilot again on 2026-11-05.
 
-Craft's before-tool hooks only deny. Where a call is not denied, Copilot, Claude, Codex and
-Gemini get no decision, so the user's own approvals apply. Cursor blocks a preToolUse answer
+Craft's before-tool hooks only deny. Where a call is not denied, Copilot, Claude, Codex,
+Gemini and Antigravity get no decision, so the user's own approvals apply. Antigravity refuses a
+call whose hook answers `{}` and ignores a hook's exit status, so Craft answers nothing there
+and denies only with JSON, including when the runtime cannot start. Its prompt hook runs before
+every model call; Craft answers only the first of each prompt, so routing context is added
+once. Its tool hooks take no context, so standards at an edit are not shown (checked on
+Antigravity CLI 1.5.16). Cursor blocks a preToolUse answer
 without a `permission`, so every Craft hook answers `allow` there, including hooks that only
 observe, and `{"continue":true}` on `beforeSubmitPrompt`. Cursor treats a hook's `allow` as
 advisory: it does not override Cursor's allowlist or approval prompts
@@ -100,7 +115,7 @@ command stays the one path.
 |---|---|---|---|
 | Claude Code | host: `AskUserQuestion` (documented) | host: the user's answer to the plan's question (documented) | command: `task-step`; task list payload unverified |
 | Codex | command: asked in the reply | command: `ticket --approve` | command: `task-step`; `update_plan` in hooks unverified |
-| Copilot CLI, Gemini CLI | command | command | command; unverified |
+| Copilot CLI, Gemini CLI, Antigravity | command | command | command; unverified |
 | Cursor | command | command | command; no hook sees the list |
 | JetBrains, Gemini extension, AGENTS | command | command | command; no hooks |
 

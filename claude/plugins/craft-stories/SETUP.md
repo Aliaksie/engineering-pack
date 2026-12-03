@@ -28,11 +28,11 @@ resource links and, where shell execution is available, run `sessionAdvice.entry
 `args` from the export facts and the target project:
 
 ```sh
-"<package-root>/bin/craft" statusline <host> --package <package> --root "<project-root>" --json
+"<package-root>/support/craft" statusline <host> --package <package> --root "<project-root>" --json
 ```
 
 Replace the placeholders with verified paths and the listed host and package; on Windows
-run `bin\craft.cmd`. This is an explicit status read,
+run `support\craft.cmd`. This is an explicit status read,
 works without hooks, writes local operational telemetry by default, and does not
 configure the host UI. If execution is unavailable, explain the manual fallback
 and continue with guidance. Do not run commands merely to show the setup notice.
@@ -114,7 +114,7 @@ not authorization to scrape private logs or fabricate a successful context cycle
   "adapter": "claude",
   "hooks": "native-before-tool",
   "sessionAdvice": {
-    "entry": "bin/craft",
+    "entry": "support/craft",
     "args": [
       "statusline",
       "claude",
@@ -143,7 +143,7 @@ not authorization to scrape private logs or fabricate a successful context cycle
       }
     },
     "setup": {
-      "entry": "bin/craft",
+      "entry": "support/craft",
       "args": [
         "host-setup",
         "--host",

@@ -40,10 +40,10 @@ points use the `workflow-` prefix, for example `/craft-stories:workflow-prepare-
 Installation does not configure a task tracker.
 
 Claude Code refuses an action when a plugin hook cannot start or return an answer. Each package
-ships `bin/craft` with runtimes for Linux x64 and arm64, macOS arm64 and Windows x64. On another
+ships `support/craft` with runtimes for Linux x64 and arm64, macOS arm64 and Windows x64. On another
 platform, or with a damaged runtime, the launcher still answers: the package says once that it
 is inactive, and `craft-review` denies every shell command because its policy cannot be
-evaluated. Reinstall the package if `bin/craft` itself is missing.
+evaluated. Reinstall the package if `support/craft` itself is missing.
 
 Sources: [plugins](https://code.claude.com/docs/en/plugins),
 [marketplaces](https://code.claude.com/docs/en/plugin-marketplaces),
@@ -73,7 +73,8 @@ after they change. Codex 0.164 and later binds that approval to the plugin's con
 every Craft update it skips all Craft hooks until you trust them again; a safety policy refuses
 nothing meanwhile. The terminal asks at startup ("Hooks need review"); the app and the IDE
 extension say nothing, and `codex exec` cannot ask: it prints `hook: <event> Failed` for each
-skipped hook, with no plugin or reason, while running the hook command by hand succeeds.
+skipped hook, with no plugin or reason, while running the hook command by hand succeeds. A hook
+never approved, as after a first install, is skipped without a word.
 `craft doctor` compares each approval with the installed plugin, the way Codex 0.167 fingerprints one, says when to trust again, and
 counts the sessions in the project that ran no Craft hook. Once the hooks run again, the first
 session start says once how many earlier sessions ran without them. Codex 0.150 and later loads no project `AGENTS.md` in an
@@ -115,30 +116,78 @@ Sources: [extension reference](https://geminicli.com/docs/extensions/reference/)
 
 ## Antigravity CLI
 
-Craft has no Antigravity adapter. Antigravity converts the Claude Code plugins on install,
-which gives their skills only:
+Each package is a native Antigravity plugin with its skills, hooks and bundled `craft`.
+Install each plugin from its folder:
 
 ```sh
 git clone --depth 1 --branch distribution https://github.com/Aliaksie/engineering-pack craft
-agy plugin install craft/claude/plugins/craft-engineering
-agy plugin install craft/claude/plugins/craft-delivery
+agy plugin install craft/antigravity/plugins/craft-engineering
+agy plugin install craft/antigravity/plugins/craft-delivery
 agy plugin list
 ```
 
-Install `craft-review` or `craft-stories` the same way when needed. Install each plugin folder:
-`agy plugin validate` cannot read the Craft marketplace file, and the Claude plugin folders do
-not validate as Antigravity plugins until `plugin install` converts them.
+Install `craft-review` or `craft-stories` the same way when needed. Installing replaces a
+plugin of the same name, including one converted from `craft/claude/plugins` by an earlier
+install, which kept skills only. Antigravity loads plugin hooks without asking for trust.
 
-The conversion keeps skills and drops hooks: no routing hints, standards at the edit, safety
-policy or session context, and `craft-review` cannot guard shell commands. Antigravity hooks
-take a different payload, tool names and response than Claude Code hooks, so Craft's hooks
-cannot be used there as they are. Skill names lose their plugin prefix, so
-`craft-engineering:workflow-review-change` and `craft-review:workflow-review-change` appear as
-one `workflow-review-change`; install only one of the two plugins if you need a predictable
-one.
+Skill names carry their package, for example `craft-review-workflow-review-change` and
+`craft-engineering-workflow-review-change`. The hooks give session context at start, prompt
+routing once per prompt, the safety policy and the `craft-review` shell guard before a
+command, and the turn-end review. Antigravity has no context channel at a tool call, so
+standards, hints and answers found at a tool call reach the model once, at its next model
+call. It has no compaction or subagent events, so checkpoints around compaction and
+delegated standards are not delivered. A plugin hook that fails to start is ignored, so the
+shell guard holds only while `craft` or its launcher answers. On Windows, Antigravity runs
+hook commands with `cmd`; each hook command runs there through the plugin's `support\craft.cmd`.
+The Antigravity marketplace needs a hosted archive with a checksum, so Craft has no
+marketplace entry for it.
 
-Tested with Antigravity CLI 1.5.16. Sources: [plugins](https://antigravity.google/docs/plugins?tab=cli),
+Sources: [plugins](https://antigravity.google/docs/plugins?tab=cli),
 [hooks](https://antigravity.google/docs/hooks).
+
+## OpenCode
+
+OpenCode reads Craft's skills and loads its hook plugin from a clone of the distribution. Clone
+it once, outside your projects:
+
+```sh
+git clone --depth 1 --branch distribution https://github.com/Aliaksie/engineering-pack ~/craft
+```
+
+Then add the clone's `opencode/skills` and `opencode/plugin` folders to
+`~/.config/opencode/opencode.json` for every project, or to a project's `opencode.json` for
+that project only:
+
+```json
+{ "skills": ["~/craft/opencode/skills"], "plugins": ["~/craft/opencode/plugin"] }
+```
+
+Restart OpenCode and type `@craft-engineering-foundations` to load a skill, or let the agent
+choose one from its description. The folder holds every package's skills under their
+package-prefixed names, for example `craft-delivery-workflow-deliver-change`. Skills find their
+package's guidance and bundled `craft` executable at `../../packages/<package>` from the skill
+folder, so keep the clone's layout intact.
+
+The plugin runs each package's hooks through its bundled `craft`:
+
+- Before a tool call, Craft's safety policy can refuse it; the model reads the reason.
+- After a tool call, routing hints and other context are added to the result the model reads.
+- At a session's first prompt, and at each prompt, Craft's session and routing context become
+  instructions entries of that session. A subagent's session gets the delegated work's
+  standards instead.
+- After compaction, the resume context becomes an instructions entry.
+- When a turn ends with work Craft holds for review, the plugin sends the review as the next
+  prompt of that session.
+
+OpenCode runs the plugin in its own process, so it needs no Node.js. Without a bundled runtime
+for the platform, shell policy stays closed and the session context says the package is
+inactive. A `skills` entry takes precedence over skills OpenCode finds in `.opencode`,
+`.claude` and `.agents` folders, so a project skill does not replace a Craft skill of the same
+ID, even when the project's folder follows Craft's in the same `skills` list. Give your own
+skills other IDs.
+
+Sources: [skills](https://opencode.ai/docs/skills/),
+[config](https://opencode.ai/docs/config/), [plugins](https://opencode.ai/docs/plugins/).
 
 ## JetBrains AI Assistant
 
@@ -153,6 +202,138 @@ manually if the chat cannot follow a local link. A rule adds no shell execution,
 enforcement ([project rules](https://www.jetbrains.com/help/ai-assistant/configure-project-rules.html)).
 External agents inside JetBrains ([ACP](https://www.jetbrains.com/help/ai-assistant/acp.html))
 use their own installation above; an IDE-managed process may use a separate profile.
+
+## Claude Desktop, claude.ai and VS Code chat
+
+Craft has not run in a session on these surfaces. What follows is from vendor documentation,
+read on 2026-12-02.
+
+| Surface | Installs | Runs | Guidance only |
+|---|---|---|---|
+| Claude Desktop, Code tab | The Claude Code plugins above, from the plugin browser; it shares Claude Code's settings | Everything Claude Code runs: it is Claude Code | — |
+| Claude Desktop, Cowork | The Claude Code plugins, from a marketplace or uploaded under Customize > Plugins; Cowork refuses a plugin with a top-level `bin/` folder, which Craft's plugins do not have. Not yet tried | Hooks load, per the documentation; whether Craft's hooks run there is unverified | — |
+| claude.ai chat and Projects | The Claude Code plugins, uploaded or from a marketplace. Not yet tried | Plugin hooks are ignored in chat | Skills uploaded as ZIP files run as instructions; their scripts run in a sandbox |
+| Claude Code on the web | Plugins added to the claude.ai account; a repository's `.claude/` folder comes with the clone | Hooks run on an Ubuntu x86-64 machine | — |
+| VS Code, Claude Code extension | The Claude Code plugins above | The same plugins, hooks and skills as the CLI | — |
+| VS Code, GitHub Copilot Chat agent mode | The [Copilot overlay](#local-builds-and-project-overlays): it reads `.github/hooks/*.json` and `.github/skills` | The Copilot hook format, including a refused tool call; hooks there are in preview | — |
+| VS Code, Codex and Gemini Code Assist | Not documented | Not documented | `AGENTS.md`, `GEMINI.md` |
+
+VS Code Copilot Chat also reads Claude Code hooks from `.claude/settings.json`; a project that
+has both runs each hook twice. Craft's Claude plugins register no hooks there.
+
+Sources: [Claude Desktop](https://code.claude.com/docs/en/desktop),
+[plugin support by surface](https://claude.com/docs/plugins/platform-support),
+[Cowork plugins](https://claude.com/docs/cowork/guide/plugins),
+[Claude Code on the web](https://code.claude.com/docs/en/claude-code-on-the-web),
+[Claude Code in VS Code](https://code.claude.com/docs/en/vs-code),
+[VS Code hooks](https://code.visualstudio.com/docs/copilot/customization/hooks),
+[VS Code agent skills](https://code.visualstudio.com/docs/agents/reference/agent-skills-reference),
+[Codex IDE](https://learn.chatgpt.com/docs/codex/ide),
+[Gemini Code Assist agent mode](https://docs.cloud.google.com/gemini/docs/codeassist/use-agentic-chat-pair-programmer).
+
+## Verified hosts
+
+<!-- verified-hosts:begin (generated by `npm run docs:hosts` from hosts/verified.json) -->
+
+Each row names the host builds Craft was run in. A run shows that the build exercised works
+with that Craft revision; it sets no bound for other builds. Supported versions are stated only
+where a host build is known to be required.
+
+| Host | Integration | Supported versions | Builds run | Last run |
+|---|---|---|---|---|
+| Claude Code | Plugins with hooks | Unknown | 2.1.319, 2.1.325, 2.1.333 | 2026-12-01 |
+| Codex CLI | Plugins with hooks | Unknown | 0.166.0, 0.169, 0.172.0, 0.173.0 | 2026-12-02 |
+| Copilot CLI | Project overlay with hooks | Unknown | 1.0.118 | 2026-12-02 |
+| Cursor | Project overlay with hooks | Unknown | No recorded host run | — |
+| Gemini CLI | Extension (guidance only) or project overlay with hooks | Unknown | No recorded host run | — |
+| Antigravity CLI | Plugins with hooks | Unknown | 1.5.16 | 2026-12-01 |
+| OpenCode | Skills and a hook plugin from the distribution | Unknown | 2.4.3 | 2026-12-02 |
+| JetBrains AI Assistant | Project rule, guidance only | Unknown | No recorded host run | — |
+| AGENTS / Agent Skills | Instruction and skill overlay, guidance only | Unknown | No recorded host run | — |
+
+### Supported versions
+
+- **Claude Code:** No minimum known. Plugin manifests can state one in `engines` from Claude Code 2.1.323, but builds 2.0.15 to 2.1.75 reject a manifest that carries it, and no checked build has failed, so Craft declares none.
+- **Codex CLI:** No minimum known. Before 0.164 hook trust is not bound to plugin content; 0.163.0 skips hooks for a root Agent Plugins manifest, which Craft does not ship.
+- **Copilot CLI:** No minimum known: the overlay declares no host version. Prompt routing reaches the model from 1.0.65, and from every package only from 1.0.111; before that, only the last prompt hook's context arrived.
+- **Cursor:** No minimum known: the overlay declares no host version.
+- **Gemini CLI:** No minimum known: neither the extension nor the overlay declares a host version.
+- **Antigravity CLI:** No minimum known: Antigravity plugin manifests declare no host version.
+- **OpenCode:** No minimum known: the hook plugin uses the plugin API of OpenCode 2.x and declares no host version.
+- **JetBrains AI Assistant:** No minimum known: a project rule declares no host version.
+- **AGENTS / Agent Skills:** Not a host: the overlay is read by whichever agent the project uses.
+
+### Checks by release
+
+A host session loaded the installed integration in the host. A bundled command ran Craft's
+executable from the export without the host. A release-notes review read the host's changes
+and ran nothing. "Not delivered" is a known host limit; "unverified" was looked for and not
+observed.
+
+#### Craft 0.0.10
+
+| Date | Host build | Craft revision | Installed from | Check | Result | Evidence |
+|---|---|---|---|---|---|---|
+| 2026-12-02 | Codex CLI 0.173.0 (macOS) | `85df643` | distribution-next marketplace, hooks approved with /hooks, codex exec --sandbox workspace-write | Host session | Worked: Session context, Prompt routing, Safety policy, Model runs craft. Unverified: Turn-end review. The model gave the Craft session id and quoted the work intake; the PreToolUse hook refused cat .env under read-secret-file. Turn-end hooks ran but held no review, since the model ran the tests. Runs right after approving printed Failed for every hook; later runs did not. | [link](https://github.com/Aliaksie/engineering-pack/pull/242) |
+| 2026-12-02 | Copilot CLI 1.0.118 (macOS) | `e7ecb02` | Project overlay from a local build with the native runtime, copilot --trust-folder -p | Host session | Worked: Session context, Prompt routing. The model quoted the first sentence of Craft's work intake, given by the prompt hook. | [link](https://github.com/Aliaksie/engineering-pack/pull/240) |
+| 2026-12-02 | OpenCode 2.4.3 (macOS) | `ee987b9` | Local opencode export with the debug runtime, skills and plugin folders in opencode.json, opencode run | Host session | Worked: Installs, Session context, Prompt routing, Safety policy, Standards at an edit, Model runs craft. Unverified: Turn-end review. The plugin refused cat .env with the policy reason, gave the session and intake context before the first step, added routing hints to an edit's result and wrote the resume context back after a compaction. Turn-end hooks ran but held no review, so the continued turn was not seen. | [link](https://github.com/Aliaksie/engineering-pack/pull/242) |
+| 2026-12-01 | Antigravity CLI 1.5.16 (macOS) | `5ac926e` | agy plugin install from a local distribution build with the native runtime, agy -p | Host session | Worked: Installs, Session context, Prompt routing, Model runs craft. With no craft on PATH the model ran the bundled craft for the ticket intake, the plan-first choice, plan-create, the approval, task-start and every task-step; the change passed 6/6 tests. | [link](https://github.com/Aliaksie/engineering-pack/pull/235) |
+| 2026-12-01 | Antigravity CLI 1.5.16 | `8bc6209` | Plugins from a local distribution build | Host session | Worked: Prompt routing, Model runs craft | [link](https://github.com/Aliaksie/engineering-pack/pull/233) |
+| 2026-12-01 | Antigravity CLI 1.5.16 | `18a1999` | agy plugin install from the exported plugin folders | Host session | Worked: Installs, Session context, Prompt routing, Safety policy. Failed: Model runs craft. Not delivered: Standards at an edit, Subagent standards. The model ran a bare craft, which no host puts on PATH; fixed by #233. Not run on Windows. | [link](https://github.com/Aliaksie/engineering-pack/pull/225) |
+| 2026-12-01 | Claude Code 2.1.333 (macOS) | `8bc6209` | Plugins loaded with --plugin-dir from a local distribution build, claude -p | Host session | Worked: Session context, Prompt routing, Standards at an edit, Safety policy, Model runs craft. Unverified: Turn-end review. The policy refused a recursive delete outside the project both as an ordinary tool call and as a skill's inline command, which Claude Code hands to the model to run through the Bash tool; a .env read was asked about. The turn-end review had nothing to say. | [link](https://github.com/Aliaksie/engineering-pack/pull/234) |
+| 2026-12-01 | Claude Code 2.1.333 (macOS) | `8bc6209` | Same plugins with the bundled runtime removed, claude -p | Host session | Worked: Session context, Safety policy. Unverified: Prompt routing, Standards at an edit, Turn-end review. Degraded: each package said once that it was inactive and craft-review denied every shell command, including the tests. Routing, standards, recorded test runs, the turn-end review and telemetry could not be observed. | [link](https://github.com/Aliaksie/engineering-pack/pull/234) |
+| 2026-12-01 | Claude Code 2.1.333 (macOS) | `8bc6209` | Same plugins, claude -p --no-session-persistence | Host session | Worked: Session context, Prompt routing, Standards at an edit, Model runs craft. Degraded: no transcript on disk. Craft reads none, so its hooks and commands were unaffected; session resume and context restored after compaction could not be checked. | [link](https://github.com/Aliaksie/engineering-pack/pull/234) |
+| 2026-12-01 | Codex CLI 0.172.0 (macOS) | `8bc6209` | Marketplace added from a local distribution build into a separate CODEX_HOME, codex exec | Host session | Worked: Installs, Skills, Model runs craft. Unverified: Session context, Safety policy. The hooks were never approved, so Codex skipped them without printing Failed; craft doctor named the session that ran no Craft hook. | [link](https://github.com/Aliaksie/engineering-pack/pull/234) |
+| 2026-12-01 | Copilot CLI 1.0.118 (macOS) | `5ac926e` | Project overlay with the native runtime, copilot --trust-folder -p | Host session | Worked: Session context, Skills, Model runs craft. The model ran the bundled craft route and craft check --stage commit; Copilot's own permission refused the staging command, so the commit gate was not reached. | [link](https://github.com/Aliaksie/engineering-pack/pull/235) |
+| 2026-12-01 | Copilot CLI 1.0.118 (macOS) | `8bc6209` | Project overlay with the native runtime, copilot --trust-folder -p | Host session | Worked: Session context, Skills, Model runs craft. Unverified: Prompt routing, Safety policy, Turn-end review. Hooks ran at session start, before and after every tool and at turn end. Copilot's own path permission stopped the delete before Craft's policy saw it. | [link](https://github.com/Aliaksie/engineering-pack/pull/234) |
+| 2026-12-01 | Copilot CLI 1.0.118 | `8bc6209` | Project overlay with the native runtime | Host session | Worked: Skills, Model runs craft | [link](https://github.com/Aliaksie/engineering-pack/pull/233) |
+| 2026-12-01 | OpenCode 2.4.3 (macOS) | `5ac926e` | Local distribution build with the native runtime, skills folder in opencode.json | Host session | Worked: Skills, Model runs craft. From the configure-service skill alone the model ran the bundled craft service-setup and showed the proposed GitHub setup. | [link](https://github.com/Aliaksie/engineering-pack/pull/235) |
+| 2026-12-01 | OpenCode 2.4.3 (macOS) | `8bc6209` | Local distribution build, skills folder in opencode.json | Host session | Worked: Skills. Unverified: Model runs craft. The skill names the bundled craft path; on a 4-file fixture the model searched with grep instead. | [link](https://github.com/Aliaksie/engineering-pack/pull/233) |
+| 2026-12-01 | OpenCode 2.4.3 (macOS) | `796315e` | distribution-next, skills folder in opencode.json | Host session | Worked: Installs, Skills, Model runs craft | [link](https://github.com/Aliaksie/engineering-pack/pull/232) |
+
+#### Craft 0.0.9
+
+| Date | Host build | Craft revision | Installed from | Check | Result | Evidence |
+|---|---|---|---|---|---|---|
+| 2026-11-26 | Codex CLI 0.172.0 | `e1b3598` | Installed plugins with matching hook approvals, codex exec | Host session | Worked: Session context. Interactive session not checked. | [link](https://github.com/Aliaksie/engineering-pack/pull/212) |
+
+#### Craft 0.0.8
+
+| Date | Host build | Craft revision | Installed from | Check | Result | Evidence |
+|---|---|---|---|---|---|---|
+| 2026-11-24 | Antigravity CLI 1.5.16 | `c46d5ab` | agy plugin install from the Claude plugin folders of a distribution clone | Host session | Worked: Installs, Skills. Skills only: native Antigravity hooks were added after this release. | [link](https://github.com/Aliaksie/engineering-pack/pull/203) |
+
+#### Craft 0.0.7
+
+| Date | Host build | Craft revision | Installed from | Check | Result | Evidence |
+|---|---|---|---|---|---|---|
+| 2026-11-16 | Claude Code 2.1.325 | `c86cef1` | distribution-next candidate, claude -p | Host session | Worked: Prompt routing, Safety policy, Turn-end review. Headless: shows what the model received, not the prompts a person sees. | [link](https://github.com/Aliaksie/engineering-pack/pull/122) |
+| 2026-11-16 | Codex CLI 0.169 | `c86cef1` | distribution-next candidate, codex exec | Host session | Worked: Prompt routing, Safety policy, Turn-end review. Headless: shows what the model received, not the prompts a person sees. | [link](https://github.com/Aliaksie/engineering-pack/pull/122) |
+
+#### Craft 0.0.6
+
+| Date | Host build | Craft revision | Installed from | Check | Result | Evidence |
+|---|---|---|---|---|---|---|
+| 2026-11-11 | Claude Code 2.1.322 | `ae03f16` | None | Release notes reviewed | Hook, plugin, skill and trust changes reviewed; none breaks Craft. | [link](https://github.com/Aliaksie/engineering-pack/pull/93) |
+| 2026-11-11 | Codex CLI 0.167.1 | `ae03f16` | None | Release notes reviewed | Hook, plugin, skill and trust changes reviewed; none breaks Craft. | [link](https://github.com/Aliaksie/engineering-pack/pull/93) |
+| 2026-11-11 | Copilot CLI 1.0.109 | `ae03f16` | None | Release notes reviewed | Hook, plugin, skill and trust changes reviewed; none breaks Craft. | [link](https://github.com/Aliaksie/engineering-pack/pull/93) |
+| 2026-11-11 | Gemini CLI 0.68.0 | `ae03f16` | None | Release notes reviewed | Hook, plugin, skill and trust changes reviewed; none breaks Craft. | [link](https://github.com/Aliaksie/engineering-pack/pull/93) |
+
+#### Craft 0.0.5
+
+| Date | Host build | Craft revision | Installed from | Check | Result | Evidence |
+|---|---|---|---|---|---|---|
+| 2026-11-09 | Claude Code 2.1.319 | `14e28b3` | Plugins from a local build | Host session | Worked: Subagent standards | [link](https://github.com/Aliaksie/engineering-pack/pull/71) |
+| 2026-11-09 | Codex CLI 0.166.0 | `14e28b3` | Plugins from a local build | Host session | Worked: Subagent standards | [link](https://github.com/Aliaksie/engineering-pack/pull/71) |
+
+#### Craft 0.0.4
+
+| Date | Host build | Craft revision | Installed from | Check | Result | Evidence |
+|---|---|---|---|---|---|---|
+| 2026-11-05 | Claude Code 2.1.299 | `6193ca1` | None | Release notes reviewed | A plugin hook that cannot start or answer now refuses the action; Craft's launcher still answers without a runtime. | [link](https://github.com/Aliaksie/engineering-pack/pull/60) |
+| 2026-11-05 | Codex CLI 0.164.0 | `6193ca1` | None | Release notes reviewed | Hook approval is bound to plugin content, so each Craft update needs trust again; from 0.150 an untrusted project loads no AGENTS.md. | [link](https://github.com/Aliaksie/engineering-pack/pull/60) |
+
+<!-- verified-hosts:end -->
 
 ## First use
 
@@ -169,16 +350,16 @@ failures apart.
 Where shell execution is available, a status read works without hooks:
 
 ```sh
-"<package-root>/bin/craft" statusline <host> --package <package> --root "<project-root>" --json
+"<package-root>/support/craft" statusline <host> --package <package> --root "<project-root>" --json
 ```
 
-Use `bin\craft.cmd` on Windows (`SETUP.json` names it as `sessionAdvice.entry`). Without
+Use `support\craft.cmd` on Windows (`SETUP.json` names it as `sessionAdvice.entry`). Without
 `--json` it serves as the Claude Code status line. The status read changes no host settings.
 
 To connect the display and inspect configuration choices, run the installed launcher:
 
 ```sh
-"<package-root>/bin/craft" host-setup --host claude --package craft-engineering --root "<project-root>"
+"<package-root>/support/craft" host-setup --host claude --package craft-engineering --root "<project-root>"
 ```
 
 The preview includes exact Claude display settings, supported controls, Craft context
@@ -199,7 +380,7 @@ command changes native auto-compaction or triggers it.
 For opt-in command permission rules, run:
 
 ```sh
-"<package-root>/bin/craft" permissions --host codex
+"<package-root>/support/craft" permissions --host codex
 ```
 
 Claude and Codex get suggestions scoped to that installed launcher's inspection subcommands.
@@ -219,6 +400,8 @@ separate token measurements and compaction verification.
 | Claude Code | `claude plugin marketplace update craft-capabilities`, then `claude plugin update <package>@craft-capabilities` per installed package |
 | Codex | `codex plugin marketplace upgrade engineering-pack` |
 | Gemini | `gemini extensions update engineering-pack`, then restart |
+| Antigravity | Pull the clone, then `agy plugin install` each plugin folder again |
+| OpenCode | `git -C ~/craft pull`, then restart OpenCode |
 | Overlays | Review and merge regenerated files, preserving consumer changes |
 
 Verify the skills in a fresh session. Rolling updates can keep the same version; if a host
@@ -227,7 +410,7 @@ installations; refresh each package and review hook trust again. See [releasing]
 
 ## Checking an installation
 
-`bin/craft doctor` (from any installed package, or `craft doctor --root <project>`) reports
+`support/craft doctor` (from any installed package, or `craft doctor --root <project>`) reports
 for the project whether each host would run Craft, from files only:
 
 - Claude Code: Craft packages in the install record that apply to the project, whether
@@ -297,8 +480,10 @@ Building installs, trusts and connects nothing. `npm run build:distribution` ass
 | Copilot | `dist/copilot` | Merge `.github/skills`, instructions, hook configuration and supporting resources |
 | Gemini CLI | `dist/gemini` | Merge `.gemini/skills`, settings, GEMINI.md and supporting resources |
 | Gemini extension | `dist/gemini-extension` | `gemini extensions install ./dist/gemini-extension`; guidance only |
+| Antigravity | `dist/antigravity` | `agy plugin install ./dist/antigravity/plugins/<package>` per package |
 | JetBrains AI Chat | `dist/jetbrains` | Merge the project rule and resources; select Always in the IDE |
 | AGENTS / Agent Skills | `dist/agents` | Merge `.agents/skills` and resources; merge the instruction index into your own instructions |
+| OpenCode | `dist/opencode` | Add the absolute paths of its `skills` and `plugin` folders to `skills` and `plugins` in `opencode.json` |
 
 `npm run build` writes exports without executables. To run commands and hooks locally, add
 the one for the current platform:
@@ -315,8 +500,10 @@ Before merging an overlay into a project:
 
 1. Include hidden skill and configuration directories; copying only visible files omits
    discovery metadata.
-2. Preserve the relative layout, including `packages/`, shared `docs/`, `schemas/` and license
-   files. Skills link to package resources and hook commands reference package paths.
+2. Preserve the relative layout, including `packages/` and license files. Skills link to
+   package resources and hook commands reference package paths. An overlay ships no `docs/` or
+   `schemas/`: its links to Craft's documentation name the release on GitHub, so nothing lands
+   among the project's own documents and decisions.
 3. Merge settings, hooks and instruction files with existing content, preserving the project's
    `AGENTS.md`, `.github/copilot-instructions.md` and `GEMINI.md`.
 4. Check `adapter-report.json` ([adapters](ADAPTERS.md)), then try one workflow in a

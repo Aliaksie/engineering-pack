@@ -1,0 +1,12 @@
+{
+  "formatVersion": 1,
+  "artifacts": [
+    {
+      "target": "x86_64-unknown-linux-gnu",
+      "platform": "linux",
+      "arch": "x64",
+      "executable": "craft",
+      "sha256": "b351cf3d46263bea22e2fe96dcff7572d4ce7409df9256ced31b92a77557bdcb"
+    }
+  ]
+}

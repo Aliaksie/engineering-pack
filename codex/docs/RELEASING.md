@@ -35,8 +35,30 @@ claude plugin validate ./dist/distribution --strict
 ## Versioned release
 
 1. In a PR, run `npm run version:sync -- <bump>` and rename `CHANGELOG.md`’s `## Unreleased`
-   section to the version, editing its entries into release notes.
+   section to the version, editing its entries into release notes. Run `npm run docs:hosts`:
+   the version change drops "not yet released" from that release's
+   [verified hosts](INSTALL.md#verified-hosts).
 2. After merging, run **Release → Run workflow** on `main`.
+
+### Host checks
+
+Before the release PR, check the current build of each shipped host against a distribution
+built from the release's `main` revision, and add one record per host session to
+`hosts/verified.json`: host build, date, operating system, Craft release and revision, how it
+was installed, the kind of check, each feature as worked, failed, not delivered or unverified,
+and a public link to the evidence (the PR or issue that reports the run). A release-notes
+review records the host builds read and no feature results. Run `npm run docs:hosts`;
+`npm run check:docs-hosts` fails while the guide differs from the records. Keep earlier
+records: the guide lists them by release, so a reader on an older release still finds the
+builds it was checked with.
+
+For each host that ran, include one session in the ordinary install, one with the bundled
+runtime unavailable (move a package's `support/native-bin` aside) and, where the host keeps
+one, one without a session transcript. State a supported version only where a host build is
+known to be required, with its reason; a run shows compatibility with the build exercised
+only. A host that documents a manifest field for its version range (Claude Code's `engines`)
+gets a declaration only when such a bound exists and every supported host build accepts the
+field.
 
 The workflow validates the version, changelog and tag absence, runs workflow linting, dependency
 security checks, CodeQL and `npm run check`. It builds and tests release `craft` on Linux

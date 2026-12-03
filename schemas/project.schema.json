@@ -754,7 +754,7 @@
               },
               "path": {
                 "type": "string",
-                "pattern": "^\\.(claude|agents|github|cursor|codex|gemini|junie)/skills/[^/]+$",
+                "pattern": "^\\.(claude|agents|github|cursor|codex|gemini|junie|opencode)/skills/[^/]+$",
                 "description": "The skill folder at the project root. A host that does not read this folder keeps the package skill and the route reports why."
               },
               "replaces": {

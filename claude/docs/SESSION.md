@@ -491,6 +491,7 @@ The resume is delivered once per compaction, at the first event after it that ca
       task.json             # active task binding
       activity-<id>.json    # per-task activity, lookups, attempts and decisions
       restore.json          # resume pending after compaction
+      next-call.json        # context a tool hook found, held for the next model call (Antigravity)
       workers-<id>.json  control-<id>.json  routing-<id>.json(.generation)
       intent.json           # intent the requests established, routed files, planning evidence
       delivered.json        # what hooks delivered: bytes, answers, findings, the summary line
@@ -596,7 +597,7 @@ Missing, stale, invalid and cross-session usage remains unknown.
 A connected integration can also forward a bounded native event:
 
 ```sh
-"<package-root>/bin/craft" host-observe --host codex --session <thread-id> \
+"<package-root>/support/craft" host-observe --host codex --session <thread-id> \
   --root <project-root> --data native-event.json --observed-at <receive-time>
 ```
 

@@ -1,11 +1,11 @@
 {
   "formatVersion": 1,
-  "version": "0.0.9",
+  "version": "0.0.10",
   "adapter": "codex",
   "packages": [
     {
       "package": "craft-delivery",
-      "version": "0.0.9",
+      "version": "0.0.10",
       "adapter": "codex",
       "sourceManifest": "source-capability.json",
       "skills": [
@@ -122,10 +122,10 @@
           "supported": false
         }
       ],
-      "runtime": "bin/craft",
+      "runtime": "support/craft",
       "executionControls": {
         "surface": "integration-owned host transport driving the native worker, action and control phases",
-        "entry": "bin/craft",
+        "entry": "support/craft",
         "nativeHost": "codex",
         "workers": "native phases reserve capacity, bind the configured model and record observed lifecycle; the transport starts, observes and cancels workers",
         "review": "native phases claim the approved offer and record the scoped result; no semantic verdict inferred",
@@ -230,7 +230,7 @@
         },
         "execution": {
           "surface": "integration-owned host transport driving the native worker, action and control phases",
-          "entry": "bin/craft",
+          "entry": "support/craft",
           "nativeHost": "codex",
           "workers": "native phases reserve capacity, bind the configured model and record observed lifecycle; the transport starts, observes and cancels workers",
           "review": "native phases claim the approved offer and record the scoped result; no semantic verdict inferred",
@@ -286,7 +286,7 @@
         }
       },
       "sessionAdvice": {
-        "entry": "bin/craft",
+        "entry": "support/craft",
         "args": [
           "statusline",
           "codex",
@@ -305,7 +305,7 @@
           "start-new-session": "/new"
         },
         "setup": {
-          "entry": "bin/craft",
+          "entry": "support/craft",
           "args": [
             "host-setup",
             "--host",
@@ -319,12 +319,12 @@
         "activation": "explicit-only; no statusline settings or hooks changed"
       },
       "limitations": [
-        "Local plugin export; hooks require host support and trust. Live host loading has not been tested."
+        "Hooks run only after the user approves them in Codex."
       ]
     },
     {
       "package": "craft-engineering",
-      "version": "0.0.9",
+      "version": "0.0.10",
       "adapter": "codex",
       "sourceManifest": "source-capability.json",
       "skills": [
@@ -430,10 +430,10 @@
           "handler": "observe"
         }
       ],
-      "runtime": "bin/craft",
+      "runtime": "support/craft",
       "executionControls": {
         "surface": "integration-owned host transport driving the native worker, action and control phases",
-        "entry": "bin/craft",
+        "entry": "support/craft",
         "nativeHost": "codex",
         "workers": "native phases reserve capacity, bind the configured model and record observed lifecycle; the transport starts, observes and cancels workers",
         "review": "native phases claim the approved offer and record the scoped result; no semantic verdict inferred",
@@ -538,7 +538,7 @@
         },
         "execution": {
           "surface": "integration-owned host transport driving the native worker, action and control phases",
-          "entry": "bin/craft",
+          "entry": "support/craft",
           "nativeHost": "codex",
           "workers": "native phases reserve capacity, bind the configured model and record observed lifecycle; the transport starts, observes and cancels workers",
           "review": "native phases claim the approved offer and record the scoped result; no semantic verdict inferred",
@@ -594,7 +594,7 @@
         }
       },
       "sessionAdvice": {
-        "entry": "bin/craft",
+        "entry": "support/craft",
         "args": [
           "statusline",
           "codex",
@@ -613,7 +613,7 @@
           "start-new-session": "/new"
         },
         "setup": {
-          "entry": "bin/craft",
+          "entry": "support/craft",
           "args": [
             "host-setup",
             "--host",
@@ -627,12 +627,12 @@
         "activation": "explicit-only; no statusline settings or hooks changed"
       },
       "limitations": [
-        "Local plugin export; hooks require host support and trust. Live host loading has not been tested."
+        "Hooks run only after the user approves them in Codex."
       ]
     },
     {
       "package": "craft-review",
-      "version": "0.0.9",
+      "version": "0.0.10",
       "adapter": "codex",
       "sourceManifest": "source-capability.json",
       "skills": [
@@ -734,10 +734,10 @@
           "handler": "observe"
         }
       ],
-      "runtime": "bin/craft",
+      "runtime": "support/craft",
       "executionControls": {
         "surface": "integration-owned host transport driving the native worker, action and control phases",
-        "entry": "bin/craft",
+        "entry": "support/craft",
         "nativeHost": "codex",
         "workers": "native phases reserve capacity, bind the configured model and record observed lifecycle; the transport starts, observes and cancels workers",
         "review": "native phases claim the approved offer and record the scoped result; no semantic verdict inferred",
@@ -842,7 +842,7 @@
         },
         "execution": {
           "surface": "integration-owned host transport driving the native worker, action and control phases",
-          "entry": "bin/craft",
+          "entry": "support/craft",
           "nativeHost": "codex",
           "workers": "native phases reserve capacity, bind the configured model and record observed lifecycle; the transport starts, observes and cancels workers",
           "review": "native phases claim the approved offer and record the scoped result; no semantic verdict inferred",
@@ -898,7 +898,7 @@
         }
       },
       "sessionAdvice": {
-        "entry": "bin/craft",
+        "entry": "support/craft",
         "args": [
           "statusline",
           "codex",
@@ -917,7 +917,7 @@
           "start-new-session": "/new"
         },
         "setup": {
-          "entry": "bin/craft",
+          "entry": "support/craft",
           "args": [
             "host-setup",
             "--host",
@@ -931,12 +931,12 @@
         "activation": "explicit-only; no statusline settings or hooks changed"
       },
       "limitations": [
-        "Local plugin export; hooks require host support and trust. Live host loading has not been tested."
+        "Hooks run only after the user approves them in Codex."
       ]
     },
     {
       "package": "craft-stories",
-      "version": "0.0.9",
+      "version": "0.0.10",
       "adapter": "codex",
       "sourceManifest": "source-capability.json",
       "skills": [
@@ -1030,10 +1030,10 @@
           "handler": "observe"
         }
       ],
-      "runtime": "bin/craft",
+      "runtime": "support/craft",
       "executionControls": {
         "surface": "integration-owned host transport driving the native worker, action and control phases",
-        "entry": "bin/craft",
+        "entry": "support/craft",
         "nativeHost": "codex",
         "workers": "native phases reserve capacity, bind the configured model and record observed lifecycle; the transport starts, observes and cancels workers",
         "review": "native phases claim the approved offer and record the scoped result; no semantic verdict inferred",
@@ -1138,7 +1138,7 @@
         },
         "execution": {
           "surface": "integration-owned host transport driving the native worker, action and control phases",
-          "entry": "bin/craft",
+          "entry": "support/craft",
           "nativeHost": "codex",
           "workers": "native phases reserve capacity, bind the configured model and record observed lifecycle; the transport starts, observes and cancels workers",
           "review": "native phases claim the approved offer and record the scoped result; no semantic verdict inferred",
@@ -1194,7 +1194,7 @@
         }
       },
       "sessionAdvice": {
-        "entry": "bin/craft",
+        "entry": "support/craft",
         "args": [
           "statusline",
           "codex",
@@ -1213,7 +1213,7 @@
           "start-new-session": "/new"
         },
         "setup": {
-          "entry": "bin/craft",
+          "entry": "support/craft",
           "args": [
             "host-setup",
             "--host",
@@ -1227,7 +1227,7 @@
         "activation": "explicit-only; no statusline settings or hooks changed"
       },
       "limitations": [
-        "Local plugin export; hooks require host support and trust. Live host loading has not been tested."
+        "Hooks run only after the user approves them in Codex."
       ]
     }
   ]
