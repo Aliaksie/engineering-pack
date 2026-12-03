@@ -886,10 +886,14 @@ fn stop_line(summary: &Value) -> String {
         if let Some(line) = finding["line"].as_u64() {
             place = format!("{place}:{line}");
         }
-        let rule = match finding["standard"].as_str() {
-            Some(standard) => format!("{standard} {}", text(&finding["rule"])),
-            None => text(&finding["rule"]),
+        let id = text(&finding["rule"]);
+        let mut rule = match finding["standard"].as_str() {
+            Some(standard) if standard != id => format!("{standard} {id}"),
+            _ => id,
         };
+        if let Some(severity) = finding["severity"].as_str() {
+            rule = format!("{rule} ({severity})");
+        }
         lines.push(format!("- {place} {rule}: {}", text(&finding["message"])));
     }
     if let Some(more) = summary["more"].as_u64() {

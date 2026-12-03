@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 use std::{path::Path, time::Duration};
 
 pub mod gates;
-mod rules;
+pub(crate) mod rules;
 
 const HISTORY_BYTES: usize = 262_144;
 const OFF: &str = "routing.projectChecks is false: Craft runs no declared check here";

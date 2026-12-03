@@ -9,6 +9,10 @@
   `error` and a message. `craft check` runs them on the changed files at every stage, so the
   commit gate, a Git hook from `--install-hook` and CI apply the same rules; an `error`
   finding fails the run. See [declared rules](docs/ROUTING.md#declared-rules).
+- Declared rules also run while the agent works: a file it edits hears the rule findings
+  `craft check` would give it now, in the same tool result, and the turn-end review lists
+  those in every file the turn changed, a shell command's included, each with its severity. Both only report; each finding
+  is said once until it is fixed.
 
 ## 0.0.10
 

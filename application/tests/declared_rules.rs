@@ -246,3 +246,145 @@ fn a_project_below_the_top_of_its_checkout_reads_its_own_added_lines() {
     assert_eq!(axios["findings"][0]["file"], "web/a.ts");
     assert_eq!(lines(axios), [json!(3)]);
 }
+
+/// A hook event of session `S-R` in `repo`, as a host reports it.
+fn event(repo: &Repo, lifecycle: &str, extra: Value) -> Value {
+    let mut input = json!({
+        "handler": "deliver", "host": "claude", "package": "craft-delivery",
+        "lifecycle": lifecycle, "scope": "any", "inputStatus": "complete", "tool": "other",
+        "contextSupported": true, "cwd": repo.path(), "session": "S-R",
+    });
+    for (key, value) in extra.as_object().unwrap() {
+        input[key] = value.clone();
+    }
+    craft_application::hook::host::run(&input).unwrap()
+}
+
+fn edited(repo: &Repo, file: &str) -> Value {
+    let path = repo.root.join(file);
+    event(
+        repo,
+        "after-tool",
+        json!({"tool": "edit", "file": path.to_string_lossy()}),
+    )
+}
+
+/// The rule verdict on `file` an edit hook reported, if any.
+fn reported<'a>(decision: &'a Value, rule: &str) -> Option<&'a Value> {
+    decision["standards"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|verdict| verdict["standard"] == rule)
+}
+
+#[test]
+fn an_edit_hears_the_same_rule_findings_craft_check_gives_once_until_fixed() {
+    let repo = repo();
+    repo.write(
+        "web/src/old.ts",
+        "// SPDX-License-Identifier: MIT\nimport a from 'axios'\nimport b from 'axios'\n",
+    );
+    let decision = edited(&repo, "web/src/old.ts");
+    assert_eq!(
+        decision["decision"], "allow",
+        "an edit-time rule reports only"
+    );
+    let axios = reported(&decision, "no-axios").unwrap_or_else(|| panic!("{decision}"));
+    assert_eq!(axios["severity"], "error");
+    assert_eq!(axios["findings"][0]["line"], 3);
+    assert_eq!(
+        axios["findings"][0]["message"],
+        "Use web/net instead of axios"
+    );
+    let check = check(&repo, &[]).1;
+    assert_eq!(
+        entry(&check, "no-axios")["findings"][0]["findings"],
+        axios["findings"],
+        "the session and craft check agree"
+    );
+    assert!(
+        reported(&decision, "spdx").is_none(),
+        "the header is there: {decision}"
+    );
+
+    repo.write(
+        "web/src/old.ts",
+        "// SPDX-License-Identifier: MIT\nimport a from 'axios'\nimport b from 'axios'\n// more\n",
+    );
+    assert!(
+        reported(&edited(&repo, "web/src/old.ts"), "no-axios").is_none(),
+        "a finding the session heard is not said again"
+    );
+
+    repo.write(
+        "web/src/old.ts",
+        "// SPDX-License-Identifier: MIT\nimport a from 'axios'\n",
+    );
+    assert!(reported(&edited(&repo, "web/src/old.ts"), "no-axios").is_none());
+    repo.write(
+        "web/src/old.ts",
+        "// SPDX-License-Identifier: MIT\nimport a from 'axios'\nimport c from 'axios'\n",
+    );
+    assert!(
+        reported(&edited(&repo, "web/src/old.ts"), "no-axios").is_some(),
+        "fixed, then written again: said again"
+    );
+
+    repo.write("db/migrations/001.sql", "create table a;\n-- note\n");
+    let migrations = edited(&repo, "db/migrations/001.sql");
+    assert_eq!(
+        reported(&migrations, "migrations").unwrap()["findings"][0]["rule"],
+        "migrations"
+    );
+    repo.write("db/migrations/001.sql", "create table a;\n");
+    assert!(
+        reported(&edited(&repo, "db/migrations/001.sql"), "migrations").is_none(),
+        "a protected file back as committed is no change"
+    );
+}
+
+#[test]
+fn a_turn_ends_with_the_rule_findings_no_edit_hook_reported() {
+    let repo = repo();
+    event(&repo, "session-start", json!({}));
+    let shell = json!({"tool": "shell", "command": "sh ./write.sh"});
+    event(&repo, "before-tool", shell.clone());
+    repo.write(
+        "web/src/old.ts",
+        "// SPDX-License-Identifier: MIT\nimport a from 'axios'\nimport b from 'axios'\n",
+    );
+    repo.write("web/src/new.ts", "export const x = 1\n");
+    event(&repo, "after-tool", shell);
+    let decision = event(&repo, "turn-end", json!({}));
+    let findings = decision["stop"]["findings"]
+        .as_array()
+        .unwrap_or_else(|| panic!("{decision}"));
+    let seen: Vec<(&str, &str, Option<u64>, &str)> = findings
+        .iter()
+        .map(|finding| {
+            (
+                finding["file"].as_str().unwrap(),
+                finding["rule"].as_str().unwrap(),
+                finding["line"].as_u64(),
+                finding["severity"].as_str().unwrap_or_default(),
+            )
+        })
+        .collect();
+    assert!(
+        seen.contains(&("web/src/old.ts", "no-axios", Some(3), "error")),
+        "{seen:?}"
+    );
+    assert!(
+        seen.contains(&("web/src/new.ts", "spdx", None, "warn")),
+        "{seen:?}"
+    );
+    assert!(
+        !seen.iter().any(|(_, _, line, _)| *line == Some(2)),
+        "a committed line is not this turn's: {seen:?}"
+    );
+    assert!(
+        event(&repo, "turn-end", json!({})).get("stop").is_none(),
+        "said once"
+    );
+}

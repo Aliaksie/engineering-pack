@@ -106,8 +106,25 @@ fn added_by_file(diff: &str) -> HashMap<String, Vec<usize>> {
 
 impl Base {
     pub(crate) fn of(root: &Path, base: Option<&str>) -> Result<Self, Failure> {
+        Self::compared(root, base, None)
+    }
+
+    /// The change to one project-relative `file` against `HEAD`, as a run of `craft check`
+    /// at this moment compares it, without listing the rest of the project.
+    pub(crate) fn of_file(root: &Path, file: &str) -> Result<Self, Failure> {
+        Self::compared(root, None, Some(file))
+    }
+
+    fn compared(root: &Path, base: Option<&str>, only: Option<&str>) -> Result<Self, Failure> {
         let mut checkouts = Vec::new();
         for checkout in crate::project::checkouts(root) {
+            let pathspec = match only {
+                None => ".".to_owned(),
+                Some(file) => match file.strip_prefix(&checkout.folder) {
+                    Some(inside) => inside.to_owned(),
+                    None => continue,
+                },
+            };
             let directory = &checkout.directory;
             let revision = match base {
                 Some(base) => process::git(
@@ -130,7 +147,7 @@ impl Base {
             };
             let tracked = listing(
                 directory,
-                &["ls-files", "-z", "--", "."],
+                &["--literal-pathspecs", "ls-files", "-z", "--", &pathspec],
                 "the tracked files",
             )?
             .map(|output| {
@@ -144,6 +161,7 @@ impl Base {
             let diff = listing(
                 directory,
                 &[
+                    "--literal-pathspecs",
                     "-c",
                     "core.quotePath=false",
                     "diff",
@@ -155,7 +173,7 @@ impl Base {
                     "--no-ext-diff",
                     "--no-textconv",
                     "--",
-                    ".",
+                    &pathspec,
                 ],
                 "the diff against the base",
             )?
@@ -169,20 +187,59 @@ impl Base {
         Ok(Self { checkouts })
     }
 
-    /// The 1-based lines the change adds to project-relative `file`; `None` when every line
-    /// counts: an untracked file, a file outside any checkout or no commit to compare with.
-    fn added(&self, file: &str) -> Option<Vec<usize>> {
+    /// The checkout holding project-relative `file` and the file's path within it.
+    fn within<'a>(&'a self, file: &'a str) -> Option<(&'a Compared, &'a str)> {
         let compared = self
             .checkouts
             .iter()
             .filter(|compared| file.starts_with(&compared.folder))
             .max_by_key(|compared| compared.folder.len())?;
-        let path = &file[compared.folder.len()..];
+        Some((compared, &file[compared.folder.len()..]))
+    }
+
+    /// The 1-based lines the change adds to project-relative `file`; `None` when every line
+    /// counts: an untracked file, a file outside any checkout or no commit to compare with.
+    pub(crate) fn added(&self, file: &str) -> Option<Vec<usize>> {
+        let (compared, path) = self.within(file)?;
         if !compared.tracked.as_ref()?.contains(path) {
             return None;
         }
         Some(compared.added.get(path).cloned().unwrap_or_default())
     }
+
+    /// Whether `file` differs from the base: untracked, or a tracked file the diff names.
+    pub(crate) fn changed(&self, file: &str) -> bool {
+        let Some((compared, path)) = self.within(file) else {
+            return true;
+        };
+        match &compared.tracked {
+            Some(tracked) if tracked.contains(path) => compared.added.contains_key(path),
+            _ => true,
+        }
+    }
+}
+
+/// The declared rules that hold project-relative `file`, in declaration order.
+pub(crate) fn applying<'a>(settings: &'a Value, file: &str) -> Vec<&'a Value> {
+    rules::declared(settings)
+        .into_iter()
+        .filter(|rule| rules::applies(settings, rule, file))
+        .collect()
+}
+
+/// The verdicts of the rules `held` on changed `file` whose content is `bytes`: `added` the
+/// lines the change adds, `None` when every line counts. A file that is not text is checked
+/// only by a rule on the change alone, as `craft check` reports it unread to the others.
+pub(crate) fn file_verdicts(
+    held: &[&Value],
+    file: &str,
+    bytes: &[u8],
+    added: Option<&[usize]>,
+) -> Vec<Value> {
+    let text = std::str::from_utf8(bytes).ok();
+    held.iter()
+        .filter_map(|rule| rules::verdict(rule, file, text, added))
+        .collect()
 }
 
 /// Every tracked file of the project, named from its root, for a run over all files.

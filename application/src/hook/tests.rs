@@ -286,7 +286,9 @@ fn a_stop_summary_reads_as_one_line_per_item() {
         "findings": [
             {"file": "src/a.rs", "line": 4, "rule": "todo-marker", "message": "TODO added"},
             {"file": "CHANGELOG.md", "rule": "unreleased-section", "standard": "changelog",
-             "message": "no Unreleased section"}],
+             "message": "no Unreleased section"},
+            {"file": "web/a.ts", "line": 3, "rule": "no-axios", "standard": "no-axios",
+             "severity": "error", "message": "Use web/net"}],
         "more": 2,
         "review": [
             {"id": "changelog-line", "level": "review", "summary": "Add a line.",
@@ -297,18 +299,19 @@ fn a_stop_summary_reads_as_one_line_per_item() {
     });
     let text = stop_line(&summary);
     let lines: Vec<&str> = text.lines().collect();
-    assert!(lines[0].starts_with("Craft stop review, 6 items"), "{text}");
+    assert!(lines[0].starts_with("Craft stop review, 7 items"), "{text}");
     assert_eq!(
-        &lines[1..6],
+        &lines[1..7],
         [
             "- src/a.rs:4 todo-marker: TODO added",
             "- CHANGELOG.md changelog unreleased-section: no Unreleased section",
+            "- web/a.ts:3 no-axios (error): Use web/net",
             "- 2 more findings not listed",
             "- changelog-line: Add a line. — Observable change has a line; Merged facts only",
             "- module-map: Map and ADR change together; run `npm run architecture` (see docs/adr/0002.md)",
         ]
     );
-    assert!(lines[6].starts_with("Address each"));
+    assert!(lines[7].starts_with("Address each"));
     assert!(!text.contains('{'), "{text}");
     let one = stop_line(&json!({"review": [{"id": "r", "summary": "s"}]}));
     assert!(one.starts_with("Craft stop review, 1 item "), "{one}");
