@@ -661,6 +661,7 @@ fn decide(
         restore_pending: (prompt.is_some() || event.lifecycle == "after-tool")
             && session.is_some_and(|session| restore_pending(root, session)),
     };
+    let pending = facts.restore_pending;
     let plan = delivery::plan(&facts, settings);
     if let (true, Some(session)) = (plan.invalidate_hint, session) {
         invalidate_hint(root, session, event.host, recorder, hook);
@@ -808,8 +809,11 @@ fn decide(
             recorder.report("state", "STATE_UNAVAILABLE", Map::new(), hook);
         }
     }
-    if let (true, Some(session)) = (plan.mark_restore && records, session)
-        && (task.is_some() || restatable(root, settings, session, recorder, hook))
+    // A bound task's records come back with its checkpoint; kept rules and the scope's
+    // standards come back whether or not checkpoints are enabled.
+    if let (true, Some(session)) = (records && event.lifecycle == "before-compact", session)
+        && ((plan.mark_restore && task.is_some())
+            || restatable(root, settings, session, recorder, hook))
         && mark_restore(root, session, true).is_err()
     {
         recorder.report("state", "STATE_UNAVAILABLE", Map::new(), hook);
@@ -918,12 +922,17 @@ fn decide(
     // back, and the scope's standards when no task record or checkpoint restated them.
     let rebuilt = event.context_supported
         && (matches!(event.lifecycle, "session-start" | "after-compact")
-            || plan.recover_checkpoint);
+            || plan.recover_checkpoint
+            || pending);
     if let (true, Some(session)) = (rebuilt, session) {
         match crate::kept_rules::shown(root) {
             Ok(rules) if !rules.is_empty() => decision["keptRules"] = json!(rules),
             Ok(_) => {}
             Err(_) => recorder.report("state", "STATE_UNAVAILABLE", Map::new(), hook),
+        }
+        // Without checkpoints nothing else clears the marker: delivered here, once.
+        if pending && !plan.recover_checkpoint && mark_restore(root, session, false).is_err() {
+            recorder.report("state", "STATE_UNAVAILABLE", Map::new(), hook);
         }
         if !resuming {
             // A cleared session starts with no scope of its own: the one it replaced lends

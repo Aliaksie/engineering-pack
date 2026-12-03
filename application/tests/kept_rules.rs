@@ -224,6 +224,42 @@ fn a_host_without_a_restore_event_restates_kept_rules_at_the_next_prompt() {
 }
 
 #[test]
+fn without_checkpoints_a_host_without_a_restore_event_still_restates_kept_rules() {
+    let repo = Repo::new(
+        "kept-no-checkpoint",
+        &[
+            (
+                ".craft/project.json",
+                r#"{"formatVersion":1,"checkpoint":{"enabled":false}}"#,
+            ),
+            ("value.mjs", "export const value = 1;\n"),
+        ],
+    );
+    repo.cli(&["keep-rule", "--text", "Never touch the migrations"])
+        .unwrap();
+    said(&repo, "copilot", "before-compact", "S1", json!({}));
+    let prompt = said(
+        &repo,
+        "copilot",
+        "before-prompt",
+        "S1",
+        json!({"prompt": "continue"}),
+    );
+    assert!(prompt.contains("Never touch the migrations"), "{prompt}");
+    let again = said(
+        &repo,
+        "copilot",
+        "before-prompt",
+        "S1",
+        json!({"prompt": "continue"}),
+    );
+    assert!(
+        !again.contains("Never touch the migrations"),
+        "delivered once: {again}"
+    );
+}
+
+#[test]
 fn many_long_rules_stay_within_the_hook_limit_and_are_kept_first() {
     let repo = Repo::new(
         "kept-budget",

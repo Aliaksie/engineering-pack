@@ -57,8 +57,10 @@ Every worktree of the repository shares them. When a session starts, resumes, co
 clears, hooks that can add context restate the kept rules first, then the check and review
 standards of the session's scope even when no task is bound. A host that reports no event
 after compaction restates them at its next prompt or tool result. A session started by
-`/clear` gets the scope standards of the session it replaced (the same host's latest other
-session in the worktree) but not its task. Kept rules grant no authorization.
+`/clear` gets the scope standards of the session it replaced but not its task. The host does
+not say which session that was, so Craft takes the same host's most recently active other
+session in the worktree: with two sessions of one host open in the same worktree, a cleared
+one may get the other's standards. Kept rules grant no authorization.
 
 ### Session identity and handoff
 
