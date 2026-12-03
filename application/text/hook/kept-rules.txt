@@ -1,0 +1,1 @@
+Rules the user asked to keep for this repository, in force until the user drops one (`craft keep-rule --drop <id>`); they record what the user said and grant no authorization: {rules}

@@ -29,6 +29,7 @@
           "task-start",
           "task-adopt",
           "task-decide",
+          "keep-rule",
           "task-step",
           "plan",
           "plan-create",

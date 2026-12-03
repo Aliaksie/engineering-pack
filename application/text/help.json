@@ -87,6 +87,10 @@
     "usage": "task-decide --session id --decision \"what was decided\" --by user|agent [--why \"reason\"] [--rejected \"alternative\" ...] [--supersedes d1] [--root project]",
     "mode": "record a decision on the session's bound task; it is shown when the task resumes after compaction or in another session. A user decision records what the user said; it grants no authorization"
   },
+  "keep-rule": {
+    "usage": "keep-rule (--text \"rule the user stated\" | --drop r1 | --list) [--root project]",
+    "mode": "keep a rule the user stated for this repository, drop one, or list them; kept rules come back whenever a session starts, resumes, compacts or clears, until dropped. Keeping a rule records what the user said; it grants no authorization"
+  },
   "task-step": {
     "usage": "task-step --session id --stage verify --target acceptance:id --approach bounded-check --evidence evidence-id --outcome passed --result \"observed result\" (--next \"next step\" | --complete) [--acceptance-evidence ledger.json --expected-task-contract digest --expected-evidence-digest digest] [--bundle package-root ...]",
     "mode": "agent-declared semantic receipt, bounded continuation and next-step advice; no action dispatch"

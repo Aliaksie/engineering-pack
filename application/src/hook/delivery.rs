@@ -49,6 +49,8 @@ pub struct Event<'a> {
     pub context_supported: bool,
     /// The host is continuing a stop a hook already held.
     pub stop_active: bool,
+    /// The session started by clearing another one in this worktree.
+    pub cleared: bool,
     /// The runner's verdict on a test command the host just ran.
     pub test_run: Option<&'a Value>,
     /// The questions the host's approval tool asked and the user's answers.
@@ -654,11 +656,12 @@ fn decide(
         context_changing: event.lifecycle == "before-compact",
         context_restored: event.lifecycle == "after-compact",
         turn_finished: event.lifecycle == "turn-end",
-        // Only a bound task has records to resume from; prompts and tool results carry it.
+        // Marked only when there is something to restate: a bound task's records, kept rules
+        // or the scope's standards. Prompts and tool results carry it.
         restore_pending: (prompt.is_some() || event.lifecycle == "after-tool")
-            && task.is_some()
             && session.is_some_and(|session| restore_pending(root, session)),
     };
+    let pending = facts.restore_pending;
     let plan = delivery::plan(&facts, settings);
     if let (true, Some(session)) = (plan.invalidate_hint, session) {
         invalidate_hint(root, session, event.host, recorder, hook);
@@ -806,7 +809,11 @@ fn decide(
             recorder.report("state", "STATE_UNAVAILABLE", Map::new(), hook);
         }
     }
-    if let (true, Some(session), Some(_)) = (plan.mark_restore && records, session, &task)
+    // A bound task's records come back with its checkpoint; kept rules and the scope's
+    // standards come back whether or not checkpoints are enabled.
+    if let (true, Some(session)) = (records && event.lifecycle == "before-compact", session)
+        && ((plan.mark_restore && task.is_some())
+            || restatable(root, settings, session, recorder, hook))
         && mark_restore(root, session, true).is_err()
     {
         recorder.report("state", "STATE_UNAVAILABLE", Map::new(), hook);
@@ -908,6 +915,47 @@ fn decide(
             Ok(Some(tests)) => decision["context"]["data"]["tests"] = tests,
             Ok(None) => {}
             Err(_) => recorder.report("state", "STATE_UNAVAILABLE", Map::new(), hook),
+        }
+    }
+    // Whenever the context is rebuilt (a session starts, resumes, compacts or clears, or the
+    // next event after a compaction the host does not report), the rules the user kept come
+    // back, and the scope's standards when no task record or checkpoint restated them.
+    let rebuilt = event.context_supported
+        && (matches!(event.lifecycle, "session-start" | "after-compact")
+            || plan.recover_checkpoint
+            || pending);
+    if let (true, Some(session)) = (rebuilt, session) {
+        match crate::kept_rules::shown(root) {
+            Ok(rules) if !rules.is_empty() => decision["keptRules"] = json!(rules),
+            Ok(_) => {}
+            Err(_) => recorder.report("state", "STATE_UNAVAILABLE", Map::new(), hook),
+        }
+        // Without checkpoints nothing else clears the marker: delivered here, once.
+        if pending && !plan.recover_checkpoint && mark_restore(root, session, false).is_err() {
+            recorder.report("state", "STATE_UNAVAILABLE", Map::new(), hook);
+        }
+        if !resuming {
+            // A cleared session starts with no scope of its own: the one it replaced lends
+            // its standards once, never its task.
+            let cleared = event
+                .cleared
+                .then(|| cleared_scope(root, session, event.host))
+                .and_then(|found| {
+                    found
+                        .map_err(|_| {
+                            recorder.report("state", "STATE_UNAVAILABLE", Map::new(), hook)
+                        })
+                        .ok()
+                        .flatten()
+                });
+            let (record, task) =
+                cleared.unwrap_or_else(|| session_scope(root, session, recorder, hook));
+            let files = record["files"].as_array().cloned().unwrap_or_default();
+            let pinned =
+                standards::pinned(settings, record["intent"].as_str(), &files, task.as_ref());
+            if !pinned.is_empty() {
+                decision["scopeStandards"] = json!(pinned);
+            }
         }
     }
     // A search the model just ran gets its verified answer in the same tool result: no turn.
@@ -1065,6 +1113,87 @@ fn delegation(
     decision
 }
 
+/// Whether a session without a bound task has anything to restate after a compaction: rules
+/// the user kept or check and review standards of its scope.
+fn restatable(
+    root: &Path,
+    settings: &Value,
+    session: &str,
+    recorder: &mut Recorder,
+    hook: &Operation,
+) -> bool {
+    if crate::kept_rules::shown(root).is_ok_and(|rules| !rules.is_empty()) {
+        return true;
+    }
+    let (record, task) = session_scope(root, session, recorder, hook);
+    let files = record["files"].as_array().cloned().unwrap_or_default();
+    !standards::pinned(settings, record["intent"].as_str(), &files, task.as_ref()).is_empty()
+}
+
+/// The scope of the session a clear replaced: of the other sessions `host` ran in this
+/// worktree, the one whose records changed last, read from its directory as
+/// [`session_scope`] reads a session's own. `None` when there is none.
+fn cleared_scope(
+    root: &Path,
+    session: &str,
+    host: &str,
+) -> Result<Option<(Value, Option<Value>)>, Failure> {
+    let own = state::location(root, Some(session))?.session_id;
+    let latest = |directory: &state::sweep::Directory| {
+        directory
+            .entries
+            .iter()
+            .map(|e| e.modified)
+            .max()
+            .unwrap_or(0)
+    };
+    let mut found: Option<(i64, state::sweep::Directory)> = None;
+    for directory in state::sweep::sessions(root, craft_engine::session::handoff::SCANNED)? {
+        if directory.id == own || !directory.complete {
+            continue;
+        }
+        let manifest = read_record(&directory.path.join(state::MANIFEST), state::MANIFEST_BYTES)
+            .unwrap_or(Value::Null);
+        if manifest["host"] != host {
+            continue;
+        }
+        let at = latest(&directory);
+        if found.as_ref().is_none_or(|(newest, _)| at > *newest) {
+            found = Some((at, directory));
+        }
+    }
+    let Some((_, directory)) = found else {
+        return Ok(None);
+    };
+    let record = read_intent(&directory.path.join("intent.json")).unwrap_or(Value::Null);
+    let binding = read_record(
+        &directory.path.join("task.json"),
+        crate::session::BINDING_BYTES,
+    )?;
+    let task = binding["task"].as_str().map(|id| {
+        let mut files = Vec::new();
+        for entry in directory
+            .entries
+            .iter()
+            .filter(|e| e.file && e.name.starts_with("activity-") && e.name.ends_with(".json"))
+        {
+            let state = read_record(
+                &directory.path.join(&entry.name),
+                crate::session::STATE_BYTES,
+            )
+            .unwrap_or(Value::Null);
+            if state["taskRecord"]["id"] == id {
+                files = state["taskRecord"]["files"]
+                    .as_array()
+                    .cloned()
+                    .unwrap_or_default();
+            }
+        }
+        planned_scope(root, &binding, files)
+    });
+    Ok(Some((record, task)))
+}
+
 /// What a session established (its intent record) and the scope of the task bound to it.
 /// Unreadable state reads as nothing established and is reported.
 fn session_scope(
@@ -1117,11 +1246,17 @@ fn bound_task(
     recorder: &mut Recorder,
     hook: &Operation,
 ) -> Value {
-    let mut files: Vec<Value> = binding["task"]
+    let files: Vec<Value> = binding["task"]
         .as_str()
         .and_then(|task| crate::session::read_state(root, session, task, recorder, hook).ok())
         .and_then(|state| state["taskRecord"]["files"].as_array().cloned())
         .unwrap_or_default();
+    planned_scope(root, binding, files)
+}
+
+/// A bound task's scope: `files` its record names and, for a plan task, the plan's owned
+/// paths and files.
+fn planned_scope(root: &Path, binding: &Value, mut files: Vec<Value>) -> Value {
     let planned = binding["plan"]
         .as_str()
         .and_then(|plan| crate::plan::read(root, plan).ok().flatten())

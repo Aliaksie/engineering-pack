@@ -5,7 +5,7 @@
     "claude": {
       "always": 4657,
       "hooks": 2125,
-      "session": 5266,
+      "session": 5403,
       "guidance": {
         "implement": 16398,
         "verify": 11638,
@@ -19,7 +19,7 @@
     "codex": {
       "always": 5942,
       "hooks": 2122,
-      "session": 5264,
+      "session": 5401,
       "guidance": {
         "implement": 16398,
         "verify": 11638,

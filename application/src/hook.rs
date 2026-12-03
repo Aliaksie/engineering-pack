@@ -521,6 +521,10 @@ fn normalized(payload: &Value, host: &str, lifecycle: &str) -> (Value, Value) {
             .flatten()
     });
     event["prompt"] = json!(prompt.unwrap_or_default());
+    // A session the user started by clearing another one: Claude, Codex and Gemini say so.
+    if lifecycle == "session-start" && payload["source"] == "clear" {
+        event["cleared"] = json!(true);
+    }
     // The host is already continuing a stop a hook held: Claude, Codex, Gemini and
     // Antigravity say so, Cursor counts the follow-ups it submitted.
     if payload["stop_hook_active"] == true
@@ -677,6 +681,9 @@ fn facts(hook: &Hook, event: &Value, named: &Value, status: &str) -> Value {
         if event["stopActive"] == true {
             facts["stopActive"] = json!(true);
         }
+        if event["cleared"] == true {
+            facts["cleared"] = json!(true);
+        }
     }
     facts
 }
@@ -725,6 +732,8 @@ pub(crate) const TESTS: &str = "test evidence";
 pub(crate) const HOOK_GAP: &str = "hook gap";
 pub(crate) const TICKET: &str = "ticket intake";
 pub(crate) const WORK: &str = "work intake";
+pub(crate) const KEPT_RULES: &str = "kept rules";
+pub(crate) const SCOPE_STANDARDS: &str = "scope standards";
 
 /// The host session identity, then what earlier sessions left that it may adopt: each a
 /// piece of its own, so a long list never costs the identity.
@@ -786,6 +795,21 @@ fn pieces(result: &Value, host: &str) -> Vec<Piece> {
         });
     }
     let mut push = |name, rank, text| pieces.push(Piece { name, rank, text });
+    // The rules the user kept are what they said; they outlast every other piece.
+    if let Some(rules) = result.get("keptRules") {
+        push(
+            KEPT_RULES,
+            0,
+            text::KEPT_RULES.render(&[("rules", &rules.to_string())]),
+        );
+    }
+    if let Some(found) = result.get("scopeStandards") {
+        push(
+            SCOPE_STANDARDS,
+            1,
+            text::SCOPE_STANDARDS.render(&[("standards", &found.to_string())]),
+        );
+    }
     if let Some(found) = result.get("standards") {
         push(STANDARDS, 2, standards_line(found));
     }

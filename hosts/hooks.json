@@ -34,7 +34,7 @@
         "context": true,
         "deny": false,
         "notice": true,
-        "matcher": "startup|resume"
+        "matcher": "startup|resume|clear"
       },
       "before-compact": {
         "name": "PreCompact",
@@ -102,7 +102,7 @@
         "context": true,
         "deny": false,
         "notice": true,
-        "matcher": "startup|resume"
+        "matcher": "startup|resume|clear"
       },
       "before-compact": {
         "name": "PreCompact",

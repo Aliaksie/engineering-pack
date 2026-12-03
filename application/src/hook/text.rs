@@ -36,6 +36,8 @@ hook_template!(STOP, "stop", ["count", "items", "lines"]);
 hook_template!(TICKET, "ticket", ["reference", "read", "command"]);
 hook_template!(TICKET_READ, "ticket-read", ["reference", "read"]);
 hook_template!(WORK, "work", ["command"]);
+hook_template!(KEPT_RULES, "kept-rules", ["rules"]);
+hook_template!(SCOPE_STANDARDS, "scope-standards", ["standards"]);
 
 /// Every model-facing template `craft` embeds, the engine's included.
 pub fn templates() -> Vec<&'static Template> {
@@ -64,6 +66,8 @@ pub fn templates() -> Vec<&'static Template> {
         &TICKET,
         &TICKET_READ,
         &WORK,
+        &KEPT_RULES,
+        &SCOPE_STANDARDS,
     ]);
     all
 }
