@@ -1267,9 +1267,9 @@ fn shell_written(cwd: &Path, command: &str) -> Vec<String> {
     paths
 }
 
-/// Anchor and module dependency check results for one written project file the session was
-/// not `told` of yet, and the scope they covered with every finding; none for a file no check
-/// reads.
+/// Anchor, declared rule and module dependency check results for one written project file
+/// the session was not `told` of yet, and the scope they covered with every finding; none for
+/// a file no check reads. A rule reads the file against `HEAD`, as `craft check` would now.
 pub(crate) fn file_findings(
     root: &Path,
     settings: &Value,
@@ -1278,7 +1278,8 @@ pub(crate) fn file_findings(
 ) -> (Vec<Value>, Option<Checked>) {
     let checks = standards::file_checks(settings, file);
     let imports = !standards::import_checks(settings, file).is_empty();
-    if checks.is_empty() && !imports {
+    let held = crate::checks::rules::applying(settings, file);
+    if checks.is_empty() && !imports && held.is_empty() {
         return (Vec::new(), None);
     }
     let path = root.join(file);
@@ -1309,6 +1310,23 @@ pub(crate) fn file_findings(
     }
     found = delivered::unheard(told, file, 'a', found);
     found.extend(delivered::unheard(told, file, 'd', depends));
+    // Git unreadable now: the rules wait for the next write or the stop, never guess lines.
+    if !held.is_empty()
+        && let Ok(base) = crate::checks::rules::Base::of_file(root, file)
+    {
+        let rules = if base.changed(file) {
+            let added = base.added(file);
+            crate::checks::rules::file_verdicts(&held, file, &bytes, added.as_deref())
+        } else {
+            Vec::new()
+        };
+        scope.kinds.push('r');
+        scope.keys.extend(finding_keys('r', &rules));
+        found.extend(delivered::unheard(told, file, 'r', rules));
+    }
+    if scope.kinds.is_empty() {
+        return (found, None);
+    }
     (found, Some(scope))
 }
 

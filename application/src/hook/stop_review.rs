@@ -955,7 +955,8 @@ fn review(
             let within = &checkouts[*checkout];
             let inside = file.strip_prefix(&*within.folder).unwrap_or(file);
             let base = bases[*checkout];
-            let diff = if markers_on || wants("behavior") || wants("prose") {
+            let held = crate::checks::rules::applying(settings, file);
+            let diff = if markers_on || wants("behavior") || wants("prose") || !held.is_empty() {
                 lines(&within.directory, inside, *tracked, bytes, base)?
             } else {
                 None
@@ -1042,14 +1043,50 @@ fn review(
                     }
                 }
             }
+            // Declared rules read the lines added against the same base as the markers; a
+            // diff too large to read counts every line, as `craft check` without a base does.
+            if !held.is_empty() {
+                let added: Option<Vec<usize>> = diff
+                    .as_ref()
+                    .map(|(added, _)| added.iter().map(|(line, _)| *line).collect());
+                let heard = &told["findings"]["open"][file.as_str()];
+                let verdicts =
+                    crate::checks::rules::file_verdicts(&held, file, bytes, added.as_deref());
+                for verdict in verdicts {
+                    for finding in verdict["findings"].as_array().into_iter().flatten() {
+                        let key = finding_key(
+                            'r',
+                            &verdict["standard"],
+                            &finding["rule"],
+                            &finding["message"],
+                        );
+                        let known = heard
+                            .as_array()
+                            .is_some_and(|heard| heard.iter().any(|k| k == key.as_str()));
+                        if !known {
+                            let mut finding = finding.clone();
+                            finding["file"] = json!(file);
+                            finding["standard"] = verdict["standard"].clone();
+                            finding["severity"] = verdict["severity"].clone();
+                            findings.push(finding);
+                        }
+                        if !keys.contains(&key) {
+                            keys.push(key);
+                        }
+                    }
+                }
+            }
             // The stop looked at this file for dependency findings and, where they apply,
-            // markers and anchor checks.
+            // markers, anchor checks and declared rules.
             let mut kinds = String::from("d");
             if markers_on {
                 kinds.push('m');
             }
             if !anchors.is_empty() {
                 kinds.push('a');
+            }
+            if !held.is_empty() {
+                kinds.push('r');
             }
             checked.push(Checked {
                 scope: file.clone(),
