@@ -234,7 +234,7 @@ pub fn secret_file(path: &str) -> bool {
 }
 
 /// `*`, `?` and one level of `{a,b}` alternatives against a lower-case name.
-fn glob_match(pattern: &[char], name: &[char]) -> bool {
+pub(crate) fn glob_match(pattern: &[char], name: &[char]) -> bool {
     match pattern.first() {
         None => name.is_empty(),
         Some('*') => (0..=name.len()).any(|skip| glob_match(&pattern[1..], &name[skip..])),

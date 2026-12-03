@@ -6,12 +6,13 @@
 //! tree the commands ran on; an agent's commit waits for a passing run on its files.
 use crate::failure::Failure;
 use crate::session::read_record;
-use craft_engine::{checks, routing, session::test_runs};
+use craft_engine::{checks, routing, session::test_runs, standards::rules as standards_rules};
 use craft_platform::{process, state};
 use serde_json::{Value, json};
 use std::{path::Path, time::Duration};
 
 pub mod gates;
+mod rules;
 
 const HISTORY_BYTES: usize = 262_144;
 const OFF: &str = "routing.projectChecks is false: Craft runs no declared check here";
@@ -243,7 +244,42 @@ pub fn run(root: &Path, settings: &Value, request: &Request) -> Result<Value, Fa
     let mut started_on = before.clone();
     let mut results = Vec::new();
     let mut record_errors = Vec::new();
+    // Rules read added lines against the change's base; a run over all files reads every
+    // tracked file whole.
+    let ruled = planned.iter().any(checks::is_rule);
+    let base = if ruled && !request.all {
+        Some(rules::Base::of(root, request.base)?)
+    } else {
+        None
+    };
+    let tracked = if ruled && request.all {
+        rules::tracked(root)?
+    } else {
+        Vec::new()
+    };
     for check in planned {
+        if checks::is_rule(check) {
+            let rule = standards_rules::declared(settings)
+                .into_iter()
+                .find(|rule| rule["id"] == check["standard"]);
+            // A run over all files changes none: a rule on the change alone finds nothing.
+            let files: Vec<String> = match rule {
+                None => Vec::new(),
+                Some(rule) if request.all && !standards_rules::reads_content(rule) => Vec::new(),
+                Some(rule) if request.all => tracked
+                    .iter()
+                    .filter(|file| standards_rules::applies(settings, rule, file))
+                    .cloned()
+                    .collect(),
+                Some(_) => checks::files_for(settings, check, &changed)?,
+            };
+            if files.is_empty() {
+                results.push(checks::skipped(check));
+            } else {
+                results.push(rules::verdict(root, settings, check, &files, base.as_ref()));
+            }
+            continue;
+        }
         let files = if checks::takes_files(check) {
             // A deleted file selects its module's checks but is no file to hand a tool.
             let dir = root.join(check["cwd"].as_str().unwrap_or("."));

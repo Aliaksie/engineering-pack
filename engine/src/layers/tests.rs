@@ -177,7 +177,7 @@ fn a_layer_is_refused_with_its_label_for_what_belongs_to_one_project() {
     );
     refused(
         json!({"standards": [{"id": "a"}]}),
-        "needs a file, folder, anchor, run or checklist",
+        "needs a file, folder, anchor, run, checklist or match",
     );
     refused(
         json!({"standards": [{"id": "a", "disabled": true, "checklist": ["x"]}]}),
