@@ -4,6 +4,11 @@
 
 - A subagent's report, even without its wrapper, and a list of another repository's issues
   (`owner/repo#1 and #2`) no longer start a ticket intake.
+- A project can declare its own rules in `standards[].match`: a pattern forbidden on added lines,
+  a pattern a file must hold, or a protected path, each with severity `info`, `warn` or
+  `error` and a message. `craft check` runs them on the changed files at every stage, so the
+  commit gate, a Git hook from `--install-hook` and CI apply the same rules; an `error`
+  finding fails the run. See [declared rules](docs/ROUTING.md#declared-rules).
 
 ## 0.0.10
 

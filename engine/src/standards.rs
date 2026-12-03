@@ -10,6 +10,7 @@ use crate::values::object;
 use serde_json::{Map, Value, json};
 
 pub mod change;
+pub mod rules;
 
 pub use change::Change;
 
@@ -73,7 +74,7 @@ pub fn level<'a>(settings: &Value, standard: &'a Value) -> &'a str {
     if let Some(level) = standard["level"].as_str() {
         return level;
     }
-    if standard.get("run").is_some() {
+    if standard.get("run").is_some() || rules::is_rule(standard) {
         return "check";
     }
     if standard.get("checklist").is_some() {
@@ -141,6 +142,9 @@ pub fn validate(standards: &Value, modules: &[&str], intents: &[&str]) -> Result
                 "checklist",
                 "when",
                 "disabled",
+                "match",
+                "severity",
+                "message",
             ],
             "standard",
         )?;
@@ -180,14 +184,17 @@ pub fn validate(standards: &Value, modules: &[&str], intents: &[&str]) -> Result
             Some((_, path)) => {
                 relative_file(path).map_err(|error| format!("standard {id}: {error}"))?;
             }
-            None if standard.contains_key("checklist") || standard.contains_key("run") => {}
+            None if ["checklist", "run", "match"]
+                .iter()
+                .any(|field| standard.contains_key(*field)) => {}
             None => {
                 return Err(format!(
-                    "standard {id} needs a file, folder, anchor, run or checklist"
+                    "standard {id} needs a file, folder, anchor, run, checklist or match"
                 ));
             }
         }
         text(standard.get("summary"), &format!("standard {id} summary"))?;
+        rules::validate(id, standard)?;
         let level = match standard.get("level") {
             None => None,
             Some(level) => Some(
@@ -244,9 +251,13 @@ pub fn validate(standards: &Value, modules: &[&str], intents: &[&str]) -> Result
             }
         }
         match level {
-            Some("check") if !standard.contains_key("run") && !standard.contains_key("anchor") => {
+            Some("check")
+                if !["run", "anchor", "match"]
+                    .iter()
+                    .any(|field| standard.contains_key(*field)) =>
+            {
                 return Err(format!(
-                    "standard {id}: check needs an anchor or a run command"
+                    "standard {id}: check needs an anchor, a run command or a match"
                 ));
             }
             Some("review") if !standard.contains_key("checklist") && source(standard).is_none() => {
@@ -404,36 +415,39 @@ pub fn commands<'a>(
     scope: &crate::routing::Scope,
     all: bool,
 ) -> Vec<&'a Value> {
-    let covers = |standard: &Value| {
-        let overlap = |field: &str, values: &[Value]| {
-            let wanted = listed(standard, field);
-            wanted.is_empty()
-                || values
-                    .iter()
-                    .any(|value| value.as_str().is_some_and(|v| wanted.contains(&v)))
-        };
-        let modules = listed(standard, "modules");
-        let paths = listed(standard, "paths");
-        !scope.files.is_empty()
-            && overlap("languages", &scope.languages)
-            && overlap("layers", &scope.layers)
-            && (modules.is_empty()
-                || scope.modules.iter().any(|module| {
-                    module["name"]
-                        .as_str()
-                        .is_some_and(|name| modules.contains(&name))
-                }))
-            && (paths.is_empty()
-                || scope
-                    .files
-                    .iter()
-                    .any(|file| paths.iter().any(|path| member(file, &prefix(path)))))
-    };
     declared(settings)
         .iter()
         .filter(|standard| standard.get("run").is_some() && level(settings, standard) == "check")
-        .filter(|standard| all || covers(standard))
+        .filter(|standard| all || covers(standard, scope))
         .collect()
+}
+
+/// Whether `scope` falls under a declaration's `scope`: languages, layers, modules and paths
+/// each overlap where declared, and the scope names a file.
+pub(crate) fn covers(standard: &Value, scope: &crate::routing::Scope) -> bool {
+    let overlap = |field: &str, values: &[Value]| {
+        let wanted = listed(standard, field);
+        wanted.is_empty()
+            || values
+                .iter()
+                .any(|value| value.as_str().is_some_and(|v| wanted.contains(&v)))
+    };
+    let modules = listed(standard, "modules");
+    let paths = listed(standard, "paths");
+    !scope.files.is_empty()
+        && overlap("languages", &scope.languages)
+        && overlap("layers", &scope.layers)
+        && (modules.is_empty()
+            || scope.modules.iter().any(|module| {
+                module["name"]
+                    .as_str()
+                    .is_some_and(|name| modules.contains(&name))
+            }))
+        && (paths.is_empty()
+            || scope
+                .files
+                .iter()
+                .any(|file| paths.iter().any(|path| member(file, &prefix(path)))))
 }
 
 /// What a route shows for a standard: its handle, level and source, a one-line summary in
@@ -452,7 +466,7 @@ fn shown(settings: &Value, standard: &Value) -> Value {
     if let Some(summary) = summary {
         entry["summary"] = json!(summary);
     }
-    for field in ["run", "checklist"] {
+    for field in ["run", "checklist", "severity", "message"] {
         if let Some(value) = standard.get(field) {
             entry[field] = value.clone();
         }

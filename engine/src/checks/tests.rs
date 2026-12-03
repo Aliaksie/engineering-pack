@@ -458,3 +458,52 @@ fn no_hold_without_a_covering_check_or_with_the_gate_off() {
     assert!(!gates_commits(&off));
     assert!(gates_commits(&settings));
 }
+
+#[test]
+fn a_rule_shows_each_finding_with_its_place_severity_and_message() {
+    let report = json!({"stage": "commit", "result": "failed",
+        "summary": {"run": 1, "passed": 0, "notPassed": 1, "skipped": 0, "left": 0},
+        "checks": [{"id": "no-axios", "kind": "rule", "severity": "error", "stage": "step",
+            "result": "failed",
+            "findings": [{"standard": "no-axios", "severity": "error", "file": "web/a.ts", "more": 2,
+                "findings": [{"rule": "no-axios", "line": 3, "message": "Use web/net"}]},
+                {"standard": "no-axios", "severity": "error", "file": "db/1.sql",
+                "findings": [{"rule": "no-axios", "message": "Append"}]}],
+            "unread": [{"file": "big.ts", "reason": "larger than a rule reads"}]}],
+        "skipped": [], "left": []});
+    let text = text(&report);
+    for line in [
+        "failed no-axios (error rule)",
+        "  web/a.ts:3 error no-axios: Use web/net",
+        "  web/a.ts: 2 more",
+        "  db/1.sql error no-axios: Append",
+        "  big.ts not read: larger than a rule reads",
+    ] {
+        assert!(text.lines().any(|shown| shown == line), "{line} in {text}");
+    }
+}
+
+#[test]
+fn a_rule_runs_at_every_stage_and_holds_a_commit_only_for_its_own_files() {
+    let settings = json!({"standards": [{"id": "no-dbg", "severity": "error", "message": "m",
+        "match": {"files": ["src/**/*.rs"], "forbid": "dbg!"}}]});
+    let covered = covering(&settings, &[json!("src/a.rs")]).expect("covering");
+    assert_eq!(covered.len(), 1);
+    assert_eq!(covered[0]["kind"], "rule");
+    assert_eq!(covered[0]["stage"], "step");
+    assert!(
+        covering(&settings, &[json!("docs/a.md")])
+            .expect("covering")
+            .is_empty()
+    );
+    let scope = routing::scope(&settings, &[json!("src/a.rs")]).expect("scope");
+    let plan = plan(&settings, &scope, "ci", false).expect("plan");
+    assert_eq!(plan["run"][0]["id"], "no-dbg");
+    let all = plan_all(&settings);
+    assert_eq!(all["run"][0]["id"], "no-dbg", "--all plans every rule");
+}
+
+fn plan_all(settings: &Value) -> Value {
+    let scope = routing::scope(settings, &[]).expect("scope");
+    plan(settings, &scope, "commit", true).expect("plan")
+}

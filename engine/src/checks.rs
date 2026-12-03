@@ -127,6 +127,20 @@ pub fn plan(settings: &Value, scope: &Scope, stage: &str, all: bool) -> Result<V
         let cwd = run.get("cwd").cloned().unwrap_or_else(|| json!("."));
         found.push(planned("standard", &standard["id"], id, &cwd, run));
     }
+    // A declared rule runs no command: Craft reads the files it selects at every stage.
+    for standard in standards::rules::declared(settings) {
+        let covered = all
+            || scope
+                .files
+                .iter()
+                .any(|file| standards::rules::applies(settings, standard, file));
+        if covered {
+            found.push(
+                json!({"id": standard["id"], "kind": "rule", "standard": standard["id"],
+                "severity": standard["severity"], "stage": STAGES[0]}),
+            );
+        }
+    }
     let mut seen: Vec<&str> = Vec::new();
     for check in &found {
         let id = check["id"].as_str().unwrap_or_default();
@@ -141,6 +155,11 @@ pub fn plan(settings: &Value, scope: &Scope, stage: &str, all: bool) -> Result<V
         .into_iter()
         .partition(|check| check["stage"].as_str().and_then(rank) <= Some(at));
     Ok(json!({"stage": stage, "run": run, "left": left}))
+}
+
+/// Whether a planned check is a declared rule, which Craft evaluates itself on each file.
+pub fn is_rule(check: &Value) -> bool {
+    check["kind"] == "rule"
 }
 
 /// Whether a planned check passes the changed files through a `{changedFiles}` argument.
@@ -159,6 +178,12 @@ pub fn files_for(settings: &Value, check: &Value, changed: &[Value]) -> Result<V
     for file in changed {
         let scope = crate::routing::scope(settings, std::slice::from_ref(file))?;
         let covered = match check["kind"].as_str() {
+            Some("rule") => scope.files.first().is_some_and(|file| {
+                standards::rules::declared(settings).iter().any(|rule| {
+                    rule["id"] == check["standard"]
+                        && standards::rules::applies(settings, rule, file)
+                })
+            }),
             Some("module") => scope
                 .modules
                 .iter()
@@ -378,6 +403,14 @@ pub fn latest(history: &Value, source: &Value) -> Option<Value> {
 pub fn text(report: &Value) -> String {
     let mut lines = Vec::new();
     let line = |entry: &Value| {
+        if is_rule(entry) {
+            return format!(
+                "{} {} ({} rule)",
+                entry["result"].as_str().unwrap_or("?"),
+                entry["id"].as_str().unwrap_or("?"),
+                entry["severity"].as_str().unwrap_or("?"),
+            );
+        }
         let args: Vec<&str> = entry["args"]
             .as_array()
             .into_iter()
@@ -397,6 +430,30 @@ pub fn text(report: &Value) -> String {
     };
     for entry in report["checks"].as_array().into_iter().flatten() {
         lines.push(line(entry));
+        for verdict in entry["findings"].as_array().into_iter().flatten() {
+            let file = verdict["file"].as_str().unwrap_or("?");
+            for finding in verdict["findings"].as_array().into_iter().flatten() {
+                let at = finding["line"]
+                    .as_u64()
+                    .map_or_else(|| file.to_owned(), |line| format!("{file}:{line}"));
+                lines.push(format!(
+                    "  {at} {} {}: {}",
+                    verdict["severity"].as_str().unwrap_or("?"),
+                    finding["rule"].as_str().unwrap_or("?"),
+                    finding["message"].as_str().unwrap_or_default()
+                ));
+            }
+            if let Some(more) = verdict["more"].as_u64() {
+                lines.push(format!("  {file}: {more} more"));
+            }
+        }
+        for unread in entry["unread"].as_array().into_iter().flatten() {
+            lines.push(format!(
+                "  {} not read: {}",
+                unread["file"].as_str().unwrap_or("?"),
+                unread["reason"].as_str().unwrap_or("?")
+            ));
+        }
         if let Some(output) = entry["output"].as_str() {
             lines.extend(output.lines().map(|text| format!("  {text}")));
         }
@@ -447,7 +504,9 @@ pub fn covering(settings: &Value, changed: &[Value]) -> Result<Vec<Value>> {
     let plan = plan(settings, &scope, DEFAULT_STAGE, false)?;
     let mut found = Vec::new();
     for check in plan["run"].as_array().into_iter().flatten() {
-        if !takes_files(check) || !files_for(settings, check, changed)?.is_empty() {
+        if !(takes_files(check) || is_rule(check))
+            || !files_for(settings, check, changed)?.is_empty()
+        {
             found.push(check.clone());
         }
     }
