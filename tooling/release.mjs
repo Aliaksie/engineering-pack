@@ -50,5 +50,5 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
       fs.appendFileSync(process.env.GITHUB_OUTPUT,`version=${result.version}\nrevision=${result.revision}\n`);
     } else if (process.argv[2] === 'publish') publishReleaseRefs(root,process.env.GITHUB_SHA,process.env.RELEASE_VERSION,process.env.RELEASE_REVISION,'origin',env);
     else throw new Error('expected prepare or publish');
-  } catch { process.stderr.write('Release preparation/publication failed; check revision, version, tag and repository permissions.\n'); process.exitCode = 1; }
+  } catch (error) { process.stderr.write(`Release preparation/publication failed: ${error.message}\n`); process.exitCode = 1; }
 }
