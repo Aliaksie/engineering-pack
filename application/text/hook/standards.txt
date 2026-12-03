@@ -1,1 +1,1 @@
-Project standards not met by what was just written (deterministic check of declared anchors and rules; report only, fix or tell the user why not): {found}
+Project standards not met by what was just written (deterministic check; report only, fix or tell the user why not): {found}
