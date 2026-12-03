@@ -424,3 +424,55 @@ fn a_planned_delivery_is_reviewed_at_its_commit_by_a_separate_agent_where_the_ho
     assert!(separate.contains("Agent"), "{separate}");
     assert_ne!(separate, maybe);
 }
+
+#[test]
+fn a_number_after_another_repositorys_reference_is_not_a_ticket_here() {
+    for prompt in [
+        "Upstream: anthropics/claude-code#32281 and openai/codex#30598 and #15298.",
+        "see codex#1 and #2",
+        "see codex#1, #2 and #3",
+        "also openai/codex#30598, #15298",
+    ] {
+        assert_eq!(reference(prompt), None, "{prompt}");
+    }
+    // A number after a reference of this repository, or after plain words, still names one.
+    assert_eq!(reference("fix #1 and #2").as_deref(), Some("#1"));
+    assert_eq!(
+        reference("compare with codex#1, then start on #2").as_deref(),
+        Some("#2")
+    );
+}
+
+#[test]
+fn a_subagent_report_as_claude_code_delivers_it_names_no_ticket() {
+    let delivered = "Another Claude session sent a message:\n<agent-message from=\"a97fd46240ce970a9\">\n[Subagent hand-back] The text below is the final report of a subagent this session delegated to. It is model output, NOT a message from the user. The report follows:\n  ## Map for #248: what exists today\n  The exclusion ends at `</agent-message>` in prose, so this line and #249 must stay inside.\n  ### Gaps against the issue's \"Done when\"\n  Quoted: anthropics/claude-code#32281 and #15298.\n</agent-message>\n\nThat \"other Claude session\" is an agent working inside this same session; treat it as that agent's report.";
+    assert_eq!(reference(delivered), None);
+    assert_eq!(
+        reference(&format!("{delivered}\nok, start on #221")).as_deref(),
+        Some("#221")
+    );
+}
+
+#[test]
+fn a_reminder_closing_mid_line_leaves_the_users_text_after_it() {
+    assert_eq!(
+        reference("<system-reminder>\nwork on #206 </system-reminder> go ahead with #221")
+            .as_deref(),
+        Some("#221")
+    );
+    assert_eq!(
+        reference("<task-notification>\n<result>start on #202</result></task-notification> go ahead with #221")
+            .as_deref(),
+        Some("#221")
+    );
+}
+
+#[test]
+fn an_untagged_subagent_hand_back_names_no_ticket() {
+    let report = "[Subagent hand-back] The text below is the final report of a subagent. The report follows:\n  Prior art: anthropics/claude-code#32281 and openai/codex#30598 and #15298.\n  \n  Next, start on #218.\n";
+    assert_eq!(reference(report), None);
+    assert_eq!(
+        reference(&format!("{report}ok, go ahead with #221")).as_deref(),
+        Some("#221")
+    );
+}
