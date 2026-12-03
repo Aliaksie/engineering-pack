@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- A rule the user states can be kept for the repository with `craft keep-rule --text "…"`
+  and dropped with `--drop <id>`. Kept rules, and the check and review standards of the
+  session's scope, now come back when a session starts, compacts or is cleared, also without a
+  bound task; Claude and Codex hooks now run on `/clear`. See [kept rules](docs/SESSION.md#kept-rules).
 - A subagent's report, even without its wrapper, and a list of another repository's issues
   (`owner/repo#1 and #2`) no longer start a ticket intake.
 - A project can declare its own rules in `standards[].match`: a pattern forbidden on added lines,

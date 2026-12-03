@@ -22,6 +22,7 @@ pub mod hook;
 mod hook_gap;
 mod host_context;
 mod integration;
+mod kept_rules;
 mod plan;
 mod project;
 mod question;

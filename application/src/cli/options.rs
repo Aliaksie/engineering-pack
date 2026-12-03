@@ -115,6 +115,9 @@ const OPTIONS: &[&str] = &[
     "issue-data",
     "response",
     "deny-secret-files",
+    "text",
+    "drop",
+    "list",
 ];
 const FLAGS: &[&str] = &[
     "apply",
@@ -136,6 +139,7 @@ const FLAGS: &[&str] = &[
     "install-hook",
     "sync",
     "approve",
+    "list",
 ];
 const REPEATED: &[&str] = &[
     "repository",
@@ -213,6 +217,9 @@ pub(super) fn parse(action: &str, args: &[String]) -> Result<Options, Failure> {
         .filter(|_| action != "task-decide")
     {
         return Err(format!("--{name} is supported by task-decide").into());
+    }
+    if ["text", "drop", "list"].iter().any(|name| present(name)) && action != "keep-rule" {
+        return Err("--text, --drop and --list are supported by keep-rule".into());
     }
     if present("commit-message") && action != "standards" {
         return Err("--commit-message is supported by standards".into());

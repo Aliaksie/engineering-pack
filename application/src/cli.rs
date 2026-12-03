@@ -17,8 +17,8 @@ use craft_engine::{models, routing, services, values};
 use options::{Options, parse};
 use render::{
     action_receipt, adopt_receipt, assign_receipt, attempt_receipt, decide_receipt,
-    integrate_receipt, plan_receipt, queue_receipt, receipt, release_receipt, render, session_view,
-    task_receipt,
+    integrate_receipt, kept_receipt, plan_receipt, queue_receipt, receipt, release_receipt, render,
+    session_view, task_receipt,
 };
 use serde_json::{Map, Value, json};
 use std::path::{Path, PathBuf};
@@ -124,6 +124,7 @@ const COMMANDS: &[Command] = &[
     Command::run("task-start", task_start).receipt(|_, value| task_receipt(value)),
     Command::run("task-adopt", task_adopt).receipt(|_, value| adopt_receipt(value)),
     Command::run("task-decide", task_decide).receipt(|_, value| decide_receipt(value)),
+    Command::run("keep-rule", keep_rule).receipt(|_, value| kept_receipt(value)),
     Command::run("task-step", task_step)
         .bundled()
         .receipt(action_receipt),
@@ -1307,6 +1308,15 @@ fn task_adopt(
         return Err("task-adopt requires --session and --from".into());
     };
     crate::handoff::adopt(&root(options), session, from, recorder, parent)
+}
+
+/// `keep-rule`: keep a rule the user stated, drop one, or list them.
+fn keep_rule(options: &Options, _: &mut Recorder, _: &Operation) -> Result<Value, Failure> {
+    let (text, drop) = (options.get("text"), options.get("drop"));
+    if options.values.contains_key("list") && (text.is_some() || drop.is_some()) {
+        return Err("keep-rule takes --text, --drop or --list".into());
+    }
+    crate::kept_rules::run(&root(options), text, drop)
 }
 
 /// Record a decision on the session's bound task.

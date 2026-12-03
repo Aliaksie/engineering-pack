@@ -190,6 +190,16 @@ pub fn plans(root: &Path, plan: Option<&str>, create: bool) -> Result<PathBuf, E
     }
 }
 
+/// The rules the user keeps for this repository, beside `plans/`: every worktree of a
+/// repository shares the main checkout's record.
+pub fn kept_rules(root: &Path, create: bool) -> Result<PathBuf, Error> {
+    let canonical = canonical_root(root)?;
+    let home = main_checkout(&canonical).unwrap_or(canonical);
+    Ok(location_at(&home, None, create)?
+        .directory
+        .join("kept-rules.json"))
+}
+
 /// The main checkout of the repository `worktree` is a linked worktree of, read from Git's
 /// own files without starting Git. `None` for a main checkout, a bare repository's worktree,
 /// a submodule, or any record that does not lead back to `worktree`.

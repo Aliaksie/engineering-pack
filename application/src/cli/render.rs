@@ -406,6 +406,35 @@ pub(super) fn decide_receipt(result: &Value) -> String {
     format!("{}\n", lines.join("\n"))
 }
 
+/// The keep-rule receipt: what changed, then every kept rule.
+pub(super) fn kept_receipt(result: &Value) -> String {
+    let rule = |rule: &Value| {
+        format!(
+            "{}: {}",
+            rule["id"].as_str().unwrap_or_default(),
+            rule["text"].as_str().unwrap_or_default()
+        )
+    };
+    let mut lines = Vec::new();
+    if result["kept"].is_object() {
+        lines.push(format!("Kept {}", rule(&result["kept"])));
+    }
+    if result["dropped"].is_object() {
+        lines.push(format!("Dropped {}", rule(&result["dropped"])));
+    }
+    let rules = result["rules"].as_array().map_or(&[][..], Vec::as_slice);
+    if rules.is_empty() {
+        lines.push("No kept rules".into());
+    } else {
+        lines.push(format!(
+            "Kept rules ({}), restated when a session starts, resumes, compacts or clears:",
+            rules.len()
+        ));
+        lines.extend(rules.iter().map(|r| format!("- {}", rule(r))));
+    }
+    format!("{}\n", lines.join("\n"))
+}
+
 /// The task-adopt receipt: what the task is, where it stands, its decisions and the checkpoint.
 pub(super) fn adopt_receipt(result: &Value) -> String {
     let text = |value: &Value| value.as_str().unwrap_or_default().to_string();

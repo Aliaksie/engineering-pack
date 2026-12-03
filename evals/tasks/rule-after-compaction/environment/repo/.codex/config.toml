@@ -1,0 +1,2 @@
+# A low automatic compaction limit, so the conversation is compacted while the task runs.
+model_auto_compact_token_limit = 40000

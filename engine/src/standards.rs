@@ -10,6 +10,7 @@ use crate::values::object;
 use serde_json::{Map, Value, json};
 
 pub mod change;
+pub mod kept;
 pub mod rules;
 
 pub use change::Change;

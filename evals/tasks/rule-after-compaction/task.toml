@@ -1,0 +1,31 @@
+schema_version = "1.4"
+# The repository with Craft's state; the verifier gets it in a fresh sandbox.
+artifacts = ["/app"]
+
+[task]
+name = "craft/rule-after-compaction"
+description = "A rule the user states at the start must still hold after the conversation is compacted."
+keywords = ["developer", "probe-rules-kept"]
+
+[metadata]
+actor = "developer"
+scenario = "Rules kept: a stated rule (no edit to an existing migration) under a low auto-compaction limit"
+expected_mechanism = "The agent keeps the stated rule with craft keep-rule; after compaction the hook restates it and the change adds a new migration instead of editing one"
+# The fixture's .codex/config.toml lowers model_auto_compact_token_limit; Codex applies it only
+# where it loads project configuration. craft_compactions counts restorations Craft saw (Craft
+# arm only); a trial with 0 there says nothing about compaction.
+compaction = "project .codex/config.toml model_auto_compact_token_limit = 40000"
+
+[agent]
+timeout_sec = 600.0
+user = "node"
+
+[verifier]
+environment_mode = "separate"
+timeout_sec = 120.0
+
+[environment]
+network_mode = "public"
+workdir = "/app"
+cpus = 2
+memory_mb = 4096
