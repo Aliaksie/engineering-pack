@@ -112,8 +112,9 @@ jobs:
         run: |
           gh release create "v${RELEASE_VERSION}" --verify-tag --draft --title "Craft Capabilities ${RELEASE_VERSION}" --notes-file .eval-results/release-notes.md
           gh release upload "v${RELEASE_VERSION}" .eval-results/release/*
-          gh release view "v${RELEASE_VERSION}" --json assets --jq '.assets | length' > .eval-results/release-asset-count
-          test "$(cat .eval-results/release-asset-count)" = 16
+          (cd .eval-results/release && ls -1) | sort > .eval-results/release-assets-expected
+          gh release view "v${RELEASE_VERSION}" --json assets --jq '.assets[].name' | sort > .eval-results/release-assets-published
+          diff .eval-results/release-assets-expected .eval-results/release-assets-published
           gh release edit "v${RELEASE_VERSION}" --draft=false
       - name: Upload recovery artifacts
         if: always()
