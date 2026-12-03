@@ -84,16 +84,52 @@ pub fn reference(prompt: &str) -> Option<String> {
             && words[at]
                 .strip_suffix(['.', ')'])
                 .is_some_and(|digits| !digits.starts_with('#') && number(digits));
-        (after && item && !marker).then_some(id)
+        (after && item && !marker && !foreign(&words, &lower, at)).then_some(id)
     });
     let hashed = || {
         (0..words.len()).find_map(|at| {
             let id = id(words[at]);
             let owned = at > 0 && OWNERS.contains(&lower[at - 1].as_str());
-            (id.starts_with('#') && number(&id) && !owned).then_some(id)
+            (id.starts_with('#') && number(&id) && !owned && !foreign(&words, &lower, at))
+                .then_some(id)
         })
     };
     called.or(started).or_else(hashed)
+}
+
+/// Whether the `#12` at `at` continues a list of another repository's references:
+/// `owner/repo#1 and #2`, `codex#1, #2`. It names an issue there, not a ticket here.
+fn foreign(words: &[&str], lower: &[String], at: usize) -> bool {
+    let clean = |word: &str| {
+        word.trim_matches(|c: char| !c.is_ascii_alphanumeric() && c != '#')
+            .to_owned()
+    };
+    let qualified = |word: &str| {
+        word.split_once('#').is_some_and(|(repo, id)| {
+            repo.ends_with(|c: char| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
+                && number(id)
+        })
+    };
+    let mut at = at;
+    while at > 0 {
+        let joined = matches!(lower[at - 1].as_str(), "and" | "or" | "&");
+        if joined && at < 2 {
+            return false;
+        }
+        let before = if joined { at - 2 } else { at - 1 };
+        if !joined && !words[before].ends_with(',') {
+            return false;
+        }
+        let word = clean(words[before]);
+        if qualified(&word) {
+            return true;
+        }
+        if !(word.starts_with('#') && number(&word)) {
+            return false;
+        }
+        at = before;
+    }
+    false
 }
 
 /// Phrases that start work on the item named right after them.

@@ -757,8 +757,12 @@ pub(super) fn request(prompt: &str) -> Option<Request> {
 /// session's or a subagent's report, a reminder. What it says was not asked by the user.
 const RELAYED: &[&str] = &["task-notification", "agent-message", "system-reminder"];
 
+/// The line a host opens a subagent's hand-back with when it does not wrap it in a tag. The
+/// report below it is indented line by line, so it ends at the first unindented line.
+const HAND_BACK: &str = "[Subagent hand-back]";
+
 /// The prompt without relayed blocks: from a line that opens a [`RELAYED`] tag to its closing
-/// tag, or to the end when it is not closed.
+/// tag, or to the end when it is not closed; and a [`HAND_BACK`] header with its indented report.
 pub(super) fn unrelayed(prompt: &str) -> Cow<'_, str> {
     let opens = |line: &str| {
         let line = line.trim_start();
@@ -768,19 +772,31 @@ pub(super) fn unrelayed(prompt: &str) -> Cow<'_, str> {
                 .is_some_and(|rest| rest.starts_with(['>', ' ', '\t']))
         })
     };
-    if !prompt.lines().any(|line| opens(line).is_some()) {
+    let reports = |line: &str| line.trim_start().starts_with(HAND_BACK);
+    if !prompt
+        .lines()
+        .any(|line| opens(line).is_some() || reports(line))
+    {
         return Cow::Borrowed(prompt);
     }
     let mut out = String::with_capacity(prompt.len());
     let mut inside: Option<&str> = None;
+    let mut report = false;
     for line in prompt.split_inclusive('\n') {
+        if report {
+            if line.trim().is_empty() || line.starts_with([' ', '\t']) {
+                continue;
+            }
+            report = false;
+        }
         match inside {
             Some(name) => {
-                if let Some(end) = closed(line, name) {
+                if let Some(end) = ends_block(line, name) {
                     out.push_str(&line[end..]);
                     inside = None;
                 }
             }
+            None if reports(line) => report = true,
             None => match opens(line) {
                 Some(name) => match closed(line, name) {
                     Some(end) => out.push_str(&line[end..]),
@@ -791,6 +807,16 @@ pub(super) fn unrelayed(prompt: &str) -> Cow<'_, str> {
         }
     }
     Cow::Owned(out)
+}
+
+/// Where the text after the closing tag of a block that is still open starts. A subagent's
+/// report inside `agent-message` is indented line by line, so only a closing tag at column zero
+/// ends that frame, not one its prose mentions. Other blocks close wherever their tag is.
+fn ends_block(line: &str, name: &str) -> Option<usize> {
+    if name == "agent-message" && !line.starts_with("</agent-message") {
+        return None;
+    }
+    closed(line, name)
 }
 
 /// Where the text after the first closing `name` tag in `line` starts. A host may write the

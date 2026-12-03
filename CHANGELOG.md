@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- A subagent's report, even without its wrapper, and a list of another repository's issues
+  (`owner/repo#1 and #2`) no longer start a ticket intake.
+
 ## 0.0.10
 
 This release makes Craft work much the same on each host it ships for. OpenCode and
