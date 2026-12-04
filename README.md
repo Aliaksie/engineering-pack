@@ -109,8 +109,9 @@ and exits 2, for CI or a Git hook.
 - **A safety policy from the first session.** Recursive deletes outside the project, forced
   pushes, Git commands that discard uncommitted work and system-level commands are stopped
   before they run, together with the project's own rules. Forced pushes, deleting a remote
-  branch and reading `.env` files, private keys and credential files through any tool wait for
-  your approval on Claude Code, Copilot CLI and Antigravity and are refused elsewhere. Each
+  branch, publishing a package or release, deploying, posting to the code host (pull requests,
+  issues, comments) and reading `.env` files, private keys and credential files through any
+  tool wait for your approval on Claude Code, Copilot CLI and Antigravity and are refused elsewhere. Each
   rule can be left out or given the outcome `allow`, `ask` or `forbid`, and
   `safety.enabled: false` turns the policy off. It never approves
   ([security](docs/SECURITY.md)).

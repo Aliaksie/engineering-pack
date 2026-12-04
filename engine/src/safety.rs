@@ -1,6 +1,6 @@
 //! The project's safety policy: rules that refuse destructive shell commands, commands that
-//! reach outside the project, and reads of files that commonly hold secrets, through any
-//! tool the hook sees. A rule only ever refuses or hands the call to the user; nothing here
+//! reach outside the project or publish, deploy and post for other people, and reads of files
+//! that commonly hold secrets, through any tool the hook sees. A rule only ever refuses or hands the call to the user; nothing here
 //! approves one, so the host's own prompts, sandbox and deny rules keep applying.
 //!
 //! It is a guardrail, not a security boundary. The recognizer reads literal commands,
@@ -15,13 +15,14 @@ use serde_json::{Value, json};
 
 type Result<T = ()> = std::result::Result<T, String>;
 
+pub mod outward;
 pub mod secrets;
 
 /// The rule that keeps secret files out of the model's context.
 pub const SECRET_RULE: &str = "read-secret-file";
 
 /// A built-in rule: its id and what it refuses, in the words shown to the user and model.
-pub const RULES: [(&str, &str); 7] = [
+pub const RULES: [(&str, &str); 10] = [
     (
         "delete-outside-project",
         "a recursive delete whose target is outside the project and the temporary directories, in the home directory, an unexpanded variable or read from input",
@@ -47,13 +48,32 @@ pub const RULES: [(&str, &str); 7] = [
         "a privileged or system-level command (sudo, shutdown, service, mount or disk changes)",
     ),
     (
+        outward::PUBLISH,
+        "publishing a package, container image or release (npm, cargo or twine publish, docker push, gh release create)",
+    ),
+    (
+        outward::DEPLOY,
+        "changing a deployed environment (terraform apply, kubectl apply, helm upgrade, a cloud or hosting CLI's deploy)",
+    ),
+    (
+        outward::POST,
+        "creating or changing pull requests, issues, comments, releases or repositories on a code host, or a writing gh or glab api call",
+    ),
+    (
         SECRET_RULE,
         "reading a file that commonly holds secrets (.env files, private keys, credential and token files) through any tool",
     ),
 ];
 /// The built-in rules that ask the user first unless a layer sets another outcome: the call
-/// reaches the remote or the model's context, and the person may well mean it.
-const ASKS: [&str; 3] = ["force-push", "delete-remote-branch", SECRET_RULE];
+/// reaches the remote, other people or the model's context, and the person may well mean it.
+const ASKS: [&str; 6] = [
+    "force-push",
+    "delete-remote-branch",
+    outward::PUBLISH,
+    outward::DEPLOY,
+    outward::POST,
+    SECRET_RULE,
+];
 
 /// What a matching rule does with a tool call, from least to most strict. `Allow` lets the
 /// policy pass the call to the host's own permissions; it never approves it there.
@@ -797,7 +817,8 @@ fn builtin(words: &[String], place: &Place) -> Option<Broken> {
         "xargs" => xargs(args, place),
         "find" => find(args, place),
         "git" => git(args).map(|id| (id, None)),
-        _ => system(executable, args).then_some(("system-administration", None)),
+        _ if system(executable, args) => Some(("system-administration", None)),
+        _ => outward::rule(executable, args).map(|id| (id, None)),
     }
 }
 
