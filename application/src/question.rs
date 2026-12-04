@@ -40,7 +40,7 @@ pub fn answer(
             Ok(result) => answer = result,
             // A refresh holding the store longer than a lookup waits, such as the session's
             // background indexing, is not a broken index.
-            Err(failure) if failure.code("") == "STATE_BUSY" => coverage.busy = true,
+            Err(failure) if failure.busy() => coverage.busy = true,
             Err(failure) => coverage.unavailable = Some(failure.message),
         }
     }
