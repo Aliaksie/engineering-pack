@@ -319,6 +319,7 @@
         "activation": "explicit-only; no statusline settings or hooks changed"
       },
       "limitations": [
+        "A hook cannot hand a tool call to the user: a safety rule that asks first refuses the call with its reason.",
         "Hooks run only after the user approves them in Codex."
       ]
     },
@@ -627,6 +628,7 @@
         "activation": "explicit-only; no statusline settings or hooks changed"
       },
       "limitations": [
+        "A hook cannot hand a tool call to the user: a safety rule that asks first refuses the call with its reason.",
         "Hooks run only after the user approves them in Codex."
       ]
     },
@@ -931,6 +933,7 @@
         "activation": "explicit-only; no statusline settings or hooks changed"
       },
       "limitations": [
+        "A hook cannot hand a tool call to the user: a safety rule that asks first refuses the call with its reason.",
         "Hooks run only after the user approves them in Codex."
       ]
     },
@@ -1227,6 +1230,7 @@
         "activation": "explicit-only; no statusline settings or hooks changed"
       },
       "limitations": [
+        "A hook cannot hand a tool call to the user: a safety rule that asks first refuses the call with its reason.",
         "Hooks run only after the user approves them in Codex."
       ]
     }

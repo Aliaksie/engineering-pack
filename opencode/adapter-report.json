@@ -310,7 +310,9 @@
         },
         "activation": "explicit-only; no statusline settings or hooks changed"
       },
-      "limitations": []
+      "limitations": [
+        "A hook cannot hand a tool call to the user: a safety rule that asks first refuses the call with its reason."
+      ]
     },
     {
       "package": "craft-engineering",
@@ -608,7 +610,9 @@
         },
         "activation": "explicit-only; no statusline settings or hooks changed"
       },
-      "limitations": []
+      "limitations": [
+        "A hook cannot hand a tool call to the user: a safety rule that asks first refuses the call with its reason."
+      ]
     },
     {
       "package": "craft-review",
@@ -902,7 +906,9 @@
         },
         "activation": "explicit-only; no statusline settings or hooks changed"
       },
-      "limitations": []
+      "limitations": [
+        "A hook cannot hand a tool call to the user: a safety rule that asks first refuses the call with its reason."
+      ]
     },
     {
       "package": "craft-stories",
@@ -1188,7 +1194,9 @@
         },
         "activation": "explicit-only; no statusline settings or hooks changed"
       },
-      "limitations": []
+      "limitations": [
+        "A hook cannot hand a tool call to the user: a safety rule that asks first refuses the call with its reason."
+      ]
     }
   ]
 }

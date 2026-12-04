@@ -60,28 +60,35 @@ it commits, detected checks included; `routing.commitGate: false` stops that.
 
 ## Safety policy
 
-Craft refuses destructive shell commands and reads of secret files before they run, on hosts
-where a hook can refuse a tool call (Claude Code, Codex, Cursor, Copilot CLI, Gemini CLI). The policy is on with no
-configuration. `safety` in `.craft/project.json`, or in an organization or user file, leaves
-rules out, adds the project's own or turns the policy off with `"enabled": false`:
+Craft stops destructive shell commands and reads of secret files before they run, on hosts
+where a hook can refuse a tool call (Claude Code, Codex, Cursor, Copilot CLI, Gemini CLI). Each
+rule has an outcome: `forbid` refuses the call, `ask` hands it to you where the host's hook can,
+`allow` judges nothing. The policy is on with no configuration. `safety` in
+`.craft/project.json`, or in an organization or user file, leaves rules out, changes a
+built-in rule's outcome, adds the project's own or turns the policy off with `"enabled": false`:
 
 ```json
 "safety": {
   "disables": ["system-administration"],
+  "outcomes": { "force-push": "forbid" },
+  "rules": [
+    { "id": "infra-apply", "command": ["terraform", "apply"], "outcome": "ask" },
+    { "id": "scratch-force-push", "command": ["git", "push", "--force", "origin", "scratch"], "outcome": "allow" }
+  ],
   "deny": [{ "id": "infra-destroy", "command": ["terraform", "destroy"],
              "reason": "tearing down shared infrastructure" }]
 }
 ```
 
-| Rule | Refuses |
+| Rule | Forbids, unless it says it asks |
 |---|---|
 | `delete-outside-project` | `rm -r`, `find -delete` or `find -exec rm -r` whose target is outside the project root, under `~`, an unexpanded variable or substitution, or read from input as with `xargs rm -r`; a target strictly below a temporary directory (`$TMPDIR`, `/tmp`, `/var/tmp`) passes when written out, and the refusal of a variable target, such as `"$SCRATCH/clone"`, names it and says so |
 | `delete-project-root` | `rm -r` of the project root, of everything in it (`*`, `.`) or of its `.git`; `find` from the project root deleting with no name, path, time or size test |
-| `force-push` | `git push` with `--force`, `-f`, `--mirror` or a `+refspec`; `--force-with-lease` passes |
-| `delete-remote-branch` | `git push` with `--delete`, `-d`, `--prune` or an empty source (`:branch`) |
+| `force-push` | Asks: `git push` with `--force`, `-f`, `--mirror` or a `+refspec`; `--force-with-lease` passes |
+| `delete-remote-branch` | Asks: `git push` with `--delete`, `-d`, `--prune` or an empty source (`:branch`) |
 | `discard-changes` | `git reset --hard`, `git checkout`/`git restore` of the whole tree, `git checkout -f`, `git clean -f` (not a dry run), `git stash drop` and `clear` |
 | `system-administration` | `sudo`, `doas`, shutdown and reboot, stopping or disabling services, mounting, formatting and writing to devices |
-| `read-secret-file` | Reading a file that commonly holds secrets through any tool the hook sees: a file read, a search whose path or file filter names one (`.env*`, `*.key`), an edit of an existing one, or a shell command that prints, searches, copies or sends it (`cat`, `grep`, `base64`, `cp`, `curl -d @file`, `git show HEAD:.env`, `< .env`). Inside or outside the project, in any repository of a workspace. Claude Code asks the user, who sees why; other hosts refuse |
+| `read-secret-file` | Asks: reading a file that commonly holds secrets through any tool the hook sees: a file read, a search whose path or file filter names one (`.env*`, `*.key`), an edit of an existing one, or a shell command that prints, searches, copies or sends it (`cat`, `grep`, `base64`, `cp`, `curl -d @file`, `git show HEAD:.env`, `< .env`). Inside or outside the project, in any repository of a workspace |
 
 ### Secret files
 
@@ -125,14 +132,26 @@ whether the rule is in force or not: `craft locate` skips it (counted under `ski
 and standards checks and the stop review do not read it, so no answer or finding quotes a
 line of it. Its name can still appear where Craft lists changed files.
 
-`disables` leaves built-in rules out. `deny` adds the project's own: a command whose leading
-words match is refused, with the executable matched by name and variable assignments or
-wrappers such as `env` skipped. `craft settings` lists the rules in force and where each
-comes from; refused commands are counted in the session summary. Every installed Craft
-package enforces the policy before a tool call, so it holds with any one of them.
+`disables` leaves built-in rules out. `outcomes` sets a built-in rule's outcome by id; `allow`
+there leaves it out like `disables`. `rules` adds the project's own: a command whose leading
+words (1 to 8) match gets the rule's `outcome`, `forbid` when it names none; `deny` entries
+always forbid. The executable is matched by name, with variable assignments or wrappers such as
+`env` skipped. `rules` merge by `id` across configuration layers, and `{ "id": "…",
+"disabled": true }` removes an inherited one. A built-in rule that forbids a command
+stands; only `outcomes` or `disables`, which name it, relax it. Otherwise the project's own
+rules are judged first and the most specific match, the one with the most leading words, wins,
+the stricter outcome on a tie, so a project `allow` rule passes a command a broader rule or a
+built-in rule that asks would stop. Every command of a compound or nested script is judged and the strictest outcome wins; a
+script nested too deep is refused. `craft settings` lists the rules in force with their
+outcome and where each comes from; refused commands are counted in the session summary, asked
+ones are not. Every installed Craft package enforces the policy before a tool call, so it
+holds with any one of them.
 
-The policy only refuses, or on Claude Code hands a secret read to the user. It never
-approves a tool call, so the host's prompts, sandbox and
+`ask` hands the call to you on Claude Code, Antigravity and Copilot CLI (where autopilot
+refuses an ask). Codex, Cursor, Gemini CLI and OpenCode cannot hand a call to you from a hook,
+so there it is refused with a reason saying the rule asks first. `allow` never approves
+anything at the host; it only passes the call on to the host's own permissions. The policy
+never approves a tool call, so the host's prompts, sandbox and
 deny rules apply as before, and what the host already blocks stays blocked: Claude Code
 refuses deletes of critical paths in every mode and has more rules in auto mode; Codex
 confines writes with its sandbox. The policy adds one command-level rule set that is the same

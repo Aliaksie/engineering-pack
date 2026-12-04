@@ -170,7 +170,8 @@ folder, so keep the clone's layout intact.
 
 The plugin runs each package's hooks through its bundled `craft`:
 
-- Before a tool call, Craft's safety policy can refuse it; the model reads the reason.
+- Before a tool call, Craft's safety policy can refuse it, and the model reads the reason;
+  where the host lets a hook hand the call to you, a rule that asks first does that instead.
 - After a tool call, routing hints and other context are added to the result the model reads.
 - At a session's first prompt, and at each prompt, Craft's session and routing context become
   instructions entries of that session. A subagent's session gets the delegated work's

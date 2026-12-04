@@ -36,6 +36,7 @@
           "name": "PreToolUse",
           "context": true,
           "deny": true,
+          "ask": true,
           "event": "before-tool",
           "tool": "any",
           "handler": "deliver"
@@ -397,6 +398,7 @@
           "name": "PreToolUse",
           "context": true,
           "deny": true,
+          "ask": true,
           "event": "before-tool",
           "tool": "any",
           "handler": "observe"
@@ -679,6 +681,7 @@
           "name": "PreToolUse",
           "context": true,
           "deny": true,
+          "ask": true,
           "event": "before-tool",
           "tool": "shell",
           "handler": "review-read-only"
@@ -711,6 +714,7 @@
           "name": "PreToolUse",
           "context": true,
           "deny": true,
+          "ask": true,
           "event": "before-tool",
           "tool": "any",
           "handler": "observe"
@@ -1017,6 +1021,7 @@
           "name": "PreToolUse",
           "context": true,
           "deny": true,
+          "ask": true,
           "event": "before-tool",
           "tool": "any",
           "handler": "observe"

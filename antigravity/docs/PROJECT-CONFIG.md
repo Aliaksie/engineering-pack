@@ -204,13 +204,20 @@ object. Review session safety.
 
 ## `safety`
 
-object. Rules that refuse destructive shell commands, commands that reach outside the project and reads of files that commonly hold secrets, on hosts where a hook can refuse a tool call; Claude Code asks the user about a secret read instead. A rule only refuses: nothing here approves a tool call, and the host's own prompts, sandbox and deny rules keep applying. A guardrail, not a security boundary; `craft settings` lists the rules in force.
+object. Rules that forbid a tool call, ask the user first or allow it: destructive shell commands, commands that reach outside the project, reads of files that commonly hold secrets and the project's own commands. `ask` hands the call to the user where the host lets a hook do so (Claude Code, Antigravity, Copilot CLI) and refuses it elsewhere. Nothing here approves a tool call: `allow` only passes it to the host's own prompts, sandbox and deny rules. A guardrail, not a security boundary; `craft settings` lists the rules in force with their outcome.
 
 | Field | Type | Default | Description |
 |---|---|---|---|
 | `safety.enabled` | boolean | `true` | Whether the policy is on. Set `false` to turn it off: no command is refused. |
 | `safety.disables` | array of `delete-outside-project`, `delete-project-root`, `force-push`, `delete-remote-branch`, `discard-changes`, `system-administration`, `read-secret-file` | `[]` | Built-in rules to leave out. |
-| `safety.deny` | array of objects | `[]` | The project's own rules: a command whose leading words match is refused. |
+| `safety.outcomes` | map | `{}` | The outcome of a built-in rule, replacing its default: `force-push`, `delete-remote-branch` and `read-secret-file` ask, the others forbid. `allow` judges nothing, as `disables` does. |
+| `safety.rules` | array of objects | `[]` | The project's own rules: a command whose leading words match gets the rule's outcome. A built-in rule that forbids the command stands; otherwise the project's rules are judged before the built-in ones, the most specific match wins, the stricter on a tie, so an `allow` rule passes a command a broader rule or a built-in rule that asks would stop. Entries merge by `id` across layers. |
+| `safety.rules[].id` | string |  | Stable handle named in the decision. |
+| `safety.rules[].command` | array of string |  | Leading words of the command, such as `terraform`, `destroy`. The executable matches by name with or without a path; variable assignments and wrappers such as `env` before it are skipped. |
+| `safety.rules[].outcome` | `allow`, `ask`, `forbid` | `forbid` | `forbid` refuses the call, `ask` hands it to the user where the host can and refuses it elsewhere, `allow` passes it to the host's own permissions. |
+| `safety.rules[].reason` | string |  | What the rule covers, shown with its decision. |
+| `safety.rules[].disabled` | boolean | `false` | With only `id`: remove the rule of this id that the organization or user layer declares. |
+| `safety.deny` | array of objects | `[]` | The project's own rules that forbid: a command whose leading words match is refused, as a `rules` entry with outcome `forbid`. |
 | `safety.deny[].id` | string |  | Stable handle named in the refusal. |
 | `safety.deny[].command` | array of string |  | Leading words of the command, such as `terraform`, `destroy`. The executable matches by name with or without a path; variable assignments and wrappers such as `env` before it are skipped. |
 | `safety.deny[].reason` | string |  | What the rule refuses, shown with the refusal. |

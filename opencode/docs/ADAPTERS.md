@@ -48,12 +48,12 @@ any host.
 
 | Target | Before-tool policy | Compaction / recovery |
 |---|---|---|
-| Claude Code | PreToolUse JSON denial; exit 2 only when the runtime cannot start | PreCompact snapshot; SessionStart compact delivers the task resume |
+| Claude Code | PreToolUse JSON denial or `permissionDecision: ask`; exit 2 only when the runtime cannot start | PreCompact snapshot; SessionStart compact delivers the task resume |
 | Codex | PreToolUse JSON denial | PreCompact snapshot; SessionStart compact delivers the task resume |
 | Cursor | preToolUse permission response | preCompact is observational; task resume at the next tool result |
-| Copilot | preToolUse denial; no output otherwise | preCompact is a notification; task resume at the next prompt |
+| Copilot | preToolUse denial or `permissionDecision: ask` (autopilot refuses an ask); no output otherwise | preCompact is a notification; task resume at the next prompt |
 | Gemini CLI | BeforeTool denial | PreCompress is advisory; task resume at the next prompt |
-| Antigravity | PreToolUse `decision: deny`, `force_ask` for a secret read; no output otherwise | No compaction event; task resume at the next prompt |
+| Antigravity | PreToolUse `decision: deny`, `force_ask` for an ask rule (it ignores an earlier always-allow); no output otherwise | No compaction event; task resume at the next prompt |
 | AGENTS | Not installed | Explicit checkpoint CLI only |
 
 Checked against the [Claude](https://code.claude.com/docs/en/hooks),
@@ -62,8 +62,11 @@ Checked against the [Claude](https://code.claude.com/docs/en/hooks),
 [Gemini](https://geminicli.com/docs/hooks/reference/) references on 2026-10-16; Cursor and
 Copilot again on 2026-11-05.
 
-Craft's before-tool hooks only deny. Where a call is not denied, Copilot, Claude, Codex,
-Gemini and Antigravity get no decision, so the user's own approvals apply. Antigravity refuses a
+Craft's before-tool hooks deny, and ask where the host can hand a call to the user: Claude,
+Copilot and Antigravity. Codex treats an ask answer as a failed hook and runs the call, Gemini
+ignores ask in BeforeTool and Cursor does not enforce it from hooks, so a rule that asks
+refuses there with a reason saying so. Where a call is neither denied nor asked, Copilot,
+Claude, Codex, Gemini and Antigravity get no decision, so the user's own approvals apply. Antigravity refuses a
 call whose hook answers `{}` and ignores a hook's exit status, so Craft answers nothing there
 and denies only with JSON, including when the runtime cannot start. Its prompt hook runs before
 every model call; Craft answers only the first of each prompt, so routing context is added

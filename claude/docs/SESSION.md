@@ -732,7 +732,7 @@ a baseline file that sets it is refused. `formatVersion` is optional there.
 ```
 
 One merge rule: a later layer wins field by field. Objects merge key by key, a list is
-replaced whole, and the two lists of entries with an `id` (`standards`, `safety.deny`) merge by
+replaced whole, and the lists of entries with an `id` (`standards`, `safety.rules`, `safety.deny`, `safety.secretFiles`) merge by
 id: an entry replaces the one with its id, a new id is added, and `{ "id": "licenses",
 "disabled": true }` removes an inherited one. A baseline layer's `execution.profiles` add to the
 bundled profiles; only the project's own set replaces them.
