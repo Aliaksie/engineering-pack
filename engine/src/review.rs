@@ -145,7 +145,9 @@ fn field_option(argument: &str) -> bool {
     short.is_some_and(|rest| rest.chars().next().is_none_or(|c| !line_terminator(c)))
 }
 
-fn api_writes(args: &[String]) -> bool {
+/// Whether a `gh api` or `glab api` call writes: a mutating method, fields with no method
+/// outside GraphQL, or a named GraphQL mutation.
+pub(crate) fn api_writes(args: &[String]) -> bool {
     let mut methods = Vec::new();
     for (index, argument) in args.iter().enumerate() {
         if argument == "-X" || argument == "--method" {

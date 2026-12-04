@@ -139,7 +139,7 @@ fn craft_settings_lists_the_rules_in_force() {
         .iter()
         .filter_map(|rule| rule["id"].as_str())
         .collect();
-    assert_eq!(ids.len(), 8);
+    assert_eq!(ids.len(), craft_engine::safety::RULES.len() + 1);
     assert_eq!(ids.last(), Some(&"infra-destroy"));
 }
 

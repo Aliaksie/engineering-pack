@@ -331,6 +331,9 @@ fn the_listing_shows_rules_in_force_with_their_source() {
             ("force-push", "craft"),
             ("delete-remote-branch", "craft"),
             ("discard-changes", "craft"),
+            ("publish-release", "craft"),
+            ("deploy-environment", "craft"),
+            ("post-to-code-host", "craft"),
             ("read-secret-file", "craft"),
             ("no-publish", "project"),
         ]
@@ -887,4 +890,145 @@ fn an_unexpanded_delete_target_is_named_in_the_question() {
         decision["ask"].as_str().unwrap().contains("$SCRATCH/x"),
         "{decision}"
     );
+}
+
+#[test]
+fn commands_that_publish_deploy_or_post_ask_first_by_default() {
+    let on = on();
+    for (command, rule) in [
+        ("npm publish", "publish-release"),
+        ("pnpm -r publish --access public", "publish-release"),
+        ("yarn npm publish", "publish-release"),
+        ("cargo publish -p craft-engine", "publish-release"),
+        ("twine upload dist/*", "publish-release"),
+        ("uv publish", "publish-release"),
+        ("docker push ghcr.io/acme/app:1.2", "publish-release"),
+        (
+            "docker buildx build --push -t acme/app .",
+            "publish-release",
+        ),
+        (
+            "./gradlew :lib:publishAllPublicationsToCentralRepository",
+            "publish-release",
+        ),
+        ("mvn clean deploy", "publish-release"),
+        ("gh release create v1.0.0 --notes x", "publish-release"),
+        ("npx @changesets/cli publish", "publish-release"),
+        ("goreleaser release --clean", "publish-release"),
+        ("terraform apply -auto-approve", "deploy-environment"),
+        ("terragrunt run-all destroy", "deploy-environment"),
+        ("kubectl -n prod apply -f deploy.yaml", "deploy-environment"),
+        (
+            "kubectl rollout restart deployment/api",
+            "deploy-environment",
+        ),
+        ("helm upgrade --install api ./chart", "deploy-environment"),
+        ("npx wrangler@3 deploy", "deploy-environment"),
+        ("pnpm dlx vercel --prod", "deploy-environment"),
+        ("vercel", "deploy-environment"),
+        ("npx netlify-cli deploy --prod", "deploy-environment"),
+        ("firebase deploy --only hosting", "deploy-environment"),
+        (
+            "gcloud --project shop run deploy api --image x",
+            "deploy-environment",
+        ),
+        (
+            "aws --region eu-west-1 cloudformation deploy --stack-name s",
+            "deploy-environment",
+        ),
+        ("fly deploy", "deploy-environment"),
+        ("gh pr create --fill", "post-to-code-host"),
+        ("gh pr merge 12 --squash", "post-to-code-host"),
+        ("gh issue comment 7 --body done", "post-to-code-host"),
+        ("gh -R acme/shop pr comment 3 -b x", "post-to-code-host"),
+        ("gh workflow run release.yml", "post-to-code-host"),
+        (
+            "gh api repos/acme/shop/issues -f title=x",
+            "post-to-code-host",
+        ),
+        (
+            "gh api -X PATCH repos/acme/shop/pulls/1",
+            "post-to-code-host",
+        ),
+        (
+            "gh api --method=DELETE repos/acme/shop/git/refs/tags/v1",
+            "post-to-code-host",
+        ),
+        (
+            "gh api graphql -f query='mutation { addStar }'",
+            "post-to-code-host",
+        ),
+        ("glab mr create --fill", "post-to-code-host"),
+        ("npm test && gh pr create --fill", "post-to-code-host"),
+        ("ls | xargs -n1 gh issue close", "post-to-code-host"),
+    ] {
+        assert_eq!(
+            outcome_of(&on, command),
+            ("ask".into(), Some(rule.into())),
+            "{command}"
+        );
+    }
+}
+
+#[test]
+fn reads_dry_runs_and_local_builds_send_nothing_out() {
+    for command in [
+        "npm publish --dry-run",
+        "cargo publish --dry-run",
+        "npm install",
+        "npm run build",
+        "npm pack",
+        "cargo build --release",
+        "docker build -t app .",
+        "docker pull node:22",
+        "./gradlew publishToMavenLocal",
+        "./gradlew build",
+        "mvn verify",
+        "goreleaser release --snapshot --clean",
+        "terraform plan",
+        "terraform init",
+        "kubectl get deploy -n prod",
+        "kubectl -n prod describe pod api",
+        "kubectl apply --dry-run=client -f x.yaml",
+        "helm template ./chart",
+        "helm upgrade api ./chart --dry-run",
+        "vercel --version",
+        "vercel env pull",
+        "npx wrangler dev",
+        "netlify status",
+        "gcloud run services list",
+        "aws cloudformation describe-stacks",
+        "gh pr view 12",
+        "gh pr list --state open",
+        "gh pr checkout 12",
+        "gh issue view 7 --json body",
+        "gh release view v1",
+        "gh run view 99 --log-failed",
+        "gh api repos/acme/shop/pulls",
+        "gh api -X GET search/issues -f q=x",
+        "gh api graphql -f query='query { viewer { login } }'",
+        "glab mr view 3",
+        "git push origin topic",
+    ] {
+        assert_eq!(refused(command), None, "{command}");
+    }
+}
+
+#[test]
+fn a_project_can_allow_or_forbid_what_is_published_deployed_or_posted() {
+    let settings = json!({"safety": {"enabled": true,
+        "outcomes": {"post-to-code-host": "allow", "deploy-environment": "forbid"},
+        "rules": [{"id": "release-dry", "command": ["npm", "publish"], "outcome": "allow"}]}});
+    assert_eq!(outcome_of(&settings, "gh pr create --fill").0, "allow");
+    assert_eq!(
+        outcome_of(&settings, "terraform apply"),
+        ("forbid".into(), Some("deploy-environment".into()))
+    );
+    assert_eq!(outcome_of(&settings, "npm publish").0, "allow");
+    assert_eq!(
+        outcome_of(&settings, "cargo publish"),
+        ("ask".into(), Some("publish-release".into()))
+    );
+    let left_out = json!({"safety": {"enabled": true, "disables": ["publish-release"]}});
+    assert_eq!(outcome_of(&left_out, "npm publish").0, "allow");
 }

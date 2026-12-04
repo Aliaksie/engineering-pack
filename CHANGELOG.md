@@ -12,6 +12,14 @@
   built-in would stop. The strictest outcome applies to every command of a compound script,
   so approving a question never runs a forbidden command with it. `craft settings` shows each rule's outcome.
   See [safety policy](docs/SECURITY.md#safety-policy).
+- Three built-in safety rules ask before a command reaches other people: `publish-release`
+  (package, image and release publishing such as `npm publish`, `cargo publish`, `docker push`,
+  `gh release create`), `deploy-environment` (`terraform apply`, `kubectl apply`,
+  `helm upgrade`, cloud and hosting CLI deploys) and `post-to-code-host` (creating, merging or
+  commenting on pull requests and issues, writing `gh`/`glab api` calls). Dry runs and reads
+  pass, and `npx`, `bunx`, `pnpm dlx` and `npm exec` are seen through. On Codex, Gemini CLI and
+  Cursor these commands are now refused with a reason until the project sets the rule's
+  outcome to `allow` in `safety.outcomes` or allows a narrower command in `safety.rules`.
 - A search run while Craft is still indexing a project, such as right after the first session
   starts on it, is now told once that the index is not ready yet instead of getting no answer
   and no reason; later searches are answered once indexing completes. A lookup that finds the
