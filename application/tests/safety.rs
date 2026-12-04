@@ -573,14 +573,14 @@ fn a_rule_that_asks_goes_to_the_user_where_the_host_can_ask_and_is_refused_elsew
         assert!(asked.starts_with("ask "), "{host}: {asked}");
         assert!(asked.contains("force-push"), "{asked}");
     }
-    let secret = call(
+    let view = call(
         "copilot",
         "craft-engineering",
         repo.path(),
         "view",
         json!({"path": ".env"}),
     );
-    assert!(secret.starts_with("ask "), "{secret}");
+    assert!(view.starts_with("ask "), "{view}");
     for host in ["codex", "gemini", "cursor"] {
         let refused = shell(host, repo.path(), "git push --force origin main");
         assert!(refused.starts_with("deny "), "{host}: {refused}");
@@ -593,7 +593,8 @@ fn the_project_sets_outcomes_and_rules_of_its_own() {
     let project = r#"{"formatVersion":1,"safety":{"enabled":true,
         "outcomes":{"force-push":"forbid"},
         "rules":[{"id":"infra-apply","command":["terraform","apply"],"outcome":"ask"},
-                 {"id":"scratch","command":["git","reset","--hard","origin/scratch"],"outcome":"allow"}]}}"#;
+                 {"id":"scratch","command":["git","push","origin","--delete","scratch"],"outcome":"allow"},
+                 {"id":"reset","command":["git","reset"],"outcome":"allow"}]}}"#;
     let repo = Repo::new("safety-outcomes", &[(".craft/project.json", project)]);
     let forced = shell("claude", repo.path(), "git push --force origin main");
     assert!(forced.starts_with("deny "), "{forced}");
@@ -606,6 +607,14 @@ fn the_project_sets_outcomes_and_rules_of_its_own() {
     );
     assert!(apply.starts_with("ask "), "{apply}");
     assert!(apply.contains("infra-apply"), "{apply}");
-    let reset = shell("claude", repo.path(), "git reset --hard origin/scratch");
-    assert!(!reset.starts_with("deny"), "{reset}");
+    // An allow rule passes a call a built-in rule asks about...
+    let scratch = shell("claude", repo.path(), "git push origin --delete scratch");
+    assert!(
+        !scratch.starts_with("deny") && !scratch.contains(r#""ask""#),
+        "{scratch}"
+    );
+    // ...but never one a built-in rule forbids.
+    let reset = shell("claude", repo.path(), "git reset --hard origin/main");
+    assert!(reset.starts_with("deny "), "{reset}");
+    assert!(reset.contains("discard-changes"), "{reset}");
 }
