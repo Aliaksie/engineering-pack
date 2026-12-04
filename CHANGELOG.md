@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- `craft doctor` lists, per installed host, the shell commands the host's own settings forbid
+  or ask about, from Claude Code permission rules, Codex `.rules` files and Gemini CLI policy
+  files, each beside the outcome Craft gives the same command. It also names the host's allow
+  rules for a command Craft still stops, such as a Codex approval of `gh pr create` that the
+  `post-to-code-host` rule asks about, and says where it could not look: Copilot CLI's
+  command-line rules, Cursor and managed settings.
 - Safety rules now have an outcome, `allow`, `ask` or `forbid`. `safety.rules` adds a project
   rule with one (`forbid` when it names none) and `safety.outcomes` changes a built-in rule's;
   `safety.deny` still always forbids. Forced pushes, deleting a remote branch and reading secret

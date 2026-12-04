@@ -547,3 +547,60 @@ fn doctor_distinguishes_cross_host_visibility_and_starts_with_the_invoking_host(
         }
     }
 }
+
+#[test]
+fn doctor_lists_the_hosts_own_command_rules_beside_crafts_outcome() {
+    let repo = Repo::new("doctor-host-rules", &[("README.md", "x\n")]);
+    let homes = homes(&repo);
+    fs::create_dir_all(Path::new(repo.path()).join(".claude")).unwrap();
+    fs::write(
+        Path::new(repo.path()).join(".claude/settings.local.json"),
+        json!({"enabledPlugins": {"craft-delivery@mp": true}, "permissions": {
+            "deny": ["Bash(git push --force:*)", "Read(./.env)"],
+            "allow": ["Bash(gh pr create *)", "Bash(npm test)"],
+        }})
+        .to_string(),
+    )
+    .unwrap();
+    fs::create_dir_all(homes.codex.join("rules")).unwrap();
+    fs::write(
+        homes.codex.join("rules/default.rules"),
+        "prefix_rule(pattern = [\"npm\", \"publish\"], decision = \"forbidden\")\n",
+    )
+    .unwrap();
+    let before = tree(&homes.codex);
+
+    let (code, report) = doctor(&repo, &homes);
+    assert_eq!(code, 0, "{report}");
+    let named = |name: &str| {
+        report["configuration"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|c| c["check"] == name)
+            .cloned()
+            .unwrap_or_else(|| panic!("{name}: {report}"))
+    };
+    let claude = named("host-rules");
+    assert_eq!(claude["status"], "ok", "{claude}");
+    let detail = claude["detail"].as_str().unwrap();
+    assert!(
+        detail.contains("forbid `git push --force:*` (local): Craft: ask (force-push)"),
+        "{detail}"
+    );
+    assert!(
+        detail.contains("allow `gh pr create *` (local): Craft: ask (post-to-code-host)"),
+        "an allow Craft still stops is named: {detail}"
+    );
+    assert!(detail.contains("2 allow rules, 1 of them"), "{detail}");
+    let codex = named("host-rules-codex");
+    assert_eq!(codex["status"], "ok", "{codex}");
+    assert!(
+        codex["detail"]
+            .as_str()
+            .unwrap()
+            .contains("forbid `npm publish` (user default.rules): Craft: ask (publish-release)"),
+        "{codex}"
+    );
+    assert_eq!(tree(&homes.codex), before, "doctor writes nothing");
+}

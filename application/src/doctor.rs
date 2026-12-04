@@ -122,6 +122,83 @@ fn status_line(root: &Path) -> Value {
     out
 }
 
+/// Each host's own shell-command rules, `{claude|codex|gemini: {rules, notLoaded, unread}}`, every
+/// rule beside the decision Craft's policy gives the command it names. A file's text is only
+/// parsed here; the report keeps the rules, not the files.
+fn command_rules(root: &Path, claude: &Value, codex_trusted: bool) -> Value {
+    use craft_engine::doctor::host_rules;
+    let settings = crate::project::settings(root, None).ok();
+    let roots = [root.to_string_lossy().into_owned()];
+    let place = craft_engine::safety::Place {
+        roots: &roots,
+        cwd: &roots[0],
+        temp: &[],
+    };
+    let beside = |mut rule: Value, source: &str| {
+        rule["source"] = json!(source);
+        rule["craft"] = match (rule["probe"].as_str(), settings.as_ref()) {
+            (Some(probe), Some(settings)) => {
+                craft_engine::safety::decision(settings, &place, probe)
+            }
+            _ => Value::Null,
+        };
+        if let Some(craft) = rule["craft"].as_object_mut() {
+            craft.retain(|key, _| matches!(key.as_str(), "decision" | "outcome" | "rule"));
+        }
+        rule
+    };
+    let mut found = json!({
+        "claude": {"rules": [], "notLoaded": [], "unread": []},
+        "codex": {"rules": [], "notLoaded": [], "unread": []},
+        "gemini": {"rules": [], "notLoaded": [], "unread": []},
+    });
+    for layer in claude["settings"].as_array().into_iter().flatten() {
+        let name = layer["layer"].as_str().unwrap_or("?");
+        for outcome in ["deny", "ask", "allow"] {
+            for entry in layer[outcome].as_array().into_iter().flatten() {
+                if let Some(rule) = entry.as_str().and_then(|e| host_rules::claude(e, outcome)) {
+                    add(&mut found, "claude", "rules", beside(rule, name));
+                }
+            }
+        }
+    }
+    for file in host_install::command_rule_files(root, codex_trusted) {
+        let host = file["host"].as_str().unwrap_or_default().to_owned();
+        let path = file["path"].as_str().unwrap_or("?");
+        if file["loaded"] != true {
+            add(&mut found, &host, "notLoaded", json!(path));
+            continue;
+        }
+        let Some(text) = file["text"].as_str() else {
+            add(&mut found, &host, "unread", json!(path));
+            continue;
+        };
+        // `user default.rules`: the layer and the file, the full path stays in `--json` sources.
+        let source = format!(
+            "{} {}",
+            file["layer"].as_str().unwrap_or("?"),
+            Path::new(path)
+                .file_name()
+                .map_or(path.into(), |n| n.to_string_lossy()),
+        );
+        let rules = match host.as_str() {
+            "codex" => host_rules::codex(text),
+            _ => host_rules::gemini(text),
+        };
+        for rule in rules {
+            add(&mut found, &host, "rules", beside(rule, &source));
+        }
+    }
+    found
+}
+
+/// Appends `value` to `found[host][list]`.
+fn add(found: &mut Value, host: &str, list: &str, value: Value) {
+    if let Some(entries) = found[host][list].as_array_mut() {
+        entries.push(value);
+    }
+}
+
 /// The doctor report for the project at `root`. With `deny_secret_files`, the consumer's
 /// consent, Claude's secret-file deny rules are merged into `.claude/settings.local.json`
 /// first, so the report reads the settings as written.
@@ -175,6 +252,7 @@ pub fn run(root: &Path, deny_secret_files: bool, host: Option<&str>) -> Result<V
     let mut claude = host_install::claude(&root);
     claude["statusLine"] = status_line(&root);
     claude["windows"] = json!(cfg!(windows));
+    let host_rules = command_rules(&root, &claude, codex["trust"] == "trusted");
     let facts = json!({
         "currentHost": host.map(str::to_owned).or_else(invoking_host),
         "configuration": configuration,
@@ -184,6 +262,7 @@ pub fn run(root: &Path, deny_secret_files: bool, host: Option<&str>) -> Result<V
         "claude": claude,
         "codex": codex,
         "overlays": overlays,
+        "hostRules": host_rules,
     });
     let mut report = craft_engine::doctor::report(&facts);
     if let Some(written) = written {

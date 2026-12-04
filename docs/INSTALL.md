@@ -449,6 +449,10 @@ for the project whether each host would run Craft, from files only:
   requirements are not inspected. With a Cursor overlay, whether the project's
   `.cursorignore` takes `.env` files back out of what Cursor ignores by default; user-level
   ignore settings are not inspected.
+- with the safety policy on, per installed host, the shell-command rules the host's own
+  settings, rules or policy files hold beside the outcome Craft gives each command: what the
+  host forbids or asks about, and its allow rules for commands Craft still stops (see
+  [safety policy](SECURITY.md#safety-policy));
 
 The invoking host is listed first when identified by `CLAUDECODE` or `CODEX_THREAD_ID`.
 Use `--host <host>` to select it explicitly, including when both markers are inherited;
