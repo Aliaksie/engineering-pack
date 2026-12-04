@@ -58,7 +58,7 @@
     "hook.scope-standards": "e988f59196835a94d613948d0ad506cc98aef759ffc688e4fd1f85bcd838ba7b"
   },
   "compiler": "rustc 1.99.1 (58cf8f9c3 2026-10-13)",
-  "sourceRevision": "4eb18deb99176ddc9977b2f103761b3aa5340604",
+  "sourceRevision": "434597ca81e3fbbb71a262da806f3a73e8a09083",
   "sourceDirty": false,
   "cargoLockSha256": "59cb940e7f3d023860286da8daaa32b54aa4d25f3bab8c4e428872933cb2b2ad",
   "files": [
@@ -74,13 +74,13 @@
     },
     {
       "path": "native-bin/craft",
-      "bytes": 31125112,
-      "sha256": "8a53536415ad815049e0168476a96b37629fa29afaffbaf32748dc35212c69eb"
+      "bytes": 31135608,
+      "sha256": "8fbea6c7a471cfca83a27a8fe79e92b858374ba94d364cf0cb1a72a8e7b36250"
     },
     {
       "path": "native-bin/runtime.json",
       "bytes": 263,
-      "sha256": "9f616aaf390fd2efa633cc01ad787bdbfa5c9c4ef9289ed7a65898bdc908dc1e"
+      "sha256": "84ffdbab41a61ae93f1a08ed47aebd858553df18fe507e76238b6061c1038185"
     },
     {
       "path": "notices/aho-corasick-1.1.5/COPYING",

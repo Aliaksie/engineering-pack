@@ -631,6 +631,9 @@
               "force-push",
               "delete-remote-branch",
               "discard-changes",
+              "publish-release",
+              "deploy-environment",
+              "post-to-code-host",
               "system-administration",
               "read-secret-file"
             ]
@@ -639,7 +642,7 @@
         "outcomes": {
           "type": "object",
           "default": {},
-          "description": "The outcome of a built-in rule, replacing its default: `force-push`, `delete-remote-branch` and `read-secret-file` ask, the others forbid. `allow` judges nothing, as `disables` does.",
+          "description": "The outcome of a built-in rule, replacing its default: `force-push`, `delete-remote-branch`, `publish-release`, `deploy-environment`, `post-to-code-host` and `read-secret-file` ask, the others forbid. `allow` judges nothing, as `disables` does.",
           "propertyNames": {
             "enum": [
               "delete-outside-project",
@@ -647,6 +650,9 @@
               "force-push",
               "delete-remote-branch",
               "discard-changes",
+              "publish-release",
+              "deploy-environment",
+              "post-to-code-host",
               "system-administration",
               "read-secret-file"
             ]

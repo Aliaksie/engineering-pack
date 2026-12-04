@@ -209,8 +209,8 @@ object. Rules that forbid a tool call, ask the user first or allow it: destructi
 | Field | Type | Default | Description |
 |---|---|---|---|
 | `safety.enabled` | boolean | `true` | Whether the policy is on. Set `false` to turn it off: no command is refused. |
-| `safety.disables` | array of `delete-outside-project`, `delete-project-root`, `force-push`, `delete-remote-branch`, `discard-changes`, `system-administration`, `read-secret-file` | `[]` | Built-in rules to leave out. |
-| `safety.outcomes` | map | `{}` | The outcome of a built-in rule, replacing its default: `force-push`, `delete-remote-branch` and `read-secret-file` ask, the others forbid. `allow` judges nothing, as `disables` does. |
+| `safety.disables` | array of `delete-outside-project`, `delete-project-root`, `force-push`, `delete-remote-branch`, `discard-changes`, `publish-release`, `deploy-environment`, `post-to-code-host`, `system-administration`, `read-secret-file` | `[]` | Built-in rules to leave out. |
+| `safety.outcomes` | map | `{}` | The outcome of a built-in rule, replacing its default: `force-push`, `delete-remote-branch`, `publish-release`, `deploy-environment`, `post-to-code-host` and `read-secret-file` ask, the others forbid. `allow` judges nothing, as `disables` does. |
 | `safety.rules` | array of objects | `[]` | The project's own rules: a command whose leading words match gets the rule's outcome. A built-in rule that forbids the command stands; otherwise the project's rules are judged before the built-in ones, the most specific match wins, the stricter on a tie, so an `allow` rule passes a command a broader rule or a built-in rule that asks would stop. Entries merge by `id` across layers. |
 | `safety.rules[].id` | string |  | Stable handle named in the decision. |
 | `safety.rules[].command` | array of string |  | Leading words of the command, such as `terraform`, `destroy`. The executable matches by name with or without a path; variable assignments and wrappers such as `env` before it are skipped. |
