@@ -50,6 +50,30 @@ const OBSERVED: [&str; 5] = [
     include_str!("../../../tests/fixtures/hosts/opencode-observed.json"),
 ];
 
+/// The delivery hook `craft hook <host> <lifecycle>` runs: it receives every fact.
+fn delivery_hook(host: &str, lifecycle: &str) -> Hook {
+    let args = [
+        host,
+        lifecycle,
+        "--package",
+        "craft-delivery",
+        "--handler",
+        "deliver",
+    ];
+    arguments(&args.map(String::from)).unwrap()
+}
+
+/// The facts `craft hook` hands the delivery handler for a payload a host wrote to its stdin.
+fn delivered_facts(host: &str, lifecycle: &str, payload: &Value) -> Value {
+    let hook = delivery_hook(host, lifecycle);
+    let text = serde_json::to_string(payload).unwrap();
+    let (payload, status, error) = read_payload(&mut text.as_bytes());
+    assert_eq!((status, error), ("complete", None), "{host} {lifecycle}");
+    let payload = host_payload(host, payload);
+    assert!(!repeated_invocation(&hook, &payload), "{host} {lifecycle}");
+    hook_facts(&hook, &payload, status)
+}
+
 /// Every observed payload, read as `craft hook` reads it, gives the facts recorded beside it:
 /// the tool, its file or files, a shell call's command, the prompt, the session, a test run's
 /// result and a continued stop. A fact the case leaves out must be absent or empty.
@@ -63,26 +87,49 @@ fn observed_host_payloads_give_their_recorded_facts() {
         for case in cases {
             let id = format!("{host} {}", case["id"].as_str().unwrap());
             let lifecycle = case["lifecycle"].as_str().unwrap();
-            let payload = host_payload(host, case["payload"].clone());
-            let mut event = normalize(&payload, host, lifecycle);
-            let command = event["command"].as_str().unwrap_or_default().to_owned();
-            if let Some(verdict) = test_run(&payload, host, lifecycle, &command) {
-                event["testRun"] = verdict["result"].clone();
-            }
+            let facts = delivered_facts(host, lifecycle, &case["payload"]);
             let expect = &case["expect"];
-            assert_eq!(event["tool"], expect["tool"], "{id}");
-            assert_eq!(event["session"], expect["session"], "{id} session");
-            assert_eq!(event["cwd"], "/work/shop", "{id} cwd");
-            // Only a shell call's command is read; a patch edit carries its patch there.
-            if expect["tool"] == "shell" {
-                assert_eq!(event["command"], expect["command"], "{id} command");
-            }
+            assert_eq!(facts["tool"], expect["tool"], "{id}");
+            assert_eq!(facts["session"], expect["session"], "{id} session");
+            assert_eq!(facts["cwd"], "/work/shop", "{id} cwd");
+            let file = expect.get("file").cloned().unwrap_or(Value::Null);
+            assert_eq!(facts["file"], file, "{id} file");
             let prompt = expect.get("prompt").cloned().unwrap_or(json!(""));
-            assert_eq!(event["prompt"], prompt, "{id} prompt");
-            for key in ["file", "files", "testRun", "stopActive"] {
-                assert_eq!(event.get(key), expect.get(key), "{id} {key}");
+            assert_eq!(facts["prompt"], prompt, "{id} prompt");
+            // A command reaches the handler for a shell call only, never a patch edit's text.
+            for key in ["files", "command", "stopActive"] {
+                assert_eq!(facts.get(key), expect.get(key), "{id} {key}");
             }
+            // The handler takes the whole verdict; the case records its result.
+            let run = facts.get("testRun").map(|run| {
+                assert!(run.is_object(), "{id} testRun");
+                &run["result"]
+            });
+            assert_eq!(run, expect.get("testRun"), "{id} testRun");
         }
+    }
+}
+
+/// A turn end the host is already continuing for a hook reaches the handler as `stopActive`;
+/// no recorded session continued one, so each host's own field is given here.
+#[test]
+fn a_continued_turn_end_reaches_the_handler_on_every_host() {
+    for (host, field, value) in [
+        ("claude", "stop_hook_active", json!(true)),
+        ("codex", "stop_hook_active", json!(true)),
+        ("copilot", "stop_hook_active", json!(true)),
+        ("gemini", "stop_hook_active", json!(true)),
+        ("antigravity", "continuationActive", json!(true)),
+        ("cursor", "loop_count", json!(1)),
+        ("opencode", "continued", json!(true)),
+    ] {
+        let mut payload = json!({"cwd": "/work/shop", "sessionID": "S", "session_id": "S"});
+        payload[field] = value;
+        let facts = delivered_facts(host, "turn-end", &payload);
+        assert_eq!(facts["stopActive"], true, "{host}");
+        payload.as_object_mut().unwrap().remove(field);
+        let facts = delivered_facts(host, "turn-end", &payload);
+        assert!(facts.get("stopActive").is_none(), "{host}");
     }
 }
 

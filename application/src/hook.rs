@@ -455,24 +455,24 @@ fn normalized(payload: &Value, host: &str, lifecycle: &str) -> (Value, Value) {
     let mut unjudged = Value::Null;
     // Antigravity nests the call as `toolCall: {name, args}` with capitalized argument names.
     let call = &payload["toolCall"];
+    let name = first(payload, &["tool_name", "toolName"])
+        .or_else(|| call.get("name"))
+        .map_or_else(String::new, js_string);
     let mut input = first(payload, &["tool_input", "toolArgs"])
         .or_else(|| call.get("args"))
         .cloned()
         .unwrap_or(json!({}));
-    // Copilot passes JSON arguments as text, and an `apply_patch` call's patch as the bare text.
+    // Copilot passes JSON arguments as text, and an edit's patch (`apply_patch`) as bare text.
     if let Value::String(text) = &input {
         input = serde_json::from_str(&repair_surrogates(text)).unwrap_or_else(|_| {
-            if patch_files(text).is_empty() {
-                json!({})
-            } else {
+            if tool(&name) == "edit" && !patch_files(text).is_empty() {
                 json!({"command": text})
+            } else {
+                json!({})
             }
         });
     }
     let text = |value: &Value| value.as_str().map(str::to_string);
-    let name = first(payload, &["tool_name", "toolName"])
-        .or_else(|| call.get("name"))
-        .map_or_else(String::new, js_string);
     let cwd = text(&payload["cwd"]).unwrap_or_else(|| {
         std::env::current_dir()
             .map(|dir| dir.to_string_lossy().into_owned())
@@ -1236,47 +1236,17 @@ fn serialize(result: &Value, host: &str, lifecycle: &str) -> Wire {
     }
 }
 
-/// Run one hook event. The export is posted after the wire output is ready.
-pub fn run(args: &[String], input: &mut dyn Read) -> (Wire, Option<Value>) {
-    let hook = match arguments(args) {
-        Ok(hook) => hook,
-        Err(message) => {
-            return (
-                Wire {
-                    stdout: String::new(),
-                    stderr: format!("{message}\n"),
-                    exit_code: 1,
-                },
-                None,
-            );
-        }
-    };
-    let (payload, status, input_error) = read_payload(input);
-    let payload = host_payload(&hook.host, payload);
-    let observational = hook.handler == "observe";
-    let enforcement = hook.shell && hook.lifecycle == "before-tool";
-    // Antigravity runs its prompt hook before every model call of a turn; only the first is
-    // the user's prompt, and context given again would stay in the conversation twice. A
-    // later call gives the model what the delivery hook held at the tool calls before it.
-    if mapping(&hook.host, &hook.lifecycle).is_some_and(|m| m["firstInvocation"] == true)
+/// A later model call of a turn whose host runs the prompt hook before each one (Antigravity):
+/// not the user's prompt.
+fn repeated_invocation(hook: &Hook, payload: &Value) -> bool {
+    mapping(&hook.host, &hook.lifecycle).is_some_and(|m| m["firstInvocation"] == true)
         && payload["invocationNum"].as_u64().is_some_and(|n| n > 0)
-    {
-        let held = (hook.handler == "deliver")
-            .then(|| held_context(&hook.host, &payload))
-            .flatten();
-        let answer = held
-            .and_then(|context| inject_steps(&context, None))
-            .or_else(|| no_opinion(&hook.host, &hook.lifecycle));
-        return (
-            Wire {
-                stdout: answer.map_or_else(String::new, |a| format!("{a}\n")),
-                stderr: String::new(),
-                exit_code: 0,
-            },
-            None,
-        );
-    }
-    let (mut event, named) = normalized(&payload, &hook.host, &hook.lifecycle);
+}
+
+/// The facts the native handler decides on for one host payload: the event read from it,
+/// delivery's test run and plan answers, projected for the handler as `craft hook` passes them.
+fn hook_facts(hook: &Hook, payload: &Value, status: &str) -> Value {
+    let (mut event, named) = normalized(payload, &hook.host, &hook.lifecycle);
     if status != "complete" {
         // Unread input whose tool is unknown may be a shell command: a shell policy judges it.
         if payload
@@ -1299,7 +1269,7 @@ pub fn run(args: &[String], input: &mut dyn Read) -> (Wire, Option<Value>) {
         && event["tool"] == "shell"
         && let Some(verdict) = event["command"]
             .as_str()
-            .and_then(|command| test_run(&payload, &hook.host, &hook.lifecycle, command))
+            .and_then(|command| test_run(payload, &hook.host, &hook.lifecycle, command))
     {
         event["testRun"] = verdict;
     }
@@ -1307,12 +1277,53 @@ pub fn run(args: &[String], input: &mut dyn Read) -> (Wire, Option<Value>) {
     if hook.handler == "deliver"
         && hook.lifecycle == "after-tool"
         && let Some(tool) = host_path(&hook.host, "approval")
-        && first(&payload, &["tool_name", "toolName"]).and_then(Value::as_str) == Some(&tool)
-        && let Some(answers) = answers(&payload)
+        && first(payload, &["tool_name", "toolName"]).and_then(Value::as_str) == Some(&tool)
+        && let Some(answers) = answers(payload)
     {
         event["answers"] = answers;
     }
-    let mut result = host::run(&facts(&hook, &event, &named, status)).unwrap_or_else(|message| {
+    facts(hook, &event, &named, status)
+}
+
+/// Run one hook event. The export is posted after the wire output is ready.
+pub fn run(args: &[String], input: &mut dyn Read) -> (Wire, Option<Value>) {
+    let hook = match arguments(args) {
+        Ok(hook) => hook,
+        Err(message) => {
+            return (
+                Wire {
+                    stdout: String::new(),
+                    stderr: format!("{message}\n"),
+                    exit_code: 1,
+                },
+                None,
+            );
+        }
+    };
+    let (payload, status, input_error) = read_payload(input);
+    let payload = host_payload(&hook.host, payload);
+    let observational = hook.handler == "observe";
+    let enforcement = hook.shell && hook.lifecycle == "before-tool";
+    // Antigravity runs its prompt hook before every model call of a turn; only the first is
+    // the user's prompt, and context given again would stay in the conversation twice. A
+    // later call gives the model what the delivery hook held at the tool calls before it.
+    if repeated_invocation(&hook, &payload) {
+        let held = (hook.handler == "deliver")
+            .then(|| held_context(&hook.host, &payload))
+            .flatten();
+        let answer = held
+            .and_then(|context| inject_steps(&context, None))
+            .or_else(|| no_opinion(&hook.host, &hook.lifecycle));
+        return (
+            Wire {
+                stdout: answer.map_or_else(String::new, |a| format!("{a}\n")),
+                stderr: String::new(),
+                exit_code: 0,
+            },
+            None,
+        );
+    }
+    let mut result = host::run(&hook_facts(&hook, &payload, status)).unwrap_or_else(|message| {
         // Without a runtime decision, shell enforcement still fails closed and delivery says why.
         if enforcement {
             craft_engine::delivery::failure(true, &message)
