@@ -23,6 +23,12 @@ impl Failure {
 }
 
 impl Failure {
+    /// Whether another holder kept a resource past the wait, unlike a failure that only
+    /// shares its reason code, such as a file that already exists.
+    pub fn busy(&self) -> bool {
+        self.kind == Some(ErrorKind::ResourceBusy)
+    }
+
     /// The same failure with `subject` (a file, a layer) named before its message.
     pub fn about(mut self, subject: &str) -> Self {
         self.message = format!("{subject}: {}", self.message);
@@ -91,5 +97,12 @@ mod tests {
             "STATE_BUSY"
         );
         assert_eq!(Failure::from("message").code("FALLBACK"), "FALLBACK");
+    }
+
+    #[test]
+    fn only_a_held_resource_is_busy() {
+        assert!(Failure::from(craft_platform::Error::busy("busy")).busy());
+        assert!(!Failure::from(std::io::Error::from(ErrorKind::AlreadyExists)).busy());
+        assert!(!Failure::from("message").busy());
     }
 }

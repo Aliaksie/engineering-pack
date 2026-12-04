@@ -706,6 +706,7 @@ fn render(context: &Value, host: &str) -> String {
                 craft_engine::delivery::hint_lines(&craft_engine::delivery::shown(context), &skill);
             text::ROUTING.render(&[("hint", &hint)])
         }
+        Some("answer") if data.get("indexing").is_some() => text::INDEXING.text().to_string(),
         Some("answer") => text::ANSWER.render(&[("answer", &data.to_string())]),
         Some("resume") => {
             text::RESUME.render(&[("in-force", in_force), ("records", &data.to_string())])

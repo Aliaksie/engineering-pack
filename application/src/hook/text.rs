@@ -20,6 +20,7 @@ hook_template!(PLANNING, "planning", ["planning"]);
 hook_template!(PLANS, "plans", ["plans"]);
 hook_template!(ROUTING, "routing", ["hint"]);
 hook_template!(ANSWER, "answer", ["answer"]);
+hook_template!(INDEXING, "indexing", []);
 hook_template!(RESUME, "resume", ["in-force", "records"]);
 hook_template!(CHECKPOINT, "checkpoint", ["in-force", "checkpoint"]);
 hook_template!(IN_FORCE, "in-force", []);
@@ -50,6 +51,7 @@ pub fn templates() -> Vec<&'static Template> {
         &PLANS,
         &ROUTING,
         &ANSWER,
+        &INDEXING,
         &RESUME,
         &CHECKPOINT,
         &IN_FORCE,

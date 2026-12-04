@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- A search run while Craft is still indexing a project, such as right after the first session
+  starts on it, is now told once that the index is not ready yet instead of getting no answer
+  and no reason; later searches are answered once indexing completes. A lookup that finds the
+  index held by that indexing now reports `route.reason` `index-busy`.
 - The turn-end review now reviews the session's own commits even when Git did not answer in
   time as the session started. A stop that Git did not answer reports `stopDeferred` in the
   hook decision and leaves its changes to the next stop.
