@@ -798,6 +798,20 @@ fn tool_call(root: &Path, extra: Value, write: impl FnOnce()) {
     lifecycle(root, "after-tool", shell);
 }
 
+/// A turn's end as the host's next stop would see it: a stop that Git gave no answer to says
+/// it was deferred and reviewed nothing, and the next stop reviews the same changes.
+fn turn_end(root: &Path, extra: Value) -> Value {
+    for _ in 1..STOP_ATTEMPTS {
+        let decision = lifecycle(root, "turn-end", extra.clone());
+        if decision["stopDeferred"] != true {
+            return decision;
+        }
+    }
+    lifecycle(root, "turn-end", extra)
+}
+
+const STOP_ATTEMPTS: usize = 5;
+
 fn lifecycle(root: &Path, lifecycle: &str, extra: Value) -> Value {
     let mut input = facts(
         root,
@@ -851,7 +865,7 @@ fn a_turn_that_adds_debt_ends_with_one_summary_said_once() {
     git(&["commit", "-qm", "init"]);
     lifecycle(root, "session-start", json!({}));
     assert!(
-        lifecycle(root, "turn-end", json!({})).get("stop").is_none(),
+        turn_end(root, json!({})).get("stop").is_none(),
         "nothing changed this session"
     );
 
@@ -876,7 +890,7 @@ fn a_turn_that_adds_debt_ends_with_one_summary_said_once() {
             .get("stop")
             .is_none()
     );
-    let decision = lifecycle(root, "turn-end", json!({}));
+    let decision = turn_end(root, json!({}));
     let stop = &decision["stop"];
     let rules: Vec<(&str, &str)> = stop["findings"]
         .as_array()
@@ -904,7 +918,7 @@ fn a_turn_that_adds_debt_ends_with_one_summary_said_once() {
         )
         .unwrap()
     });
-    assert!(lifecycle(root, "turn-end", json!({})).get("stop").is_none());
+    assert!(turn_end(root, json!({})).get("stop").is_none());
 
     // Off when the project says so.
     let config = fs::read_to_string(root.join(".craft/project.json")).unwrap();
@@ -919,7 +933,7 @@ fn a_turn_that_adds_debt_ends_with_one_summary_said_once() {
     tool_call(root, json!({}), || {
         fs::write(&order, "// FIXME: new\n").unwrap()
     });
-    assert!(lifecycle(root, "turn-end", json!({})).get("stop").is_none());
+    assert!(turn_end(root, json!({})).get("stop").is_none());
 }
 
 /// A review item with `when` is listed only when the change holds its condition: a session
@@ -958,7 +972,7 @@ fn a_stop_lists_a_conditional_review_item_only_when_the_change_holds_its_conditi
         assert!(output.status.success(), "{output:?}");
     };
     let listed = || -> Vec<String> {
-        lifecycle(root, "turn-end", json!({}))["stop"]["review"]
+        turn_end(root, json!({}))["stop"]["review"]
             .as_array()
             .into_iter()
             .flatten()
@@ -988,7 +1002,7 @@ fn a_stop_lists_a_conditional_review_item_only_when_the_change_holds_its_conditi
         .unwrap()
     });
     assert!(
-        lifecycle(root, "turn-end", json!({})).get("stop").is_none(),
+        turn_end(root, json!({})).get("stop").is_none(),
         "no item applies"
     );
 
@@ -1060,7 +1074,7 @@ fn a_stop_reviews_files_a_shell_command_wrote_and_work_committed_in_the_turn() {
             .unwrap();
         assert!(output.status.success(), "{output:?}");
     };
-    let stop = || lifecycle(root, "turn-end", json!({}));
+    let stop = || turn_end(root, json!({}));
     // A commit the session's shell tool makes: its hooks see the command before and after.
     let commit = |message: &str| {
         let shell = json!({"tool": "shell", "command": format!("git commit -qm '{message}'")});
@@ -1431,12 +1445,73 @@ fn a_project_below_the_top_of_its_checkout_is_reviewed_from_its_own_root() {
     lifecycle(&root, "before-tool", shell.clone());
     git(&["commit", "-qm", "feat: change"]);
     lifecycle(&root, "after-tool", shell);
-    fs::write(root.join("a.ts"), "// FIXME: mine\nexport const a = 2\n").unwrap();
+    tool_call(&root, json!({}), || {
+        fs::write(root.join("a.ts"), "// FIXME: mine\nexport const a = 2\n").unwrap()
+    });
     fs::write(top.join("other/y.ts"), "// TODO: untracked\n").unwrap();
-    let decision = lifecycle(&root, "turn-end", json!({}));
+    let decision = turn_end(&root, json!({}));
     let mut found = files(&decision);
     found.sort();
     assert_eq!(found, ["a.ts", "b.ts"], "{decision}");
+}
+
+/// Git that gives no answer at session start leaves no record of the commit the session began
+/// on; the session's own commits are still reviewed, from the commit before its first one.
+#[test]
+fn a_commit_is_reviewed_when_the_session_start_kept_no_record() {
+    let fixture = project(
+        "stop-no-baseline",
+        Some(r#"{"formatVersion":1,"routing":{"debtMarkers":true}}"#),
+    );
+    let root = &fixture.0;
+    fs::remove_dir_all(root.join(".git")).unwrap();
+    let git = |args: &[&str]| {
+        let output = std::process::Command::new("git")
+            .args(["-c", "user.name=t", "-c", "user.email=t@t"])
+            .args(["-c", "commit.gpgsign=false"])
+            .args(args)
+            .current_dir(root)
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{output:?}");
+    };
+    fs::write(root.join("a.ts"), "export const a = 1\n").unwrap();
+    git(&["init", "-q"]);
+    git(&["add", "a.ts"]);
+    git(&["commit", "-qm", "init"]);
+    lifecycle(root, "session-start", json!({}));
+    fn records(dir: &Path, found: &mut Vec<std::path::PathBuf>) {
+        for entry in fs::read_dir(dir).into_iter().flatten().flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                records(&path, found);
+            } else if path.ends_with("stop-review.json") {
+                found.push(path);
+            }
+        }
+    }
+    let mut found = Vec::new();
+    records(&root.join(".craft/state"), &mut found);
+    let records = found;
+    assert_eq!(records.len(), 1, "{records:?}");
+    fs::remove_file(&records[0]).unwrap();
+
+    tool_call(root, json!({}), || {
+        fs::write(root.join("b.ts"), "// TODO: later\nexport const b = 1\n").unwrap()
+    });
+    let shell = json!({"tool": "shell", "command": "git add b.ts && git commit -qm 'feat: b'"});
+    lifecycle(root, "before-tool", shell.clone());
+    git(&["add", "b.ts"]);
+    git(&["commit", "-qm", "feat: b"]);
+    lifecycle(root, "after-tool", shell);
+    let decision = turn_end(root, json!({}));
+    let files: Vec<&str> = decision["stop"]["findings"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|finding| finding["file"].as_str())
+        .collect();
+    assert_eq!(files, ["b.ts"], "{decision}");
 }
 
 /// The host names the directory it was opened in; a session whose shell moved into another
@@ -1538,15 +1613,15 @@ fn a_workspace_root_reviews_what_changed_in_each_member_repository() {
     let found = written(root, shell);
     assert_eq!(found["standards"][0]["standard"], "commits", "{found}");
 
-    let decision = lifecycle(root, "turn-end", json!({}));
+    let decision = turn_end(root, json!({}));
     assert_eq!(files(&decision), ["api/a.ts", "web/b.ts"], "{decision}");
     // Said once: the next stop without a change is quiet, and a later one names only the new.
-    let quiet = lifecycle(root, "turn-end", json!({}));
+    let quiet = turn_end(root, json!({}));
     assert!(quiet.get("stop").is_none(), "{quiet}");
     tool_call(root, json!({}), || {
         fs::write(root.join("web/a.ts"), "// HACK: next\nexport const a = 3\n").unwrap()
     });
-    let decision = lifecycle(root, "turn-end", json!({}));
+    let decision = turn_end(root, json!({}));
     assert_eq!(files(&decision), ["web/a.ts"], "{decision}");
 }
 
@@ -1602,7 +1677,7 @@ fn a_stop_reviews_only_files_written_during_the_sessions_own_tool_calls() {
         "// TODO: theirs\nexport const b = 2\n",
     )
     .unwrap();
-    let decision = lifecycle(root, "turn-end", json!({}));
+    let decision = turn_end(root, json!({}));
     assert!(decision.get("stop").is_none(), "{decision}");
 
     // A subagent's whole run is one tool call of the session: what it writes is this one's.
@@ -1612,7 +1687,7 @@ fn a_stop_reviews_only_files_written_during_the_sessions_own_tool_calls() {
     lifecycle(root, "after-tool", agent);
     std::thread::sleep(std::time::Duration::from_millis(2_500));
     fs::write(root.join("theirs.ts"), "// HACK: theirs again\n").unwrap();
-    let decision = lifecycle(root, "turn-end", json!({}));
+    let decision = turn_end(root, json!({}));
     assert_eq!(files(&decision), ["mine.ts"], "{decision}");
 
     // A command that keeps a file's old modification time (`cp -p`, an archive) still wrote
@@ -1629,7 +1704,7 @@ fn a_stop_reviews_only_files_written_during_the_sessions_own_tool_calls() {
                 .set_modified(old)
                 .unwrap();
         });
-        let decision = lifecycle(root, "turn-end", json!({}));
+        let decision = turn_end(root, json!({}));
         assert_eq!(files(&decision), ["mine.ts"], "{decision}");
     }
 }
@@ -1688,7 +1763,7 @@ fn an_undeclared_workspace_is_held_to_its_members_formats_at_commit_and_stop() {
         .unwrap();
         fs::write(root.join("api/README.md"), "# Api\n\n## Install\n").unwrap();
     });
-    let decision = lifecycle(root, "turn-end", session);
+    let decision = turn_end(root, session);
     let files: Vec<&str> = decision["stop"]["findings"]
         .as_array()
         .into_iter()
@@ -1925,7 +2000,7 @@ fn slow_hook(root: &Path, slow: &str, lifecycle: &str, payload: Value) -> String
 /// Whether a stop now reports the TODO marker in `a.ts`.
 #[cfg(unix)]
 fn todo_reported(root: &Path) -> bool {
-    lifecycle(root, "turn-end", json!({}))["stop"]["findings"]
+    turn_end(root, json!({}))["stop"]["findings"]
         .as_array()
         .into_iter()
         .flatten()
