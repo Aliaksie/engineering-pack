@@ -155,10 +155,13 @@ const START: &[&[&str]] = &[
     &["do"],
 ];
 
-/// Start-work phrases that also answer numbered options: after them a ticket needs `#12`, an
-/// issue word or a key, not a bare number.
+/// Start-work phrases that also answer numbered options or findings ("fix 2 and document 1"):
+/// after them a ticket needs `#12`, an issue word or a key, not a bare number.
 const PICK: &[&[&str]] = &[
     &["do"],
+    &["fix"],
+    &["implement"],
+    &["tackle"],
     &["go", "with"],
     &["continue"],
     &["continue", "with"],

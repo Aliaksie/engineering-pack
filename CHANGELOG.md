@@ -8,6 +8,9 @@
   bound task; Claude and Codex hooks now run on `/clear`. See [kept rules](docs/SESSION.md#kept-rules).
 - A subagent's report, even without its wrapper, and a list of another repository's issues
   (`owner/repo#1 and #2`) no longer start a ticket intake.
+- A bare number after `fix`, `implement` or `tackle` ("yes, fix 2 and document 1") picks one
+  of the agent's numbered items and no longer starts a ticket intake; `fix #12`, `fix SHOP-12`
+  and "start work on 12" still do.
 - A project can declare its own rules in `standards[].match`: a pattern forbidden on added lines,
   a pattern a file must hold, or a protected path, each with severity `info`, `warn` or
   `error` and a message. `craft check` runs them on the changed files at every stage, so the
