@@ -1529,7 +1529,8 @@ fn prompt_answer(
 }
 
 /// The verified declaration and callers of the one name a search the model just ran looks
-/// for, or `None`: the model keeps its own search result either way.
+/// for, a note that the index is not built yet when that is why it has no answer, or `None`:
+/// the model keeps its own search result either way.
 fn search_answer(
     root: &Path,
     pattern: Option<&str>,
@@ -1549,7 +1550,11 @@ fn search_answer(
         SEARCH_REFRESH_MS,
         recorder,
         hook,
-        |result, declarations| answer::usages(&value, result, declarations?),
+        |result, declarations| {
+            declarations
+                .and_then(|declarations| answer::usages(&value, result, declarations))
+                .or_else(|| answer::indexing(result))
+        },
     )?;
     budget.admit(answer)
 }
@@ -1599,14 +1604,22 @@ fn evidence_answer(
         .as_ref()
         .and_then(|a| a["rows"].as_array())
         .map_or(0, Vec::len);
+    let indexing = answered
+        .as_ref()
+        .is_some_and(|a| a.get("indexing").is_some());
     let attributes = Map::from_iter([
         ("evidenceCount".to_string(), json!(rows)),
-        ("complete".to_string(), json!(answered.is_some())),
+        (
+            "complete".to_string(),
+            json!(answered.is_some() && !indexing),
+        ),
         (
             "reason".to_string(),
             json!(match (&result, &answered) {
                 (None, _) => "unavailable",
                 (_, None) => "incomplete",
+                // The index has not built what this lookup needs yet.
+                _ if indexing => "deferred",
                 _ => "observed",
             }),
         ),

@@ -7,6 +7,8 @@ use std::path::Path;
 use support::Repo;
 
 const CARGO_ZERO: &str = "running 0 tests\n\ntest result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 3 filtered out; finished in 0.00s\n";
+const ANSWERED: &str = "Project Intelligence for the search just run";
+const INDEXING: &str = "Project Intelligence is still indexing this project";
 const CONFIG: &str = r#"{"formatVersion":1,
   "standards":[{"id":"commits","anchor":"conventional-commits"}]}"#;
 
@@ -81,7 +83,7 @@ impl Session<'_> {
 
     /// The first answered search for `name`. A search answer may spend only a short index
     /// refresh, which a slow runner can exceed while the index is cold; the model's search
-    /// then simply goes unanswered, and here it is run again.
+    /// is then told the index is not ready yet, and here it is run again.
     fn answered(&self, name: &str) -> String {
         self.at(
             "before-prompt",
@@ -89,7 +91,7 @@ impl Session<'_> {
         );
         for _ in 0..20 {
             let said = self.grep(name);
-            if !said.is_empty() {
+            if said.contains(ANSWERED) {
                 return said;
             }
         }
@@ -129,10 +131,7 @@ fn a_repeated_search_is_answered_once_per_context_window() {
     };
     session.at("session-start", json!({"source": "startup"}));
     let first = session.answered("apply");
-    assert!(
-        first.contains("Project Intelligence for the search just run"),
-        "{first}"
-    );
+    assert!(first.contains(ANSWERED), "{first}");
     let mut repeated = 0;
     for _ in 0..40 {
         repeated += session.grep("apply").len();
@@ -151,6 +150,31 @@ fn a_repeated_search_is_answered_once_per_context_window() {
     // Every hook answer stayed under the host's ceiling, and the total is on record.
     assert!(record["context"]["bytes"].as_u64().unwrap() > first.len() as u64 / 2);
     assert!(first.len() < 9_000);
+}
+
+#[test]
+fn a_search_while_the_new_project_is_indexed_is_told_the_index_is_not_ready() {
+    let repo = project("budget-indexing", CONFIG);
+    let session = Session {
+        repo: &repo,
+        host: "claude",
+        id: "S1",
+    };
+    session.at("session-start", json!({"source": "startup"}));
+    // The session's background indexing holds the store while the first search arrives.
+    let database = craft_platform::state::shared(Path::new(repo.path()), "intelligence", true)
+        .unwrap()
+        .join("project.sqlite");
+    let indexing = craft_platform::repository::database_guard(&database).unwrap();
+    let first = session.grep("apply");
+    assert!(first.contains(INDEXING), "{first}");
+    assert!(!first.contains(ANSWERED), "{first}");
+    // Said once: the next search while indexing adds nothing.
+    assert_eq!(session.grep("apply"), "");
+    drop(indexing);
+    let answered = session.answered("apply");
+    assert!(answered.contains("Checkout.java"), "{answered}");
+    assert!(!answered.contains(INDEXING), "{answered}");
 }
 
 #[test]

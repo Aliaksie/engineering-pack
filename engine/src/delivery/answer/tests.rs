@@ -475,3 +475,39 @@ fn a_search_answer_names_the_declaration_and_its_callers() {
     let open = json!({"results": [row("a.rs", 1, None)], "continuation": null, "route": {"answeredBy": "locate", "complete": true}});
     assert_eq!(usages("apply", &open, &one), None);
 }
+
+#[test]
+fn only_an_index_still_being_built_says_it_is_not_ready() {
+    let routed = |reason: &str, detail: Value| {
+        let mut found = result(vec![], None);
+        found["route"]["answeredBy"] = json!("locate");
+        found["route"]["reason"] = json!(reason);
+        found["route"]["detail"] = detail;
+        found
+    };
+    let pending = json!({"pending": {"count": 3, "paths": ["src/A.java"]}});
+    let failed = json!({"failed": {"count": 3, "paths": ["src/A.java"]}});
+    for (reason, detail) in [
+        ("index-busy", Value::Null),
+        ("inventory-incomplete", Value::Null),
+        ("scope-gaps", pending.clone()),
+        ("gaps-searched", pending),
+    ] {
+        assert_eq!(
+            indexing(&routed(reason, detail)),
+            Some(json!({"indexing": "not-ready"})),
+            "{reason}"
+        );
+    }
+    for (reason, detail) in [
+        ("index-disabled", Value::Null),
+        ("index-unavailable", json!("unsafe database companion")),
+        ("scope-excluded", json!(["vendor"])),
+        ("scope-gaps", failed.clone()),
+        ("gaps-searched", failed),
+        ("covered", Value::Null),
+    ] {
+        assert_eq!(indexing(&routed(reason, detail)), None, "{reason}");
+    }
+    assert_eq!(indexing(&json!({})), None);
+}
