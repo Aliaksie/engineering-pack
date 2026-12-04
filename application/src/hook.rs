@@ -391,6 +391,16 @@ fn patch_files(patch: &str) -> Vec<String> {
     files
 }
 
+/// The payload under the field names the hook reads: OpenCode's plugin event is translated,
+/// every other host's payload is read as sent.
+fn host_payload(host: &str, payload: Value) -> Value {
+    if host == "opencode" {
+        opencode_payload(&payload)
+    } else {
+        payload
+    }
+}
+
 /// OpenCode hands a plugin its own event: `{sessionID, tool, input, result}` at a tool call,
 /// `{prompt: {text}}` at a prompt. Craft's plugin passes it on with the session's directory
 /// and, at a turn end, `continued` when the turn is one Craft continued. The same facts under
@@ -449,8 +459,15 @@ fn normalized(payload: &Value, host: &str, lifecycle: &str) -> (Value, Value) {
         .or_else(|| call.get("args"))
         .cloned()
         .unwrap_or(json!({}));
+    // Copilot passes JSON arguments as text, and an `apply_patch` call's patch as the bare text.
     if let Value::String(text) = &input {
-        input = serde_json::from_str(&repair_surrogates(text)).unwrap_or(json!({}));
+        input = serde_json::from_str(&repair_surrogates(text)).unwrap_or_else(|_| {
+            if patch_files(text).is_empty() {
+                json!({})
+            } else {
+                json!({"command": text})
+            }
+        });
     }
     let text = |value: &Value| value.as_str().map(str::to_string);
     let name = first(payload, &["tool_name", "toolName"])
@@ -1234,10 +1251,8 @@ pub fn run(args: &[String], input: &mut dyn Read) -> (Wire, Option<Value>) {
             );
         }
     };
-    let (mut payload, status, input_error) = read_payload(input);
-    if hook.host == "opencode" {
-        payload = opencode_payload(&payload);
-    }
+    let (payload, status, input_error) = read_payload(input);
+    let payload = host_payload(&hook.host, payload);
     let observational = hook.handler == "observe";
     let enforcement = hook.shell && hook.lifecycle == "before-tool";
     // Antigravity runs its prompt hook before every model call of a turn; only the first is

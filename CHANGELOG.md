@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- On Copilot CLI, an edit made through `apply_patch` now names the files it writes, so routing,
+  project standards and the safety policy see them. Copilot passes the patch as bare text,
+  which Craft read as no file.
 - `craft doctor` lists, per installed host, the shell commands the host's own settings forbid
   or ask about, from Claude Code permission rules, Codex `.rules` files and Gemini CLI policy
   files, each beside the outcome Craft gives the same command. It also names the host's allow

@@ -41,29 +41,48 @@ fn a_patch_edit_names_every_file_it_writes() {
     );
 }
 
-/// Payloads a released Codex sent to Craft's hooks, recorded live: the tool calls a code
-/// mode `exec` script makes reach hooks as `apply_patch` and `Bash`, with absolute paths.
+/// Payloads released hosts sent to Craft's hooks in live sessions, one file per host.
+const OBSERVED: [&str; 5] = [
+    include_str!("../../../tests/fixtures/hosts/antigravity-observed.json"),
+    include_str!("../../../tests/fixtures/hosts/claude-observed.json"),
+    include_str!("../../../tests/fixtures/hosts/codex-observed.json"),
+    include_str!("../../../tests/fixtures/hosts/copilot-observed.json"),
+    include_str!("../../../tests/fixtures/hosts/opencode-observed.json"),
+];
+
+/// Every observed payload, read as `craft hook` reads it, gives the facts recorded beside it:
+/// the tool, its file or files, a shell call's command, the prompt, the session, a test run's
+/// result and a continued stop. A fact the case leaves out must be absent or empty.
 #[test]
-fn observed_codex_payloads_name_their_tool_and_files() {
-    let observed: Value = serde_json::from_str(include_str!(
-        "../../../tests/fixtures/hosts/codex-observed.json"
-    ))
-    .unwrap();
-    for case in observed["cases"].as_array().unwrap() {
-        let lifecycle = case["lifecycle"].as_str().unwrap();
-        let event = normalize(&case["payload"], "codex", lifecycle);
-        let expect = &case["expect"];
-        assert_eq!(event["tool"], expect["tool"], "{}", case["id"]);
-        for key in ["file", "files"] {
-            if let Some(value) = expect.get(key) {
-                assert_eq!(&event[key], value, "{} {key}", case["id"]);
+fn observed_host_payloads_give_their_recorded_facts() {
+    for text in OBSERVED {
+        let observed: Value = serde_json::from_str(text).unwrap();
+        let host = observed["host"].as_str().unwrap();
+        let cases = observed["cases"].as_array().unwrap();
+        assert!(!cases.is_empty(), "{host}");
+        for case in cases {
+            let id = format!("{host} {}", case["id"].as_str().unwrap());
+            let lifecycle = case["lifecycle"].as_str().unwrap();
+            let payload = host_payload(host, case["payload"].clone());
+            let mut event = normalize(&payload, host, lifecycle);
+            let command = event["command"].as_str().unwrap_or_default().to_owned();
+            if let Some(verdict) = test_run(&payload, host, lifecycle, &command) {
+                event["testRun"] = verdict["result"].clone();
+            }
+            let expect = &case["expect"];
+            assert_eq!(event["tool"], expect["tool"], "{id}");
+            assert_eq!(event["session"], expect["session"], "{id} session");
+            assert_eq!(event["cwd"], "/work/shop", "{id} cwd");
+            // Only a shell call's command is read; a patch edit carries its patch there.
+            if expect["tool"] == "shell" {
+                assert_eq!(event["command"], expect["command"], "{id} command");
+            }
+            let prompt = expect.get("prompt").cloned().unwrap_or(json!(""));
+            assert_eq!(event["prompt"], prompt, "{id} prompt");
+            for key in ["file", "files", "testRun", "stopActive"] {
+                assert_eq!(event.get(key), expect.get(key), "{id} {key}");
             }
         }
-        assert_eq!(
-            event["session"], case["payload"]["session_id"],
-            "{}",
-            case["id"]
-        );
     }
 }
 
@@ -441,39 +460,6 @@ fn a_planned_delivery_names_the_hosts_own_agent_tool_only_where_the_table_does()
         None,
     ] {
         assert_eq!(reviewer(host), Reviewer::IfAvailable, "{host:?}");
-    }
-}
-
-/// Payloads a released Antigravity CLI sent to Craft's hooks, recorded live: the call is
-/// nested as `toolCall: {name, args}` with capitalized argument names.
-#[test]
-fn observed_antigravity_payloads_name_their_tool_file_command_and_prompt() {
-    let observed: Value = serde_json::from_str(include_str!(
-        "../../../tests/fixtures/hosts/antigravity-observed.json"
-    ))
-    .unwrap();
-    let cases = observed["cases"].as_array().unwrap();
-    assert!(cases.len() >= 10);
-    for case in cases {
-        let lifecycle = case["lifecycle"].as_str().unwrap();
-        let event = normalize(&case["payload"], "antigravity", lifecycle);
-        let expect = &case["expect"];
-        let id = &case["id"];
-        assert_eq!(event["tool"], expect["tool"], "{id}");
-        assert_eq!(event["file"], expect["file"], "{id} file");
-        assert_eq!(
-            event["command"],
-            expect.get("command").cloned().unwrap_or(json!("")),
-            "{id}"
-        );
-        // The user's message rides on every event; only the prompt event reads it.
-        assert_eq!(
-            event["prompt"],
-            expect.get("prompt").cloned().unwrap_or(json!("")),
-            "{id}"
-        );
-        assert_eq!(event["session"], case["payload"]["conversationId"], "{id}");
-        assert_eq!(event["cwd"], "/work/shop", "{id}");
     }
 }
 

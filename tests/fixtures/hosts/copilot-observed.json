@@ -1,0 +1,208 @@
+{
+  "host": "copilot",
+  "version": "1.0.119",
+  "observed": "2026-12-04",
+  "cases": [
+    {
+      "id": "session-start",
+      "lifecycle": "session-start",
+      "payload": {
+        "sessionId": "c261401d-47b1-471b-9cce-fa11a28e2c99",
+        "timestamp": 1796398330953,
+        "cwd": "/work/shop",
+        "source": "new",
+        "initialPrompt": "Read src/ping.mjs, change ping to return \"pong!\", update test/ping.test.mjs to match, then run npm test and say the result in one line."
+      },
+      "expect": {
+        "tool": "other",
+        "session": "c261401d-47b1-471b-9cce-fa11a28e2c99"
+      }
+    },
+    {
+      "id": "before-prompt",
+      "lifecycle": "before-prompt",
+      "payload": {
+        "sessionId": "c261401d-47b1-471b-9cce-fa11a28e2c99",
+        "timestamp": 1796398331208,
+        "cwd": "/work/shop",
+        "prompt": "Read src/ping.mjs, change ping to return \"pong!\", update test/ping.test.mjs to match, then run npm test and say the result in one line."
+      },
+      "expect": {
+        "tool": "other",
+        "prompt": "Read src/ping.mjs, change ping to return \"pong!\", update test/ping.test.mjs to match, then run npm test and say the result in one line.",
+        "session": "c261401d-47b1-471b-9cce-fa11a28e2c99"
+      }
+    },
+    {
+      "id": "before-tool-view",
+      "lifecycle": "before-tool",
+      "payload": {
+        "sessionId": "c261401d-47b1-471b-9cce-fa11a28e2c99",
+        "timestamp": 1796398374172,
+        "cwd": "/work/shop",
+        "toolCallId": "call_eS6Uo1pYzMrk2RKZwe9Kk4mu",
+        "toolName": "view",
+        "toolArgs": {
+          "path": "/work/shop/src/ping.mjs"
+        }
+      },
+      "expect": {
+        "tool": "read",
+        "file": "/work/shop/src/ping.mjs",
+        "session": "c261401d-47b1-471b-9cce-fa11a28e2c99"
+      }
+    },
+    {
+      "id": "after-tool-view",
+      "lifecycle": "after-tool",
+      "payload": {
+        "sessionId": "c261401d-47b1-471b-9cce-fa11a28e2c99",
+        "timestamp": 1796398374471,
+        "cwd": "/work/shop",
+        "toolCallId": "call_eS6Uo1pYzMrk2RKZwe9Kk4mu",
+        "toolName": "view",
+        "toolArgs": {
+          "path": "/work/shop/src/ping.mjs"
+        },
+        "toolResult": {
+          "resultType": "success",
+          "textResultForLlm": "export function ping() {\n  return \"pong\";\n}\n"
+        }
+      },
+      "expect": {
+        "tool": "read",
+        "file": "/work/shop/src/ping.mjs",
+        "session": "c261401d-47b1-471b-9cce-fa11a28e2c99"
+      }
+    },
+    {
+      "id": "after-tool-failure-view",
+      "lifecycle": "after-tool-failure",
+      "payload": {
+        "sessionId": "c261401d-47b1-471b-9cce-fa11a28e2c99",
+        "timestamp": 1796398374425,
+        "cwd": "/work/shop",
+        "toolCallId": "call_VZCofsgJXTr3eDER1x2v15hv",
+        "toolName": "view",
+        "toolArgs": {
+          "path": "/work/shop/AGENTS.md"
+        },
+        "error": "Path does not exist"
+      },
+      "expect": {
+        "tool": "read",
+        "file": "/work/shop/AGENTS.md",
+        "session": "c261401d-47b1-471b-9cce-fa11a28e2c99"
+      }
+    },
+    {
+      "id": "before-tool-apply-patch",
+      "lifecycle": "before-tool",
+      "payload": {
+        "sessionId": "c261401d-47b1-471b-9cce-fa11a28e2c99",
+        "timestamp": 1796398402958,
+        "cwd": "/work/shop",
+        "toolCallId": "custom_call_sFaj7aWvDODFqjfrfV5HJPFL",
+        "toolName": "apply_patch",
+        "toolArgs": "*** Begin Patch\n*** Update File: /work/shop/src/ping.mjs\n@@\n export function ping() {\n-  return \"pong\";\n+  return \"pong!\";\n }\n*** Update File: /work/shop/test/ping.test.mjs\n@@\n-test(\"ping\", () => assert.strictEqual(ping(), \"pong\"));\n+test(\"ping\", () => assert.strictEqual(ping(), \"pong!\"));\n*** End Patch\n"
+      },
+      "expect": {
+        "tool": "edit",
+        "file": "/work/shop/src/ping.mjs",
+        "files": [
+          "/work/shop/src/ping.mjs",
+          "/work/shop/test/ping.test.mjs"
+        ],
+        "session": "c261401d-47b1-471b-9cce-fa11a28e2c99"
+      }
+    },
+    {
+      "id": "after-tool-apply-patch",
+      "lifecycle": "after-tool",
+      "payload": {
+        "sessionId": "c261401d-47b1-471b-9cce-fa11a28e2c99",
+        "timestamp": 1796398404027,
+        "cwd": "/work/shop",
+        "toolCallId": "custom_call_sFaj7aWvDODFqjfrfV5HJPFL",
+        "toolName": "apply_patch",
+        "toolArgs": "*** Begin Patch\n*** Update File: /work/shop/src/ping.mjs\n@@\n export function ping() {\n-  return \"pong\";\n+  return \"pong!\";\n }\n*** Update File: /work/shop/test/ping.test.mjs\n@@\n-test(\"ping\", () => assert.strictEqual(ping(), \"pong\"));\n+test(\"ping\", () => assert.strictEqual(ping(), \"pong!\"));\n*** End Patch\n",
+        "toolResult": {
+          "resultType": "success",
+          "textResultForLlm": "Modified 2 file(s): /work/shop/src/ping.mjs, /work/shop/test/ping.test.mjs"
+        }
+      },
+      "expect": {
+        "tool": "edit",
+        "file": "/work/shop/src/ping.mjs",
+        "files": [
+          "/work/shop/src/ping.mjs",
+          "/work/shop/test/ping.test.mjs"
+        ],
+        "session": "c261401d-47b1-471b-9cce-fa11a28e2c99"
+      }
+    },
+    {
+      "id": "before-tool-bash-test",
+      "lifecycle": "before-tool",
+      "payload": {
+        "sessionId": "c261401d-47b1-471b-9cce-fa11a28e2c99",
+        "timestamp": 1796398415448,
+        "cwd": "/work/shop",
+        "toolCallId": "call_i2JUwavhkDjGk88wBjyJxDFo",
+        "toolName": "bash",
+        "toolArgs": {
+          "command": "npm test",
+          "description": "Run the npm test suite",
+          "initial_wait": 120
+        }
+      },
+      "expect": {
+        "tool": "shell",
+        "command": "npm test",
+        "session": "c261401d-47b1-471b-9cce-fa11a28e2c99"
+      }
+    },
+    {
+      "id": "after-tool-bash-test",
+      "lifecycle": "after-tool",
+      "payload": {
+        "sessionId": "c261401d-47b1-471b-9cce-fa11a28e2c99",
+        "timestamp": 1796398415928,
+        "cwd": "/work/shop",
+        "toolCallId": "call_i2JUwavhkDjGk88wBjyJxDFo",
+        "toolName": "bash",
+        "toolArgs": {
+          "command": "npm test",
+          "description": "Run the npm test suite",
+          "initial_wait": 120
+        },
+        "toolResult": {
+          "resultType": "success",
+          "textResultForLlm": "> test\n> node --test\n\n✔ ping (0.408291ms)\nℹ tests 1\nℹ suites 0\nℹ pass 1\nℹ fail 0\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 83.456541\n<shellId: 3 completed with exit code 0>"
+        }
+      },
+      "expect": {
+        "tool": "shell",
+        "command": "npm test",
+        "testRun": "passed",
+        "session": "c261401d-47b1-471b-9cce-fa11a28e2c99"
+      }
+    },
+    {
+      "id": "turn-end",
+      "lifecycle": "turn-end",
+      "payload": {
+        "sessionId": "c261401d-47b1-471b-9cce-fa11a28e2c99",
+        "timestamp": 1796398426600,
+        "cwd": "/work/shop",
+        "transcriptPath": "/home/user/.copilot/session-state/c261401d-47b1-471b-9cce-fa11a28e2c99/events.jsonl",
+        "stopReason": "end_turn",
+        "stop_hook_active": false
+      },
+      "expect": {
+        "tool": "other",
+        "session": "c261401d-47b1-471b-9cce-fa11a28e2c99"
+      }
+    }
+  ]
+}
