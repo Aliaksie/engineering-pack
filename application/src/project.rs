@@ -629,7 +629,7 @@ pub fn layers(
         "order": &layers::ORDER[..5],
         "layers": read,
         "overrides": overrides,
-        "rule": "A later layer wins field by field; lists are replaced whole, except standards and safety.deny, which merge by id. Layers are defaults, not enforcement.",
+        "rule": "A later layer wins field by field; lists are replaced whole, except standards, safety.rules, safety.deny and safety.secretFiles, which merge by id. Layers are defaults, not enforcement.",
     });
     if explain {
         report["values"] = json!(rows);

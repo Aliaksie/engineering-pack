@@ -721,3 +721,37 @@ fn opencode_answers_in_the_plugins_wire() {
             .starts_with("Craft stop review")
     );
 }
+
+/// A decision that asks first goes to the user where the host's before-tool hook can ask, in
+/// that host's own words, and is refused with the reason everywhere else.
+#[test]
+fn an_ask_reaches_the_user_only_where_the_host_can_ask() {
+    let asked = json!({"decision": "deny", "outcome": "ask", "rule": "force-push",
+        "reason": "R", "ask": "A"});
+    let parsed =
+        |host| serde_json::from_str::<Value>(&serialize(&asked, host, "before-tool").stdout);
+    assert_eq!(
+        parsed("copilot").unwrap(),
+        json!({"permissionDecision": "ask", "permissionDecisionReason": "A"})
+    );
+    assert_eq!(
+        parsed("claude").unwrap()["hookSpecificOutput"]["permissionDecision"],
+        "ask"
+    );
+    assert_eq!(
+        parsed("antigravity").unwrap(),
+        json!({"decision": "force_ask", "reason": "A"})
+    );
+    for host in ["codex", "cursor", "gemini", "opencode"] {
+        let output = serialize(&asked, host, "before-tool").stdout;
+        assert!(
+            output.contains("\"deny\"") && output.contains('R'),
+            "{host}: {output}"
+        );
+        assert!(!output.contains("\"ask\""), "{host}: {output}");
+        assert!(
+            super::asked(&asked, host, "before-tool").is_none(),
+            "{host}"
+        );
+    }
+}

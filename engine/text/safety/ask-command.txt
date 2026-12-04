@@ -1,0 +1,1 @@
+Craft: this command matches safety rule `{rule}` ({covers}), which asks you first. Allow only if you mean it to run.
