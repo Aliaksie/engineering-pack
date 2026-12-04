@@ -125,11 +125,9 @@ pub fn run(event: &Event, recorder: &mut Recorder, hook: &Operation) -> Result<V
             _ => json!({"decision": "allow"}),
         };
         if refused["decision"] == "deny" {
-            // Counted for the session summary; an uncounted refusal still refuses. A read
-            // Claude Code or Antigravity hands to the user is a question, which the user may
-            // approve.
-            let asked =
-                matches!(event.host, "claude" | "antigravity") && refused.get("ask").is_some();
+            // Counted for the session summary; an uncounted refusal still refuses. A call
+            // the host hands to the user is a question, which the user may approve.
+            let asked = crate::hook::asked(&refused, event.host, event.lifecycle).is_some();
             if let Some(session) = event
                 .session
                 .filter(|s| !asked && !s.is_empty() && delivery::session_records(&settings))

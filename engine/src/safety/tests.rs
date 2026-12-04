@@ -586,9 +586,10 @@ fn a_shell_read_of_a_secret_file_is_refused_and_may_go_to_the_user() {
             .as_str()
             .is_some_and(|ask| ask.contains("`.env`"))
     );
-    // A destructive command is judged first and has no user hand-off.
+    // The strictest outcome of the script wins: approving the read must not run the delete.
     let destructive = decision_for("cat .env; rm -rf /");
-    assert_eq!(destructive["rule"], "read-secret-file");
+    assert_eq!(destructive["rule"], "delete-outside-project");
+    assert!(destructive["ask"].is_null());
     assert_eq!(
         refused("rm -rf / ; cat .env").as_deref(),
         Some("delete-outside-project")
@@ -710,4 +711,180 @@ fn the_listing_names_the_layer_of_each_declared_secret_file() {
         ])
     );
     assert_eq!(listing(&on())["secretFiles"], json!([]));
+}
+
+fn outcome_of(settings: &Value, command: &str) -> (String, Option<String>) {
+    let decision = decision(settings, &at(&[ROOT.into()], ROOT, &[]), command);
+    (
+        decision["outcome"].as_str().unwrap_or("allow").to_string(),
+        decision["rule"].as_str().map(str::to_string),
+    )
+}
+
+#[test]
+fn pushes_that_rewrite_or_delete_the_remote_ask_first_by_default() {
+    for command in ["git push --force", "git push origin --delete topic"] {
+        let decision = decision_for(command);
+        assert_eq!(decision["decision"], "deny", "{command}");
+        assert_eq!(decision["outcome"], "ask", "{command}");
+        let ask = decision["ask"].as_str().expect("question for the user");
+        assert!(ask.contains(decision["rule"].as_str().unwrap()));
+        // Where the host cannot ask, the model reads that the rule asks first.
+        assert!(
+            decision["reason"]
+                .as_str()
+                .unwrap()
+                .contains("asks the user")
+        );
+    }
+    let forbidden = decision_for("git reset --hard");
+    assert_eq!(forbidden["outcome"], "forbid");
+    assert!(forbidden["ask"].is_null());
+}
+
+#[test]
+fn a_built_in_outcome_can_be_changed_and_allow_judges_nothing() {
+    let settings = json!({"safety": {"enabled": true, "outcomes": {
+        "force-push": "forbid", "discard-changes": "ask", "read-secret-file": "allow"}}});
+    assert_eq!(
+        outcome_of(&settings, "git push -f"),
+        ("forbid".into(), Some("force-push".into()))
+    );
+    assert_eq!(outcome_of(&settings, "git reset --hard").0, "ask");
+    assert_eq!(outcome_of(&settings, "cat .env").0, "allow");
+    assert_eq!(read_decision(&settings, ".env")["decision"], "allow");
+    assert!(!guards_secret_files(&settings));
+    let forbid = json!({"safety": {"enabled": true, "outcomes": {"read-secret-file": "forbid"}}});
+    let read = read_decision(&forbid, ".env");
+    assert_eq!(
+        (read["decision"].as_str(), read["outcome"].as_str()),
+        (Some("deny"), Some("forbid"))
+    );
+    assert!(read["ask"].is_null());
+}
+
+#[test]
+fn the_most_specific_project_rule_wins_before_built_in_ones() {
+    let settings = json!({"safety": {"enabled": true,
+        "rules": [
+            {"id": "infra-apply", "command": ["terraform", "apply"], "outcome": "ask"},
+            {"id": "dev-apply", "command": ["terraform", "apply", "-target=module.dev"], "outcome": "allow"},
+            {"id": "scratch-push", "command": ["git", "push", "--force", "origin", "scratch"], "outcome": "allow"},
+            {"id": "infra-plan", "command": ["terraform", "plan"]}
+        ],
+        "deny": [{"id": "no-apply", "command": ["terraform", "apply"]}]}});
+    // Same words: the stricter of the two wins.
+    assert_eq!(
+        outcome_of(&settings, "terraform apply"),
+        ("forbid".into(), Some("no-apply".into()))
+    );
+    assert_eq!(
+        outcome_of(&settings, "terraform apply -target=module.dev").0,
+        "allow"
+    );
+    assert_eq!(
+        outcome_of(&settings, "git push --force origin scratch").0,
+        "allow"
+    );
+    assert_eq!(
+        outcome_of(&settings, "git push --force origin main").0,
+        "ask"
+    );
+    // A rule without an outcome forbids.
+    assert_eq!(outcome_of(&settings, "terraform plan").0, "forbid");
+    // Every command of the script is judged: an allowed one does not pass the next.
+    assert_eq!(
+        outcome_of(
+            &settings,
+            "git push --force origin scratch && git push -f origin main"
+        )
+        .0,
+        "ask"
+    );
+}
+
+#[test]
+fn outcomes_and_rules_are_validated() {
+    for valid in [
+        json!({"outcomes": {"force-push": "forbid", "read-secret-file": "allow"}}),
+        json!({"rules": [{"id": "x", "command": ["a"], "outcome": "ask", "reason": "why"}]}),
+        json!({"rules": [{"id": "x", "command": ["a"]}], "deny": [{"id": "y", "command": ["b"]}]}),
+        json!({"rules": [{"id": "x", "disabled": true}]}),
+    ] {
+        assert!(validate(&valid).is_ok(), "{valid}");
+    }
+    for invalid in [
+        json!({"outcomes": {"no-such-rule": "ask"}}),
+        json!({"outcomes": {"force-push": "prompt"}}),
+        json!({"outcomes": ["force-push"]}),
+        json!({"rules": [{"id": "x", "command": ["a"], "outcome": "maybe"}]}),
+        json!({"rules": [{"id": "force-push", "command": ["a"]}]}),
+        json!({"rules": [{"id": "x", "command": ["a"]}], "deny": [{"id": "x", "command": ["b"]}]}),
+        json!({"deny": [{"id": "x", "command": ["a"], "outcome": "ask"}]}),
+    ] {
+        assert!(validate(&invalid).is_err(), "{invalid}");
+    }
+}
+
+#[test]
+fn the_listing_shows_each_rule_with_its_outcome() {
+    let settings = json!({"safety": {"enabled": true, "outcomes": {"discard-changes": "ask"},
+        "rules": [{"id": "infra-apply", "command": ["terraform", "apply"], "outcome": "ask"}]}});
+    let listing = listing(&settings);
+    let outcome = |id: &str| {
+        listing["rules"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|rule| rule["id"] == id)
+            .map(|rule| rule["outcome"].clone())
+    };
+    assert_eq!(outcome("force-push"), Some(json!("ask")));
+    assert_eq!(outcome("system-administration"), Some(json!("forbid")));
+    assert_eq!(outcome("discard-changes"), Some(json!("ask")));
+    assert_eq!(outcome("infra-apply"), Some(json!("ask")));
+}
+
+#[test]
+fn a_project_rule_never_relaxes_a_built_in_rule_that_forbids() {
+    let settings = json!({"safety": {"enabled": true, "rules": [
+        {"id": "any-rm", "command": ["rm"], "outcome": "allow"},
+        {"id": "any-sudo", "command": ["sudo"], "outcome": "ask"},
+        {"id": "any-git", "command": ["git"], "outcome": "allow"}]}});
+    for (command, rule) in [
+        ("rm -rf ~", "delete-outside-project"),
+        ("rm -rf \"$TARGET\"", "delete-outside-project"),
+        ("sudo reboot", "system-administration"),
+        ("git reset --hard", "discard-changes"),
+    ] {
+        assert_eq!(
+            outcome_of(&settings, command),
+            ("forbid".into(), Some(rule.into())),
+            "{command}"
+        );
+    }
+    // A built-in rule that asks gives way to the project's rule.
+    assert_eq!(outcome_of(&settings, "git push --force").0, "allow");
+    assert_eq!(outcome_of(&settings, "rm -r build").0, "allow");
+    // Naming the rule relaxes it.
+    let named = json!({"safety": {"enabled": true,
+        "outcomes": {"system-administration": "ask"},
+        "rules": [{"id": "any-sudo", "command": ["sudo"], "outcome": "allow"}]}});
+    assert_eq!(outcome_of(&named, "sudo reboot").0, "allow");
+}
+
+#[test]
+fn an_unexpanded_delete_target_is_named_in_the_question() {
+    let settings = json!({"safety": {"enabled": true,
+        "outcomes": {"delete-outside-project": "ask"}}});
+    let decision = decision(
+        &settings,
+        &at(&[ROOT.into()], ROOT, &[]),
+        "rm -rf \"$SCRATCH/x\"",
+    );
+    assert_eq!(decision["outcome"], "ask");
+    assert!(
+        decision["ask"].as_str().unwrap().contains("$SCRATCH/x"),
+        "{decision}"
+    );
 }

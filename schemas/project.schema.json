@@ -1231,7 +1231,7 @@
     "safety": {
       "type": "object",
       "required": [],
-      "description": "Rules that refuse destructive shell commands, commands that reach outside the project and reads of files that commonly hold secrets, on hosts where a hook can refuse a tool call; Claude Code asks the user about a secret read instead. A rule only refuses: nothing here approves a tool call, and the host's own prompts, sandbox and deny rules keep applying. A guardrail, not a security boundary; `craft settings` lists the rules in force.",
+      "description": "Rules that forbid a tool call, ask the user first or allow it: destructive shell commands, commands that reach outside the project, reads of files that commonly hold secrets and the project's own commands. `ask` hands the call to the user where the host lets a hook do so (Claude Code, Antigravity, Copilot CLI) and refuses it elsewhere. Nothing here approves a tool call: `allow` only passes it to the host's own prompts, sandbox and deny rules. A guardrail, not a security boundary; `craft settings` lists the rules in force with their outcome.",
       "properties": {
         "enabled": {
           "type": "boolean",
@@ -1254,11 +1254,99 @@
             ]
           }
         },
+        "outcomes": {
+          "type": "object",
+          "default": {},
+          "description": "The outcome of a built-in rule, replacing its default: `force-push`, `delete-remote-branch` and `read-secret-file` ask, the others forbid. `allow` judges nothing, as `disables` does.",
+          "propertyNames": {
+            "enum": [
+              "delete-outside-project",
+              "delete-project-root",
+              "force-push",
+              "delete-remote-branch",
+              "discard-changes",
+              "system-administration",
+              "read-secret-file"
+            ]
+          },
+          "additionalProperties": {
+            "enum": [
+              "allow",
+              "ask",
+              "forbid"
+            ]
+          }
+        },
+        "rules": {
+          "type": "array",
+          "maxItems": 32,
+          "default": [],
+          "description": "The project's own rules: a command whose leading words match gets the rule's outcome. A built-in rule that forbids the command stands; otherwise the project's rules are judged before the built-in ones, the most specific match wins, the stricter on a tie, so an `allow` rule passes a command a broader rule or a built-in rule that asks would stop. Entries merge by `id` across layers.",
+          "items": {
+            "type": "object",
+            "required": [
+              "id"
+            ],
+            "anyOf": [
+              {
+                "required": [
+                  "command"
+                ]
+              },
+              {
+                "required": [
+                  "disabled"
+                ]
+              }
+            ],
+            "description": "One rule: an `id`, the leading words of the command, its outcome and what it covers.",
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+                "maxLength": 64,
+                "description": "Stable handle named in the decision."
+              },
+              "command": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 8,
+                "description": "Leading words of the command, such as `terraform`, `destroy`. The executable matches by name with or without a path; variable assignments and wrappers such as `env` before it are skipped.",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "pattern": "^\\\\S+$"
+                }
+              },
+              "outcome": {
+                "enum": [
+                  "allow",
+                  "ask",
+                  "forbid"
+                ],
+                "default": "forbid",
+                "description": "`forbid` refuses the call, `ask` hands it to the user where the host can and refuses it elsewhere, `allow` passes it to the host's own permissions."
+              },
+              "reason": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200,
+                "description": "What the rule covers, shown with its decision."
+              },
+              "disabled": {
+                "type": "boolean",
+                "default": false,
+                "description": "With only `id`: remove the rule of this id that the organization or user layer declares."
+              }
+            },
+            "additionalProperties": false
+          }
+        },
         "deny": {
           "type": "array",
           "maxItems": 32,
           "default": [],
-          "description": "The project's own rules: a command whose leading words match is refused.",
+          "description": "The project's own rules that forbid: a command whose leading words match is refused, as a `rules` entry with outcome `forbid`.",
           "items": {
             "type": "object",
             "required": [

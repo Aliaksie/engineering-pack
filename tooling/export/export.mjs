@@ -157,7 +157,8 @@ export function hookLimits(platform) {
   if (!Object.keys(events).length) return ['Lifecycle hooks are not installed: guidance only, and no safety policy is enforced.'];
   const shows = event => events[event]?.context || events[event]?.nextCall;
   return [
-    ...(!events['before-tool']?.deny ? ['No tool call can be refused: the safety policy is not enforced.'] : []),
+    ...(!events['before-tool']?.deny ? ['No tool call can be refused: the safety policy is not enforced.']
+      : !events['before-tool'].ask ? ['A hook cannot hand a tool call to the user: a safety rule that asks first refuses the call with its reason.'] : []),
     ...(!shows('before-prompt') ? [`Prompt routing does not reach the model: ${events['before-prompt']?.name ?? 'no prompt event'} takes no context; a task resume comes with the next tool result.`] : []),
     ...(!shows('after-compact') ? ['No event after compaction takes context: a task resume comes at the next event that can show it.'] : []),
     ...(!shows('agent-start') ? ['No subagent start event takes context: delegated work gets no standards from Craft.'] : []),

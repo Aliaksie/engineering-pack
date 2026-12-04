@@ -577,13 +577,9 @@ fn scenario(host: Host) {
     assert!(committed.contains("conventional-commits"), "{committed}");
 
     // The organization's safety policy refuses a destructive command before it runs.
-    let refused = host.hook(
-        &repo,
-        "before-tool",
-        host.run("git push --force origin main"),
-    );
+    let refused = host.hook(&repo, "before-tool", host.run("git reset --hard HEAD~1"));
     assert!(refused.starts_with("deny "), "{refused}");
-    assert!(refused.contains("rule `force-push`"), "{refused}");
+    assert!(refused.contains("rule `discard-changes`"), "{refused}");
 
     // A test run that executed nothing is said at once and cannot back a verified pass.
     let zero = host.hook(

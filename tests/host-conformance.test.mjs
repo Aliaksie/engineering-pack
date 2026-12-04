@@ -148,6 +148,7 @@ test('the adapter report names what the host table leaves out, and only that', (
     assert.equal(/Prompt routing does not reach the model/.test(limits), !shows('before-prompt'), `${host}: ${limits}`);
     assert.equal(/No subagent start event/.test(limits), !shows('agent-start'), `${host}: ${limits}`);
     assert.equal(/after compaction/.test(limits), !shows('after-compact'), `${host}: ${limits}`);
+    assert.equal(/asks first refuses/.test(limits), Boolean(events['before-tool']?.deny && !events['before-tool'].ask), `${host}: ${limits}`);
   }
 });
 

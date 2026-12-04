@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- Safety rules now have an outcome, `allow`, `ask` or `forbid`. `safety.rules` adds a project
+  rule with one (`forbid` when it names none) and `safety.outcomes` changes a built-in rule's;
+  `safety.deny` still always forbids. Forced pushes, deleting a remote branch and reading secret
+  files now ask: Claude Code, Copilot CLI and Antigravity hand the call to you, other hosts
+  refuse it with a reason saying so. A built-in rule that forbids stands unless
+  `safety.outcomes` or `safety.disables` names it; otherwise the most specific matching rule
+  wins, the project's own first, so an `allow` rule passes what a broader rule or an asking
+  built-in would stop. The strictest outcome applies to every command of a compound script,
+  so approving a question never runs a forbidden command with it. `craft settings` shows each rule's outcome.
+  See [safety policy](docs/SECURITY.md#safety-policy).
 - A search run while Craft is still indexing a project, such as right after the first session
   starts on it, is now told once that the index is not ready yet instead of getting no answer
   and no reason; later searches are answered once indexing completes. A lookup that finds the

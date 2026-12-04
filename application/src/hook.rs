@@ -88,6 +88,14 @@ fn mapping(host: &str, lifecycle: &str) -> Option<Value> {
     table[host]["events"].get(lifecycle).cloned()
 }
 
+/// The question shown to the user where `host` hands a tool call to them at `lifecycle` and
+/// the decision asks first; `None` where it refuses the call instead.
+pub(crate) fn asked<'a>(result: &'a Value, host: &str, lifecycle: &str) -> Option<&'a str> {
+    mapping(host, lifecycle)
+        .filter(|mapping| mapping["ask"] == true)
+        .and(result["ask"].as_str())
+}
+
 /// The directory `host` was opened in, where it names one to its hooks in the environment:
 /// the shell's directory in the payload moves with the session, this one does not.
 fn project_directory(host: &str) -> Option<String> {
@@ -1117,18 +1125,16 @@ fn serialize(result: &Value, host: &str, lifecycle: &str) -> Wire {
     } else {
         context
     };
-    // Claude and Antigravity can hand a tool call to the user instead of refusing it: a secret
-    // read waits for the person, who sees why; the model cannot approve it. Antigravity's
-    // `force_ask` ignores an earlier "always allow". Other hosts refuse it.
-    if matches!(host, "claude" | "antigravity")
-        && denied
-        && let Some(ask) = result["ask"].as_str()
-    {
-        let output = if host == "claude" {
-            json!({"hookSpecificOutput": {"hookEventName": mapping["name"],
-                "permissionDecision": "ask", "permissionDecisionReason": ask}})
-        } else {
-            json!({"decision": "force_ask", "reason": ask})
+    // Where the host lets a hook hand a tool call to the user, a rule that asks first waits
+    // for the person, who sees why; the model cannot approve it. Antigravity's `force_ask`
+    // ignores an earlier "always allow"; Copilot's autopilot refuses an ask. Other hosts
+    // refuse the call with the reason.
+    if denied && let Some(ask) = asked(result, host, lifecycle) {
+        let output = match host {
+            "antigravity" => json!({"decision": "force_ask", "reason": ask}),
+            "copilot" => json!({"permissionDecision": "ask", "permissionDecisionReason": ask}),
+            _ => json!({"hookSpecificOutput": {"hookEventName": mapping["name"],
+                "permissionDecision": "ask", "permissionDecisionReason": ask}}),
         };
         return Wire {
             stdout: format!("{output}\n"),
