@@ -976,6 +976,9 @@ fn work_a_prompt_names_by_number_reaches_the_ticket_step() {
         &repo,
         json!({"source": "startup"}),
     );
+    // Answering numbered findings names no ticket.
+    let said = prompted(&repo, "yes, fix 2 and document 1");
+    assert!(!said.contains("ticket intake"), "{said}");
     let said = prompted(&repo, "yes, go ahead with 176");
     assert!(
         said.contains("craft ticket --ticket 176 --criteria"),
