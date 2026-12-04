@@ -404,13 +404,21 @@ pub fn commit_started(root: &Path, session: &str, settings: &Value) -> Result<()
     }
     // A `HEAD` Git gave no answer for stays `null`: the reflog's times still tell the
     // command's commits apart.
-    let heads: Map<String, Value> = checkouts(root)
-        .iter()
-        .map(|checkout| {
-            let head = head(&checkout.directory).map_or(Value::Null, Value::from);
-            (checkout.folder.clone(), head)
-        })
-        .collect();
+    let mut heads = Map::new();
+    for checkout in checkouts(root) {
+        let head = head(&checkout.directory);
+        // Without a commit seen at session start (Git gave no answer then), the commit before
+        // the session's first commit command is where its own commits start.
+        if let Some(head) = &head
+            && seen(&record, &checkout).is_none()
+        {
+            match checkout.folder.strip_suffix('/') {
+                Some(member) => record["heads"][member] = json!(head),
+                None => record["head"] = json!(head),
+            }
+        }
+        heads.insert(checkout.folder, head.map_or(Value::Null, Value::from));
+    }
     record["committing"] = Value::Object(heads);
     record["committingAt"] = json!(crate::telemetry::now_ms() / 1000);
     Ok(state::write(&file, &record, RECORD_BYTES, false)?)
@@ -789,6 +797,9 @@ pub struct Stopped {
     pub checked: Vec<Checked>,
     /// Files named from the project root that changed since the last stop.
     pub changed: Vec<String>,
+    /// Git gave no answer in time, so this stop reviewed nothing and left its changes to the
+    /// next stop.
+    pub deferred: bool,
 }
 
 /// The stop summary for this turn, or `None` when nothing changed since the last stop or the
@@ -813,7 +824,10 @@ pub fn stop(
     match review(root, session, settings, intent, attribute, host) {
         Ok(stopped) => Ok(stopped),
         // Nothing was written: the next stop reviews the same changes.
-        Err(Stop::Unread) => Ok(Stopped::default()),
+        Err(Stop::Unread) => Ok(Stopped {
+            deferred: true,
+            ..Stopped::default()
+        }),
         Err(Stop::Failed(failure)) => Err(failure),
     }
 }
@@ -1116,5 +1130,6 @@ fn review(
         summary,
         checked,
         changed,
+        deferred: false,
     })
 }

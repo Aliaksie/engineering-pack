@@ -1062,6 +1062,9 @@ fn decide(
                 if !stopped.changed.is_empty() {
                     decision["changed"] = json!(stopped.changed);
                 }
+                if stopped.deferred {
+                    decision["stopDeferred"] = json!(true);
+                }
             }
             Err(_) => recorder.report("state", "STATE_UNAVAILABLE", Map::new(), hook),
         }

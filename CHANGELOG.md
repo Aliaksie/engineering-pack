@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- The turn-end review now reviews the session's own commits even when Git did not answer in
+  time as the session started. A stop that Git did not answer reports `stopDeferred` in the
+  hook decision and leaves its changes to the next stop.
 - A rule the user states can be kept for the repository with `craft keep-rule --text "…"`
   and dropped with `--drop <id>`. Kept rules, and the check and review standards of the
   session's scope, now come back when a session starts, compacts or is cleared, also without a
