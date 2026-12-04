@@ -161,6 +161,17 @@ confines writes with its sandbox. The policy adds one command-level rule set tha
 on every host and still holds where the host has none, such as Claude Code's bypass mode or
 Codex with full access.
 
+`craft doctor` lists, per installed host, the shell-command rules the host's own files hold
+beside the outcome Craft gives the command each one names: Claude Code `Bash(…)` rules in
+`permissions.deny`, `ask` and `allow` of user, project and local settings; Codex
+`prefix_rule` calls in `.rules` files of its home and, in a trusted project, of `.codex/rules`;
+Gemini CLI policy rules for `run_shell_command` of the user and the administrator, naming the
+project's `.gemini/policies`, which Gemini CLI does not load. It lists what the host forbids
+or asks about, and of the host's allow rules only those for a command Craft's policy still
+stops; the others are counted. A rule with no literal command prefix is not compared. Copilot
+CLI takes its deny rules on its command line and Cursor's are not read, so both are named as
+unknown; managed settings are not inspected.
+
 Targets are judged by name, from the directory the command runs in, against the project
 root as the host names it and as it resolves on disk; a Windows drive or network path is
 judged as absolute. Nothing else is read from disk, so a link inside the project that leads

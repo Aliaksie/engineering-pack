@@ -6,6 +6,8 @@
 
 use serde_json::{Value, json};
 
+pub mod host_rules;
+
 fn check(name: &str, status: &str, detail: impl Into<String>) -> Value {
     json!({"check": name, "status": status, "detail": detail.into()})
 }
@@ -836,6 +838,159 @@ fn configuration(facts: &Value, hosts: &[Value], report: &mut Report) -> Vec<Val
         }
     }
     checks.extend(secret_files(facts, hosts, report));
+    checks.extend(command_rules(facts, hosts));
+    checks
+}
+
+/// How many host rules one check lists before counting the rest.
+const LISTED_RULES: usize = 12;
+
+/// One host rule beside Craft's policy: `forbid `git push --force:*` (project): Craft asks
+/// (force-push)`.
+fn command_rule(found: &Value) -> String {
+    let craft = &found["craft"];
+    let beside = match (craft["outcome"].as_str(), craft["rule"].as_str()) {
+        (Some(outcome), Some(rule)) => format!("Craft: {outcome} ({rule})"),
+        _ if craft["decision"] == "allow" => "Craft: allow".to_owned(),
+        _ => "Craft: not compared, no literal prefix".to_owned(),
+    };
+    format!(
+        "{} `{}` ({}): {beside}",
+        found["outcome"].as_str().unwrap_or("?"),
+        found["pattern"].as_str().unwrap_or("?"),
+        found["source"].as_str().unwrap_or("?"),
+    )
+}
+
+/// What a host's own settings forbid, ask about or allow for shell commands, each beside the
+/// outcome Craft's policy gives the command the rule names. Listed for the hosts installed
+/// for the project; a host whose rules live only on its command line, or whose files this
+/// build does not read, is `unknown`. Only while Craft's safety policy is on; nothing here
+/// judges either set of rules.
+fn command_rules(facts: &Value, hosts: &[Value]) -> Vec<Value> {
+    let active = |name: &str| {
+        hosts.iter().any(|host| {
+            host["host"] == name
+                && !matches!(
+                    host["status"].as_str(),
+                    Some("not-installed" | "install-not-visible" | "off")
+                )
+        })
+    };
+    let mut checks = Vec::new();
+    if facts["configuration"]["safety"] != true {
+        return checks;
+    }
+    let found = &facts["hostRules"];
+    for (host, name, label, unread) in [
+        (
+            "claude",
+            "host-rules",
+            "Claude's own settings",
+            "managed settings not inspected",
+        ),
+        (
+            "codex",
+            "host-rules-codex",
+            "Codex's rules files",
+            "Team Config and rules given for one run not inspected",
+        ),
+        (
+            "gemini",
+            "host-rules-gemini",
+            "Gemini CLI's policy files",
+            "rules from extensions not inspected",
+        ),
+    ] {
+        if !active(host) {
+            continue;
+        }
+        let rules: Vec<&Value> = found[host]["rules"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .collect();
+        let skipped: Vec<&str> = found[host]["notLoaded"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .collect();
+        let mut notes = vec![unread.to_owned()];
+        if !skipped.is_empty() {
+            notes.push(format!("{} not loaded by the host", skipped.join(", ")));
+        }
+        let unread: Vec<&str> = found[host]["unread"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .collect();
+        if !unread.is_empty() {
+            notes.push(format!("{} could not be read", unread.join(", ")));
+        }
+        // What the host stops, and the commands it allows that Craft's policy still stops.
+        let stops = |rule: &&Value| rule["outcome"] != "allow";
+        let overridden =
+            |rule: &&Value| rule["outcome"] == "allow" && rule["craft"]["decision"] == "deny";
+        let blocking: Vec<&Value> = rules.iter().copied().filter(stops).collect();
+        let allowed = rules.len() - blocking.len();
+        let shown: Vec<&Value> = blocking
+            .iter()
+            .copied()
+            .chain(rules.iter().copied().filter(overridden))
+            .collect();
+        let mut listed: Vec<String> = shown
+            .iter()
+            .take(LISTED_RULES)
+            .map(|r| command_rule(r))
+            .collect();
+        if shown.len() > LISTED_RULES {
+            listed.push(format!("{} more in `--json`", shown.len() - LISTED_RULES));
+        }
+        let stopped = rules.iter().copied().filter(overridden).count();
+        if allowed > 0 {
+            notes.insert(
+                0,
+                format!("{allowed} allow rules, {stopped} of them for commands Craft's policy still stops"),
+            );
+        }
+        let summary = if blocking.is_empty() {
+            format!("{label} block no shell command")
+        } else {
+            format!(
+                "{label} forbid or ask about {} shell commands",
+                blocking.len()
+            )
+        };
+        let detail = if listed.is_empty() {
+            format!(
+                "{summary}, so only Craft's rules stop commands there ({})",
+                notes.join("; ")
+            )
+        } else {
+            format!("{summary}: {} ({})", listed.join("; "), notes.join("; "))
+        };
+        let mut entry = check(name, if blocking.is_empty() { "off" } else { "ok" }, detail);
+        if !rules.is_empty() {
+            entry["rules"] = json!(rules);
+        }
+        checks.push(entry);
+    }
+    if active("copilot") {
+        checks.push(check(
+            "host-rules-copilot",
+            "unknown",
+            "Copilot CLI takes shell deny and allow rules on its command line (`--deny-tool`, `--allow-tool`), which doctor cannot see; Craft's rules apply beside them",
+        ));
+    }
+    if active("cursor") {
+        checks.push(check(
+            "host-rules-cursor",
+            "unknown",
+            "Cursor's own shell permissions are not inspected; Craft's rules apply beside them",
+        ));
+    }
     checks
 }
 

@@ -25,6 +25,17 @@ fn facts() -> Value {
     })
 }
 
+/// The configuration checks other than the host's own command rules.
+fn without_host_rules(report: &Value) -> Vec<Value> {
+    report["configuration"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|c| !c["check"].as_str().unwrap().starts_with("host-rules"))
+        .cloned()
+        .collect()
+}
+
 fn host<'a>(report: &'a Value, name: &str) -> &'a Value {
     report["hosts"]
         .as_array()
@@ -362,7 +373,7 @@ fn configuration_names_ignored_fields_an_unusable_file_and_an_unapplied_safety_p
         {"name": "user", "file": "/home/u/.config/craft/preferences.json", "state": "loaded",
          "values": 1, "ignored": ["routing.futureSwitch", "futureSection"]}]});
     let report = self::report(&facts);
-    let found = report["configuration"].as_array().unwrap();
+    let found = without_host_rules(&report);
     assert_eq!(found.len(), 2, "hooks ran on both hosts: {found:?}");
     assert_eq!(found[0]["status"], "ok");
     assert!(
@@ -459,7 +470,7 @@ fn nothing_recorded_is_not_held_against_a_safety_policy_or_a_version() {
     let mut facts = facts();
     facts["configuration"] = json!({"safety": true, "layers": []});
     facts["telemetry"] = json!({"local": false, "lastSeen": []});
-    assert_eq!(report(&facts)["configuration"], json!([]));
+    assert!(without_host_rules(&report(&facts)).is_empty());
     // An event that names no version, and a cache folder named unlike the pack version.
     let mut facts = self::facts();
     facts["telemetry"]["lastSeen"][1]
@@ -746,4 +757,65 @@ fn unseen_installs_do_not_imply_that_the_visible_settings_control_them() {
                 .any(|check| check["check"] == secret_check)
         );
     }
+}
+
+#[test]
+fn host_command_rules_are_listed_beside_crafts_outcome_while_the_policy_is_on() {
+    let mut facts = facts();
+    facts["configuration"] = json!({"safety": true, "layers": []});
+    facts["hostRules"] = json!({
+        "claude": {"rules": [
+            {"pattern": "git push --force:*", "outcome": "forbid", "probe": "git push --force", "source": "project",
+             "craft": {"decision": "deny", "outcome": "ask", "rule": "force-push"}},
+            {"pattern": "npm test", "outcome": "allow", "probe": "npm test", "source": "local",
+             "craft": {"decision": "allow"}},
+            {"pattern": "every command", "outcome": "ask", "probe": null, "source": "user", "craft": null}
+        ], "notLoaded": [], "unread": []},
+        "codex": {"rules": [
+            {"pattern": "gh pr create", "outcome": "allow", "probe": "gh pr create", "source": "user default.rules",
+             "craft": {"decision": "deny", "outcome": "ask", "rule": "post-to-code-host"}}
+        ], "notLoaded": ["/repo/.codex/rules/default.rules"], "unread": []},
+    });
+    facts["overlays"] =
+        json!([{"host": "copilot", "present": true, "commands": [], "bundles": []}]);
+    let report = report(&facts);
+    let checks = report["configuration"].as_array().unwrap();
+    let named = |name: &str| checks.iter().find(|c| c["check"] == name).cloned();
+    let claude = named("host-rules").unwrap();
+    assert_eq!(claude["status"], "ok");
+    let detail = claude["detail"].as_str().unwrap();
+    assert!(
+        detail.contains("forbid `git push --force:*` (project): Craft: ask (force-push)"),
+        "{detail}"
+    );
+    assert!(
+        !detail.contains("npm test"),
+        "an allow Craft also allows is counted, not listed: {detail}"
+    );
+    assert!(detail.contains("1 allow rules, 0 of them"), "{detail}");
+    assert!(detail.contains("Craft: not compared"), "{detail}");
+    assert_eq!(claude["rules"].as_array().unwrap().len(), 3);
+    let codex = named("host-rules-codex").unwrap();
+    assert_eq!(codex["status"], "off");
+    let detail = codex["detail"].as_str().unwrap();
+    assert!(
+        detail.contains("default.rules not loaded by the host"),
+        "{detail}"
+    );
+    assert!(
+        detail
+            .contains("allow `gh pr create` (user default.rules): Craft: ask (post-to-code-host)"),
+        "an allow Craft still stops is listed: {detail}"
+    );
+    // An overlay host whose deny rules live on its command line is unknown, not off.
+    assert_eq!(named("host-rules-copilot").unwrap()["status"], "unknown");
+    // With the policy off there is nothing of Craft's to set them beside.
+    facts["configuration"]["safety"] = json!(false);
+    assert!(
+        self::report(&facts)["configuration"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|c| !c["check"].as_str().unwrap().starts_with("host-rules"))
+    );
 }
