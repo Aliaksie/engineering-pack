@@ -1,0 +1,298 @@
+{
+  "host": "claude",
+  "version": "2.1.336",
+  "observed": "2026-12-04",
+  "cases": [
+    {
+      "id": "session-start",
+      "lifecycle": "session-start",
+      "payload": {
+        "session_id": "1d8a2ca4-48bf-4554-84a5-d55fdd595104",
+        "transcript_path": "/home/user/.claude/projects/-work-shop/1d8a2ca4-48bf-4554-84a5-d55fdd595104.jsonl",
+        "cwd": "/work/shop",
+        "hook_event_name": "SessionStart",
+        "source": "startup"
+      },
+      "expect": {
+        "tool": "other",
+        "session": "1d8a2ca4-48bf-4554-84a5-d55fdd595104"
+      }
+    },
+    {
+      "id": "before-prompt",
+      "lifecycle": "before-prompt",
+      "payload": {
+        "session_id": "1d8a2ca4-48bf-4554-84a5-d55fdd595104",
+        "transcript_path": "/home/user/.claude/projects/-work-shop/1d8a2ca4-48bf-4554-84a5-d55fdd595104.jsonl",
+        "cwd": "/work/shop",
+        "prompt_id": "52d911f1-941f-4832-ac22-b11c75c11211",
+        "permission_mode": "auto",
+        "hook_event_name": "UserPromptSubmit",
+        "prompt": "Implement directly, no plan needed: use the Read tool on src/ping.mjs, use the Edit tool to make ping return \"pong!\" and to update test/ping.test.mjs to match, then run npm test with Bash and say the result in one line."
+      },
+      "expect": {
+        "tool": "other",
+        "prompt": "Implement directly, no plan needed: use the Read tool on src/ping.mjs, use the Edit tool to make ping return \"pong!\" and to update test/ping.test.mjs to match, then run npm test with Bash and say the result in one line.",
+        "session": "1d8a2ca4-48bf-4554-84a5-d55fdd595104"
+      }
+    },
+    {
+      "id": "before-tool-read",
+      "lifecycle": "before-tool",
+      "payload": {
+        "session_id": "1d8a2ca4-48bf-4554-84a5-d55fdd595104",
+        "transcript_path": "/home/user/.claude/projects/-work-shop/1d8a2ca4-48bf-4554-84a5-d55fdd595104.jsonl",
+        "cwd": "/work/shop",
+        "prompt_id": "52d911f1-941f-4832-ac22-b11c75c11211",
+        "permission_mode": "auto",
+        "effort": {
+          "level": "medium"
+        },
+        "hook_event_name": "PreToolUse",
+        "tool_name": "Read",
+        "tool_input": {
+          "file_path": "/work/shop/src/ping.mjs"
+        },
+        "tool_use_id": "toolu_01YUBbY7LgrbravQ6rHrFtwt"
+      },
+      "expect": {
+        "tool": "read",
+        "file": "/work/shop/src/ping.mjs",
+        "session": "1d8a2ca4-48bf-4554-84a5-d55fdd595104"
+      }
+    },
+    {
+      "id": "after-tool-read",
+      "lifecycle": "after-tool",
+      "payload": {
+        "session_id": "1d8a2ca4-48bf-4554-84a5-d55fdd595104",
+        "transcript_path": "/home/user/.claude/projects/-work-shop/1d8a2ca4-48bf-4554-84a5-d55fdd595104.jsonl",
+        "cwd": "/work/shop",
+        "prompt_id": "52d911f1-941f-4832-ac22-b11c75c11211",
+        "permission_mode": "auto",
+        "effort": {
+          "level": "medium"
+        },
+        "hook_event_name": "PostToolUse",
+        "tool_name": "Read",
+        "tool_input": {
+          "file_path": "/work/shop/src/ping.mjs"
+        },
+        "tool_response": {
+          "type": "text",
+          "file": {
+            "filePath": "/work/shop/src/ping.mjs",
+            "content": "export function ping() {\n  return \"pong\";\n}\n",
+            "numLines": 4,
+            "startLine": 1,
+            "totalLines": 4
+          }
+        },
+        "tool_use_id": "toolu_01YUBbY7LgrbravQ6rHrFtwt",
+        "duration_ms": 14
+      },
+      "expect": {
+        "tool": "read",
+        "file": "/work/shop/src/ping.mjs",
+        "session": "1d8a2ca4-48bf-4554-84a5-d55fdd595104"
+      }
+    },
+    {
+      "id": "before-tool-edit",
+      "lifecycle": "before-tool",
+      "payload": {
+        "session_id": "1d8a2ca4-48bf-4554-84a5-d55fdd595104",
+        "transcript_path": "/home/user/.claude/projects/-work-shop/1d8a2ca4-48bf-4554-84a5-d55fdd595104.jsonl",
+        "cwd": "/work/shop",
+        "prompt_id": "52d911f1-941f-4832-ac22-b11c75c11211",
+        "permission_mode": "auto",
+        "effort": {
+          "level": "medium"
+        },
+        "hook_event_name": "PreToolUse",
+        "tool_name": "Edit",
+        "tool_input": {
+          "file_path": "/work/shop/src/ping.mjs",
+          "old_string": "  return \"pong\";",
+          "new_string": "  return \"pong!\";",
+          "replace_all": false
+        },
+        "tool_use_id": "toolu_01GJoMJE1KsC1U8xDs9PuxjZ"
+      },
+      "expect": {
+        "tool": "edit",
+        "file": "/work/shop/src/ping.mjs",
+        "session": "1d8a2ca4-48bf-4554-84a5-d55fdd595104"
+      }
+    },
+    {
+      "id": "after-tool-edit",
+      "lifecycle": "after-tool",
+      "payload": {
+        "session_id": "1d8a2ca4-48bf-4554-84a5-d55fdd595104",
+        "transcript_path": "/home/user/.claude/projects/-work-shop/1d8a2ca4-48bf-4554-84a5-d55fdd595104.jsonl",
+        "cwd": "/work/shop",
+        "prompt_id": "52d911f1-941f-4832-ac22-b11c75c11211",
+        "permission_mode": "auto",
+        "effort": {
+          "level": "medium"
+        },
+        "hook_event_name": "PostToolUse",
+        "tool_name": "Edit",
+        "tool_input": {
+          "file_path": "/work/shop/src/ping.mjs",
+          "old_string": "  return \"pong\";",
+          "new_string": "  return \"pong!\";",
+          "replace_all": false
+        },
+        "tool_response": {
+          "filePath": "/work/shop/src/ping.mjs",
+          "oldString": "  return \"pong\";",
+          "newString": "  return \"pong!\";",
+          "originalFile": "export function ping() {\n  return \"pong\";\n}\n",
+          "structuredPatch": [
+            {
+              "oldStart": 1,
+              "oldLines": 3,
+              "newStart": 1,
+              "newLines": 3,
+              "lines": [
+                " export function ping() {",
+                "-  return \"pong\";",
+                "+  return \"pong!\";",
+                " }"
+              ]
+            }
+          ],
+          "userModified": false,
+          "replaceAll": false
+        },
+        "tool_use_id": "toolu_01GJoMJE1KsC1U8xDs9PuxjZ",
+        "duration_ms": 7
+      },
+      "expect": {
+        "tool": "edit",
+        "file": "/work/shop/src/ping.mjs",
+        "session": "1d8a2ca4-48bf-4554-84a5-d55fdd595104"
+      }
+    },
+    {
+      "id": "before-tool-bash-test",
+      "lifecycle": "before-tool",
+      "payload": {
+        "session_id": "1d8a2ca4-48bf-4554-84a5-d55fdd595104",
+        "transcript_path": "/home/user/.claude/projects/-work-shop/1d8a2ca4-48bf-4554-84a5-d55fdd595104.jsonl",
+        "cwd": "/work/shop",
+        "prompt_id": "52d911f1-941f-4832-ac22-b11c75c11211",
+        "permission_mode": "auto",
+        "effort": {
+          "level": "medium"
+        },
+        "hook_event_name": "PreToolUse",
+        "tool_name": "Bash",
+        "tool_input": {
+          "command": "npm test 2>&1 | tail -15",
+          "description": "Run the test suite"
+        },
+        "tool_use_id": "toolu_01RcBhHksZ4VNChBU67Grorh"
+      },
+      "expect": {
+        "tool": "shell",
+        "command": "npm test 2>&1 | tail -15",
+        "session": "1d8a2ca4-48bf-4554-84a5-d55fdd595104"
+      }
+    },
+    {
+      "id": "after-tool-bash-test",
+      "lifecycle": "after-tool",
+      "payload": {
+        "session_id": "1d8a2ca4-48bf-4554-84a5-d55fdd595104",
+        "transcript_path": "/home/user/.claude/projects/-work-shop/1d8a2ca4-48bf-4554-84a5-d55fdd595104.jsonl",
+        "cwd": "/work/shop",
+        "prompt_id": "52d911f1-941f-4832-ac22-b11c75c11211",
+        "permission_mode": "auto",
+        "effort": {
+          "level": "medium"
+        },
+        "hook_event_name": "PostToolUse",
+        "tool_name": "Bash",
+        "tool_input": {
+          "command": "npm test 2>&1 | tail -15",
+          "description": "Run the test suite"
+        },
+        "tool_response": {
+          "stdout": "> test\n> node --test\n\n✔ ping (0.768542ms)\nℹ tests 1\nℹ suites 0\nℹ pass 1\nℹ fail 0\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 542.224291",
+          "stderr": "",
+          "interrupted": false,
+          "isImage": false,
+          "noOutputExpected": false
+        },
+        "tool_use_id": "toolu_01RcBhHksZ4VNChBU67Grorh",
+        "duration_ms": 4219
+      },
+      "expect": {
+        "tool": "shell",
+        "command": "npm test 2>&1 | tail -15",
+        "testRun": "unknown",
+        "session": "1d8a2ca4-48bf-4554-84a5-d55fdd595104"
+      }
+    },
+    {
+      "id": "turn-end",
+      "lifecycle": "turn-end",
+      "payload": {
+        "session_id": "1d8a2ca4-48bf-4554-84a5-d55fdd595104",
+        "transcript_path": "/home/user/.claude/projects/-work-shop/1d8a2ca4-48bf-4554-84a5-d55fdd595104.jsonl",
+        "cwd": "/work/shop",
+        "prompt_id": "52d911f1-941f-4832-ac22-b11c75c11211",
+        "permission_mode": "auto",
+        "effort": {
+          "level": "medium"
+        },
+        "hook_event_name": "Stop",
+        "stop_hook_active": false,
+        "last_assistant_message": "`npm test` passed (1 of 1): `ping()` now returns `\"pong!\"` and the test expects the same.",
+        "background_tasks": [],
+        "session_crons": []
+      },
+      "expect": {
+        "tool": "other",
+        "session": "1d8a2ca4-48bf-4554-84a5-d55fdd595104"
+      }
+    },
+    {
+      "id": "before-compact",
+      "lifecycle": "before-compact",
+      "payload": {
+        "session_id": "1e09ac83-21e8-45a7-b489-af9d6ab24b4a",
+        "transcript_path": "/home/user/.claude/projects/-work-shop/1e09ac83-21e8-45a7-b489-af9d6ab24b4a.jsonl",
+        "cwd": "/work/shop",
+        "prompt_id": "7155bf29-c6a0-479e-9df7-25b2ff60855b",
+        "hook_event_name": "PreCompact",
+        "trigger": "manual",
+        "custom_instructions": null
+      },
+      "expect": {
+        "tool": "other",
+        "session": "1e09ac83-21e8-45a7-b489-af9d6ab24b4a"
+      }
+    },
+    {
+      "id": "after-compact",
+      "lifecycle": "after-compact",
+      "payload": {
+        "session_id": "1e09ac83-21e8-45a7-b489-af9d6ab24b4a",
+        "transcript_path": "/home/user/.claude/projects/-work-shop/1e09ac83-21e8-45a7-b489-af9d6ab24b4a.jsonl",
+        "cwd": "/work/shop",
+        "prompt_id": "7155bf29-c6a0-479e-9df7-25b2ff60855b",
+        "hook_event_name": "SessionStart",
+        "source": "compact",
+        "model": "claude-opus-5-5"
+      },
+      "expect": {
+        "tool": "other",
+        "session": "1e09ac83-21e8-45a7-b489-af9d6ab24b4a"
+      }
+    }
+  ]
+}
