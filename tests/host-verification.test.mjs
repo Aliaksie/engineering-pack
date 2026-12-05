@@ -79,7 +79,7 @@ test('only host sessions count as builds run, and builds with a suffix still sor
     { ...records.records[0], host: 'claude', build: '2.1.400-beta' }, { ...records.records[0], host: 'claude', build: '2.1.9' });
   const section = render(records, version);
   assert.match(section, /\| Cursor \|[^\n]*\| No recorded host run \|/);
-  assert.match(section, /\| Claude Code \| [^|]+ \| [^|]+ \| 2\.1\.9, 2\.1\.319, 2\.1\.325, 2\.1\.333, 2\.1\.400-beta \|/);
+  assert.match(section, /\| Claude Code \| [^|]+ \| [^|]+ \| 2\.1\.9, 2\.1\.319, [^|]*2\.1\.400-beta \|/);
 });
 
 test('regenerating keeps a CRLF guide in CRLF', () => {

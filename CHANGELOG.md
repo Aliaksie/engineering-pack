@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- The installation guide lists the turn-end review as working in Claude Code 2.1.337: after an
+  edit with no test run, a declared review standard held the turn and the model continued it,
+  telling the user what stayed open.
 - On Copilot CLI, an edit made through `apply_patch` now names the files it writes, so routing,
   project standards and the safety policy see them. Copilot passes the patch as bare text,
   which Craft read as no file.
