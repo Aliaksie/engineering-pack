@@ -331,6 +331,9 @@ fn the_listing_shows_rules_in_force_with_their_source() {
             ("force-push", "craft"),
             ("delete-remote-branch", "craft"),
             ("discard-changes", "craft"),
+            ("publish-release", "craft"),
+            ("deploy-environment", "craft"),
+            ("post-to-code-host", "craft"),
             ("read-secret-file", "craft"),
             ("no-publish", "project"),
         ]
@@ -586,9 +589,10 @@ fn a_shell_read_of_a_secret_file_is_refused_and_may_go_to_the_user() {
             .as_str()
             .is_some_and(|ask| ask.contains("`.env`"))
     );
-    // A destructive command is judged first and has no user hand-off.
+    // The strictest outcome of the script wins: approving the read must not run the delete.
     let destructive = decision_for("cat .env; rm -rf /");
-    assert_eq!(destructive["rule"], "read-secret-file");
+    assert_eq!(destructive["rule"], "delete-outside-project");
+    assert!(destructive["ask"].is_null());
     assert_eq!(
         refused("rm -rf / ; cat .env").as_deref(),
         Some("delete-outside-project")
@@ -710,4 +714,321 @@ fn the_listing_names_the_layer_of_each_declared_secret_file() {
         ])
     );
     assert_eq!(listing(&on())["secretFiles"], json!([]));
+}
+
+fn outcome_of(settings: &Value, command: &str) -> (String, Option<String>) {
+    let decision = decision(settings, &at(&[ROOT.into()], ROOT, &[]), command);
+    (
+        decision["outcome"].as_str().unwrap_or("allow").to_string(),
+        decision["rule"].as_str().map(str::to_string),
+    )
+}
+
+#[test]
+fn pushes_that_rewrite_or_delete_the_remote_ask_first_by_default() {
+    for command in ["git push --force", "git push origin --delete topic"] {
+        let decision = decision_for(command);
+        assert_eq!(decision["decision"], "deny", "{command}");
+        assert_eq!(decision["outcome"], "ask", "{command}");
+        let ask = decision["ask"].as_str().expect("question for the user");
+        assert!(ask.contains(decision["rule"].as_str().unwrap()));
+        // Where the host cannot ask, the model reads that the rule asks first.
+        assert!(
+            decision["reason"]
+                .as_str()
+                .unwrap()
+                .contains("asks the user")
+        );
+    }
+    let forbidden = decision_for("git reset --hard");
+    assert_eq!(forbidden["outcome"], "forbid");
+    assert!(forbidden["ask"].is_null());
+}
+
+#[test]
+fn a_built_in_outcome_can_be_changed_and_allow_judges_nothing() {
+    let settings = json!({"safety": {"enabled": true, "outcomes": {
+        "force-push": "forbid", "discard-changes": "ask", "read-secret-file": "allow"}}});
+    assert_eq!(
+        outcome_of(&settings, "git push -f"),
+        ("forbid".into(), Some("force-push".into()))
+    );
+    assert_eq!(outcome_of(&settings, "git reset --hard").0, "ask");
+    assert_eq!(outcome_of(&settings, "cat .env").0, "allow");
+    assert_eq!(read_decision(&settings, ".env")["decision"], "allow");
+    assert!(!guards_secret_files(&settings));
+    let forbid = json!({"safety": {"enabled": true, "outcomes": {"read-secret-file": "forbid"}}});
+    let read = read_decision(&forbid, ".env");
+    assert_eq!(
+        (read["decision"].as_str(), read["outcome"].as_str()),
+        (Some("deny"), Some("forbid"))
+    );
+    assert!(read["ask"].is_null());
+}
+
+#[test]
+fn the_most_specific_project_rule_wins_before_built_in_ones() {
+    let settings = json!({"safety": {"enabled": true,
+        "rules": [
+            {"id": "infra-apply", "command": ["terraform", "apply"], "outcome": "ask"},
+            {"id": "dev-apply", "command": ["terraform", "apply", "-target=module.dev"], "outcome": "allow"},
+            {"id": "scratch-push", "command": ["git", "push", "--force", "origin", "scratch"], "outcome": "allow"},
+            {"id": "infra-plan", "command": ["terraform", "plan"]}
+        ],
+        "deny": [{"id": "no-apply", "command": ["terraform", "apply"]}]}});
+    // Same words: the stricter of the two wins.
+    assert_eq!(
+        outcome_of(&settings, "terraform apply"),
+        ("forbid".into(), Some("no-apply".into()))
+    );
+    assert_eq!(
+        outcome_of(&settings, "terraform apply -target=module.dev").0,
+        "allow"
+    );
+    assert_eq!(
+        outcome_of(&settings, "git push --force origin scratch").0,
+        "allow"
+    );
+    assert_eq!(
+        outcome_of(&settings, "git push --force origin main").0,
+        "ask"
+    );
+    // A rule without an outcome forbids.
+    assert_eq!(outcome_of(&settings, "terraform plan").0, "forbid");
+    // Every command of the script is judged: an allowed one does not pass the next.
+    assert_eq!(
+        outcome_of(
+            &settings,
+            "git push --force origin scratch && git push -f origin main"
+        )
+        .0,
+        "ask"
+    );
+}
+
+#[test]
+fn outcomes_and_rules_are_validated() {
+    for valid in [
+        json!({"outcomes": {"force-push": "forbid", "read-secret-file": "allow"}}),
+        json!({"rules": [{"id": "x", "command": ["a"], "outcome": "ask", "reason": "why"}]}),
+        json!({"rules": [{"id": "x", "command": ["a"]}], "deny": [{"id": "y", "command": ["b"]}]}),
+        json!({"rules": [{"id": "x", "disabled": true}]}),
+    ] {
+        assert!(validate(&valid).is_ok(), "{valid}");
+    }
+    for invalid in [
+        json!({"outcomes": {"no-such-rule": "ask"}}),
+        json!({"outcomes": {"force-push": "prompt"}}),
+        json!({"outcomes": ["force-push"]}),
+        json!({"rules": [{"id": "x", "command": ["a"], "outcome": "maybe"}]}),
+        json!({"rules": [{"id": "force-push", "command": ["a"]}]}),
+        json!({"rules": [{"id": "x", "command": ["a"]}], "deny": [{"id": "x", "command": ["b"]}]}),
+        json!({"deny": [{"id": "x", "command": ["a"], "outcome": "ask"}]}),
+    ] {
+        assert!(validate(&invalid).is_err(), "{invalid}");
+    }
+}
+
+#[test]
+fn the_listing_shows_each_rule_with_its_outcome() {
+    let settings = json!({"safety": {"enabled": true, "outcomes": {"discard-changes": "ask"},
+        "rules": [{"id": "infra-apply", "command": ["terraform", "apply"], "outcome": "ask"}]}});
+    let listing = listing(&settings);
+    let outcome = |id: &str| {
+        listing["rules"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|rule| rule["id"] == id)
+            .map(|rule| rule["outcome"].clone())
+    };
+    assert_eq!(outcome("force-push"), Some(json!("ask")));
+    assert_eq!(outcome("system-administration"), Some(json!("forbid")));
+    assert_eq!(outcome("discard-changes"), Some(json!("ask")));
+    assert_eq!(outcome("infra-apply"), Some(json!("ask")));
+}
+
+#[test]
+fn a_project_rule_never_relaxes_a_built_in_rule_that_forbids() {
+    let settings = json!({"safety": {"enabled": true, "rules": [
+        {"id": "any-rm", "command": ["rm"], "outcome": "allow"},
+        {"id": "any-sudo", "command": ["sudo"], "outcome": "ask"},
+        {"id": "any-git", "command": ["git"], "outcome": "allow"}]}});
+    for (command, rule) in [
+        ("rm -rf ~", "delete-outside-project"),
+        ("rm -rf \"$TARGET\"", "delete-outside-project"),
+        ("sudo reboot", "system-administration"),
+        ("git reset --hard", "discard-changes"),
+    ] {
+        assert_eq!(
+            outcome_of(&settings, command),
+            ("forbid".into(), Some(rule.into())),
+            "{command}"
+        );
+    }
+    // A built-in rule that asks gives way to the project's rule.
+    assert_eq!(outcome_of(&settings, "git push --force").0, "allow");
+    assert_eq!(outcome_of(&settings, "rm -r build").0, "allow");
+    // Naming the rule relaxes it.
+    let named = json!({"safety": {"enabled": true,
+        "outcomes": {"system-administration": "ask"},
+        "rules": [{"id": "any-sudo", "command": ["sudo"], "outcome": "allow"}]}});
+    assert_eq!(outcome_of(&named, "sudo reboot").0, "allow");
+}
+
+#[test]
+fn an_unexpanded_delete_target_is_named_in_the_question() {
+    let settings = json!({"safety": {"enabled": true,
+        "outcomes": {"delete-outside-project": "ask"}}});
+    let decision = decision(
+        &settings,
+        &at(&[ROOT.into()], ROOT, &[]),
+        "rm -rf \"$SCRATCH/x\"",
+    );
+    assert_eq!(decision["outcome"], "ask");
+    assert!(
+        decision["ask"].as_str().unwrap().contains("$SCRATCH/x"),
+        "{decision}"
+    );
+}
+
+#[test]
+fn commands_that_publish_deploy_or_post_ask_first_by_default() {
+    let on = on();
+    for (command, rule) in [
+        ("npm publish", "publish-release"),
+        ("pnpm -r publish --access public", "publish-release"),
+        ("yarn npm publish", "publish-release"),
+        ("cargo publish -p craft-engine", "publish-release"),
+        ("twine upload dist/*", "publish-release"),
+        ("uv publish", "publish-release"),
+        ("docker push ghcr.io/acme/app:1.2", "publish-release"),
+        (
+            "docker buildx build --push -t acme/app .",
+            "publish-release",
+        ),
+        (
+            "./gradlew :lib:publishAllPublicationsToCentralRepository",
+            "publish-release",
+        ),
+        ("mvn clean deploy", "publish-release"),
+        ("gh release create v1.0.0 --notes x", "publish-release"),
+        ("npx @changesets/cli publish", "publish-release"),
+        ("goreleaser release --clean", "publish-release"),
+        ("terraform apply -auto-approve", "deploy-environment"),
+        ("terragrunt run-all destroy", "deploy-environment"),
+        ("kubectl -n prod apply -f deploy.yaml", "deploy-environment"),
+        (
+            "kubectl rollout restart deployment/api",
+            "deploy-environment",
+        ),
+        ("helm upgrade --install api ./chart", "deploy-environment"),
+        ("npx wrangler@3 deploy", "deploy-environment"),
+        ("pnpm dlx vercel --prod", "deploy-environment"),
+        ("vercel", "deploy-environment"),
+        ("npx netlify-cli deploy --prod", "deploy-environment"),
+        ("firebase deploy --only hosting", "deploy-environment"),
+        (
+            "gcloud --project shop run deploy api --image x",
+            "deploy-environment",
+        ),
+        (
+            "aws --region eu-west-1 cloudformation deploy --stack-name s",
+            "deploy-environment",
+        ),
+        ("fly deploy", "deploy-environment"),
+        ("gh pr create --fill", "post-to-code-host"),
+        ("gh pr merge 12 --squash", "post-to-code-host"),
+        ("gh issue comment 7 --body done", "post-to-code-host"),
+        ("gh -R acme/shop pr comment 3 -b x", "post-to-code-host"),
+        ("gh workflow run release.yml", "post-to-code-host"),
+        (
+            "gh api repos/acme/shop/issues -f title=x",
+            "post-to-code-host",
+        ),
+        (
+            "gh api -X PATCH repos/acme/shop/pulls/1",
+            "post-to-code-host",
+        ),
+        (
+            "gh api --method=DELETE repos/acme/shop/git/refs/tags/v1",
+            "post-to-code-host",
+        ),
+        (
+            "gh api graphql -f query='mutation { addStar }'",
+            "post-to-code-host",
+        ),
+        ("glab mr create --fill", "post-to-code-host"),
+        ("npm test && gh pr create --fill", "post-to-code-host"),
+        ("ls | xargs -n1 gh issue close", "post-to-code-host"),
+    ] {
+        assert_eq!(
+            outcome_of(&on, command),
+            ("ask".into(), Some(rule.into())),
+            "{command}"
+        );
+    }
+}
+
+#[test]
+fn reads_dry_runs_and_local_builds_send_nothing_out() {
+    for command in [
+        "npm publish --dry-run",
+        "cargo publish --dry-run",
+        "npm install",
+        "npm run build",
+        "npm pack",
+        "cargo build --release",
+        "docker build -t app .",
+        "docker pull node:22",
+        "./gradlew publishToMavenLocal",
+        "./gradlew build",
+        "mvn verify",
+        "goreleaser release --snapshot --clean",
+        "terraform plan",
+        "terraform init",
+        "kubectl get deploy -n prod",
+        "kubectl -n prod describe pod api",
+        "kubectl apply --dry-run=client -f x.yaml",
+        "helm template ./chart",
+        "helm upgrade api ./chart --dry-run",
+        "vercel --version",
+        "vercel env pull",
+        "npx wrangler dev",
+        "netlify status",
+        "gcloud run services list",
+        "aws cloudformation describe-stacks",
+        "gh pr view 12",
+        "gh pr list --state open",
+        "gh pr checkout 12",
+        "gh issue view 7 --json body",
+        "gh release view v1",
+        "gh run view 99 --log-failed",
+        "gh api repos/acme/shop/pulls",
+        "gh api -X GET search/issues -f q=x",
+        "gh api graphql -f query='query { viewer { login } }'",
+        "glab mr view 3",
+        "git push origin topic",
+    ] {
+        assert_eq!(refused(command), None, "{command}");
+    }
+}
+
+#[test]
+fn a_project_can_allow_or_forbid_what_is_published_deployed_or_posted() {
+    let settings = json!({"safety": {"enabled": true,
+        "outcomes": {"post-to-code-host": "allow", "deploy-environment": "forbid"},
+        "rules": [{"id": "release-dry", "command": ["npm", "publish"], "outcome": "allow"}]}});
+    assert_eq!(outcome_of(&settings, "gh pr create --fill").0, "allow");
+    assert_eq!(
+        outcome_of(&settings, "terraform apply"),
+        ("forbid".into(), Some("deploy-environment".into()))
+    );
+    assert_eq!(outcome_of(&settings, "npm publish").0, "allow");
+    assert_eq!(
+        outcome_of(&settings, "cargo publish"),
+        ("ask".into(), Some("publish-release".into()))
+    );
+    let left_out = json!({"safety": {"enabled": true, "disables": ["publish-release"]}});
+    assert_eq!(outcome_of(&left_out, "npm publish").0, "allow");
 }

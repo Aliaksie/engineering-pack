@@ -160,6 +160,92 @@ fn settings_commands(settings: &Value) -> Vec<String> {
         .collect()
 }
 
+/// A Claude settings file's `permissions.<outcome>` rules.
+fn permission<'a>(settings: &'a Value, outcome: &str) -> Vec<&'a str> {
+    settings["permissions"][outcome]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .collect()
+}
+
+/// How large one host rules or policy file is read.
+const RULES_BYTES: usize = 256 * 1024;
+/// How many rules or policy files one directory contributes.
+const RULES_FILES: usize = 64;
+
+/// The files with `extension` directly in `dir`, sorted, at most [`RULES_FILES`].
+fn listed(dir: &Path, extension: &str) -> Vec<PathBuf> {
+    let mut found: Vec<PathBuf> = fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| path.extension().is_some_and(|e| e == extension) && path.is_file())
+        .collect();
+    found.sort();
+    found.truncate(RULES_FILES);
+    found
+}
+
+/// The administrator policy directory Gemini CLI reads on this platform.
+fn gemini_admin() -> PathBuf {
+    if cfg!(windows) {
+        PathBuf::from(r"C:\ProgramData\gemini-cli\policies")
+    } else if cfg!(target_os = "macos") {
+        PathBuf::from("/Library/Application Support/GeminiCli/policies")
+    } else {
+        PathBuf::from("/etc/gemini-cli/policies")
+    }
+}
+
+/// The files that hold a host's own shell-command rules, each `{host, layer, path, loaded,
+/// text}` or with an `error` in place of `text`: Codex `.rules` in its home and, loaded only
+/// in a trusted project, the project's `.codex/rules`; Gemini CLI policy files of the user and
+/// the administrator, and the project's `.gemini/policies`, which Gemini CLI does not load.
+/// Claude's rules are in its settings layers, read by [`claude`].
+pub fn command_rule_files(root: &Path, codex_trusted: bool) -> Vec<Value> {
+    let codex = variable("CODEX_HOME").or_else(|| home().map(|h| h.join(".codex")));
+    let gemini = home().map(|h| h.join(".gemini/policies"));
+    let mut places: Vec<(&str, &str, PathBuf, &str, bool)> = Vec::new();
+    if let Some(codex) = codex {
+        places.push(("codex", "user", codex.join("rules"), "rules", true));
+    }
+    places.push((
+        "codex",
+        "project",
+        root.join(".codex/rules"),
+        "rules",
+        codex_trusted,
+    ));
+    if let Some(gemini) = gemini {
+        places.push(("gemini", "user", gemini, "toml", true));
+    }
+    places.push(("gemini", "admin", gemini_admin(), "toml", true));
+    places.push((
+        "gemini",
+        "workspace",
+        root.join(".gemini/policies"),
+        "toml",
+        false,
+    ));
+    let mut found = Vec::new();
+    for (host, layer, dir, extension, loaded) in places {
+        for path in listed(&dir, extension) {
+            let mut entry = json!({
+                "host": host, "layer": layer, "path": path.to_string_lossy(), "loaded": loaded,
+            });
+            match files::read_bounded(&path, RULES_BYTES) {
+                Ok(bytes) => entry["text"] = json!(String::from_utf8_lossy(&bytes)),
+                Err(_) => entry["error"] = json!(format!("{} could not be read", path.display())),
+            }
+            found.push(entry);
+        }
+    }
+    found
+}
+
 /// Claude Code: the configuration directory, Craft bundles in the install record that apply
 /// to `root` (user scope, or project/local scope for this project), and the settings layers
 /// in precedence order (user, project, local) with their `enabledPlugins` and hook commands.
@@ -214,8 +300,9 @@ pub fn claude(root: &Path) -> Value {
                     "layer": layer, "path": path.to_string_lossy(),
                     "enabledPlugins": settings.get("enabledPlugins").cloned().unwrap_or(json!({})),
                     "commands": settings_commands(&settings),
-                    "deny": settings["permissions"]["deny"].as_array().into_iter().flatten()
-                        .filter_map(Value::as_str).collect::<Vec<_>>(),
+                    "deny": permission(&settings, "deny"),
+                    "ask": permission(&settings, "ask"),
+                    "allow": permission(&settings, "allow"),
                 }));
             }
             Err(_) if !path.exists() => sources.push(looked(&path, false, None)),

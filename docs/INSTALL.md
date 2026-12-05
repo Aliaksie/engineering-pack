@@ -170,7 +170,8 @@ folder, so keep the clone's layout intact.
 
 The plugin runs each package's hooks through its bundled `craft`:
 
-- Before a tool call, Craft's safety policy can refuse it; the model reads the reason.
+- Before a tool call, Craft's safety policy can refuse it, and the model reads the reason;
+  where the host lets a hook hand the call to you, a rule that asks first does that instead.
 - After a tool call, routing hints and other context are added to the result the model reads.
 - At a session's first prompt, and at each prompt, Craft's session and routing context become
   instructions entries of that session. A subagent's session gets the delegated work's
@@ -448,6 +449,10 @@ for the project whether each host would run Craft, from files only:
   requirements are not inspected. With a Cursor overlay, whether the project's
   `.cursorignore` takes `.env` files back out of what Cursor ignores by default; user-level
   ignore settings are not inspected.
+- with the safety policy on, per installed host, the shell-command rules the host's own
+  settings, rules or policy files hold beside the outcome Craft gives each command: what the
+  host forbids or asks about, and its allow rules for commands Craft still stops (see
+  [safety policy](SECURITY.md#safety-policy));
 
 The invoking host is listed first when identified by `CLAUDECODE` or `CODEX_THREAD_ID`.
 Use `--host <host>` to select it explicitly, including when both markers are inherited;

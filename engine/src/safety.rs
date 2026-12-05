@@ -1,6 +1,6 @@
 //! The project's safety policy: rules that refuse destructive shell commands, commands that
-//! reach outside the project, and reads of files that commonly hold secrets, through any
-//! tool the hook sees. A rule only ever refuses or hands the call to the user; nothing here
+//! reach outside the project or publish, deploy and post for other people, and reads of files
+//! that commonly hold secrets, through any tool the hook sees. A rule only ever refuses or hands the call to the user; nothing here
 //! approves one, so the host's own prompts, sandbox and deny rules keep applying.
 //!
 //! It is a guardrail, not a security boundary. The recognizer reads literal commands,
@@ -15,13 +15,14 @@ use serde_json::{Value, json};
 
 type Result<T = ()> = std::result::Result<T, String>;
 
+pub mod outward;
 pub mod secrets;
 
 /// The rule that keeps secret files out of the model's context.
 pub const SECRET_RULE: &str = "read-secret-file";
 
 /// A built-in rule: its id and what it refuses, in the words shown to the user and model.
-pub const RULES: [(&str, &str); 7] = [
+pub const RULES: [(&str, &str); 10] = [
     (
         "delete-outside-project",
         "a recursive delete whose target is outside the project and the temporary directories, in the home directory, an unexpanded variable or read from input",
@@ -47,10 +48,59 @@ pub const RULES: [(&str, &str); 7] = [
         "a privileged or system-level command (sudo, shutdown, service, mount or disk changes)",
     ),
     (
+        outward::PUBLISH,
+        "publishing a package, container image or release (npm, cargo or twine publish, docker push, gh release create)",
+    ),
+    (
+        outward::DEPLOY,
+        "changing a deployed environment (terraform apply, kubectl apply, helm upgrade, a cloud or hosting CLI's deploy)",
+    ),
+    (
+        outward::POST,
+        "creating or changing pull requests, issues, comments, releases or repositories on a code host, or a writing gh or glab api call",
+    ),
+    (
         SECRET_RULE,
         "reading a file that commonly holds secrets (.env files, private keys, credential and token files) through any tool",
     ),
 ];
+/// The built-in rules that ask the user first unless a layer sets another outcome: the call
+/// reaches the remote, other people or the model's context, and the person may well mean it.
+const ASKS: [&str; 6] = [
+    "force-push",
+    "delete-remote-branch",
+    outward::PUBLISH,
+    outward::DEPLOY,
+    outward::POST,
+    SECRET_RULE,
+];
+
+/// What a matching rule does with a tool call, from least to most strict. `Allow` lets the
+/// policy pass the call to the host's own permissions; it never approves it there.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Outcome {
+    Allow,
+    Ask,
+    Forbid,
+}
+
+impl Outcome {
+    pub const NAMES: [&'static str; 3] = ["allow", "ask", "forbid"];
+
+    fn parse(value: &Value) -> Option<Self> {
+        match value.as_str()? {
+            "allow" => Some(Self::Allow),
+            "ask" => Some(Self::Ask),
+            "forbid" => Some(Self::Forbid),
+            _ => None,
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        Self::NAMES[self as usize]
+    }
+}
+
 /// The rule reported for a command nested too deep to read.
 const UNREADABLE: (&str, &str) = (
     "unreadable-command",
@@ -143,18 +193,42 @@ pub fn enabled(settings: &Value) -> bool {
     settings["safety"]["enabled"] == true
 }
 
-/// Whether the secret-file rule is in force: the policy is on and does not leave it out.
+/// Whether the secret-file rule is in force: the policy is on, does not leave the rule out and
+/// does not set it to `allow`.
 pub fn guards_secret_files(settings: &Value) -> bool {
-    enabled(settings) && !disabled(settings, SECRET_RULE)
+    enabled(settings) && builtin_outcome(settings, SECRET_RULE).is_some()
 }
 
-/// Validate `safety`: `enabled`, `disables` naming built-in rules, `deny` rules of the
-/// project's own, each an id, the leading words of a command and an optional reason, and
+/// The outcome of built-in rule `id` under `settings`: its default unless `safety.outcomes`
+/// sets another; `None` when the rule is left out or set to `allow`, which judges nothing.
+fn builtin_outcome(settings: &Value, id: &str) -> Option<Outcome> {
+    if disabled(settings, id) {
+        return None;
+    }
+    let default = if ASKS.contains(&id) {
+        Outcome::Ask
+    } else {
+        Outcome::Forbid
+    };
+    let outcome = Outcome::parse(&settings["safety"]["outcomes"][id]).unwrap_or(default);
+    (outcome != Outcome::Allow).then_some(outcome)
+}
+
+/// Validate `safety`: `enabled`, `disables` naming built-in rules, `outcomes` setting a
+/// built-in rule's outcome, `rules` and `deny` of the project's own, each an id, the leading
+/// words of a command, an optional reason and, in `rules`, an outcome (`deny` forbids), and
 /// `secretFiles`, each an id and a file pattern.
 pub fn validate(safety: &Value) -> Result {
     let map = object(
         safety,
-        &["enabled", "disables", "deny", "secretFiles"],
+        &[
+            "enabled",
+            "disables",
+            "outcomes",
+            "rules",
+            "deny",
+            "secretFiles",
+        ],
         "safety",
     )?;
     if let Some(patterns) = map.get("secretFiles") {
@@ -164,6 +238,21 @@ pub fn validate(safety: &Value) -> Result {
         return Err("safety.enabled must be boolean".into());
     }
     let mut ids: Vec<&str> = RULES.iter().map(|(id, _)| *id).collect();
+    if let Some(outcomes) = map.get("outcomes") {
+        let outcomes = outcomes
+            .as_object()
+            .ok_or("safety.outcomes must be an object")?;
+        for (id, outcome) in outcomes {
+            if !ids.contains(&id.as_str()) {
+                return Err(format!("safety.outcomes: unknown rule {id}"));
+            }
+            if Outcome::parse(outcome).is_none() {
+                return Err(format!(
+                    "safety.outcomes {id}: outcome must be allow, ask or forbid"
+                ));
+            }
+        }
+    }
     if let Some(disables) = map.get("disables") {
         let names = disables
             .as_array()
@@ -174,22 +263,27 @@ pub fn validate(safety: &Value) -> Result {
             }
         }
     }
-    if let Some(deny) = map.get("deny") {
-        let rules = deny
+    for (list, fields) in [
+        ("deny", &["id", "command", "reason", "disabled"][..]),
+        (
+            "rules",
+            &["id", "command", "outcome", "reason", "disabled"][..],
+        ),
+    ] {
+        let Some(declared) = map.get(list) else {
+            continue;
+        };
+        let rules = declared
             .as_array()
             .filter(|rules| rules.len() <= MAX_DENY)
-            .ok_or_else(|| format!("safety.deny must be an array of at most {MAX_DENY}"))?;
+            .ok_or_else(|| format!("safety.{list} must be an array of at most {MAX_DENY}"))?;
         for rule in rules {
-            let rule = object(
-                rule,
-                &["id", "command", "reason", "disabled"],
-                "safety.deny rule",
-            )?;
+            let rule = object(rule, fields, &format!("safety.{list} rule"))?;
             let id = rule
                 .get("id")
                 .and_then(Value::as_str)
                 .filter(|id| kebab(id) && id.len() <= 64)
-                .ok_or("safety.deny rule id must be kebab-case")?;
+                .ok_or_else(|| format!("safety.{list} rule id must be kebab-case"))?;
             if ids.contains(&id) || id == UNREADABLE.0 {
                 return Err(format!("duplicate safety rule id: {id}"));
             }
@@ -217,6 +311,14 @@ pub fn validate(safety: &Value) -> Result {
             if !valid {
                 return Err(format!(
                     "safety rule {id}: command must be 1..{MAX_WORDS} words without spaces"
+                ));
+            }
+            if !rule
+                .get("outcome")
+                .is_none_or(|o| Outcome::parse(o).is_some())
+            {
+                return Err(format!(
+                    "safety rule {id}: outcome must be allow, ask or forbid"
                 ));
             }
             if !rule.get("reason").is_none_or(|reason| {
@@ -286,10 +388,29 @@ fn disabled(settings: &Value, id: &str) -> bool {
         .is_some_and(|names| names.iter().any(|name| name == id))
 }
 
-fn project_rules(settings: &Value) -> &[Value] {
-    settings["safety"]["deny"]
-        .as_array()
-        .map_or(&[], Vec::as_slice)
+/// The project's own rules in force with their outcome: `rules` as declared, `deny` forbids.
+fn project_rules(settings: &Value) -> impl Iterator<Item = (&Value, Outcome)> {
+    let list = |name: &str| {
+        settings["safety"][name]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|rule| !crate::layers::disabled(rule))
+    };
+    list("rules")
+        .map(|rule| {
+            let outcome = Outcome::parse(&rule["outcome"]).unwrap_or(Outcome::Forbid);
+            (rule, outcome)
+        })
+        .chain(list("deny").map(|rule| (rule, Outcome::Forbid)))
+}
+
+/// What a project rule covers, in the words shown with its decision.
+fn covers(rule: &Value) -> String {
+    rule["reason"].as_str().map_or_else(
+        || format!("commands starting with `{}`", words_of(rule).join(" ")),
+        str::to_owned,
+    )
 }
 
 /// The policy as `craft settings` shows it: whether it is on, each rule in force with where
@@ -299,16 +420,17 @@ pub fn listing(settings: &Value) -> Value {
     let mut rules: Vec<Value> = RULES
         .iter()
         .filter(|(id, _)| !disabled(settings, id))
-        .map(|(id, refuses)| json!({"id": id, "source": "craft", "refuses": refuses}))
+        .map(|(id, covers)| {
+            let outcome = builtin_outcome(settings, id).unwrap_or(Outcome::Allow);
+            json!({"id": id, "source": "craft", "outcome": outcome.name(), "refuses": covers})
+        })
         .collect();
-    rules.extend(project_rules(settings).iter().map(|rule| {
+    rules.extend(project_rules(settings).map(|(rule, outcome)| {
         json!({
             "id": rule["id"],
             "source": "project",
-            "refuses": rule["reason"].as_str().map_or_else(
-                || format!("commands starting with `{}`", words_of(rule).join(" ")),
-                str::to_owned,
-            ),
+            "outcome": outcome.name(),
+            "refuses": covers(rule),
         })
     }));
     let off: Vec<&str> = RULES
@@ -329,7 +451,7 @@ pub fn listing(settings: &Value) -> Value {
         "rules": rules,
         "disabled": off,
         "secretFiles": patterns,
-        "effect": "Refuses matching shell commands and reads of secret files where the host lets a hook refuse a tool call; where the host can ask the user instead (Claude), a secret read waits for the user. Approves nothing. A guardrail, not a security boundary.",
+        "effect": "A matching rule forbids the call, asks the user first or allows it. `ask` hands the call to the user where the host lets a hook do so (Claude Code, Antigravity, Copilot CLI) and refuses it elsewhere; `allow` only passes the call to the host's own permissions. Approves nothing. A guardrail, not a security boundary.",
     })
 }
 
@@ -340,9 +462,12 @@ pub fn layered_listing(resolved: &Value) -> Value {
     if let Some(origin) = resolved["origins"]["safety.enabled"].as_str() {
         listing["origin"] = json!(origin);
     }
-    let layers = &resolved["entries"]["safety.deny"];
     for rule in listing["rules"].as_array_mut().into_iter().flatten() {
-        let layer = rule["id"].as_str().and_then(|id| layers[id].as_str());
+        let layer = rule["id"].as_str().and_then(|id| {
+            ["safety.rules", "safety.deny"]
+                .iter()
+                .find_map(|list| resolved["entries"][list][id].as_str())
+        });
         if let Some(layer) = layer.filter(|_| rule["source"] == "project") {
             rule["source"] = json!(layer);
         }
@@ -692,7 +817,8 @@ fn builtin(words: &[String], place: &Place) -> Option<Broken> {
         "xargs" => xargs(args, place),
         "find" => find(args, place),
         "git" => git(args).map(|id| (id, None)),
-        _ => system(executable, args).then_some(("system-administration", None)),
+        _ if system(executable, args) => Some(("system-administration", None)),
+        _ => outward::rule(executable, args).map(|id| (id, None)),
     }
 }
 
@@ -701,6 +827,20 @@ const REFUSE_COMMAND: Template = Template {
     id: "safety.refuse-command",
     slots: &["rule", "refuses"],
     source: include_str!("../text/safety/refuse-command.txt"),
+};
+
+/// Why a command a rule asks about is refused where the host cannot hand it to the user.
+const REFUSE_ASK: Template = Template {
+    id: "safety.refuse-ask",
+    slots: &["rule", "covers"],
+    source: include_str!("../text/safety/refuse-ask.txt"),
+};
+
+/// The question shown to the user where the host hands a command a rule asks about to them.
+const ASK_COMMAND: Template = Template {
+    id: "safety.ask-command",
+    slots: &["rule", "covers"],
+    source: include_str!("../text/safety/ask-command.txt"),
 };
 
 /// Why a secret file stays out of the model's context, said to the model.
@@ -724,8 +864,10 @@ const REFUSE_UNEXPANDED: Template = Template {
     source: include_str!("../text/safety/refuse-unexpanded.txt"),
 };
 
-pub(crate) const TEMPLATES: [&Template; 4] = [
+pub(crate) const TEMPLATES: [&Template; 6] = [
     &REFUSE_COMMAND,
+    &REFUSE_ASK,
+    &ASK_COMMAND,
     &REFUSE_UNEXPANDED,
     &REFUSE_SECRET,
     &ASK_SECRET,
@@ -734,34 +876,139 @@ pub(crate) const TEMPLATES: [&Template; 4] = [
 /// The most characters of a delete target repeated in a refusal.
 const MAX_TARGET: usize = 120;
 
-/// A refusal of `rule`. A secret read also carries `ask`: the words shown to the user
-/// where the host can hand the call to them instead of refusing it.
-fn refusal(rule: &str, refuses: &str, secret: Option<&str>) -> Value {
-    let Some(file) = secret else {
-        return json!({
-            "decision": "deny",
-            "rule": rule,
-            "reason": REFUSE_COMMAND.render(&[("rule", rule), ("refuses", refuses)]),
-        });
-    };
-    let values = [("file", file), ("rule", rule)];
-    json!({
-        "decision": "deny",
-        "rule": rule,
-        "file": file,
-        "reason": REFUSE_SECRET.render(&values),
-        "ask": ASK_SECRET.render(&values),
-    })
+/// The rule a command or read matches, with its outcome and what it covers; a secret read
+/// names the file, a delete refused for a target the policy cannot expand names the target.
+struct Verdict {
+    rule: String,
+    outcome: Outcome,
+    covers: String,
+    secret: Option<String>,
+    target: Option<String>,
 }
 
-/// The refusal of a recursive delete whose `target` holds a variable or substitution: it
-/// names the target and the literal paths that pass instead.
-fn unexpanded_refusal(rule: &str, target: &str) -> Value {
-    let target: String = target.chars().take(MAX_TARGET).collect();
-    json!({
-        "decision": "deny",
-        "rule": rule,
-        "reason": REFUSE_UNEXPANDED.render(&[("rule", rule), ("target", &target)]),
+impl Verdict {
+    fn new(rule: &str, outcome: Outcome, covers: &str) -> Self {
+        Self {
+            rule: rule.to_owned(),
+            outcome,
+            covers: covers.to_owned(),
+            secret: None,
+            target: None,
+        }
+    }
+
+    /// `allow`, or `deny` with the rule, its outcome and the reason the model reads. A rule
+    /// that asks also carries `ask`: the words shown to the user where the host can hand the
+    /// call to them; elsewhere the call is refused with the reason.
+    fn decision(&self) -> Value {
+        let rule = self.rule.as_str();
+        let asks = self.outcome == Outcome::Ask;
+        let (reason, ask) = if let Some(file) = &self.secret {
+            let values = [("file", file.as_str()), ("rule", rule)];
+            (REFUSE_SECRET.render(&values), ASK_SECRET.render(&values))
+        } else {
+            let values = [("rule", rule), ("covers", self.covers.as_str())];
+            let reason = match &self.target {
+                Some(target) => {
+                    let target: String = target.chars().take(MAX_TARGET).collect();
+                    REFUSE_UNEXPANDED.render(&[("rule", rule), ("target", &target)])
+                }
+                None if asks => REFUSE_ASK.render(&values),
+                None => REFUSE_COMMAND.render(&[("rule", rule), ("refuses", &self.covers)]),
+            };
+            // The person sees the target the policy could not expand, as the model does.
+            let covers = match &self.target {
+                Some(target) => format!(
+                    "a recursive delete of `{}`, whose variable the policy does not expand",
+                    target.chars().take(MAX_TARGET).collect::<String>()
+                ),
+                None => self.covers.clone(),
+            };
+            (
+                reason,
+                ASK_COMMAND.render(&[("rule", rule), ("covers", &covers)]),
+            )
+        };
+        match self.outcome {
+            Outcome::Allow => json!({"decision": "allow"}),
+            outcome => {
+                let mut decision = json!({
+                    "decision": "deny",
+                    "outcome": outcome.name(),
+                    "rule": rule,
+                    "reason": reason,
+                });
+                if let Some(file) = &self.secret {
+                    decision["file"] = json!(file);
+                }
+                if asks {
+                    decision["ask"] = json!(ask);
+                }
+                decision
+            }
+        }
+    }
+}
+
+/// What built-in rule `id` covers, in the words shown with its decision.
+fn builtin_covers(id: &str) -> &'static str {
+    RULES
+        .iter()
+        .find(|(known, _)| *known == id)
+        .map_or("", |(_, covers)| covers)
+}
+
+/// Whether `words` start with the leading words of project `rule`, the executable by name.
+fn matches(rule: &Value, words: &[String]) -> bool {
+    let prefix = words_of(rule);
+    !prefix.is_empty()
+        && words.len() >= prefix.len()
+        && basename(&words[0]) == prefix[0]
+        && words[1..prefix.len()]
+            .iter()
+            .zip(&prefix[1..])
+            .all(|(word, expected)| word == expected)
+}
+
+/// The rule one command matches. A built-in rule that forbids the command stands: only
+/// `outcomes` or `disables`, which name it, relax it. Otherwise the project's own rules speak
+/// first, the most specific match winning and the stricter on a tie, so an `allow` rule passes
+/// a command a broader rule or a built-in one that asks would stop. Then the built-in command
+/// rules, then a shell read of a secret file.
+fn judged(
+    settings: &Value,
+    place: &Place,
+    patterns: &secrets::Declared,
+    words: &[String],
+) -> Option<Verdict> {
+    let builtin = builtin(words, place).and_then(|(id, target)| {
+        let outcome = builtin_outcome(settings, id)?;
+        Some(Verdict {
+            target,
+            ..Verdict::new(id, outcome, builtin_covers(id))
+        })
+    });
+    if builtin
+        .as_ref()
+        .is_some_and(|found| found.outcome == Outcome::Forbid)
+    {
+        return builtin;
+    }
+    if let Some((rule, outcome)) = project_rules(settings)
+        .filter(|(rule, _)| matches(rule, words))
+        .max_by_key(|(rule, outcome)| (words_of(rule).len(), *outcome))
+    {
+        let id = rule["id"].as_str().unwrap_or_default();
+        return Some(Verdict::new(id, outcome, &covers(rule)));
+    }
+    if builtin.is_some() {
+        return builtin;
+    }
+    let outcome = builtin_outcome(settings, SECRET_RULE)?;
+    let file = patterns.shell_read(words)?;
+    Some(Verdict {
+        secret: Some(file.to_owned()),
+        ..Verdict::new(SECRET_RULE, outcome, "")
     })
 }
 
@@ -790,68 +1037,48 @@ fn declared<'a>(
 }
 
 /// The decision for a tool call that reads, searches or rewrites `secret`, a file or filter
-/// [`named_secret`] found: the secret-file refusal while the rule is in force, else `allow`.
+/// [`named_secret`] found: the secret-file rule's outcome while it is in force, else `allow`.
 pub fn read_decision(settings: &Value, secret: &str) -> Value {
-    if !guards_secret_files(settings) {
+    if !enabled(settings) {
         return json!({"decision": "allow"});
     }
-    refusal(SECRET_RULE, "", Some(secret))
+    match builtin_outcome(settings, SECRET_RULE) {
+        None => json!({"decision": "allow"}),
+        Some(outcome) => Verdict {
+            secret: Some(secret.to_owned()),
+            ..Verdict::new(SECRET_RULE, outcome, "")
+        }
+        .decision(),
+    }
 }
 
-/// The decision for one shell command run at `place`: `allow`, or `deny` with the rule and
-/// a reason. With the policy off every command is allowed.
+/// The decision for one shell command run at `place`: `allow`, or `deny` with the rule, its
+/// outcome and a reason, and `ask` where the rule asks the user first. Every command the
+/// script runs is judged and the strictest outcome wins. With the policy off every command is
+/// allowed.
 pub fn decision(settings: &Value, place: &Place, shell: &str) -> Value {
     if !enabled(settings) {
         return json!({"decision": "allow"});
     }
-    let secrets_on = !disabled(settings, SECRET_RULE);
     let patterns = secrets::Declared::of(settings);
-    let mut broken: Option<Value> = None;
+    let mut strictest: Option<Verdict> = None;
     let too_deep = walk(shell, &mut |words| {
-        let words = command(words);
-        if let Some((id, unexpanded)) =
-            builtin(words, place).filter(|(id, _)| !disabled(settings, id))
+        let Some(found) = judged(settings, place, &patterns, command(words)) else {
+            return false;
+        };
+        let forbids = found.outcome == Outcome::Forbid;
+        if strictest
+            .as_ref()
+            .is_none_or(|held| found.outcome > held.outcome)
         {
-            broken = Some(match unexpanded {
-                Some(target) => unexpanded_refusal(id, &target),
-                None => {
-                    let refuses = RULES
-                        .iter()
-                        .find(|(known, _)| *known == id)
-                        .map(|(_, r)| *r);
-                    refusal(id, refuses.unwrap_or_default(), None)
-                }
-            });
-            return true;
+            strictest = Some(found);
         }
-        if let Some(file) = patterns.shell_read(words).filter(|_| secrets_on) {
-            broken = Some(refusal(SECRET_RULE, "", Some(file)));
-            return true;
-        }
-        for rule in project_rules(settings) {
-            let prefix = words_of(rule);
-            let matches = words.len() >= prefix.len()
-                && !prefix.is_empty()
-                && basename(&words[0]) == prefix[0]
-                && words[1..prefix.len()]
-                    .iter()
-                    .zip(&prefix[1..])
-                    .all(|(word, expected)| word == expected);
-            if matches {
-                let refuses = rule["reason"].as_str().map_or_else(
-                    || format!("commands starting with `{}`", prefix.join(" ")),
-                    str::to_owned,
-                );
-                let id = rule["id"].as_str().unwrap_or_default();
-                broken = Some(refusal(id, &refuses, None));
-                return true;
-            }
-        }
-        false
+        forbids
     });
-    match broken {
-        Some(refused) => refused,
-        None if too_deep => refusal(UNREADABLE.0, UNREADABLE.1, None),
+    match strictest {
+        Some(found) if found.outcome == Outcome::Forbid => found.decision(),
+        _ if too_deep => Verdict::new(UNREADABLE.0, Outcome::Forbid, UNREADABLE.1).decision(),
+        Some(found) => found.decision(),
         None => json!({"decision": "allow"}),
     }
 }

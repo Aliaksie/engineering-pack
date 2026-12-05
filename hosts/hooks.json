@@ -16,7 +16,8 @@
       "before-tool": {
         "name": "PreToolUse",
         "context": true,
-        "deny": true
+        "deny": true,
+        "ask": true
       },
       "after-tool": {
         "name": "PostToolUse",
@@ -210,7 +211,8 @@
       "before-tool": {
         "name": "preToolUse",
         "context": false,
-        "deny": true
+        "deny": true,
+        "ask": true
       },
       "after-tool": {
         "name": "postToolUse",
@@ -340,6 +342,7 @@
         "name": "PreToolUse",
         "context": false,
         "deny": true,
+        "ask": true,
         "exitBlocks": false,
         "nextCall": true
       },

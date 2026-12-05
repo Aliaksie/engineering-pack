@@ -5,6 +5,37 @@
 - Build editable PowerPoint presentations from project-owned JSON and CSV files in
   `.craft/decks/` with `craft deck build <name>`. See the [runtime ownership deck](.craft/decks/runtime-ownership/deck.json).
 
+- On Copilot CLI, an edit made through `apply_patch` now names the files it writes, so routing,
+  project standards and the safety policy see them. Copilot passes the patch as bare text,
+  which Craft read as no file.
+- `craft doctor` lists, per installed host, the shell commands the host's own settings forbid
+  or ask about, from Claude Code permission rules, Codex `.rules` files and Gemini CLI policy
+  files, each beside the outcome Craft gives the same command. It also names the host's allow
+  rules for a command Craft still stops, such as a Codex approval of `gh pr create` that the
+  `post-to-code-host` rule asks about, and says where it could not look: Copilot CLI's
+  command-line rules, Cursor and managed settings.
+- Safety rules now have an outcome, `allow`, `ask` or `forbid`. `safety.rules` adds a project
+  rule with one (`forbid` when it names none) and `safety.outcomes` changes a built-in rule's;
+  `safety.deny` still always forbids. Forced pushes, deleting a remote branch and reading secret
+  files now ask: Claude Code, Copilot CLI and Antigravity hand the call to you, other hosts
+  refuse it with a reason saying so. A built-in rule that forbids stands unless
+  `safety.outcomes` or `safety.disables` names it; otherwise the most specific matching rule
+  wins, the project's own first, so an `allow` rule passes what a broader rule or an asking
+  built-in would stop. The strictest outcome applies to every command of a compound script,
+  so approving a question never runs a forbidden command with it. `craft settings` shows each rule's outcome.
+  See [safety policy](docs/SECURITY.md#safety-policy).
+- Three built-in safety rules ask before a command reaches other people: `publish-release`
+  (package, image and release publishing such as `npm publish`, `cargo publish`, `docker push`,
+  `gh release create`), `deploy-environment` (`terraform apply`, `kubectl apply`,
+  `helm upgrade`, cloud and hosting CLI deploys) and `post-to-code-host` (creating, merging or
+  commenting on pull requests and issues, writing `gh`/`glab api` calls). Dry runs and reads
+  pass, and `npx`, `bunx`, `pnpm dlx` and `npm exec` are seen through. On Codex, Gemini CLI and
+  Cursor these commands are now refused with a reason until the project sets the rule's
+  outcome to `allow` in `safety.outcomes` or allows a narrower command in `safety.rules`.
+- A search run while Craft is still indexing a project, such as right after the first session
+  starts on it, is now told once that the index is not ready yet instead of getting no answer
+  and no reason; later searches are answered once indexing completes. A lookup that finds the
+  index held by that indexing now reports `route.reason` `index-busy`.
 - The turn-end review now reviews the session's own commits even when Git did not answer in
   time as the session started. A stop that Git did not answer reports `stopDeferred` in the
   hook decision and leaves its changes to the next stop.

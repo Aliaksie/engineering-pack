@@ -38,6 +38,9 @@ pub fn answer(
     if coverage.enabled {
         match observe(&root, &question, refresh_ms, &mut coverage) {
             Ok(result) => answer = result,
+            // A refresh holding the store longer than a lookup waits, such as the session's
+            // background indexing, is not a broken index.
+            Err(failure) if failure.busy() => coverage.busy = true,
             Err(failure) => coverage.unavailable = Some(failure.message),
         }
     }

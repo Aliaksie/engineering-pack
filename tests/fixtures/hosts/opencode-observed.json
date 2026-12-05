@@ -1,0 +1,218 @@
+{
+  "host": "opencode",
+  "version": "2.4.3",
+  "observed": "2026-12-04",
+  "cases": [
+    {
+      "id": "session-start",
+      "lifecycle": "session-start",
+      "payload": {
+        "cwd": "/work/shop",
+        "sessionID": "ses_dbe4d1a18ffeOKMLW3K4m6z3WT"
+      },
+      "expect": {
+        "tool": "other",
+        "session": "ses_dbe4d1a18ffeOKMLW3K4m6z3WT"
+      }
+    },
+    {
+      "id": "before-prompt",
+      "lifecycle": "before-prompt",
+      "payload": {
+        "cwd": "/work/shop",
+        "sessionID": "ses_dbe4d1a18ffeOKMLW3K4m6z3WT",
+        "prompt": {
+          "text": "Read src/ping.mjs, change ping to return \"pong!\", update test/ping.test.mjs to match, then run npm test and say the result in one line.",
+          "files": []
+        }
+      },
+      "expect": {
+        "tool": "other",
+        "prompt": "Read src/ping.mjs, change ping to return \"pong!\", update test/ping.test.mjs to match, then run npm test and say the result in one line.",
+        "session": "ses_dbe4d1a18ffeOKMLW3K4m6z3WT"
+      }
+    },
+    {
+      "id": "before-tool-read",
+      "lifecycle": "before-tool",
+      "payload": {
+        "cwd": "/work/shop",
+        "sessionID": "ses_dbe4d1a18ffeOKMLW3K4m6z3WT",
+        "tool": "read",
+        "input": {
+          "path": "/work/shop/src/ping.mjs"
+        }
+      },
+      "expect": {
+        "tool": "read",
+        "file": "/work/shop/src/ping.mjs",
+        "session": "ses_dbe4d1a18ffeOKMLW3K4m6z3WT"
+      }
+    },
+    {
+      "id": "after-tool-read",
+      "lifecycle": "after-tool",
+      "payload": {
+        "cwd": "/work/shop",
+        "sessionID": "ses_dbe4d1a18ffeOKMLW3K4m6z3WT",
+        "tool": "read",
+        "input": {
+          "path": "/work/shop/src/ping.mjs"
+        },
+        "result": {
+          "output": {
+            "type": "text",
+            "offset": 1,
+            "content": "export function ping() {\n  return \"pong\";\n}\n"
+          },
+          "metadata": {
+            "truncated": false
+          }
+        }
+      },
+      "expect": {
+        "tool": "read",
+        "file": "/work/shop/src/ping.mjs",
+        "session": "ses_dbe4d1a18ffeOKMLW3K4m6z3WT"
+      }
+    },
+    {
+      "id": "before-tool-edit",
+      "lifecycle": "before-tool",
+      "payload": {
+        "cwd": "/work/shop",
+        "sessionID": "ses_dbe4d1a18ffeOKMLW3K4m6z3WT",
+        "tool": "edit",
+        "input": {
+          "path": "/work/shop/src/ping.mjs",
+          "oldString": "  return \"pong\";",
+          "newString": "  return \"pong!\";"
+        }
+      },
+      "expect": {
+        "tool": "edit",
+        "file": "/work/shop/src/ping.mjs",
+        "session": "ses_dbe4d1a18ffeOKMLW3K4m6z3WT"
+      }
+    },
+    {
+      "id": "after-tool-edit",
+      "lifecycle": "after-tool",
+      "payload": {
+        "cwd": "/work/shop",
+        "sessionID": "ses_dbe4d1a18ffeOKMLW3K4m6z3WT",
+        "tool": "edit",
+        "input": {
+          "path": "/work/shop/src/ping.mjs",
+          "oldString": "  return \"pong\";",
+          "newString": "  return \"pong!\";"
+        },
+        "result": {
+          "output": "Edited src/ping.mjs (1 replacement)",
+          "metadata": {
+            "files": [
+              {
+                "file": "src/ping.mjs",
+                "patch": "Index: src/ping.mjs\n===================================================================\n--- src/ping.mjs\n+++ src/ping.mjs\n@@ -1,3 +1,3 @@\n export function ping() {\n-  return \"pong\";\n+  return \"pong!\";\n }\n",
+                "status": "modified",
+                "additions": 1,
+                "deletions": 1
+              }
+            ]
+          }
+        }
+      },
+      "expect": {
+        "tool": "edit",
+        "file": "/work/shop/src/ping.mjs",
+        "session": "ses_dbe4d1a18ffeOKMLW3K4m6z3WT"
+      }
+    },
+    {
+      "id": "before-tool-shell-test",
+      "lifecycle": "before-tool",
+      "payload": {
+        "cwd": "/work/shop",
+        "sessionID": "ses_dbe4d1a18ffeOKMLW3K4m6z3WT",
+        "tool": "shell",
+        "input": {
+          "command": "npm test",
+          "workdir": "/work/shop"
+        }
+      },
+      "expect": {
+        "tool": "shell",
+        "command": "npm test",
+        "session": "ses_dbe4d1a18ffeOKMLW3K4m6z3WT"
+      }
+    },
+    {
+      "id": "after-tool-shell-test",
+      "lifecycle": "after-tool",
+      "payload": {
+        "cwd": "/work/shop",
+        "sessionID": "ses_dbe4d1a18ffeOKMLW3K4m6z3WT",
+        "tool": "shell",
+        "input": {
+          "command": "npm test",
+          "workdir": "/work/shop"
+        },
+        "result": {
+          "output": {
+            "exitCode": 0,
+            "wallTimeSeconds": 0.845,
+            "output": "\n> test\n> node --test\n\n✔ ping (0.976958ms)\nℹ tests 1\nℹ suites 0\nℹ pass 1\nℹ fail 0\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 497.184208\n"
+          },
+          "metadata": {
+            "status": "completed",
+            "truncated": false,
+            "exit": 0
+          }
+        }
+      },
+      "expect": {
+        "tool": "shell",
+        "command": "npm test",
+        "testRun": "passed",
+        "session": "ses_dbe4d1a18ffeOKMLW3K4m6z3WT"
+      }
+    },
+    {
+      "id": "turn-end",
+      "lifecycle": "turn-end",
+      "payload": {
+        "cwd": "/work/shop",
+        "sessionID": "ses_dbe4d1a18ffeOKMLW3K4m6z3WT",
+        "continued": false
+      },
+      "expect": {
+        "tool": "other",
+        "session": "ses_dbe4d1a18ffeOKMLW3K4m6z3WT"
+      }
+    },
+    {
+      "id": "before-compact",
+      "lifecycle": "before-compact",
+      "payload": {
+        "cwd": "/work/shop",
+        "sessionID": "ses_dbe4d1a18ffeOKMLW3K4m6z3WT"
+      },
+      "expect": {
+        "tool": "other",
+        "session": "ses_dbe4d1a18ffeOKMLW3K4m6z3WT"
+      }
+    },
+    {
+      "id": "after-compact",
+      "lifecycle": "after-compact",
+      "payload": {
+        "cwd": "/work/shop",
+        "sessionID": "ses_dbe4d1a18ffeOKMLW3K4m6z3WT"
+      },
+      "expect": {
+        "tool": "other",
+        "session": "ses_dbe4d1a18ffeOKMLW3K4m6z3WT"
+      }
+    }
+  ]
+}

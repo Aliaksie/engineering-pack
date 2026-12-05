@@ -41,29 +41,95 @@ fn a_patch_edit_names_every_file_it_writes() {
     );
 }
 
-/// Payloads a released Codex sent to Craft's hooks, recorded live: the tool calls a code
-/// mode `exec` script makes reach hooks as `apply_patch` and `Bash`, with absolute paths.
+/// Payloads released hosts sent to Craft's hooks in live sessions, one file per host.
+const OBSERVED: [&str; 5] = [
+    include_str!("../../../tests/fixtures/hosts/antigravity-observed.json"),
+    include_str!("../../../tests/fixtures/hosts/claude-observed.json"),
+    include_str!("../../../tests/fixtures/hosts/codex-observed.json"),
+    include_str!("../../../tests/fixtures/hosts/copilot-observed.json"),
+    include_str!("../../../tests/fixtures/hosts/opencode-observed.json"),
+];
+
+/// The delivery hook `craft hook <host> <lifecycle>` runs: it receives every fact.
+fn delivery_hook(host: &str, lifecycle: &str) -> Hook {
+    let args = [
+        host,
+        lifecycle,
+        "--package",
+        "craft-delivery",
+        "--handler",
+        "deliver",
+    ];
+    arguments(&args.map(String::from)).unwrap()
+}
+
+/// The facts `craft hook` hands the delivery handler for a payload a host wrote to its stdin.
+fn delivered_facts(host: &str, lifecycle: &str, payload: &Value) -> Value {
+    let hook = delivery_hook(host, lifecycle);
+    let text = serde_json::to_string(payload).unwrap();
+    let (payload, status, error) = read_payload(&mut text.as_bytes());
+    assert_eq!((status, error), ("complete", None), "{host} {lifecycle}");
+    let payload = host_payload(host, payload);
+    assert!(!repeated_invocation(&hook, &payload), "{host} {lifecycle}");
+    hook_facts(&hook, &payload, status)
+}
+
+/// Every observed payload, read as `craft hook` reads it, gives the facts recorded beside it:
+/// the tool, its file or files, a shell call's command, the prompt, the session, a test run's
+/// result and a continued stop. A fact the case leaves out must be absent or empty.
 #[test]
-fn observed_codex_payloads_name_their_tool_and_files() {
-    let observed: Value = serde_json::from_str(include_str!(
-        "../../../tests/fixtures/hosts/codex-observed.json"
-    ))
-    .unwrap();
-    for case in observed["cases"].as_array().unwrap() {
-        let lifecycle = case["lifecycle"].as_str().unwrap();
-        let event = normalize(&case["payload"], "codex", lifecycle);
-        let expect = &case["expect"];
-        assert_eq!(event["tool"], expect["tool"], "{}", case["id"]);
-        for key in ["file", "files"] {
-            if let Some(value) = expect.get(key) {
-                assert_eq!(&event[key], value, "{} {key}", case["id"]);
+fn observed_host_payloads_give_their_recorded_facts() {
+    for text in OBSERVED {
+        let observed: Value = serde_json::from_str(text).unwrap();
+        let host = observed["host"].as_str().unwrap();
+        let cases = observed["cases"].as_array().unwrap();
+        assert!(!cases.is_empty(), "{host}");
+        for case in cases {
+            let id = format!("{host} {}", case["id"].as_str().unwrap());
+            let lifecycle = case["lifecycle"].as_str().unwrap();
+            let facts = delivered_facts(host, lifecycle, &case["payload"]);
+            let expect = &case["expect"];
+            assert_eq!(facts["tool"], expect["tool"], "{id}");
+            assert_eq!(facts["session"], expect["session"], "{id} session");
+            assert_eq!(facts["cwd"], "/work/shop", "{id} cwd");
+            let file = expect.get("file").cloned().unwrap_or(Value::Null);
+            assert_eq!(facts["file"], file, "{id} file");
+            let prompt = expect.get("prompt").cloned().unwrap_or(json!(""));
+            assert_eq!(facts["prompt"], prompt, "{id} prompt");
+            // A command reaches the handler for a shell call only, never a patch edit's text.
+            for key in ["files", "command", "stopActive"] {
+                assert_eq!(facts.get(key), expect.get(key), "{id} {key}");
             }
+            // The handler takes the whole verdict; the case records its result.
+            let run = facts.get("testRun").map(|run| {
+                assert!(run.is_object(), "{id} testRun");
+                &run["result"]
+            });
+            assert_eq!(run, expect.get("testRun"), "{id} testRun");
         }
-        assert_eq!(
-            event["session"], case["payload"]["session_id"],
-            "{}",
-            case["id"]
-        );
+    }
+}
+
+/// A turn end the host is already continuing for a hook reaches the handler as `stopActive`;
+/// no recorded session continued one, so each host's own field is given here.
+#[test]
+fn a_continued_turn_end_reaches_the_handler_on_every_host() {
+    for (host, field, value) in [
+        ("claude", "stop_hook_active", json!(true)),
+        ("codex", "stop_hook_active", json!(true)),
+        ("copilot", "stop_hook_active", json!(true)),
+        ("gemini", "stop_hook_active", json!(true)),
+        ("antigravity", "continuationActive", json!(true)),
+        ("cursor", "loop_count", json!(1)),
+        ("opencode", "continued", json!(true)),
+    ] {
+        let mut payload = json!({"cwd": "/work/shop", "sessionID": "S", "session_id": "S"});
+        payload[field] = value;
+        let facts = delivered_facts(host, "turn-end", &payload);
+        assert_eq!(facts["stopActive"], true, "{host}");
+        payload.as_object_mut().unwrap().remove(field);
+        let facts = delivered_facts(host, "turn-end", &payload);
+        assert!(facts.get("stopActive").is_none(), "{host}");
     }
 }
 
@@ -444,39 +510,6 @@ fn a_planned_delivery_names_the_hosts_own_agent_tool_only_where_the_table_does()
     }
 }
 
-/// Payloads a released Antigravity CLI sent to Craft's hooks, recorded live: the call is
-/// nested as `toolCall: {name, args}` with capitalized argument names.
-#[test]
-fn observed_antigravity_payloads_name_their_tool_file_command_and_prompt() {
-    let observed: Value = serde_json::from_str(include_str!(
-        "../../../tests/fixtures/hosts/antigravity-observed.json"
-    ))
-    .unwrap();
-    let cases = observed["cases"].as_array().unwrap();
-    assert!(cases.len() >= 10);
-    for case in cases {
-        let lifecycle = case["lifecycle"].as_str().unwrap();
-        let event = normalize(&case["payload"], "antigravity", lifecycle);
-        let expect = &case["expect"];
-        let id = &case["id"];
-        assert_eq!(event["tool"], expect["tool"], "{id}");
-        assert_eq!(event["file"], expect["file"], "{id} file");
-        assert_eq!(
-            event["command"],
-            expect.get("command").cloned().unwrap_or(json!("")),
-            "{id}"
-        );
-        // The user's message rides on every event; only the prompt event reads it.
-        assert_eq!(
-            event["prompt"],
-            expect.get("prompt").cloned().unwrap_or(json!("")),
-            "{id}"
-        );
-        assert_eq!(event["session"], case["payload"]["conversationId"], "{id}");
-        assert_eq!(event["cwd"], "/work/shop", "{id}");
-    }
-}
-
 #[test]
 fn antigravity_reads_a_failed_command_and_a_continued_stop() {
     let failed = json!({"toolCall": {"name": "run_command", "args": {"CommandLine": "cargo test"}},
@@ -720,4 +753,38 @@ fn opencode_answers_in_the_plugins_wire() {
             .unwrap()
             .starts_with("Craft stop review")
     );
+}
+
+/// A decision that asks first goes to the user where the host's before-tool hook can ask, in
+/// that host's own words, and is refused with the reason everywhere else.
+#[test]
+fn an_ask_reaches_the_user_only_where_the_host_can_ask() {
+    let asked = json!({"decision": "deny", "outcome": "ask", "rule": "force-push",
+        "reason": "R", "ask": "A"});
+    let parsed =
+        |host| serde_json::from_str::<Value>(&serialize(&asked, host, "before-tool").stdout);
+    assert_eq!(
+        parsed("copilot").unwrap(),
+        json!({"permissionDecision": "ask", "permissionDecisionReason": "A"})
+    );
+    assert_eq!(
+        parsed("claude").unwrap()["hookSpecificOutput"]["permissionDecision"],
+        "ask"
+    );
+    assert_eq!(
+        parsed("antigravity").unwrap(),
+        json!({"decision": "force_ask", "reason": "A"})
+    );
+    for host in ["codex", "cursor", "gemini", "opencode"] {
+        let output = serialize(&asked, host, "before-tool").stdout;
+        assert!(
+            output.contains("\"deny\"") && output.contains('R'),
+            "{host}: {output}"
+        );
+        assert!(!output.contains("\"ask\""), "{host}: {output}");
+        assert!(
+            super::asked(&asked, host, "before-tool").is_none(),
+            "{host}"
+        );
+    }
 }

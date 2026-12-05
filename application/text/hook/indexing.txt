@@ -1,0 +1,1 @@
+Project Intelligence is still indexing this project, so the search just run has no verified declaration or callers yet; its own result stands. Searches are answered from the index once indexing completes (no authorization implied).

@@ -358,6 +358,24 @@ pub fn answerable(result: &Value) -> bool {
     complete_rows(result).is_some()
 }
 
+/// The note a search gets when its lookup `result` could not be answered because the index
+/// is not built yet: another refresh held it, its inventory is incomplete, or sources the
+/// question needs are still pending. A disabled, unreadable or excluded index, or one that
+/// covered the scope, is not waiting on indexing and gets no note. The note is the same
+/// for every search, so a session hears it once until the index answers.
+pub fn indexing(result: &Value) -> Option<Value> {
+    let route = &result["route"];
+    let pending = route["detail"]["pending"]["count"]
+        .as_u64()
+        .is_some_and(|count| count > 0);
+    let building = match route["reason"].as_str()? {
+        "index-busy" | "inventory-incomplete" => true,
+        "scope-gaps" | "gaps-searched" => pending,
+        _ => false,
+    };
+    building.then(|| json!({"indexing": "not-ready"}))
+}
+
 /// Whether the source at `path` is named by the qualifier's last segment: `Type` in
 /// `Type.method` names `Type.java`, `module` in `module::fn` names `module.rs` or
 /// `module/mod.rs`.

@@ -244,6 +244,9 @@ pub const MAX_GAP_FILES: usize = 200;
 pub struct Coverage {
     /// `.craft/project.json` enables Project Intelligence.
     pub enabled: bool,
+    /// Another process, such as the session's background indexing, held the store for longer
+    /// than the lookup waits.
+    pub busy: bool,
     /// Why the store could not be refreshed or read, if it could not.
     pub unavailable: Option<String>,
     pub inventory_complete: bool,
@@ -316,6 +319,8 @@ pub fn route(question: &Question, coverage: &Coverage) -> Value {
     }
     let (answered_by, reason, detail) = if !coverage.enabled {
         ("locate", "index-disabled", Value::Null)
+    } else if coverage.busy {
+        ("locate", "index-busy", Value::Null)
     } else if let Some(why) = &coverage.unavailable {
         ("locate", "index-unavailable", json!(why))
     } else if !coverage.excluded.is_empty() {
@@ -495,7 +500,8 @@ mod tests {
         // Each case also fails every later condition, so order decides the reason.
         let mut coverage = Coverage {
             enabled: true,
-            unavailable: Some("project evidence is busy".into()),
+            busy: true,
+            unavailable: Some("project evidence is unreadable".into()),
             inventory_complete: false,
             excluded: paths(&["src"]),
             excluded_within: Vec::new(),
@@ -513,12 +519,14 @@ mod tests {
             (json!("locate"), json!("index-disabled"))
         );
         for reason in [
+            "index-busy",
             "index-unavailable",
             "scope-excluded",
             "inventory-incomplete",
         ] {
             assert_eq!(decided(&coverage), (json!("locate"), json!(reason)));
             match reason {
+                "index-busy" => coverage.busy = false,
                 "index-unavailable" => coverage.unavailable = None,
                 "scope-excluded" => coverage.excluded.clear(),
                 _ => coverage.inventory_complete = true,

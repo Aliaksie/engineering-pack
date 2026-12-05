@@ -44,9 +44,9 @@ fn claude_code_and_codex_refuse_a_destructive_command_with_the_rule_named() {
         "safety",
         &[(".craft/project.json", ON), ("src/a.txt", "a\n")],
     );
-    let claude = shell("claude", repo.path(), "git push --force origin main");
+    let claude = shell("claude", repo.path(), "git reset --hard HEAD~1");
     assert!(claude.starts_with("deny "), "{claude}");
-    assert!(claude.contains("rule `force-push`"), "{claude}");
+    assert!(claude.contains("rule `discard-changes`"), "{claude}");
     let codex = shell(
         "codex",
         repo.path(),
@@ -139,7 +139,7 @@ fn craft_settings_lists_the_rules_in_force() {
         .iter()
         .filter_map(|rule| rule["id"].as_str())
         .collect();
-    assert_eq!(ids.len(), 8);
+    assert_eq!(ids.len(), craft_engine::safety::RULES.len() + 1);
     assert_eq!(ids.last(), Some(&"infra-destroy"));
 }
 
@@ -174,9 +174,9 @@ fn every_package_refuses_what_the_policy_refuses() {
     let repo = Repo::new("safety-observe", &[("README.md", "x\n")]);
     for host in ["claude", "codex"] {
         for package in ["craft-engineering", "craft-review", "craft-stories"] {
-            let refused = hook(host, package, "observe", repo.path(), "git push --force");
+            let refused = hook(host, package, "observe", repo.path(), "git clean -fd");
             assert!(refused.starts_with("deny "), "{host} {package}: {refused}");
-            assert!(refused.contains("rule `force-push`"), "{refused}");
+            assert!(refused.contains("rule `discard-changes`"), "{refused}");
             let allowed = hook(
                 host,
                 package,
@@ -386,7 +386,6 @@ fn hosts_that_cannot_ask_refuse_a_secret_file_read() {
             "read_file",
             json!({"absolute_path": format!("{}/.env", repo.path())}),
         ),
-        ("copilot", "view", json!({"path": ".env"})),
         ("cursor", "Read", json!({"file_path": ".env"})),
     ] {
         let output = call(host, "craft-engineering", repo.path(), tool, input);
@@ -558,4 +557,64 @@ fn a_refused_command_has_no_effect_and_a_restored_file_does_not_hide_one() {
     assert_eq!(restored, local.1, "the restored text hides the discard");
     assert!(!same, "the discard replaced the file");
     std::fs::remove_file(witness(&repo)).unwrap();
+}
+
+#[test]
+fn a_rule_that_asks_goes_to_the_user_where_the_host_can_ask_and_is_refused_elsewhere() {
+    let repo = Repo::new("safety-ask", &[(".craft/project.json", ON)]);
+    for (host, tool) in [("claude", "Bash"), ("copilot", "Bash")] {
+        let asked = call(
+            host,
+            "craft-delivery",
+            repo.path(),
+            tool,
+            json!({"command": "git push --force origin main"}),
+        );
+        assert!(asked.starts_with("ask "), "{host}: {asked}");
+        assert!(asked.contains("force-push"), "{asked}");
+    }
+    let view = call(
+        "copilot",
+        "craft-engineering",
+        repo.path(),
+        "view",
+        json!({"path": ".env"}),
+    );
+    assert!(view.starts_with("ask "), "{view}");
+    for host in ["codex", "gemini", "cursor"] {
+        let refused = shell(host, repo.path(), "git push --force origin main");
+        assert!(refused.starts_with("deny "), "{host}: {refused}");
+        assert!(refused.contains("asks the user"), "{host}: {refused}");
+    }
+}
+
+#[test]
+fn the_project_sets_outcomes_and_rules_of_its_own() {
+    let project = r#"{"formatVersion":1,"safety":{"enabled":true,
+        "outcomes":{"force-push":"forbid"},
+        "rules":[{"id":"infra-apply","command":["terraform","apply"],"outcome":"ask"},
+                 {"id":"scratch","command":["git","push","origin","--delete","scratch"],"outcome":"allow"},
+                 {"id":"reset","command":["git","reset"],"outcome":"allow"}]}}"#;
+    let repo = Repo::new("safety-outcomes", &[(".craft/project.json", project)]);
+    let forced = shell("claude", repo.path(), "git push --force origin main");
+    assert!(forced.starts_with("deny "), "{forced}");
+    let apply = call(
+        "claude",
+        "craft-delivery",
+        repo.path(),
+        "Bash",
+        json!({"command": "terraform apply"}),
+    );
+    assert!(apply.starts_with("ask "), "{apply}");
+    assert!(apply.contains("infra-apply"), "{apply}");
+    // An allow rule passes a call a built-in rule asks about...
+    let scratch = shell("claude", repo.path(), "git push origin --delete scratch");
+    assert!(
+        !scratch.starts_with("deny") && !scratch.contains(r#""ask""#),
+        "{scratch}"
+    );
+    // ...but never one a built-in rule forbids.
+    let reset = shell("claude", repo.path(), "git reset --hard origin/main");
+    assert!(reset.starts_with("deny "), "{reset}");
+    assert!(reset.contains("discard-changes"), "{reset}");
 }
