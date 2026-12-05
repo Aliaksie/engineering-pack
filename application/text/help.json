@@ -1,4 +1,8 @@
 {
+  "deck": {
+    "usage": "deck build <name> [--root <project>] [--json]",
+    "detail": "Build an editable presentation from .craft/decks/<name>/deck.json."
+  },
   "host-setup": {
     "usage": "host-setup --host name --package name [--bundle installed-package-root] [--root project] [--apply]",
     "mode": "Preview display, compaction and configuration guidance; --apply connects only the Claude display. Permissions are suggestions only."

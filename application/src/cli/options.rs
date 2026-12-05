@@ -169,6 +169,18 @@ impl Options {
 
 pub(super) fn parse(action: &str, args: &[String]) -> Result<Options, Failure> {
     let mut options = Options::default();
+    let args = if action == "deck" {
+        let [verb, name, rest @ ..] = args else {
+            return Err("usage: craft deck build <name> [--root <project>]".into());
+        };
+        if verb != "build" || name.starts_with('-') {
+            return Err("usage: craft deck build <name> [--root <project>]".into());
+        }
+        options.values.insert("deck-name".into(), json!(name));
+        rest
+    } else {
+        args
+    };
     let mut index = 0;
     while index < args.len() {
         let arg = &args[index];

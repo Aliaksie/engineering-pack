@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Build editable PowerPoint presentations from project-owned JSON and CSV files in
+  `.craft/decks/` with `craft deck build <name>`. See the [runtime ownership deck](.craft/decks/runtime-ownership/deck.json).
+
 - The turn-end review now reviews the session's own commits even when Git did not answer in
   time as the session started. A stop that Git did not answer reports `stopDeferred` in the
   hook decision and leaves its changes to the next stop.

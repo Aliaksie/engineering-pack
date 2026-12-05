@@ -268,3 +268,5 @@ craft-engine --test view_contracts`) compares results as serialized JSON and rea
 message's first word, exactly.
 Three cases are corrections: a QA view without a contract reports `qa:missing-contract`
 instead of `qa:invalid-probes`. It includes the six projection cases from `engine-contracts.json`.
+
+The command catalog includes `deck` for building project-owned presentations.

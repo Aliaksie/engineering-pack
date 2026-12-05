@@ -1,0 +1,22 @@
+{
+  "formatVersion": 1,
+  "name": "craft-presentations",
+  "version": "0.0.10",
+  "description": "Build and revise local presentation decks from slide specifications and CSV data.",
+  "instructions": "AGENTS.md",
+  "skills": [
+    "skills/build-deck"
+  ],
+  "workflows": [],
+  "standards": [],
+  "evals": [
+    "evals/revise-chart.json"
+  ],
+  "tools": [],
+  "hooks": [],
+  "mcp": [],
+  "optionalDependencies": [],
+  "author": {
+    "name": "craft-capabilities contributors"
+  }
+}

@@ -92,6 +92,12 @@ impl Command {
 
 /// Every `craft <command>`, in the order the general help lists them.
 const COMMANDS: &[Command] = &[
+    Command::run("deck", |options, _, _| {
+        let name = options.get("deck-name").expect("validated deck build");
+        let message = crate::deck::build(&root(options), name)?;
+        Ok(json!({"deck":name,"message":message}))
+    })
+    .receipt(|_, value| format!("{}\n", value["message"].as_str().unwrap_or_default())),
     Command::run("host-setup", host_setup),
     Command::run("permissions", permission_suggestions),
     Command::run("host-observe", host_observe),

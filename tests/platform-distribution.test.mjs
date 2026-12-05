@@ -78,7 +78,8 @@ test('GitHub branch exposes all native entry points and reproducible plugin sour
   for (const name of fs.readdirSync(path.join(output, 'antigravity/plugins'))) {
     const plugin = path.join(output, 'antigravity/plugins', name);
     assert.equal(read(path.join(plugin, 'plugin.json')).name, name);
-    assert.ok(fs.existsSync(path.join(plugin, 'hooks.json')) && fs.existsSync(path.join(plugin, 'support/craft')), name);
+    assert.equal(fs.existsSync(path.join(plugin, 'hooks.json')), read(path.join(repo, 'packages', name, 'capability.json')).hooks.length > 0, name);
+    assert.ok(fs.existsSync(path.join(plugin, 'support/craft')), name);
   }
   // Stable promotes candidate bytes unchanged: links must name the release, not a channel.
   const version = read(path.join(fixture, 'package.json')).version;

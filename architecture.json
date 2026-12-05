@@ -41,7 +41,7 @@
     "packages": {
       "kind": "content",
       "responsibility": "Capability guidance, skills, workflows, standards, evals and hook declarations.",
-      "allow": ["**/*.md", "**/*.json", "*/skills/*/references/*.graphql"],
+      "allow": ["**/*.md", "**/*.json", "*/skills/*/references/*.graphql", "craft-presentations/skills/build-deck/example/*.csv"],
       "dependsOn": [],
       "shipped": true
     },
@@ -89,8 +89,8 @@
     },
     ".craft": {
       "kind": "project-config",
-      "responsibility": "The repository's own Craft project declaration: modules, checks and standards.",
-      "allow": ["project.json"],
+      "responsibility": "The repository's Craft project declaration and editable presentation sources.",
+      "allow": ["project.json", "decks/theme.json", "decks/*/deck.json", "decks/*/evidence.md", "decks/*/assets/*.csv"],
       "dependsOn": [],
       "shipped": false
     },

@@ -11,6 +11,7 @@
       "status": 0,
       "response": {
         "commands": [
+          "deck",
           "host-setup",
           "permissions",
           "host-observe",
