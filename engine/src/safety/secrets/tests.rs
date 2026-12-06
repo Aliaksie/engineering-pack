@@ -287,3 +287,99 @@ fn a_pattern_that_cannot_name_a_secret_file_is_rejected() {
         assert!(pattern_error(invalid).is_some(), "{invalid:?}");
     }
 }
+
+/// The matcher before it was memoized: the reference its results must equal.
+fn reference_glob(pattern: &[char], name: &[char]) -> bool {
+    match pattern.first() {
+        None => name.is_empty(),
+        Some('*') => (0..=name.len()).any(|skip| reference_glob(&pattern[1..], &name[skip..])),
+        Some('?') => !name.is_empty() && reference_glob(&pattern[1..], &name[1..]),
+        Some('{') => {
+            let Some(close) = pattern.iter().position(|c| *c == '}') else {
+                return name.first() == Some(&'{') && reference_glob(&pattern[1..], &name[1..]);
+            };
+            pattern[1..close].split(|c| *c == ',').any(|choice| {
+                let joined: Vec<char> = choice
+                    .iter()
+                    .chain(&pattern[close + 1..])
+                    .copied()
+                    .collect();
+                reference_glob(&joined, name)
+            })
+        }
+        Some(c) => name.first() == Some(c) && reference_glob(&pattern[1..], &name[1..]),
+    }
+}
+
+/// A small deterministic generator: the same cases on every run and platform.
+struct Cases(u64);
+impl Cases {
+    fn next(&mut self, below: usize) -> usize {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        (self.0 % below as u64) as usize
+    }
+    fn text(&mut self, alphabet: &[char], longest: usize) -> Vec<char> {
+        let length = self.next(longest + 1);
+        (0..length)
+            .map(|_| alphabet[self.next(alphabet.len())])
+            .collect()
+    }
+}
+
+#[test]
+fn the_glob_matcher_agrees_with_its_reference_on_generated_patterns() {
+    let mut cases = Cases(0x9e37_79b9_7f4a_7c15);
+    let pattern_alphabet = ['a', 'b', '*', '?', '{', '}', ','];
+    let name_alphabet = ['a', 'b', '{', '}', ','];
+    for _ in 0..30_000 {
+        let pattern = cases.text(&pattern_alphabet, 9);
+        let name = cases.text(&name_alphabet, 8);
+        assert_eq!(
+            glob_match(&pattern, &name),
+            reference_glob(&pattern, &name),
+            "{:?} against {:?}",
+            pattern.iter().collect::<String>(),
+            name.iter().collect::<String>()
+        );
+    }
+}
+
+/// Patterns a configuration layer or a search filter can hold, at their longest, against
+/// names far longer than any file system allows: each answer comes at once, and a long name
+/// does not deepen the recursion.
+#[test]
+fn adversarial_patterns_and_names_are_judged_without_exponential_time_or_deep_recursion() {
+    let stars: Vec<char> = format!("{}*b", "*a".repeat(MAX_PATTERN / 2 - 1))
+        .chars()
+        .collect();
+    let braces: Vec<char> = "{a,b}".repeat(MAX_PATTERN / 5).chars().collect();
+    let unclosed: Vec<char> = format!("{}*", "{*".repeat(MAX_PATTERN / 2 - 1))
+        .chars()
+        .collect();
+    let name: Vec<char> = "a".repeat(4096).chars().collect();
+    let long: Vec<char> = "ab".repeat(100_000).chars().collect();
+    assert!(!glob_match(&stars, &name));
+    assert!(!glob_match(&braces, &name));
+    assert!(!glob_match(&unclosed, &name));
+    assert!(glob_match(&"*a*b".chars().collect::<Vec<_>>(), &long));
+    assert!(!glob_match(&"*a*c".chars().collect::<Vec<_>>(), &long));
+    assert!(glob_match(&braces, &name[..MAX_PATTERN / 5]));
+}
+
+/// The hook path: 32 such patterns declared, a long file name read.
+#[test]
+fn the_most_patterns_a_layer_may_declare_judge_a_read_at_once() {
+    let pattern = format!("{}*b", "*a".repeat(MAX_PATTERN / 2 - 1));
+    let entries: Vec<Value> = (0..MAX_DECLARED)
+        .map(|id| serde_json::json!({"id": format!("slow-{id}"), "pattern": pattern}))
+        .collect();
+    let settings = serde_json::json!({"safety": {"secretFiles": entries}});
+    let declared = Declared::of(&settings);
+    assert!(!declared.secret_file(&format!("src/{}", "a".repeat(255))));
+    // A filter equal to a declared pattern reaches its files by design; a different one
+    // with as many wildcards is judged against every name without stalling.
+    assert!(declared.secret_filter(&pattern));
+    assert!(!declared.secret_filter(&format!("{}*c", "*a".repeat(MAX_PATTERN / 2 - 1))));
+}
