@@ -433,11 +433,21 @@ for the project whether each host would run Craft, from files only:
   in other hook files;
 - Cursor, Copilot CLI and Gemini CLI project overlays: the bundled runtime each command
   starts;
-- per host and package, the last hook event Craft recorded in this project and the version
-  it ran, so a session that predates an update is named and an event of another version is
-  not taken for the installed one; for a host with no install found, the last event recorded
-  for it; that host reports `install-not-visible` instead of `not-installed`, with
-  `CLAUDE_CONFIG_DIR` or `CODEX_HOME` naming where to point the check;
+- per host and package, the version installed and when (Claude's install record, the time
+  Codex cached the plugin), and the last hook event Craft recorded in this project with the
+  version it ran. Those tell apart whether the host runs the installed version: a hook of it
+  ran (`ok`); a hook of an older version ran after the install, so a session started before
+  the install still runs it (a problem, with the restart to do); every hook recorded ran
+  before the install, so activation is not observed yet (`unknown`, with a new session to
+  start); or Codex still waits for the hooks' approval, so it skips them. An event of
+  another version is never taken for the installed one. For a host with no install found,
+  the last event recorded for it; that host reports `install-not-visible` instead of
+  `not-installed`, with `CLAUDE_CONFIG_DIR` or `CODEX_HOME` naming where to point the check;
+- a Claude or Codex package installed at a version older than the `craft` running the
+  check, with the host's update command as a next step;
+- a package installed by a release before 0.0.10, whose launcher is still `bin/craft`: its
+  runtime check passes and says that installing the current release moves the launcher to
+  `support/craft`;
 - per host, the hook runs in the retained telemetry that gave no answer: input too large,
   unreadable or not JSON, or a failure, with the last one (a problem, not blocking; a hook
   that stays silent is otherwise taken for one with nothing to say);

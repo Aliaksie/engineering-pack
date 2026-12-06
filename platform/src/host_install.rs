@@ -66,16 +66,23 @@ pub fn is_bundle(path: &Path) -> bool {
     path.join("support/native-bin/runtime.json").is_file()
 }
 
-/// The launcher and native runtime of a bundle for this platform: `{launcher, packVersion,
-/// target, executable, sha256}` with `executable` and `sha256` as `ok|missing|mismatch|…`.
+/// The launcher and native runtime of a bundle for this platform: `{launcher, launcherPath,
+/// packVersion, target, executable, sha256}` with `executable` and `sha256` as
+/// `ok|missing|mismatch|…`. `launcherPath` is the launcher found, relative to the bundle:
+/// `support/craft`, or `bin/craft` in a bundle installed by a release before 0.0.10.
 pub fn bundle(path: &Path) -> Value {
-    let launcher = if cfg!(windows) {
-        "support/craft.cmd"
+    let launchers: [&str; 2] = if cfg!(windows) {
+        ["support/craft.cmd", "bin/craft.cmd"]
     } else {
-        "support/craft"
+        ["support/craft", "bin/craft"]
     };
-    let mut found =
-        json!({"path": path.to_string_lossy(), "launcher": path.join(launcher).is_file()});
+    let launcher = launchers
+        .into_iter()
+        .find(|launcher| path.join(launcher).is_file());
+    let mut found = json!({"path": path.to_string_lossy(), "launcher": launcher.is_some()});
+    if let Some(launcher) = launcher {
+        found["launcherPath"] = json!(launcher);
+    }
     let runtime = match json_file(&path.join("support/native-bin/runtime.json")) {
         Ok(Some(runtime)) => runtime,
         Ok(None) => {
@@ -881,6 +888,30 @@ pub fn overlay(host: &str, root: &Path, relative: &str) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_bundle_names_its_launcher_including_one_an_earlier_release_put_in_bin() {
+        let base = std::env::temp_dir().join(format!("craft-launcher-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        let (current, earlier) = if cfg!(windows) {
+            ("support/craft.cmd", "bin/craft.cmd")
+        } else {
+            ("support/craft", "bin/craft")
+        };
+        fs::create_dir_all(base.join("support")).unwrap();
+        fs::create_dir_all(base.join("bin")).unwrap();
+        let found = bundle(&base);
+        assert_eq!(found["launcher"], false);
+        assert!(found.get("launcherPath").is_none());
+        fs::write(base.join(earlier), "").unwrap();
+        let found = bundle(&base);
+        assert_eq!(found["launcher"], true);
+        assert_eq!(found["launcherPath"], earlier);
+        // Both present, as a current release installed over an earlier one: the current wins.
+        fs::write(base.join(current), "").unwrap();
+        assert_eq!(bundle(&base)["launcherPath"], current);
+        let _ = fs::remove_dir_all(&base);
+    }
 
     #[test]
     fn codex_approval_keys_follow_event_group_and_hook_order() {

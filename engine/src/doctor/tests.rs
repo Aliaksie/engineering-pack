@@ -81,18 +81,119 @@ fn a_missing_or_altered_runtime_in_an_enabled_package_blocks() {
 }
 
 #[test]
-fn a_session_older_than_the_install_is_a_problem_with_a_next_step_not_a_block() {
+fn an_earlier_releases_launcher_runs_the_bundle_and_is_named_not_blocking() {
     let mut facts = facts();
-    facts["telemetry"]["lastSeen"][0]["packVersion"] = json!("0.0.4");
-    facts["telemetry"]["lastSeen"][0]["at"] = json!("2026-11-07T00:00:00Z");
+    facts["claude"]["packages"][0]["bundle"]["launcherPath"] = json!("bin/craft");
+    facts["claude"]["statusLine"] = json!({"configured": false, "source": null});
     let report = report(&facts);
     assert_eq!(report["blocking"], false);
-    assert_eq!(host(&report, "claude")["status"], "problem");
+    let runtime = &host(&report, "claude")["packages"][0]["checks"][1];
+    assert_eq!(runtime["check"], "runtime");
+    assert_eq!(runtime["status"], "ok");
+    let detail = runtime["detail"].as_str().unwrap();
+    assert!(
+        detail.contains("launcher bin/craft from a release before 0.0.10"),
+        "{detail}"
+    );
+    assert!(
+        detail.contains("installing the current release moves it to support/craft"),
+        "{detail}"
+    );
+    // The setup command doctor offers runs the launcher the bundle has.
+    let offer = report["next"][0].as_str().unwrap();
+    assert!(offer.contains("'/p/bin/craft' host-setup"), "{offer}");
+}
+
+fn hooks_check<'a>(report: &'a Value, name: &str) -> &'a Value {
+    host(report, name)["packages"][0]["checks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["check"] == "hooks")
+        .unwrap()
+}
+
+#[test]
+fn a_hook_of_an_older_version_after_the_install_is_a_session_to_restart_not_a_block() {
+    let mut facts = facts();
+    // Installed 2026-11-08; the session kept running 0.0.4 on 2026-11-09.
+    facts["telemetry"]["lastSeen"][0]["packVersion"] = json!("0.0.4");
+    let report = report(&facts);
+    assert_eq!(report["blocking"], false);
+    let hooks = hooks_check(&report, "claude");
+    assert_eq!(hooks["status"], "problem");
+    let detail = hooks["detail"].as_str().unwrap();
+    assert!(
+        detail.contains("installed 0.0.5 at 2026-11-08T00:00:00Z"),
+        "{detail}"
+    );
+    assert!(detail.contains("ran 0.0.4, after the install"), "{detail}");
     assert!(
         report["next"][0]
             .as_str()
             .unwrap()
             .contains("/reload-plugins")
+    );
+}
+
+#[test]
+fn only_hooks_from_before_the_install_leave_activation_unknown_with_a_new_session_to_start() {
+    let mut facts = facts();
+    facts["telemetry"]["lastSeen"][0]["packVersion"] = json!("0.0.4");
+    facts["telemetry"]["lastSeen"][0]["at"] = json!("2026-11-07T00:00:00Z");
+    let report = report(&facts);
+    assert_eq!(report["blocking"], false);
+    let hooks = hooks_check(&report, "claude");
+    assert_eq!(hooks["status"], "unknown");
+    let detail = hooks["detail"].as_str().unwrap();
+    assert!(detail.contains("ran 0.0.4, before the install"), "{detail}");
+    assert!(
+        detail.contains("activation is not observed yet"),
+        "{detail}"
+    );
+    let next = report["next"][0].as_str().unwrap();
+    assert!(
+        next.contains("Start a new session (run /reload-plugins"),
+        "{next}"
+    );
+}
+
+#[test]
+fn a_hook_of_the_installed_version_names_both_and_is_ok() {
+    let report = report(&facts());
+    let hooks = hooks_check(&report, "claude");
+    assert_eq!(hooks["status"], "ok");
+    assert_eq!(
+        hooks["detail"],
+        "installed 0.0.5 at 2026-11-08T00:00:00Z; last hook before-tool at 2026-11-09T10:00:00Z ran 0.0.5"
+    );
+}
+
+#[test]
+fn codex_uses_its_cache_time_and_a_pending_approval_holds_activation() {
+    let mut facts = facts();
+    facts["codex"]["packages"][0]["version"] = json!("0.0.6");
+    facts["codex"]["packages"][0]["bundle"]["packVersion"] = json!("0.0.6");
+    // Cached 2026-11-10, after the last hook of 0.0.5.
+    facts["codex"]["packages"][0]["installedMs"] = json!(1_794_268_800_000_i64);
+    let report = super::report(&facts);
+    let hooks = hooks_check(&report, "codex");
+    assert_eq!(hooks["status"], "unknown");
+    let detail = hooks["detail"].as_str().unwrap();
+    assert!(
+        detail.contains("installed 0.0.6 at 2026-11-10T00:00:00.000Z"),
+        "{detail}"
+    );
+    assert!(detail.contains("before the install"), "{detail}");
+    // Codex skips hooks it has no approval for: activation waits for it.
+    facts["codex"]["packages"][0]["unapproved"] = json!(3);
+    let report = super::report(&facts);
+    let hooks = hooks_check(&report, "codex");
+    assert_eq!(hooks["status"], "unknown");
+    let detail = hooks["detail"].as_str().unwrap();
+    assert!(
+        detail.contains("not active until its hooks are approved"),
+        "{detail}"
     );
 }
 
@@ -818,4 +919,31 @@ fn host_command_rules_are_listed_beside_crafts_outcome_while_the_policy_is_on() 
             .iter()
             .all(|c| !c["check"].as_str().unwrap().starts_with("host-rules"))
     );
+}
+
+#[test]
+fn a_package_older_than_the_running_craft_is_named_with_its_update_command() {
+    let mut facts = facts();
+    facts["craftVersion"] = json!("0.0.10");
+    let report = super::report(&facts);
+    let next: Vec<&str> = report["next"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(Value::as_str)
+        .collect();
+    assert!(next.contains(&"craft-delivery@craft-capabilities is installed at 0.0.5, older than this craft 0.0.10: the host runs 0.0.5. To update it: `claude plugin marketplace update craft-capabilities`, then `claude plugin update craft-delivery@craft-capabilities`"), "{next:?}");
+    assert!(
+        next.iter()
+            .any(|n| n.contains("`codex plugin marketplace upgrade engineering-pack`")),
+        "{next:?}"
+    );
+    // A development build or a disabled package says nothing about updates.
+    facts["craftVersion"] = json!("dev");
+    assert!(super::report(&facts)["next"].as_array().unwrap().is_empty());
+    facts["craftVersion"] = json!("0.0.10");
+    facts["claude"]["settings"][1]["enabledPlugins"]["craft-delivery@craft-capabilities"] =
+        json!(false);
+    facts["codex"]["packages"][0]["enabled"] = json!("false");
+    assert!(super::report(&facts)["next"].as_array().unwrap().is_empty());
 }

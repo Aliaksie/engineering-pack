@@ -29,17 +29,16 @@ fn runtime(bundle: &Value) -> (Value, bool) {
         }
         (_, "ok") if bundle["launcher"] != true => "launcher support/craft is missing".to_owned(),
         (_, "ok") => {
-            return (
-                check(
-                    "runtime",
-                    "ok",
-                    format!(
-                        "{} runtime present, digest matches",
-                        bundle["target"].as_str().unwrap_or("bundled")
-                    ),
+            let target = bundle["target"].as_str().unwrap_or("bundled");
+            // A release before 0.0.10 put the launcher in `bin/`; its hooks still run it.
+            let detail = match bundle["launcherPath"].as_str() {
+                Some(earlier) if earlier.starts_with("bin/") => format!(
+                    "{target} runtime present, digest matches; launcher {earlier} from a release before 0.0.10 still runs it, and installing the current release moves it to {}",
+                    earlier.replacen("bin/", "support/", 1)
                 ),
-                false,
-            );
+                _ => format!("{target} runtime present, digest matches"),
+            };
+            return (check("runtime", "ok", detail), false);
         }
         (_, other) => format!("bundled runtime is {other}"),
     };
@@ -62,22 +61,70 @@ fn installed_version(found: &Value) -> &Value {
     }
 }
 
+/// What a package's install and its last hook show about whether the host runs it now: the
+/// version installed (and when, where the host records it), the version the last hook ran
+/// with, an approval the host still waits for, or activation not observed since the install.
+struct Activation<'a> {
+    host: &'a str,
+    name: &'a str,
+    version: &'a Value,
+    installed_at: &'a Value,
+    /// The host skips the package's hooks until the user approves them (Codex).
+    approval_pending: bool,
+}
+
+/// How to make a host start the installed version: a new session.
+fn restart(host: &str) -> &'static str {
+    if host == "claude" {
+        "run /reload-plugins or restart Claude Code"
+    } else {
+        "restart the Codex session"
+    }
+}
+
 /// Whether the host ran this package's hooks, and with which version.
-fn firing(
-    seen: &[Value],
-    telemetry: &Value,
-    host: &str,
-    name: &str,
-    version: &Value,
-    installed_at: &Value,
-) -> (Value, Option<String>) {
+fn firing(seen: &[Value], telemetry: &Value, package: &Activation) -> (Value, Option<String>) {
+    let Activation {
+        host,
+        name,
+        version,
+        installed_at,
+        approval_pending,
+    } = *package;
     if telemetry["local"] == false {
         return (
             check("hooks", "unknown", "telemetry is off for this project"),
             None,
         );
     }
-    let Some(event) = last_seen(seen, host, name) else {
+    let installed = version.as_str().unwrap_or("?");
+    let install = match installed_at.as_str() {
+        Some(at) => format!("installed {installed} at {at}"),
+        None => format!("installed {installed}"),
+    };
+    let last = last_seen(seen, host, name);
+    let last_hook = last.map(|event| {
+        format!(
+            "last hook {} at {} ran {}",
+            event["lifecycle"].as_str().unwrap_or("event"),
+            event["at"].as_str().unwrap_or("?"),
+            event["packVersion"].as_str().unwrap_or("unknown")
+        )
+    });
+    if approval_pending {
+        let hook = last_hook.map_or(String::new(), |hook| format!("; {hook}"));
+        return (
+            check(
+                "hooks",
+                "unknown",
+                format!(
+                    "{install}{hook}: not active until its hooks are approved, since the host skips them meanwhile"
+                ),
+            ),
+            None,
+        );
+    }
+    let Some(event) = last else {
         let window = telemetry["window"]["first"]
             .as_str()
             .map_or(String::new(), |f| format!(" since {f}"));
@@ -85,63 +132,65 @@ fn firing(
             check(
                 "hooks",
                 "unknown",
-                format!("no hook event recorded in this project{window}"),
+                format!(
+                    "{install}; no hook event recorded in this project{window}: activation not observed"
+                ),
             ),
             None,
         );
     };
-    let at = event["at"].as_str().unwrap_or_default();
+    let last_hook = last_hook.unwrap_or_default();
     let ran = event["packVersion"].as_str().unwrap_or("unknown");
-    if Some(ran) != version.as_str() && installed_at.as_str().is_some_and(|i| at < i) {
-        let restart = if host == "claude" {
-            "run /reload-plugins or restart Claude Code"
-        } else {
-            "restart the Codex session"
-        };
+    // An event that names no version is not held against the installed one.
+    if ran == installed || ran == "unknown" || version.as_str().is_none() {
         return (
+            check("hooks", "ok", format!("{install}; {last_hook}")),
+            None,
+        );
+    }
+    let at = event["at"].as_str().and_then(crate::timestamp::parse);
+    let since = installed_at.as_str().and_then(crate::timestamp::parse);
+    match (at, since) {
+        // A hook ran an older version after the install: a session started before it is
+        // still running that version.
+        (Some(at), Some(since)) if at >= since && version_order(ran, installed).is_lt() => (
             check(
                 "hooks",
                 "problem",
                 format!(
-                    "last hook {} {at} ran {ran}, installed {}: the session predates the install",
-                    event["lifecycle"].as_str().unwrap_or("event"),
-                    version.as_str().unwrap_or("?")
+                    "{install}; {last_hook}, after the install: a session started before the install still runs {ran}"
                 ),
             ),
-            Some(restart.into()),
-        );
-    }
-    // An event of another version says nothing about whether the installed one runs. An
-    // event that names no version is not held against it.
-    if let Some(installed) = version
-        .as_str()
-        .filter(|installed| *installed != ran && ran != "unknown")
-    {
-        return (
+            Some(restart(host).into()),
+        ),
+        // Every hook recorded ran before the install: none of the installed version has run yet.
+        (Some(at), Some(since)) if at < since => (
             check(
                 "hooks",
                 "unknown",
                 format!(
-                    "last hook {} at {at} ran {ran}, not the installed {installed}: no hook of the installed version is known to have run in this project",
-                    event["lifecycle"].as_str().unwrap_or("event")
+                    "{install}; {last_hook}, before the install: no hook has run since, so activation is not observed yet"
+                ),
+            ),
+            Some(format!(
+                "Start a new session ({}) so a hook of {name} {installed} runs, then check again",
+                restart(host)
+            )),
+        ),
+        // Without an install time, an event of another version says nothing about whether
+        // the installed one runs.
+        _ => (
+            check(
+                "hooks",
+                "unknown",
+                format!(
+                    "{install}; {last_hook}, not the installed {installed}: no hook of the installed version is known to have run in this project"
                 ),
             ),
             None,
-        );
-    }
-    (
-        check(
-            "hooks",
-            "ok",
-            format!(
-                "last hook {} at {at} ran {ran}",
-                event["lifecycle"].as_str().unwrap_or("event")
-            ),
         ),
-        None,
-    )
+    }
 }
-
 /// Hook evidence distinguishes an install outside this view from one never observed here.
 fn absent(host: &str, seen: &[Value]) -> Value {
     let checks: Vec<Value> = seen
@@ -240,10 +289,12 @@ fn quoted(value: &str) -> String {
 fn status_line(
     facts: &Value,
     project: &Value,
-    offer: Option<(&str, &str, Option<&str>)>,
+    offer: Option<(&str, &Value)>,
     report: &mut Report,
 ) -> Option<Value> {
-    let (id, bundle, installed) = offer?;
+    let (id, found_bundle) = offer?;
+    let bundle = found_bundle["path"].as_str()?;
+    let installed = found_bundle["packVersion"].as_str();
     let found = &facts["statusLine"];
     if found.is_null() {
         return None;
@@ -255,10 +306,11 @@ fn status_line(
             format!("Claude settings not readable: {error}"),
         ));
     }
-    let launcher = if facts["windows"] == true {
-        format!("{bundle}/support/craft.cmd")
-    } else {
-        format!("{bundle}/support/craft")
+    // The launcher the bundle has: `bin/` in one a release before 0.0.10 installed.
+    let launcher = match found_bundle["launcherPath"].as_str() {
+        Some(relative) => format!("{bundle}/{relative}"),
+        None if facts["windows"] == true => format!("{bundle}/support/craft.cmd"),
+        None => format!("{bundle}/support/craft"),
     };
     let name = package(id);
     if found["configured"] != true {
@@ -343,7 +395,7 @@ fn claude(
     let layers = facts["settings"].as_array().cloned().unwrap_or_default();
     let mut packages = Vec::new();
     let mut enabled_ids: Vec<&str> = Vec::new();
-    let mut offer: Option<(&str, &str, Option<&str>)> = None;
+    let mut offer: Option<(&str, &Value)> = None;
     for found in facts["packages"].as_array().into_iter().flatten() {
         let id = found["id"].as_str().unwrap_or_default();
         // Settings merge key by key; the last layer naming the plugin decides.
@@ -377,8 +429,8 @@ fn claude(
         };
         if enabled {
             enabled_ids.push(id);
-            if let (None, Some(path)) = (offer, found["bundle"]["path"].as_str()) {
-                offer = Some((id, path, found["bundle"]["packVersion"].as_str()));
+            if offer.is_none() && found["bundle"]["path"].is_string() {
+                offer = Some((id, &found["bundle"]));
             }
             let (runtime, blocks) = runtime(&found["bundle"]);
             if blocks {
@@ -388,14 +440,14 @@ fn claude(
                 ));
             }
             checks.push(runtime);
-            let (hooks, next) = firing(
-                seen,
-                telemetry,
-                "claude",
-                package(id),
-                installed_version(found),
-                &found["installedAt"],
-            );
+            let activation = Activation {
+                host: "claude",
+                name: package(id),
+                version: installed_version(found),
+                installed_at: &found["installedAt"],
+                approval_pending: false,
+            };
+            let (hooks, next) = firing(seen, telemetry, &activation);
             checks.push(hooks);
             report.next.extend(next);
         }
@@ -603,15 +655,21 @@ fn codex(facts: &Value, seen: &[Value], telemetry: &Value, report: &mut Report) 
             }
             pchecks.push(runtime);
             let hooks = found["hooks"].as_u64().unwrap_or(0);
-            pchecks.push(approval(found, id, hooks, report));
-            let (firing, next) = firing(
-                seen,
-                telemetry,
-                "codex",
-                package(id),
-                installed_version(found),
-                &Value::Null,
-            );
+            let approved = approval(found, id, hooks, report);
+            let approval_pending = approved["status"] == "problem";
+            pchecks.push(approved);
+            // When Codex cached this version, as the plugin's files record it.
+            let installed_at = found["installedMs"]
+                .as_i64()
+                .map_or(Value::Null, |ms| json!(crate::timestamp::format(ms)));
+            let activation = Activation {
+                host: "codex",
+                name: package(id),
+                version: installed_version(found),
+                installed_at: &installed_at,
+                approval_pending,
+            };
+            let (firing, next) = firing(seen, telemetry, &activation);
             pchecks.push(firing);
             report.next.extend(next);
         }
@@ -1183,6 +1241,43 @@ fn unanswered(telemetry: &Value, host: &str) -> Option<Value> {
 
 /// The doctor report over observed facts: `{formatVersion, readOnly, project, craftVersion,
 /// hosts, configuration, blocking, next, unknown}`.
+/// The update command for each enabled Claude or Codex package installed at a version older
+/// than the `craft` running this check: the host runs what it installed, not this build. A
+/// development build, whose version is not a release number, compares with nothing.
+fn behind(hosts: &[Value], craft: &Value) -> Vec<String> {
+    let Some(craft) = craft.as_str().filter(|v| {
+        v.split('.')
+            .all(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()))
+    }) else {
+        return Vec::new();
+    };
+    let mut next = Vec::new();
+    for host in hosts {
+        let name = host["host"].as_str().unwrap_or_default();
+        for found in host["packages"].as_array().into_iter().flatten() {
+            let (Some(id), Some(version)) = (found["id"].as_str(), found["version"].as_str())
+            else {
+                continue;
+            };
+            if found["status"] == "off" || !version_order(version, craft).is_lt() {
+                continue;
+            }
+            let market = id.split_once('@').map_or("<marketplace>", |(_, m)| m);
+            let update = match name {
+                "claude" => format!(
+                    "`claude plugin marketplace update {market}`, then `claude plugin update {id}`"
+                ),
+                "codex" => format!("`codex plugin marketplace upgrade {market}`"),
+                _ => continue,
+            };
+            next.push(format!(
+                "{id} is installed at {version}, older than this craft {craft}: the host runs {version}. To update it: {update}"
+            ));
+        }
+    }
+    next
+}
+
 pub fn report(facts: &Value) -> Value {
     let seen = facts["telemetry"]["lastSeen"]
         .as_array()
@@ -1221,6 +1316,7 @@ pub fn report(facts: &Value) -> Value {
             host["status"] = json!("problem");
         }
     }
+    state.next.extend(behind(&hosts, &facts["craftVersion"]));
     if let Some(current) = facts["currentHost"].as_str() {
         hosts.sort_by_key(|host| host["host"] != current);
     }
