@@ -21,13 +21,22 @@
       "externalDependencies": ["getrandom", "rusqlite", "rustix", "rustls", "rustls-platform-verifier", "serde_json", "sha2", "tree-sitter", "tree-sitter-c", "tree-sitter-c-sharp", "tree-sitter-cpp", "tree-sitter-go", "tree-sitter-java", "tree-sitter-javascript", "tree-sitter-php", "tree-sitter-python", "tree-sitter-ruby", "tree-sitter-rust", "tree-sitter-typescript"],
       "shipped": true
     },
+    "pptx": {
+      "kind": "rust-crate",
+      "crate": "craft-pptx",
+      "responsibility": "Editable PowerPoint files written from a neutral slide model without Craft workflow, policy or host knowledge.",
+      "allow": ["Cargo.toml", "src/**/*.rs"],
+      "dependsOn": [],
+      "externalDependencies": ["rust_xlsxwriter", "zip"],
+      "shipped": true
+    },
     "application": {
       "kind": "rust-crate",
       "crate": "craft-application",
       "responsibility": "Complete use cases, CLI parsing and rendering, host-neutral lifecycle handling and the craft executable.",
       "allow": ["Cargo.toml", "src/**/*.rs", "tests/**/*.rs", "text/**/*.txt", "text/help.json"],
-      "dependsOn": ["engine", "platform"],
-      "externalDependencies": ["serde_json"],
+      "dependsOn": ["engine", "platform", "pptx"],
+      "externalDependencies": ["csv", "layout-rs", "serde_json", "zip"],
       "shipped": true
     },
     "hosts": {
@@ -90,7 +99,7 @@
     ".craft": {
       "kind": "project-config",
       "responsibility": "The repository's Craft project declaration and editable presentation sources.",
-      "allow": ["project.json", "decks/theme.json", "decks/*/deck.json", "decks/*/evidence.md", "decks/*/assets/*.csv"],
+      "allow": ["project.json", "decks/theme.json", "decks/*/deck.json", "decks/*/evidence.md", "decks/*/assets/*.csv", "decks/*/diagrams/*.json"],
       "dependsOn": [],
       "shipped": false
     },

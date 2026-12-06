@@ -1,7 +1,7 @@
 # Craft Capabilities
 
 This repository authors portable AI Capability Packages. Canonical content lives in
-`packages/`; the runtime is the Rust `craft` executable (`engine`, `platform`, `application`);
+`packages/`; the runtime is the Rust `craft` executable (`engine`, `platform`, `pptx`, `application`);
 host tables live in `hosts/` and export construction in `tooling/export/`. Tooling and tests
 are Node ESM with no npm dependencies: Node 22+ minimum, Node 24 for development and primary
 CI, Node 26 for forward checks. Rust 1.90+ builds the runtime.
@@ -56,6 +56,7 @@ CI, Node 26 for forward checks. Rust 1.90+ builds the runtime.
 | `engine` | Rust crate: pure decisions over explicit facts (routing and its catalog, discovery, sessions, budgets, policy) |
 | `application` | Rust crate: the `craft` executable and use-case orchestration over engine and platform |
 | `platform` | Rust crate: filesystem, state, Git, processes, search and bounded HTTP |
+| `pptx` | Rust crate: editable PowerPoint files from a neutral slide model; no Craft knowledge |
 | `hosts` | Host hook mapping, session, feature and planning tables read by the build and embedded in `craft` |
 | `tooling` | Build, export, validation, release and evaluation tooling |
 | `examples/project` | Consumer configuration skeleton; no live connections |

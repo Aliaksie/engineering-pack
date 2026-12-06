@@ -32,6 +32,20 @@
       ]
     },
     {
+      "id": "runtime",
+      "layout": "diagram",
+      "title": "Hooks reach one native executable",
+      "body": [
+        "Arrows point from a module to the module it depends on."
+      ],
+      "diagram": "diagrams/runtime.json",
+      "speakerNotes": "The dashed edge is the presentation writer, used only when a deck is built.",
+      "sources": [
+        "architecture.json",
+        "docs/adr/0002-module-map-and-boundaries.md"
+      ]
+    },
+    {
       "id": "distribution",
       "layout": "chart",
       "title": "Linux has two declared release targets",
@@ -61,6 +75,9 @@
       "sources": [
         "docs/adr/0001-rust-core-runtime.md",
         "tooling/native/targets.json"
+      ],
+      "dependsOn": [
+        "distribution"
       ]
     }
   ]

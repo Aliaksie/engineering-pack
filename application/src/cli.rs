@@ -94,8 +94,11 @@ impl Command {
 const COMMANDS: &[Command] = &[
     Command::run("deck", |options, _, _| {
         let name = options.get("deck-name").expect("validated deck build");
-        let message = crate::deck::build(&root(options), name)?;
-        Ok(json!({"deck":name,"message":message}))
+        let report = crate::deck::build(&root(options), name)?;
+        Ok(
+            json!({"deck":name,"message":report.message,"changedSlides":report.changed,
+            "dependentSlides":report.review,"warnings":report.warnings}),
+        )
     })
     .receipt(|_, value| format!("{}\n", value["message"].as_str().unwrap_or_default())),
     Command::run("host-setup", host_setup),

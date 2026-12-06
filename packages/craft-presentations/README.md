@@ -8,9 +8,11 @@ In a Craft source checkout, build the included architecture review:
 npm run deck -- build runtime-ownership
 ```
 
-Open `.craft/decks/runtime-ownership/build/runtime-ownership.pptx` in PowerPoint or open the adjacent `preview.html` in a browser. Edit the JSON and CSV to keep revisions across builds. Rebuilding replaces manual edits to the generated files.
+Open `.craft/decks/runtime-ownership/build/runtime-ownership.pptx` in PowerPoint. Its chart opens its data in Edit Data, its table cells are editable, and its architecture diagram is made of shapes and attached connectors. The adjacent `preview.html` places the same elements in a browser for a quick review; it is not a rendering of the PowerPoint file. Edit the JSON, CSV and diagram files to keep revisions across builds. Rebuilding replaces manual edits to the generated files.
 
-In a consumer project, author `.craft/decks/NAME/deck.json` and run `craft deck build NAME` with the installed package's `support/craft` launcher. The [authoring guidance](skills/build-deck/SKILL.md) includes a complete example and explains how to revise a slide.
+In a consumer project, author `.craft/decks/NAME/deck.json` and run `craft deck build NAME` with the installed package's `support/craft` launcher. The build needs no network access and no other tools. The [authoring guidance](skills/build-deck/SKILL.md) explains how to revise a slide, and [the deck format](skills/build-deck/deck-format.md) lists every field, including tables, charts, flow diagrams, timelines and sequence diagrams.
+
+The presentation uses one blank slide layout and the deck theme's colours and fonts. It does not import a corporate `.potx` template; set the brand accent, palette and fonts in `.craft/decks/theme.json` instead.
 
 ## Sprint demos
 

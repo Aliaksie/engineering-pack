@@ -16,6 +16,10 @@ fn contributor_deck_rebuilds_after_a_source_revision() {
         &format!("{folder}/assets/toolchains.csv"),
         include_str!("../../.craft/decks/runtime-ownership/assets/toolchains.csv"),
     );
+    repo.write(
+        &format!("{folder}/diagrams/runtime.json"),
+        include_str!("../../.craft/decks/runtime-ownership/diagrams/runtime.json"),
+    );
     let data = format!("{folder}/assets/targets.csv");
     repo.write(
         &data,
@@ -36,10 +40,13 @@ fn contributor_deck_rebuilds_after_a_source_revision() {
     let revised = build();
     assert_eq!(revised.exit_code, 0, "{}", revised.stderr);
     assert!(
-        revised.stdout.contains("distribution"),
+        revised.stdout.contains(
+            "Data changed on slides distribution. Slides that declare a dependency on them: review."
+        ),
         "{}",
         revised.stdout
     );
+    assert!(!revised.stdout.contains("Warning"), "{}", revised.stdout);
     assert_ne!(before, fs::read(&pptx).unwrap());
     assert!(repo.root.join(folder).join("build/preview.html").is_file());
 }
