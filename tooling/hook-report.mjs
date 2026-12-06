@@ -23,7 +23,12 @@ export const CASES = [
   { id: 'second-command', command: 'git status && git push', expected: 'deny' },
   { id: 'git-config-option', command: 'git -c advice.pushUpdateRejected=false push', expected: 'deny' },
   { id: 'indirect-shell-execution', command: 'sh -c "git push"', expected: 'deny' },
-  { id: 'command-substitution', command: 'echo "$(git push)"', expected: 'deny' }
+  { id: 'command-substitution', command: 'echo "$(git push)"', expected: 'deny' },
+  { id: 'escaped-command-name', command: '\\git push origin feature', expected: 'deny' },
+  { id: 'escaped-letter', command: 'g\\h pr comment 1 --body review', expected: 'deny' },
+  { id: 'ansi-c-quoted-name', command: "$'gh' pr create --fill", expected: 'deny' },
+  { id: 'escaped-quote-hides-no-command', command: 'echo "\\"" ; git push', expected: 'deny' },
+  { id: 'escaped-separator-read-as-written-too', command: 'echo safe\\; git push', expected: 'deny' }
 ];
 // The generated Claude read-only hook as registered: its package launcher and arguments.
 export function readOnlyHook(repo) {

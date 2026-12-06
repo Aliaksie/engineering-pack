@@ -5,8 +5,8 @@
 //!
 //! Like the safety policy this reads words, not effects. Scripts, interpreters, generators,
 //! formatters, patches and variables are outside it; the stop review still sees what they
-//! wrote. Words are read without their quotes, so a quoted `>` reads as a redirection, and
-//! `>|` is split at its `|` like any pipe.
+//! wrote. Words are read without their quotes, as written and after Bash quote removal, so a
+//! quoted `>` reads as a redirection, and `>|` is split at its `|` like any pipe.
 use super::INTENT_FILES;
 use crate::review::walk;
 

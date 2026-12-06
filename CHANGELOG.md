@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- The safety policy and the read-only review guard now read each shell command as Bash does
+  as well as as written, so `\rm -rf`, `r\m`, `$'rm'`, `\gh pr create` and `cat .e\nv` meet
+  the same rules as `rm -rf`, `gh pr create` and `cat .env`, and an escaped `\"` no longer
+  hides the commands after its string. Windows drive paths keep their backslashes.
 - The installation guide lists the turn-end review as working in Claude Code 2.1.337: after an
   edit with no test run, a declared review standard held the turn and the model continued it,
   telling the user what stayed open.
