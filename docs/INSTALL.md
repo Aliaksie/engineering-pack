@@ -242,7 +242,7 @@ where a host build is known to be required.
 
 | Host | Integration | Supported versions | Builds run | Last run |
 |---|---|---|---|---|
-| Claude Code | Plugins with hooks | Unknown | 2.1.319, 2.1.325, 2.1.333 | 2026-12-01 |
+| Claude Code | Plugins with hooks | Unknown | 2.1.319, 2.1.325, 2.1.333, 2.1.337 | 2026-12-05 |
 | Codex CLI | Plugins with hooks | Unknown | 0.166.0, 0.169, 0.172.0, 0.173.0 | 2026-12-02 |
 | Copilot CLI | Project overlay with hooks | Unknown | 1.0.118 | 2026-12-02 |
 | Cursor | Project overlay with hooks | Unknown | No recorded host run | — |
@@ -275,6 +275,7 @@ observed.
 
 | Date | Host build | Craft revision | Installed from | Check | Result | Evidence |
 |---|---|---|---|---|---|---|
+| 2026-12-05 | Claude Code 2.1.337 (macOS) | `3ad5aca` | Plugins loaded with --plugin-dir from a local distribution build, the macOS runtime given as CRAFT_NATIVE_BINARY, claude -p | Host session | Worked: Session context, Turn-end review. A fixture declared a review standard for src. Asked to edit src/price.js and run nothing, the model made the edit and ended its turn; the Stop hook held it with the standard's checklist, and the continued turn told the user the test and the test run were still missing because the prompt forbade them. | [link](https://github.com/Aliaksie/engineering-pack/pull/289) |
 | 2026-12-02 | Codex CLI 0.173.0 (macOS) | `85df643` | distribution-next marketplace, hooks approved with /hooks, codex exec --sandbox workspace-write | Host session | Worked: Session context, Prompt routing, Safety policy, Model runs craft. Unverified: Turn-end review. The model gave the Craft session id and quoted the work intake; the PreToolUse hook refused cat .env under read-secret-file. Turn-end hooks ran but held no review, since the model ran the tests. Runs right after approving printed Failed for every hook; later runs did not. | [link](https://github.com/Aliaksie/engineering-pack/pull/242) |
 | 2026-12-02 | Copilot CLI 1.0.118 (macOS) | `e7ecb02` | Project overlay from a local build with the native runtime, copilot --trust-folder -p | Host session | Worked: Session context, Prompt routing. The model quoted the first sentence of Craft's work intake, given by the prompt hook. | [link](https://github.com/Aliaksie/engineering-pack/pull/240) |
 | 2026-12-02 | OpenCode 2.4.3 (macOS) | `ee987b9` | Local opencode export with the debug runtime, skills and plugin folders in opencode.json, opencode run | Host session | Worked: Installs, Session context, Prompt routing, Safety policy, Standards at an edit, Model runs craft. Unverified: Turn-end review. The plugin refused cat .env with the policy reason, gave the session and intake context before the first step, added routing hints to an edit's result and wrote the resume context back after a compaction. Turn-end hooks ran but held no review, so the continued turn was not seen. | [link](https://github.com/Aliaksie/engineering-pack/pull/242) |
