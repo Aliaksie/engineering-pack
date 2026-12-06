@@ -2,7 +2,6 @@
 //!
 //! It shows positions, wrapping estimates, chart data and notes for review before opening
 //! PowerPoint. It is not a rendering of the `.pptx`: fonts, autofit and chart styling differ.
-use super::fit;
 use pptx::{ChartKind, Element, End, Frame, Geometry, Paragraph, Presentation, Side};
 use std::collections::HashMap;
 use std::fmt::Write;
@@ -30,7 +29,7 @@ fn text(svg: &mut String, frame: &Frame, paragraphs: &[Paragraph], middle: bool)
     for p in paragraphs {
         let size = f64::from(p.size) / 100.0;
         let indent = if p.bullet { 27.0 } else { 0.0 };
-        for (i, line) in fit::wrap(&p.text, size, width - indent)
+        for (i, line) in crate::text_metrics::wrap(&p.text, size, width - indent)
             .into_iter()
             .enumerate()
         {

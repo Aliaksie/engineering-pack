@@ -2,12 +2,13 @@
 
 ## Unreleased
 
-- Build editable PowerPoint presentations from project-owned JSON and CSV files in
-  `.craft/decks/` with `craft deck build <name>`. Charts embed their data for Edit Data,
-  tables have editable cells, and flow, timeline and sequence diagrams become shapes with
-  attached connectors. A rebuild names the slides whose data changed and the slides that
-  depend on them, and warns about text that likely overflows. See the
-  [runtime ownership deck](.craft/decks/runtime-ownership/deck.json).
+- The optional `craft-artifacts` package builds editable PowerPoint presentations from
+  project-owned JSON and CSV files in `.craft/decks/` with `craft deck build <name>`. Charts
+  embed their data for Edit Data, tables have editable cells, and flow, timeline and sequence
+  diagrams become shapes with attached connectors. A rebuild names the slides whose data
+  changed and the slides that depend on them, and warns about text that likely overflows. A
+  diagram can live in its own versioned `.json` file beside the deck. See the [runtime
+  ownership deck](.craft/decks/runtime-ownership/deck.json).
 - The installation guide lists the turn-end review as working in Claude Code 2.1.337: after an
   edit with no test run, a declared review standard held the turn and the model continued it,
   telling the user what stayed open.

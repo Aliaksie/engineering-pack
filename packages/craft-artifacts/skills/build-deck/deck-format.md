@@ -38,9 +38,12 @@ values.
 
 ## Diagrams
 
-Every diagram becomes native PowerPoint shapes named after their ids, with connectors
-attached to them. Moving a shape in PowerPoint keeps its connectors attached. Edits made in
-PowerPoint are lost at the next build, so change the source instead.
+Keep a diagram in its own `.json` file under the deck folder, such as
+`diagrams/runtime.json`, so the same source can serve other outputs later. A diagram file may
+start with `"formatVersion": 1`. In a deck, every diagram becomes native PowerPoint shapes
+named after their ids, with connectors attached to them. Moving a shape in PowerPoint keeps
+its connectors attached. Edits made in PowerPoint are lost at the next build, so change the
+source instead.
 
 Flow diagrams cover architecture, components, processes and decisions. The layout engine
 places them in layers:

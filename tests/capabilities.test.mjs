@@ -35,7 +35,7 @@ function fixture(t) {
 
 test('canonical packages have portable skills, declared resources and evals', () => {
   assert.deepEqual(packages.map(({ manifest }) => manifest.name).sort(), [
-    'craft-delivery', 'craft-engineering', 'craft-presentations', 'craft-review', 'craft-stories'
+    'craft-artifacts', 'craft-delivery', 'craft-engineering', 'craft-review', 'craft-stories'
   ]);
   for (const { root: directory, manifest } of packages) {
     assert.deepEqual(validateCapability(directory, manifest), []);

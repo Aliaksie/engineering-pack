@@ -50,7 +50,7 @@
     "packages": {
       "kind": "content",
       "responsibility": "Capability guidance, skills, workflows, standards, evals and hook declarations.",
-      "allow": ["**/*.md", "**/*.json", "*/skills/*/references/*.graphql", "craft-presentations/skills/build-deck/example/*.csv"],
+      "allow": ["**/*.md", "**/*.json", "*/skills/*/references/*.graphql", "craft-artifacts/skills/build-deck/example/*.csv"],
       "dependsOn": [],
       "shipped": true
     },

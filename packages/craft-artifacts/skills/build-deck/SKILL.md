@@ -9,9 +9,9 @@ description: Build or revise editable PowerPoint decks, charts, diagrams and spr
 
 For a sprint demo, use [prepare a sprint demo](sprint-demo.md). A short request is enough:
 
-> Build a sprint demo for Dev, QA, DevOps and Architecture from PR #42 and its verification handoff. End with the rollout decision.
+> Build a sprint demo from PR #42 and its verification handoff for the people approving the rollout. End with the rollout decision.
 
-Use the role, evidence and decision already supplied by Craft or the user. Open the sprint demo guide when this request calls for it.
+Use the audience, evidence and decision already supplied by Craft or the user. Open the sprint demo guide when this request calls for it.
 
 Identify the audience, the decision they face and the evidence they need. For an existing deck, open its current folder. For a new sprint demo, copy the entire `sprint-demo-example/` directory, including [deck.json](sprint-demo-example/deck.json) and [evidence.md](sprint-demo-example/evidence.md), into the project as `.craft/decks/NAME/` using a fresh deck name. Replace its fictional evidence with the change handoff. For a general presentation, start from the [intake pilot example](example/deck.json) and its [chart data](example/intake.csv).
 

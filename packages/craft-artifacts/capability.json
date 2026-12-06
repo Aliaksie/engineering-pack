@@ -1,8 +1,8 @@
 {
   "formatVersion": 1,
-  "name": "craft-presentations",
+  "name": "craft-artifacts",
   "version": "0.0.10",
-  "description": "Build and revise editable PowerPoint decks from slide specifications, CSV data and declarative diagrams.",
+  "description": "Build and revise editable engineering artifacts from project-owned specifications: PowerPoint decks with charts, tables and diagrams.",
   "instructions": "AGENTS.md",
   "skills": [
     "skills/build-deck"

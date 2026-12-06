@@ -213,7 +213,7 @@ covered in [installation](docs/INSTALL.md).
 | [craft-delivery](packages/craft-delivery/README.md) | Planning, implementation, routing, service setup and shipping workflows |
 | [craft-review](packages/craft-review/README.md) | Revision-bound review of local diffs, GitHub PRs and GitLab MRs, including bots |
 | [craft-stories](packages/craft-stories/README.md) | Code-grounded specifications and user stories |
-| [craft-presentations](packages/craft-presentations/README.md) | Build and revise local presentation decks |
+| [craft-artifacts](packages/craft-artifacts/README.md) | Build and revise editable presentations and diagrams from project evidence |
 
 Install only what you need; packages work alone and use each other when present.
 

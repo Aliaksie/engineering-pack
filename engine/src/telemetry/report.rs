@@ -33,7 +33,7 @@ const PACKAGES: &[&str] = &[
     "craft-delivery",
     "craft-engineering",
     "craft-review",
-    "craft-presentations",
+    "craft-artifacts",
     "craft-stories",
     "unknown",
 ];

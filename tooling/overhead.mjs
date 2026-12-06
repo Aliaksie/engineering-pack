@@ -17,7 +17,7 @@ import { frontmatter } from './lib/capabilities.mjs';
 
 const repository = fileURLToPath(new URL('../', import.meta.url));
 export const EXPORTS = Object.keys(HOSTS);
-const PACKAGES = ['craft-delivery', 'craft-engineering', 'craft-presentations', 'craft-review', 'craft-stories'];
+const PACKAGES = ['craft-artifacts', 'craft-delivery', 'craft-engineering', 'craft-review', 'craft-stories'];
 
 function skillFiles(exportRoot, host) {
   const { skills } = HOSTS[host];

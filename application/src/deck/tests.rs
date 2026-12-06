@@ -230,7 +230,7 @@ fn flow_layout_places_cycles_isolated_nodes_and_parallel_edges() {
         theme: &theme,
         warnings: &mut warnings,
     };
-    let elements = diagram::elements(&diagram::parse(&source).unwrap(), &mut canvas);
+    let elements = diagram::elements(&crate::diagram::parse(&source).unwrap(), &mut canvas);
     let names: Vec<&str> = elements.iter().map(pptx::Element::name).collect();
     for name in [
         "node:a",

@@ -10,6 +10,7 @@ mod fit;
 mod output;
 mod preview;
 
+use crate::spec_fields::{identifier, text};
 use craft_platform::files::read_bounded;
 use serde_json::{Value, json};
 use std::{
@@ -39,15 +40,8 @@ struct SlideSpec {
     sources: Vec<String>,
     table: Vec<Vec<String>>,
     chart: pptx::ChartKind,
-    diagram: Option<diagram::Diagram>,
+    diagram: Option<crate::diagram::Diagram>,
     depends_on: Vec<String>,
-}
-
-fn text<'a>(value: &'a Value, key: &str) -> Result<&'a str, String> {
-    value[key]
-        .as_str()
-        .filter(|v| !v.trim().is_empty())
-        .ok_or_else(|| format!("{key} must be a nonempty string"))
 }
 
 fn strings(value: &Value, key: &str) -> Result<Vec<String>, String> {
@@ -63,21 +57,6 @@ fn strings(value: &Value, key: &str) -> Result<Vec<String>, String> {
                 .ok_or_else(|| format!("{key} must contain strings"))
         })
         .collect()
-}
-
-/// An identifier that stays readable as a PowerPoint element name.
-pub(super) fn identifier(value: &Value, key: &str) -> Result<String, String> {
-    let id = text(value, key)?;
-    if id.len() > 64
-        || !id
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
-    {
-        return Err(format!(
-            "{key} {id:?} must be 1–64 letters, digits, '-', '_' or '.'"
-        ));
-    }
-    Ok(id.to_owned())
 }
 
 /// Read a regular file below `folder` by a relative path without symlinks or parent steps.
@@ -152,9 +131,9 @@ fn slide(folder: &Path, value: &Value) -> Result<(SlideSpec, Option<String>), St
             let source: Value =
                 serde_json::from_str(&contents).map_err(|e| format!("{path}: {e}"))?;
             read.push(contents);
-            Some(diagram::parse(&source).map_err(|e| format!("{path}: {e}"))?)
+            Some(crate::diagram::parse(&source).map_err(|e| format!("{path}: {e}"))?)
         }
-        Some(source) => Some(diagram::parse(source)?),
+        Some(source) => Some(crate::diagram::parse(source)?),
     };
     if (layout == Layout::Diagram) != diagram.is_some() {
         return Err("a diagram slide needs a diagram, and only a diagram slide takes one".into());

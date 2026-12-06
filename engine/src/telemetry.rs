@@ -63,7 +63,7 @@ const ENUMS: &[(&str, &[&str])] = &[
             "craft-delivery",
             "craft-engineering",
             "craft-review",
-            "craft-presentations",
+            "craft-artifacts",
             "craft-stories",
         ],
     ),
