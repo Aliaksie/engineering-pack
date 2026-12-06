@@ -13,6 +13,9 @@ dependencies, source checkout or local build.
 Both channels bundle a native `craft` executable in each package; no Node is needed. The
 commands below use `distribution`. To try the candidate, substitute `distribution-next` in a
 disposable project. Guidance-only use needs no executable; local Git operations need Git.
+Each publish replaces `distribution-next` rather than adding to it. The Claude Code and Codex
+marketplace updates follow it (Gemini's is unverified); a clone of it cannot `git pull` and
+updates with `git fetch --depth 1 origin distribution-next` and `git reset --hard FETCH_HEAD`.
 
 Bundles ship executables for macOS 15+ on Apple Silicon, Linux x86-64 and arm64 (glibc) and
 Windows x86-64; the hook command or launcher picks the one for the current OS and CPU. Elsewhere
@@ -402,8 +405,8 @@ separate token measurements and compaction verification.
 | Claude Code | `claude plugin marketplace update craft-capabilities`, then `claude plugin update <package>@craft-capabilities` per installed package |
 | Codex | `codex plugin marketplace upgrade engineering-pack` |
 | Gemini | `gemini extensions update engineering-pack`, then restart |
-| Antigravity | Pull the clone, then `agy plugin install` each plugin folder again |
-| OpenCode | `git -C ~/craft pull`, then restart OpenCode |
+| Antigravity | Pull the clone (a `distribution-next` clone fetches and resets, see [channels](#channels)), then `agy plugin install` each plugin folder again |
+| OpenCode | `git -C ~/craft pull` (a `distribution-next` clone fetches and resets, see [channels](#channels)), then restart OpenCode |
 | Overlays | Review and merge regenerated files, preserving consumer changes |
 
 Verify the skills in a fresh session. Rolling updates can keep the same version; if a host

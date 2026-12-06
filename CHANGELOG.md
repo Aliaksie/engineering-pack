@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- `distribution-next` is replaced by each publish instead of growing: it holds one commit with one
+  set of native executables. Claude Code and Codex marketplace updates follow it; a clone of it
+  updates with `git fetch --depth 1 origin distribution-next` and `git reset --hard FETCH_HEAD`,
+  since `git pull` refuses the replaced branch.
 - Release notes list the `craft` executable's size per target and the share its compiled language
   grammars take; `native-release.json` gives each target's executable bytes and the bytes of each
   static library it links.
