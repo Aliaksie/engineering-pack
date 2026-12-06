@@ -79,9 +79,11 @@ test('candidate publishing refuses to replace a branch that moved after it was r
   // upload-pack is wrapped to do that once it has answered the second read, the tip's.
   const other = git([...identity, 'commit-tree', git(['write-tree']), '-m', 'other writer']);
   git(['push', 'origin', `${other}:refs/heads/scratch`]);
-  const wrapper = path.join(root, 'upload-pack.sh'), count = path.join(root, 'reads');
+  // Git runs the wrapper through sh, which reads a backslash as an escape: give it forward slashes.
+  const shell = file => file.replaceAll('\\', '/');
+  const wrapper = shell(path.join(root, 'upload-pack.sh')), count = shell(path.join(root, 'reads'));
   fs.writeFileSync(wrapper, `#!/bin/sh\ngit upload-pack "$@"\nstatus=$?\necho >> "${count}"\n`
-    + `if [ "$(wc -l < "${count}" | tr -d ' ')" = 2 ]; then git --git-dir "${remote}" update-ref refs/heads/distribution-next ${other}; fi\nexit $status\n`, { mode: 0o755 });
+    + `if [ "$(wc -l < "${count}" | tr -d ' ')" = 2 ]; then git --git-dir "${shell(remote)}" update-ref refs/heads/distribution-next ${other}; fi\nexit $status\n`, { mode: 0o755 });
   fs.writeFileSync(path.join(bundle, 'candidate.md'), 'Second.\n');
   const environment = { ...process.env, GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'remote.origin.uploadpack', GIT_CONFIG_VALUE_0: wrapper };
   assert.throws(() => publishDistribution(bundle, remote, revision, environment), /stale info|rejected/);
