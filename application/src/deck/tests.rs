@@ -230,7 +230,8 @@ fn flow_layout_places_cycles_isolated_nodes_and_parallel_edges() {
         theme: &theme,
         warnings: &mut warnings,
     };
-    let elements = diagram::elements(&crate::diagram::parse(&source).unwrap(), &mut canvas);
+    let elements =
+        diagram::elements(&crate::diagram::parse(&source).unwrap(), &mut canvas).unwrap();
     let names: Vec<&str> = elements.iter().map(pptx::Element::name).collect();
     for name in [
         "node:a",
@@ -244,4 +245,150 @@ fn flow_layout_places_cycles_isolated_nodes_and_parallel_edges() {
         assert!(names.contains(&name), "{name} in {names:?}");
     }
     assert!(warnings.is_empty(), "{warnings:?}");
+}
+
+#[test]
+fn input_paths_stay_inside_the_deck_without_links() {
+    let root = workspace("paths");
+    let folder = root.join("deck");
+    fs::create_dir_all(folder.join("data")).unwrap();
+    fs::write(folder.join("data/a.csv"), "x,y\n1,2").unwrap();
+    fs::write(root.join("outside.csv"), "x,y\n1,2").unwrap();
+    assert!(input(&folder, "data/a.csv").is_ok());
+    assert!(input(&folder, "./data/a.csv").is_ok());
+    for path in [
+        "../outside.csv",
+        "/outside.csv",
+        "data\\a.csv",
+        "C:data/a.csv",
+        "data/a.csv:stream",
+        "data/../data/a.csv",
+    ] {
+        let error = input(&folder, path).err().unwrap_or_default();
+        assert!(error.contains("invalid input path"), "{path}: {error}");
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::symlink;
+        symlink(root.join("outside.csv"), folder.join("linked.csv")).unwrap();
+        symlink(folder.join("data"), folder.join("linked")).unwrap();
+        for path in ["linked.csv", "linked/a.csv"] {
+            let error = input(&folder, path).err().unwrap_or_default();
+            assert!(error.contains("symlink"), "{path}: {error}");
+        }
+    }
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn deck_names_avoid_names_windows_reserves() {
+    for name in ["pilot", "q3-review", "v1.2", "console", "com10", "lpt"] {
+        assert!(valid_deck_name(name), "{name}");
+    }
+    for name in [
+        "",
+        ".",
+        "..",
+        ".hidden",
+        "pilot.",
+        "CON",
+        "nul",
+        "Aux.notes",
+        "com1",
+        "LPT9",
+        "a/b",
+        "a b",
+    ] {
+        assert!(!valid_deck_name(name), "{name}");
+    }
+    assert!(
+        build(Path::new("/nonexistent"), "con")
+            .err()
+            .unwrap()
+            .contains("Windows")
+    );
+}
+
+#[test]
+fn theme_fonts_are_plain_names() {
+    let dir = Path::new("/nonexistent");
+    let deck = |font: &str| json!({"theme":{"accent":"235374","fonts":{"body":font}}});
+    assert_eq!(
+        theme(&deck("Noto Sans CJK JP"), dir).unwrap().body_font,
+        "Noto Sans CJK JP"
+    );
+    assert_eq!(
+        theme(&deck("Segoe UI-Semibold_2.0"), dir)
+            .unwrap()
+            .body_font,
+        "Segoe UI-Semibold_2.0"
+    );
+    for font in ["Arial;}body{color:red", "Arial\"", "Arial</style>"] {
+        assert!(theme(&deck(font), dir).is_err(), "{font}");
+    }
+}
+
+#[test]
+fn unknown_fields_and_long_tables_are_reported() {
+    let root = workspace("fields");
+    let folder = root.join(".craft/decks/pilot");
+    fs::create_dir_all(&folder).unwrap();
+    let rows: String = (0..MAX_TABLE_ROWS)
+        .map(|i| format!("\nitem {i},{i}"))
+        .collect();
+    fs::write(folder.join("table.csv"), format!("Item,Value{rows}")).unwrap();
+    let deck = json!({"version":1,"title":"Review","audience":"Team","purpose":"Decide","subtitle":"x",
+        "slides":[{"id":"compare","layout":"comparison","title":"Options","data":"table.csv",
+                   "speakernotes":"lost","chart":"line"}]});
+    fs::write(folder.join("deck.json"), deck.to_string()).unwrap();
+    let report = build(&root, "pilot").unwrap();
+    for expected in [
+        "deck.json: unknown field subtitle is ignored",
+        "slide compare: unknown field speakernotes is ignored",
+        "slide compare: chart applies only to a chart slide and is ignored",
+    ] {
+        assert!(
+            report.warnings.iter().any(|w| w == expected),
+            "{expected}: {:?}",
+            report.warnings
+        );
+    }
+    let preview = fs::read_to_string(folder.join("build/preview.html")).unwrap();
+    assert!(preview.contains("unknown field speakernotes"));
+    fs::write(
+        folder.join("table.csv"),
+        format!("Item,Value{rows}\nextra,1"),
+    )
+    .unwrap();
+    let error = build(&root, "pilot").err().unwrap();
+    assert!(error.contains("at most 12 rows"), "{error}");
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn an_overflowing_table_gives_one_warning() {
+    let root = workspace("table-overflow");
+    let folder = root.join(".craft/decks/pilot");
+    fs::create_dir_all(&folder).unwrap();
+    let long = "a very long cell that cannot fit ".repeat(12);
+    let rows: String = (0..MAX_TABLE_ROWS)
+        .map(|_| format!("\n{long},{long}"))
+        .collect();
+    fs::write(folder.join("table.csv"), format!("Item,Value{rows}")).unwrap();
+    let deck = json!({"version":1,"title":"Review","audience":"Team","purpose":"Decide",
+        "slides":[{"id":"compare","layout":"comparison","title":"Options","data":"table.csv"}]});
+    fs::write(folder.join("deck.json"), deck.to_string()).unwrap();
+    let report = build(&root, "pilot").unwrap();
+    let table: Vec<_> = report
+        .warnings
+        .iter()
+        .filter(|w| w.contains("table text"))
+        .collect();
+    assert_eq!(table.len(), 1, "{:?}", report.warnings);
+    assert!(
+        table[0].contains("row 2 column 1 and 23 more cells"),
+        "{}",
+        table[0]
+    );
+    fs::remove_dir_all(root).unwrap();
 }

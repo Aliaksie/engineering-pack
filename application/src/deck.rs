@@ -20,6 +20,68 @@ use std::{
 };
 
 const MAX_INPUT: usize = 8 * 1024 * 1024;
+/// Rows below a table's header that fit on a slide at a readable size.
+const MAX_TABLE_ROWS: usize = 12;
+const DECK_FIELDS: &[&str] = &["version", "title", "audience", "purpose", "theme", "slides"];
+const SLIDE_FIELDS: &[&str] = &[
+    "id",
+    "layout",
+    "title",
+    "body",
+    "data",
+    "chart",
+    "diagram",
+    "speakerNotes",
+    "sources",
+    "dependsOn",
+];
+
+/// A warning for each field the specification does not define; a misspelled field would
+/// otherwise drop its content without notice.
+fn unknown_fields(value: &Value, known: &[&str], owner: &str) -> Vec<String> {
+    value
+        .as_object()
+        .into_iter()
+        .flat_map(|fields| fields.keys())
+        .filter(|key| !known.contains(&key.as_str()))
+        .map(|key| format!("{owner}: unknown field {key} is ignored"))
+        .collect()
+}
+
+/// A deck name becomes `NAME.pptx`; Windows reserves device names and drops a trailing dot.
+fn valid_deck_name(name: &str) -> bool {
+    let stem = name
+        .split('.')
+        .next()
+        .unwrap_or_default()
+        .to_ascii_uppercase();
+    let reserved = matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL")
+        || (stem.len() == 4
+            && (stem.starts_with("COM") || stem.starts_with("LPT"))
+            && stem.as_bytes()[3].is_ascii_digit());
+    !name.is_empty()
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
+        && !name.starts_with('.')
+        && !name.ends_with('.')
+        && !reserved
+}
+
+/// Theme fonts reach the presentation and the preview's style sheet; a font name holds
+/// letters, digits, spaces, `-`, `_` and `.`.
+fn font_name(value: &str) -> Result<String, String> {
+    if value.chars().count() > 64
+        || !value
+            .chars()
+            .all(|c| c.is_alphanumeric() || matches!(c, ' ' | '-' | '_' | '.'))
+    {
+        return Err(format!(
+            "font {value:?} must be at most 64 letters, digits, spaces, '-', '_' or '.'"
+        ));
+    }
+    Ok(value.to_owned())
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Layout {
@@ -116,6 +178,10 @@ fn slide(folder: &Path, value: &Value) -> Result<(SlideSpec, Option<String>), St
     };
     if layout == Layout::Chart {
         data::chart(&table)?;
+    } else if table.len() > MAX_TABLE_ROWS + 1 {
+        return Err(format!(
+            "a table holds at most {MAX_TABLE_ROWS} rows below its header; split the data across slides"
+        ));
     }
     let chart = match value.get("chart").map(Value::as_str) {
         None | Some(Some("bar")) => pptx::ChartKind::Bar,
@@ -225,8 +291,8 @@ fn theme(spec: &Value, decks: &Path) -> Result<pptx::Theme, String> {
             for (slot, key) in fonts.iter_mut().zip(["heading", "body"]) {
                 if chosen.get(key).is_some() {
                     *slot = text(chosen, key)
-                        .map_err(|e| format!("theme fonts: {e}"))?
-                        .to_owned();
+                        .and_then(font_name)
+                        .map_err(|e| format!("theme fonts: {e}"))?;
                 }
             }
         }
@@ -252,13 +318,10 @@ pub struct Report {
 }
 
 pub fn build(root: &Path, name: &str) -> Result<Report, String> {
-    if name.is_empty()
-        || !name
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
-        || matches!(name, "." | "..")
-    {
-        return Err("invalid deck name".into());
+    if !valid_deck_name(name) {
+        return Err(format!(
+            "invalid deck name {name:?}: use letters, digits, '-', '_' or '.', not starting or ending with '.' and not a Windows device name such as CON or NUL"
+        ));
     }
     let mut folder = root.to_path_buf();
     for part in [".craft", "decks", name] {
@@ -278,6 +341,7 @@ pub fn build(root: &Path, name: &str) -> Result<Report, String> {
     if spec["version"].as_u64() != Some(1) {
         return Err("expected deck version 1".into());
     }
+    let mut notices = unknown_fields(&spec, DECK_FIELDS, "deck.json");
     let title = text(&spec, "title")?;
     text(&spec, "audience")?;
     text(&spec, "purpose")?;
@@ -295,6 +359,13 @@ pub fn build(root: &Path, name: &str) -> Result<Report, String> {
             return Err(format!("duplicate slide id {id}"));
         }
         let (mut slide, digest) = slide(&folder, value).map_err(|e| format!("slide {id}: {e}"))?;
+        let owner = format!("slide {id}");
+        notices.extend(unknown_fields(value, SLIDE_FIELDS, &owner));
+        if value.get("chart").is_some() && slide.layout != Layout::Chart {
+            notices.push(format!(
+                "{owner}: chart applies only to a chart slide and is ignored"
+            ));
+        }
         slide.id = id.clone();
         digests.insert(id, digest);
         slides.push(slide);
@@ -313,10 +384,13 @@ pub fn build(root: &Path, name: &str) -> Result<Report, String> {
     }
     let (presentation, mut warnings) = compose::presentation(title, theme, &slides)?;
     let pptx = pptx::write(&presentation)?;
+    warnings.extend(notices);
     warnings.sort();
     let html = preview::html(&presentation, &warnings);
-    let changed = output::publish(&folder, name, &pptx, html.as_bytes(), &digests)
+    let published = output::publish(&folder, name, &pptx, html.as_bytes(), &digests)
         .map_err(|e| format!("deck output: {e}"))?;
+    let changed = published.changed;
+    warnings.extend(published.notes);
     let review: Vec<String> = slides
         .iter()
         .filter(|s| !changed.contains(&s.id) && s.depends_on.iter().any(|d| changed.contains(d)))

@@ -17,22 +17,22 @@ pub(super) struct Canvas<'a> {
     pub warnings: &'a mut Vec<String>,
 }
 
-pub(super) fn elements(diagram: &Diagram, canvas: &mut Canvas) -> Vec<Element> {
+pub(super) fn elements(diagram: &Diagram, canvas: &mut Canvas) -> Result<Vec<Element>, String> {
     let (width, height) = (
         canvas.frame.width as f64 / EMU,
         canvas.frame.height as f64 / EMU,
     );
-    let scene = diagram::layout(diagram, width, height);
+    let scene = diagram::layout(diagram, width, height)?;
     for warning in scene.warnings {
         canvas
             .warnings
             .push(format!("slide {}: {warning}", canvas.slide));
     }
-    scene
+    Ok(scene
         .items
         .into_iter()
         .map(|item| canvas.element(item))
-        .collect()
+        .collect())
 }
 
 fn geometry(shape: NodeShape) -> Geometry {

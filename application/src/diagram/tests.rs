@@ -20,7 +20,7 @@ fn a_diagram_file_lays_out_without_a_deck() {
     ))
     .unwrap();
     let diagram = parse(&source).unwrap();
-    let scene = layout(&diagram, 860.0, 340.0);
+    let scene = layout(&diagram, 860.0, 340.0).unwrap();
     assert!(scene.warnings.is_empty(), "{:?}", scene.warnings);
     let names = names(&scene);
     for name in [
@@ -58,7 +58,7 @@ fn a_diagram_file_lays_out_without_a_deck() {
             assert!(apart, "{a:?} overlaps {b:?}");
         }
     }
-    let again = layout(&parse(&source).unwrap(), 860.0, 340.0);
+    let again = layout(&parse(&source).unwrap(), 860.0, 340.0).unwrap();
     assert_eq!(format!("{:?}", scene.items), format!("{:?}", again.items));
 }
 
@@ -67,7 +67,7 @@ fn timelines_and_sequences_keep_their_ids_inside_the_area() {
     let timeline = parse(&json!({"kind":"timeline","events":[
         {"id":"pilot","when":"May","label":"Pilot"},{"id":"launch","when":"July","label":"Launch"}]}))
     .unwrap();
-    let scene = layout(&timeline, 800.0, 300.0);
+    let scene = layout(&timeline, 800.0, 300.0).unwrap();
     assert_eq!(
         names(&scene),
         [
@@ -82,7 +82,7 @@ fn timelines_and_sequences_keep_their_ids_inside_the_area() {
         "participants":[{"id":"host","label":"Host"},{"id":"craft","label":"craft"}],
         "messages":[{"from":"host","to":"craft","label":"payload"},{"from":"craft","to":"host","style":"dashed"}]}))
     .unwrap();
-    let scene = layout(&sequence, 800.0, 300.0);
+    let scene = layout(&sequence, 800.0, 300.0).unwrap();
     assert_eq!(
         names(&scene),
         [
@@ -130,6 +130,44 @@ fn rejects_invalid_specifications() {
         assert!(error.contains(message), "{source}: {error}");
     }
     assert!(parse(&json!({"formatVersion":1,"kind":"flow","nodes":[node],"edges":[]})).is_ok());
+}
+
+/// `layout-rs` asserts on some graph shapes; generated flows with labels, cycles, parallel
+/// edges and isolated nodes must all lay out every node.
+#[test]
+fn generated_flows_place_every_node() {
+    let mut seed = 0x9e37_79b9_7f4a_7c15_u64;
+    let mut next = move |bound: usize| {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        (seed % bound as u64) as usize
+    };
+    for round in 0..400 {
+        let count = 1 + next(30);
+        let nodes: Vec<Value> = (0..count)
+            .map(|i| json!({"id": format!("n{i}"), "label": format!("Node {i}")}))
+            .collect();
+        let edges: Vec<Value> = (0..next(61))
+            .filter_map(|_| {
+                let (a, b) = (next(count), next(count));
+                (a != b).then(|| {
+                    let label = if next(3) == 0 { "flows" } else { "" };
+                    json!({"from": format!("n{a}"), "to": format!("n{b}"), "label": label})
+                })
+            })
+            .collect();
+        let direction = if round % 2 == 0 { "right" } else { "down" };
+        let source = json!({"kind":"flow","direction":direction,"nodes":nodes,"edges":edges});
+        let scene = layout(&parse(&source).unwrap(), 860.0, 340.0)
+            .unwrap_or_else(|e| panic!("round {round}: {e}"));
+        let placed = scene
+            .items
+            .iter()
+            .filter(|item| matches!(item, Item::Node { .. }))
+            .count();
+        assert_eq!(placed, count, "round {round}");
+    }
 }
 
 /// The layout serves every output format, so it must not name one.

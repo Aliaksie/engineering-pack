@@ -1,7 +1,9 @@
 # Deck format
 
-A deck lives in `.craft/decks/NAME/`. `deck.json` is the source; `build/` holds generated
-files that every build replaces.
+A deck lives in `.craft/decks/NAME/`. `NAME` uses letters, digits, `-`, `_` and `.`, does not
+start or end with `.` and is not a Windows device name such as `CON` or `NUL`. `deck.json` is
+the source; `build/` holds generated files that every build replaces. The build warns about
+fields this reference does not list and ignores them.
 
 ## Deck
 
@@ -13,7 +15,8 @@ files that every build replaces.
 | `slides` | yes | Ordered, nonempty array |
 
 `.craft/decks/theme.json` sets the shared look: `accent` (required), `palette` with up to five
-more hex colours for chart series, and `fonts` with `heading` and `body` font names. A deck's
+more hex colours for chart series, and `fonts` with `heading` and `body` font names made of letters, digits, spaces, `-`, `_` and
+`.`. A deck's
 own `theme` overrides the fields it names. Fonts are stored in the presentation theme, so a
 font missing on the presenting computer falls back there.
 
@@ -25,7 +28,7 @@ font missing on the presenting computer falls back there.
 | `layout` | `title`, `takeaway`, `comparison`, `chart`, `decision` or `diagram` |
 | `title` | Slide heading |
 | `body` | Array of strings: bullets, a subtitle on `title`, or lead text above a chart, table or diagram |
-| `data` | CSV path relative to `deck.json`. A table on any layout except `chart`, the series on `chart` |
+| `data` | CSV path relative to `deck.json`. A table of at most 12 rows below its header on any layout except `chart`, the series on `chart` |
 | `chart` | `bar` (default), `column` or `line` |
 | `diagram` | A diagram object, or a path to a `.json` file holding one |
 | `speakerNotes` | String shown in the notes pane |

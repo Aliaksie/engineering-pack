@@ -280,9 +280,9 @@ fn slide(svg: &mut String, slide: &pptx::Slide, marker: &str) {
 
 pub(super) fn html(presentation: &Presentation, warnings: &[String]) -> String {
     let mut html = format!(
-        r#"<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>{}</title><style>body{{font:16px/1.5 system-ui,sans-serif;background:#e8ebee;color:#192637;margin:0}}main{{max-width:72rem;margin:auto;padding:1rem}}figure{{margin:2rem 0}}svg{{width:100%;height:auto;background:#fff;box-shadow:0 1px 4px #0003;font-family:{},sans-serif}}figcaption{{font-size:.9rem;color:#445}}details p{{white-space:pre-wrap;margin:.2rem 0}}.note{{background:#fff8e1;padding:.6rem 1rem}}</style><main><h1>{}</h1><p class="note">Approximate preview generated from the deck source: element positions, estimated text wrapping, chart data and speaker notes. It is not a rendering of the PowerPoint file; open the .pptx to check fonts, fit and charts.</p>"#,
+        r#"<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>{}</title><style>body{{font:16px/1.5 system-ui,sans-serif;background:#e8ebee;color:#192637;margin:0}}main{{max-width:72rem;margin:auto;padding:1rem}}figure{{margin:2rem 0}}svg{{width:100%;height:auto;background:#fff;box-shadow:0 1px 4px #0003;font-family:"{}",sans-serif}}figcaption{{font-size:.9rem;color:#445}}details p{{white-space:pre-wrap;margin:.2rem 0}}.note{{background:#fff8e1;padding:.6rem 1rem}}</style><main><h1>{}</h1><p class="note">Approximate preview generated from the deck source: element positions, estimated text wrapping, chart data and speaker notes. It is not a rendering of the PowerPoint file; open the .pptx to check fonts, fit and charts.</p>"#,
         escape(&presentation.title),
-        escape(&presentation.theme.body_font),
+        presentation.theme.body_font,
         escape(&presentation.title)
     );
     if !warnings.is_empty() {

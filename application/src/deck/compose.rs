@@ -95,25 +95,30 @@ impl Page<'_> {
         };
         let column = f.width / rows[0].len() as i64;
         let ink = &self.theme.dark;
-        for (r, row) in rows.iter().enumerate() {
-            for (c, cell) in row.iter().enumerate() {
-                let cell_frame = Frame {
-                    x: 0,
-                    y: 0,
-                    width: column,
-                    height: row_height,
-                };
+        let cell_frame = Frame {
+            x: 0,
+            y: 0,
+            width: column,
+            height: row_height,
+        };
+        // One warning per table, naming the first cell, however many cells overflow.
+        let mut overflowing = rows.iter().enumerate().flat_map(|(r, row)| {
+            row.iter().enumerate().filter_map(move |(c, cell)| {
                 let p = paragraph(cell, size, ink, Font::Body, false);
-                if let Some(w) = fit::check(
-                    &self.spec.id,
-                    &format!("table row {} column {}", r + 1, c + 1),
-                    &[p],
-                    &cell_frame,
-                    fit::TEXT_BOX,
-                ) {
-                    self.warnings.push(w);
-                }
-            }
+                fit::check("", "", &[p], &cell_frame, fit::TEXT_BOX).map(|_| (r + 1, c + 1))
+            })
+        });
+        if let Some((row, column)) = overflowing.next() {
+            let more = overflowing.count();
+            let others = if more > 0 {
+                format!(" and {more} more cells")
+            } else {
+                String::new()
+            };
+            self.warnings.push(format!(
+                "slide {}: table text likely overflows row {row} column {column}{others}; shorten the cells or split the table",
+                self.spec.id
+            ));
         }
         self.elements.push(Element::Table(Table {
             name: "table".into(),
@@ -150,7 +155,7 @@ impl Page<'_> {
     }
 }
 
-fn slide(spec: &SlideSpec, theme: &Theme, warnings: &mut Vec<String>) -> Slide {
+fn slide(spec: &SlideSpec, theme: &Theme, warnings: &mut Vec<String>) -> Result<Slide, String> {
     let mut page = Page {
         spec,
         theme,
@@ -250,7 +255,8 @@ fn slide(spec: &SlideSpec, theme: &Theme, warnings: &mut Vec<String>) -> Slide {
                     warnings: page.warnings,
                 };
                 let shapes =
-                    diagram::elements(spec.diagram.as_ref().expect("diagram slide"), &mut canvas);
+                    diagram::elements(spec.diagram.as_ref().expect("diagram slide"), &mut canvas)
+                        .map_err(|e| format!("slide {}: {e}", spec.id))?;
                 page.elements.extend(shapes);
             }
             Layout::Title => unreachable!(),
@@ -264,11 +270,11 @@ fn slide(spec: &SlideSpec, theme: &Theme, warnings: &mut Vec<String>) -> Slide {
             vec![paragraph(&line, 1000, &theme.dark2, Font::Body, false)],
         );
     }
-    Slide {
+    Ok(Slide {
         name: spec.id.clone(),
         elements: page.elements,
         notes: spec.notes.clone(),
-    }
+    })
 }
 
 pub(super) fn presentation(
@@ -280,7 +286,7 @@ pub(super) fn presentation(
     let slides = slides
         .iter()
         .map(|s| slide(s, &theme, &mut warnings))
-        .collect();
+        .collect::<Result<_, _>>()?;
     let presentation = Presentation {
         title: title.to_owned(),
         theme,

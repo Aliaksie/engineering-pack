@@ -15,6 +15,9 @@ dist/
 evals/tasks/repo-*/
 
 **/.craft/decks/*/build/
+**/.craft/decks/*/build.lock
+**/.craft/decks/*/.build-*/
+**/.craft/decks/*/.craft-deck-publish-v1*
 **/.craft/state/
 **/.craft/worktrees/
 **/.capabilities/state/

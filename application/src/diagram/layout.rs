@@ -112,21 +112,21 @@ pub(crate) struct Scene {
 }
 
 /// Place `diagram` in an area `width` × `height` points.
-pub(crate) fn layout(diagram: &Diagram, width: f64, height: f64) -> Scene {
+pub(crate) fn layout(diagram: &Diagram, width: f64, height: f64) -> Result<Scene, String> {
     let mut warnings = Vec::new();
     let items = match diagram {
         Diagram::Flow {
             across,
             nodes,
             edges,
-        } => flow(*across, nodes, edges, width, height, &mut warnings),
+        } => flow(*across, nodes, edges, width, height, &mut warnings)?,
         Diagram::Timeline { events } => timeline(events, width, height),
         Diagram::Sequence {
             participants,
             messages,
         } => sequence(participants, messages, width, height),
     };
-    Scene { items, warnings }
+    Ok(Scene { items, warnings })
 }
 
 /// Collects the node boxes the layout engine places; lines and labels are placed here.
@@ -321,7 +321,7 @@ fn flow(
     width: f64,
     height: f64,
     warnings: &mut Vec<String>,
-) -> Vec<Item> {
+) -> Result<Vec<Item>, String> {
     let orientation = if across {
         Orientation::LeftToRight
     } else {
@@ -347,6 +347,12 @@ fn flow(
     }
     let mut boxes = Boxes(BTreeMap::new());
     graph.do_it(false, false, false, &mut boxes);
+    if let Some(missing) = nodes.iter().find(|n| !boxes.0.contains_key(&n.id)) {
+        return Err(format!(
+            "the layout engine placed no box for node {}; simplify the diagram's edges",
+            missing.id
+        ));
+    }
     let (font, rects) = fit_flow(&boxes.0, width, height);
     if font < MIN_FONT {
         warnings.push(format!(
@@ -430,7 +436,7 @@ fn flow(
             });
         }
     }
-    items
+    Ok(items)
 }
 
 fn timeline(events: &[Event], width: f64, height: f64) -> Vec<Item> {
