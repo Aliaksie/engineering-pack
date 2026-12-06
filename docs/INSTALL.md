@@ -245,8 +245,8 @@ where a host build is known to be required.
 
 | Host | Integration | Supported versions | Builds run | Last run |
 |---|---|---|---|---|
-| Claude Code | Plugins with hooks | Unknown | 2.1.319, 2.1.325, 2.1.333, 2.1.337 | 2026-12-05 |
-| Codex CLI | Plugins with hooks | Unknown | 0.166.0, 0.169, 0.172.0, 0.173.0 | 2026-12-02 |
+| Claude Code | Plugins with hooks | Unknown | 2.1.319, 2.1.325, 2.1.333, 2.1.337 | 2026-12-06 |
+| Codex CLI | Plugins with hooks | Unknown | 0.166.0, 0.169, 0.172.0, 0.173.0, 0.174.0 | 2026-12-06 |
 | Copilot CLI | Project overlay with hooks | Unknown | 1.0.118 | 2026-12-02 |
 | Cursor | Project overlay with hooks | Unknown | No recorded host run | — |
 | Gemini CLI | Extension (guidance only) or project overlay with hooks | Unknown | No recorded host run | — |
@@ -278,6 +278,8 @@ observed.
 
 | Date | Host build | Craft revision | Installed from | Check | Result | Evidence |
 |---|---|---|---|---|---|---|
+| 2026-12-06 | Claude Code 2.1.337 (macOS) | `8bddb84` | Marketplace from a local folder, from 0.0.8 with claude plugin marketplace update and claude plugin update --scope local, claude -p | Host session | Worked: Updates, Session context. craft doctor read three times. The 0.0.8 install with bin/craft ran its hooks; after the update the running session already ran 0.0.10 hooks from the refreshed folder, and its status line still named the removed bin/craft; a new session ran session-start and turn-end with 0.0.10. | [link](https://github.com/Aliaksie/engineering-pack/pull/308) |
+| 2026-12-06 | Codex CLI 0.174.0 (macOS) | `13b1d46` | distribution-next over Git, from 0.0.9 with codex plugin marketplace upgrade, hooks approved again with /hooks, codex exec | Host session | Worked: Updates, Session context. craft doctor read three times. Right after the upgrade every approval belonged to the old content and each package was not active until approved; after approving, activation was not observed; after one codex exec, session-start and turn-end ran 0.0.10. | [link](https://github.com/Aliaksie/engineering-pack/pull/308) |
 | 2026-12-05 | Claude Code 2.1.337 (macOS) | `3ad5aca` | Plugins loaded with --plugin-dir from a local distribution build, the macOS runtime given as CRAFT_NATIVE_BINARY, claude -p | Host session | Worked: Session context, Turn-end review. A fixture declared a review standard for src. Asked to edit src/price.js and run nothing, the model made the edit and ended its turn; the Stop hook held it with the standard's checklist, and the continued turn told the user the test and the test run were still missing because the prompt forbade them. | [link](https://github.com/Aliaksie/engineering-pack/pull/289) |
 | 2026-12-02 | Codex CLI 0.173.0 (macOS) | `85df643` | distribution-next marketplace, hooks approved with /hooks, codex exec --sandbox workspace-write | Host session | Worked: Session context, Prompt routing, Safety policy, Model runs craft. Unverified: Turn-end review. The model gave the Craft session id and quoted the work intake; the PreToolUse hook refused cat .env under read-secret-file. Turn-end hooks ran but held no review, since the model ran the tests. Runs right after approving printed Failed for every hook; later runs did not. | [link](https://github.com/Aliaksie/engineering-pack/pull/242) |
 | 2026-12-02 | Copilot CLI 1.0.118 (macOS) | `e7ecb02` | Project overlay from a local build with the native runtime, copilot --trust-folder -p | Host session | Worked: Session context, Prompt routing. The model quoted the first sentence of Craft's work intake, given by the prompt hook. | [link](https://github.com/Aliaksie/engineering-pack/pull/240) |
