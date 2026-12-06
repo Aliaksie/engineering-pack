@@ -4,7 +4,7 @@
 //! `.craft/project.json`, and a configured binding is never replaced.
 use crate::failure::Failure;
 use craft_engine::services::discovery;
-use craft_platform::{process, repository, state};
+use craft_platform::{files, process, repository, state};
 use serde_json::{Value, json};
 use std::path::Path;
 
@@ -136,22 +136,15 @@ pub(crate) fn run(
 }
 
 /// Replace `file` whole: written beside it, then renamed over it, so a failure midway leaves
-/// the old file. A new file is readable by others, as a committed project file is.
+/// the old file. A new file is readable by others, as a committed project file is; a replaced
+/// one keeps its permissions.
 fn replace(file: &Path, bytes: &[u8]) -> Result<(), Failure> {
     let folder = file.parent().expect("project file folder");
     std::fs::create_dir_all(folder)
         .map_err(|error| format!("cannot create {}: {error}", folder.display()))?;
-    let staged = folder.join(format!(".project.json.{}.tmp", std::process::id()));
-    let result = std::fs::write(&staged, bytes)
-        .and_then(|()| {
-            if let Ok(meta) = std::fs::metadata(file) {
-                std::fs::set_permissions(&staged, meta.permissions())?;
-            }
-            std::fs::rename(&staged, file)
-        })
-        .map_err(|error| format!("cannot write {}: {error}", file.display()).into());
-    let _ = std::fs::remove_file(&staged);
-    result
+    let permissions = std::fs::metadata(file).ok().map(|meta| meta.permissions());
+    files::replace(file, bytes, permissions)
+        .map_err(|error| format!("cannot write {}: {error}", file.display()).into())
 }
 
 /// What a session start says about an unconfigured service setup: the proposal once per
