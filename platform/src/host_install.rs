@@ -285,7 +285,9 @@ pub fn claude(root: &Path) -> Value {
                     }
                     packages.push(json!({
                         "id": id, "scope": scope, "version": entry["version"],
-                        "installedAt": entry["installedAt"].as_str().or(entry["lastUpdated"].as_str()),
+                        // An update keeps `installedAt` from the first install and records
+                        // when this version came in as `lastUpdated`.
+                        "installedAt": entry["lastUpdated"].as_str().or(entry["installedAt"].as_str()),
                         "bundle": bundle(&path),
                     }));
                 }
