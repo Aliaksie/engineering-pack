@@ -8,7 +8,7 @@ import { parseVersion, incrementVersion, packVersion, synchronizeVersion } from 
 import { prepareRelease, publishReleaseRefs, releaseGuard } from '../tooling/release.mjs';
 import { run } from './craft.mjs';
 import { stateFile } from './state.mjs';
-import { changelogNotes } from '../tooling/release-notes.mjs';
+import { changelogNotes, sizeNotes } from '../tooling/release-notes.mjs';
 
 const git=(root,...args)=>execFileSync('git',args,{cwd:root,encoding:'utf8',stdio:['ignore','pipe','pipe']}).trim();
 const lockEntry=(name,version,extra='')=>`[[package]]\nname = "${name}"\nversion = "${version}"\n${extra}`;
@@ -170,4 +170,17 @@ test('publication rejects a local source commit that did not arrive through main
   git(root,'commit','--allow-empty','-m','Unreviewed local commit');
   assert.throws(()=>publishReleaseRefs(root,source,'0.0.2',git(root,'rev-parse','HEAD')),/reviewed main revision/);
   assert.equal(git(root,'ls-remote','origin','refs/tags/*'),'');
+});
+
+test('release notes list the executable size per target and the compiled grammars share',()=>{
+  const MiB=2**20;
+  const notes=sizeNotes({assets:[
+    {target:'aarch64-apple-darwin',executableBytes:28*MiB,staticLibraries:[
+      {package:'tree-sitter-c-sharp@0.24.0',bytes:7*MiB},{package:'tree-sitter-go@0.25.0',bytes:7*MiB},
+      {package:'tree-sitter@0.27.2',bytes:MiB},{package:'libsqlite3-sys@0.40.0',bytes:2*MiB}]},
+    {target:'x86_64-pc-windows-msvc',executableBytes:30*MiB,staticLibraries:[{package:'ring@0.17.14',bytes:MiB}]}]});
+  // The tree-sitter runtime, SQLite and ring are not grammars.
+  assert.match(notes,/^\| aarch64-apple-darwin \| 28\.0 MiB \| 14\.0 MiB \(50%\) \|$/m);
+  assert.match(notes,/^\| x86_64-pc-windows-msvc \| 30\.0 MiB \| 0\.0 MiB \(0%\) \|$/m);
+  assert.match(notes,/upper bound/);
 });

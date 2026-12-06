@@ -66,7 +66,9 @@ x86-64 and arm64, macOS Apple Silicon and Windows x86-64, and runs every host's 
 command from its installed export under that host's shells on Linux x86-64, macOS and Windows
 ([installed hosts](CONTRIBUTING.md#installed-hosts)). It then archives the eight adapter
 bundles, the distribution and the four native bundles with `native-release.json`, provenance
-and `SHA256SUMS`. Before publication it creates GitHub artifact attestations for all sixteen
+and `SHA256SUMS`. The release notes list each target's executable size and the share its
+compiled tree-sitter grammars take, an upper bound read from the static libraries the build
+links; `native-release.json` carries the bytes per library. Before publication it creates GitHub artifact attestations for all sixteen
 assets. It pushes only the `vX.Y.Z` tag, refreshes
 `distribution-next` at that revision, publishes the GitHub Release once all sixteen assets
 are uploaded and then promotes the release to `distribution` (below). It never bumps

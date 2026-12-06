@@ -18,6 +18,30 @@ function checkedDirectory(directory) {
   } else fs.mkdirSync(directory);
 }
 
+// The static C libraries the build links, one entry per package with their bytes, from cargo's
+// build-script messages: the tree-sitter grammars, its runtime, SQLite and ring. Their bytes bound
+// each part's share of the executable from above, since the linker can drop what nothing uses.
+export function staticLibraries(messages, size = file => fs.statSync(file).size) {
+  const libraries = [];
+  for (const line of messages.split('\n')) {
+    if (!line.startsWith('{')) continue;
+    const message = JSON.parse(line);
+    if (message.reason !== 'build-script-executed') continue;
+    const names = message.linked_libs.filter(lib => lib.startsWith('static=')).map(lib => lib.slice('static='.length));
+    if (!names.length) continue;
+    const directories = message.linked_paths.map(entry => entry.replace(/^[a-z]+=/, ''));
+    let bytes = 0;
+    for (const name of names) {
+      const file = directories.flatMap(directory => [`lib${name}.a`, `${name}.lib`].map(base => path.join(directory, base)))
+        .find(candidate => fs.existsSync(candidate));
+      if (!file) throw new Error(`cannot find the static library ${name} of ${message.package_id}`);
+      bytes += size(file);
+    }
+    libraries.push({ package: message.package_id.split('#').pop(), bytes });
+  }
+  return libraries.sort((left, right) => left.package.localeCompare(right.package));
+}
+
 // Published crates that declare MIT but omit the license file; see tooling/native/notices.
 const supplementalNotices = new Set([
   'tree-sitter-cpp@0.23.4',
@@ -117,7 +141,8 @@ export function buildNativeBundle() {
     if (!fs.existsSync(existing) || fs.lstatSync(existing).isSymbolicLink()
       || JSON.parse(fs.readFileSync(existing, 'utf8')).target !== target) throw new Error('refusing to replace unmanaged native bundle');
   }
-  run(cargo, ['build', '--release', '--locked', '--offline', '--package', 'craft-application', '--target', target]);
+  const messages = run(cargo, ['build', '--release', '--locked', '--offline', '--package', 'craft-application', '--target', target,
+    '--message-format=json-render-diagnostics']);
   const metadata = JSON.parse(run(cargo, ['metadata', '--format-version', '1', '--locked', '--offline', '--filter-platform', target]));
   const executable = `craft${process.platform === 'win32' ? '.exe' : ''}`;
   const binary = path.join(metadata.target_directory, target, 'release', executable);
@@ -139,7 +164,7 @@ export function buildNativeBundle() {
     const manifest = { formatVersion: 1, packVersion: packVersion(repository), target, profile: 'release', protocolVersion: 1, ...versionResponse.result,
       compiler: compiler.split('\n')[0], sourceRevision: run('git', ['rev-parse', 'HEAD']).trim(),
       sourceDirty: run('git', ['status', '--porcelain', '--untracked-files=normal']).trim().length > 0,
-      cargoLockSha256: digest(path.join(repository, 'Cargo.lock')), files: manifestFiles(stage) };
+      cargoLockSha256: digest(path.join(repository, 'Cargo.lock')), staticLibraries: staticLibraries(messages), files: manifestFiles(stage) };
     writeJson(path.join(stage, marker), manifest);
     // Only generated directories carrying our target marker may be replaced.
     if (fs.existsSync(output)) fs.rmSync(output, { recursive: true });

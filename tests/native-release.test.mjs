@@ -18,6 +18,7 @@ function fixture(t) {
     fs.writeFileSync(path.join(root, primary), 'binary', { mode: 0o755 });
     fs.writeFileSync(path.join(root, 'native-bundle.json'), JSON.stringify({ formatVersion: 1, packVersion: options.version, protocolVersion: 1, profile: 'release', target,
       sourceRevision: options.revision, sourceDirty: false, cargoLockSha256: options.lockSha256, binaryVersion: '0.0.1',
+      staticLibraries: [{ package: 'tree-sitter-go@0.25.0', bytes: 4 }, { package: 'tree-sitter@0.27.2', bytes: 1 }],
       files: [primary].map(file => ({ path: file, bytes: 6, sha256: digest('binary') })) }));
   }
   return options;
@@ -31,6 +32,8 @@ test('release collects checked targets with checksummed archives and binary prov
     const archive = path.join(options.output, asset.archive);
     assert.equal(digest(fs.readFileSync(archive)), asset.sha256);
     assert.equal(asset.binarySha256, digest('binary'));
+    assert.equal(asset.executableBytes, 6);
+    assert.deepEqual(asset.staticLibraries.map(library => library.bytes), [4, 1]);
     const relocated = path.join(options.output, asset.target);
     fs.mkdirSync(relocated);
     const descriptor = fs.openSync(archive, 'r');
@@ -58,7 +61,7 @@ test('release resolves relative bundle and output directories from the caller', 
     assert.equal(digest(fs.readFileSync(path.join(output, asset.archive))), asset.sha256);
   }
 });
-for (const defect of ['version', 'revision', 'dirty', 'lock', 'target', 'checksum', 'extra', 'missing', 'primary', 'traversal', 'duplicate', 'symlink']) {
+for (const defect of ['version', 'revision', 'dirty', 'lock', 'target', 'checksum', 'extra', 'missing', 'primary', 'traversal', 'duplicate', 'symlink', 'attribution', 'library bytes']) {
   test(`release refuses ${defect} before creating assets`, t => {
     const options = fixture(t), root = path.join(options.input, releaseTargets[2]);
     const file = path.join(root, 'native-bundle.json'), manifest = JSON.parse(fs.readFileSync(file));
@@ -77,6 +80,8 @@ for (const defect of ['version', 'revision', 'dirty', 'lock', 'target', 'checksu
     if (defect === 'traversal') manifest.files[0].path = '../outside';
     if (defect === 'duplicate') manifest.files.push(manifest.files[0]);
     if (defect === 'symlink') fs.symlinkSync(file, path.join(root, 'link'));
+    if (defect === 'attribution') delete manifest.staticLibraries;
+    if (defect === 'library bytes') manifest.staticLibraries[0].bytes = -1;
     fs.writeFileSync(file, JSON.stringify(manifest));
     assert.throws(() => assembleNativeRelease(options));
     assert.equal(fs.existsSync(options.output), false);

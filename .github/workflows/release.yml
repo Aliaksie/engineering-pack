@@ -84,7 +84,7 @@ jobs:
             tar -czf ".eval-results/release/engineering-pack-${RELEASE_VERSION}-${target}.tar.gz" -C "dist/${target}" .
           done
           printf 'Version: %s\nSource: %s\nRelease revision: %s\n' "$RELEASE_VERSION" "$GITHUB_SHA" "$RELEASE_REVISION" > .eval-results/release/PROVENANCE.txt
-          node tooling/release-notes.mjs "$RELEASE_VERSION" .eval-results/release-notes.md
+          node tooling/release-notes.mjs "$RELEASE_VERSION" .eval-results/release-notes.md .eval-results/release/native-release.json
           printf '\n' >> .eval-results/release-notes.md
           cat .eval-results/release/PROVENANCE.txt >> .eval-results/release-notes.md
           cd .eval-results/release

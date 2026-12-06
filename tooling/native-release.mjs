@@ -47,6 +47,13 @@ export function assembleNativeRelease(options) {
   const { output, version, revision, lockSha256 } = options;
   const bundles = validateNativeBundles(options);
   // Validate all inputs before producing any release assets.
+  for (const { target, manifest } of bundles) {
+    const libraries = manifest.staticLibraries;
+    if (!Array.isArray(libraries) || !libraries.length
+      || libraries.some(library => typeof library?.package !== 'string' || !Number.isSafeInteger(library.bytes) || library.bytes < 0)) {
+      throw new Error(`missing native size attribution: ${target}`);
+    }
+  }
   fs.mkdirSync(output, { recursive: true });
   const assets = bundles.map(({ root, target, executable, manifest }) => {
     const name = `engineering-pack-${version}-native-${target}.tar.gz`;
@@ -58,8 +65,9 @@ export function assembleNativeRelease(options) {
     } finally {
       fs.closeSync(archive);
     }
+    const binary = manifest.files.find(file => file.path === executable);
     return { target, archive: name, sha256: hash(destination), binaryVersion: manifest.binaryVersion,
-      binarySha256: manifest.files.find(file => file.path === executable).sha256 };
+      binarySha256: binary.sha256, executableBytes: binary.bytes, staticLibraries: manifest.staticLibraries };
   });
   const index = { formatVersion: 1, version, sourceRevision: revision, cargoLockSha256: lockSha256, assets };
   fs.writeFileSync(path.join(output, 'native-release.json'), `${JSON.stringify(index, null, 2)}\n`);

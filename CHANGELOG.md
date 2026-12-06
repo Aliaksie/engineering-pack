@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Release notes list the `craft` executable's size per target and the share its compiled language
+  grammars take; `native-release.json` gives each target's executable bytes and the bytes of each
+  static library it links.
 - Secret-file patterns, standards' `match.files` and plan scopes are matched in time that grows
   with the pattern and path lengths. A pattern with many `*` or `**`, declared in a project's
   configuration or passed as a search filter, made every Read hook take seconds; a declared
