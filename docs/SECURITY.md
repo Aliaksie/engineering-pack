@@ -37,13 +37,23 @@ publication, and must not contain credentials, private endpoints or production t
 ## Read-only review guard
 
 The optional review hook recognizes direct publishing commands (PR/MR and issue creation,
-`api` calls whose flags imply a write), quoting, command separators, Git global options,
-`-c` scripts of supported shells and active `$()`/backtick substitutions, and denies nesting
-deeper than 16 levels. The text of a here-document is data, not commands, unless a supported
-shell is named on the line that opens it; substitutions in it are read when its delimiter is
-unquoted. It is a guardrail, not a security boundary: aliases, other
-interpreters and executable paths, and variable expansion are outside it. Enforce with host
-tool permissions, read-only credentials and isolation. `npm run hooks:report` measures it
+`api` calls whose flags imply a write), command separators, Git global options, `-c` scripts
+of supported shells and active `$()`/backtick substitutions, and denies nesting deeper than
+16 levels. The text of a here-document is data, not commands, unless a supported shell is
+named on the line that opens it; substitutions in it are read when its delimiter is unquoted.
+
+Each command is read two ways and the strictest result applies: as written, the way
+PowerShell and `cmd` read it (quotes group words, backslashes stay), and after Bash quote
+removal (backslash escapes, single and double quotes, `$'…'` with its escapes, `$"…"`), so
+`\gh`, `g\h`, `"gh"` and `$'gh'` are all `gh`. A word that starts with a drive letter and
+`:\` keeps its backslashes in both readings. Reading both ways can refuse a command that one
+of the shells reads as harmless text, such as `echo safe\; git push`; it lets nothing through
+that either reading refuses.
+
+It is a guardrail, not a security boundary and not a sandbox: aliases, functions, variable
+and parameter expansion, globbing, `eval`, other interpreters (`python -c`, `node -e`) and
+executable paths are outside it, and it judges the text of a command, never its effect.
+Enforce with host tool permissions, read-only credentials and isolation. `npm run hooks:report` measures it
 against a labeled corpus ([contributing](CONTRIBUTING.md#hook-diagnostics)).
 
 ## Checks read from the project's files
@@ -175,8 +185,8 @@ unknown; managed settings are not inspected.
 Targets are judged by name, from the directory the command runs in, against the project
 root as the host names it and as it resolves on disk; a Windows drive or network path is
 judged as absolute. Nothing else is read from disk, so a link inside the project that leads
-outside is not seen. Commands are read like the review guard reads them, with the same limits; a command
-nested deeper than 16 levels is refused. Personal preferences and task overrides cannot
+outside is not seen. Commands are read like the review guard reads them, both ways and with the same limits; a
+command nested deeper than 16 levels is refused. Personal preferences and task overrides cannot
 change the policy. Use host permissions, sandboxing and credentials for enforcement.
 
 ## Builds and state

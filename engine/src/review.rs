@@ -9,6 +9,9 @@ use serde_json::{Value, json};
 
 pub mod artifact;
 pub mod followup;
+mod words;
+
+use words::segments;
 
 const SHELLS: [&str; 10] = [
     "sh",
@@ -57,54 +60,6 @@ pub fn read_only_decision(settings: &Value, command_execution: bool, command: &V
     } else {
         json!({"decision": "allow"})
     }
-}
-
-/// Words of each command segment. Quotes group words and may be empty; backslashes are
-/// literal and unterminated quotes run to the end.
-fn segments(command: &[char]) -> Vec<Vec<String>> {
-    let mut result = Vec::new();
-    let mut words = Vec::new();
-    let mut word = String::new();
-    let mut quote = None;
-    let mut started = false;
-    for &character in command {
-        if let Some(open) = quote {
-            if character == open {
-                quote = None;
-            } else {
-                word.push(character);
-                started = true;
-            }
-            continue;
-        }
-        if character == '\'' || character == '"' {
-            quote = Some(character);
-            started = true;
-        } else if ";|&\n\r".contains(character) {
-            if started {
-                words.push(std::mem::take(&mut word));
-                started = false;
-            }
-            if !words.is_empty() {
-                result.push(std::mem::take(&mut words));
-            }
-        } else if js_space(character) {
-            if started {
-                words.push(std::mem::take(&mut word));
-                started = false;
-            }
-        } else {
-            word.push(character);
-            started = true;
-        }
-    }
-    if started {
-        words.push(word);
-    }
-    if !words.is_empty() {
-        result.push(words);
-    }
-    result
 }
 
 /// A short option group that includes `c` before any further `-`, as `-c`, `-lc` or `-ec`.
