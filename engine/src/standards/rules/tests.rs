@@ -191,3 +191,48 @@ fn a_rule_selects_files_by_scope_and_never_reads_secrets() {
     let off = json!({"standards": [rule], "routing": {"standardChecks": false}});
     assert!(declared(&off).is_empty());
 }
+
+/// The segment walk before it was memoized: the reference its results must equal.
+fn reference_segments(globs: &[&str], parts: &[&str]) -> bool {
+    match globs.split_first() {
+        None => parts.is_empty(),
+        Some((&"**", rest)) => {
+            (0..=parts.len()).any(|skip| reference_segments(rest, &parts[skip..]))
+        }
+        Some((glob, rest)) => parts
+            .split_first()
+            .is_some_and(|(part, others)| segment(glob, part) && reference_segments(rest, others)),
+    }
+}
+
+#[test]
+fn file_selection_agrees_with_its_reference_on_generated_paths() {
+    let mut state = 0x2545_f491_4f6c_dd1d_u64;
+    let mut next = |below: usize| {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        (state % below as u64) as usize
+    };
+    let globs = ["**", "*", "a", "b?", "{a,b}", "*.ts"];
+    let parts = ["a", "b", "ab", "x.ts", "bb"];
+    for _ in 0..20_000 {
+        let glob: Vec<&str> = (0..next(6)).map(|_| globs[next(globs.len())]).collect();
+        let path: Vec<&str> = (0..next(7)).map(|_| parts[next(parts.len())]).collect();
+        assert_eq!(
+            segments(&glob, &path),
+            reference_segments(&glob, &path),
+            "{glob:?} against {path:?}"
+        );
+    }
+}
+
+#[test]
+fn many_double_stars_select_a_deep_path_at_once() {
+    let glob = format!("{}never.ts", "**/".repeat(40));
+    let path = "a/".repeat(200) + "x.ts";
+    assert!(!selects(&glob, &path));
+    assert!(selects(&format!("{}x.ts", "**/".repeat(40)), &path));
+    let stars = format!("{}*b", "*a".repeat(63));
+    assert!(!selects(&stars, &"a".repeat(255)));
+}

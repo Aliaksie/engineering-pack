@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Secret-file patterns, standards' `match.files` and plan scopes are matched in time that grows
+  with the pattern and path lengths. A pattern with many `*` or `**`, declared in a project's
+  configuration or passed as a search filter, made every Read hook take seconds; a declared
+  pattern with 13 `*` took over 30 seconds. Which files each pattern matches is unchanged.
 - `craft config --sync --apply`, `craft service-setup` and `craft check --install-hook --apply`
   no longer write through a symbolic link a repository commits beside the file they replace.
   The pin was staged at a fixed name, so a link there made `--apply` overwrite a file outside

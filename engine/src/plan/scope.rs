@@ -145,23 +145,64 @@ pub fn changed(base: &Value, observed: &[Observed]) -> Option<Vec<String>> {
     Some(changed)
 }
 
+/// Whether `name` matches `pattern`, where `*` is any run of bytes. On a mismatch only the
+/// last `*` takes one more byte: an earlier `*` taking more can never succeed where the
+/// last one fails, so the time grows with the lengths, never exponentially with the `*`.
 fn segment(pattern: &[u8], name: &[u8]) -> bool {
-    match pattern.split_first() {
-        None => name.is_empty(),
-        Some((b'*', rest)) => (0..=name.len()).any(|at| segment(rest, &name[at..])),
-        Some((byte, rest)) => name.first() == Some(byte) && segment(rest, &name[1..]),
+    let (mut p, mut n) = (0, 0);
+    let mut star: Option<(usize, usize)> = None;
+    while n < name.len() {
+        match pattern.get(p) {
+            Some(b'*') => {
+                star = Some((p, n));
+                p += 1;
+            }
+            Some(&byte) if byte == name[n] => {
+                p += 1;
+                n += 1;
+            }
+            _ => match star {
+                Some((at, taken)) => {
+                    p = at + 1;
+                    n = taken + 1;
+                    star = Some((at, taken + 1));
+                }
+                None => return false,
+            },
+        }
     }
+    pattern[p..].iter().all(|byte| *byte == b'*')
 }
 
+/// Whether the scope pattern's segments cover the path's. Each pair of positions is judged
+/// once, so several `**` cost time linear in their product, never exponential.
 fn walk(pattern: &[&str], path: &[&str]) -> bool {
-    match pattern.split_first() {
+    let mut seen = vec![None; (pattern.len() + 1) * (path.len() + 1)];
+    walk_from(pattern, path, 0, 0, &mut seen)
+}
+
+fn walk_from(
+    pattern: &[&str],
+    path: &[&str],
+    part: usize,
+    at: usize,
+    seen: &mut [Option<bool>],
+) -> bool {
+    let slot = part * (path.len() + 1) + at;
+    if let Some(known) = seen[slot] {
+        return known;
+    }
+    let result = match pattern.get(part) {
         // A pattern that ends early names a directory: everything below it is covered.
         None => true,
-        Some((&"**", rest)) => (0..=path.len()).any(|at| walk(rest, &path[at..])),
-        Some((part, rest)) => path.split_first().is_some_and(|(name, below)| {
-            segment(part.as_bytes(), name.as_bytes()) && walk(rest, below)
+        Some(&"**") => (at..=path.len()).any(|skip| walk_from(pattern, path, part + 1, skip, seen)),
+        Some(segment_pattern) => path.get(at).is_some_and(|name| {
+            segment(segment_pattern.as_bytes(), name.as_bytes())
+                && walk_from(pattern, path, part + 1, at + 1, seen)
         }),
-    }
+    };
+    seen[slot] = Some(result);
+    result
 }
 
 /// Whether the scope pattern covers the project-relative `path`: the file itself or, for a
@@ -291,3 +332,6 @@ pub fn overlaps(plan: &Value) -> Vec<Value> {
     }
     found
 }
+
+#[cfg(test)]
+mod tests;
