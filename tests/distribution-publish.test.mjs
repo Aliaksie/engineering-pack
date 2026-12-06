@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { publishDistribution } from '../tooling/publish-distribution.mjs';
 
 // Real Git against a local bare remote: no GitHub credentials or network access.
-test('candidate publishing preserves stable distribution, skips unchanged trees, preserves history and removes old files', t => {
+test('candidate publishing preserves stable distribution, skips unchanged trees, replaces history and removes old files', t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'distribution-transport-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const remote = path.join(root, 'remote.git');
@@ -35,7 +35,10 @@ test('candidate publishing preserves stable distribution, skips unchanged trees,
   fs.unlinkSync(path.join(bundle, 'obsolete.md'));
   fs.writeFileSync(path.join(bundle, 'current.md'), 'New generated file.\n');
   assert.equal(publishDistribution(bundle, remote, revision), true);
-  assert.equal(git(['--git-dir', remote, 'rev-parse', 'distribution-next^']), first);
+  // Each publish is one parentless commit: the earlier candidate and its files are no longer reachable.
+  assert.equal(git(['--git-dir', remote, 'rev-list', '--count', 'distribution-next']), '1');
+  assert.notEqual(git(['--git-dir', remote, 'rev-parse', 'distribution-next']), first);
+  assert.match(git(['--git-dir', remote, 'log', '-1', '--format=%s', 'distribution-next']), new RegExp(`from ${revision}$`));
   assert.equal(git(['--git-dir', remote, 'ls-tree', '--name-only', 'distribution-next']), 'current.md');
   fs.writeFileSync(path.join(source, 'source.md'), 'New source revision.\n');
   git(['add', '.']);
@@ -55,4 +58,32 @@ test('publisher CLI refuses local or untrusted workflow execution', () => {
   });
   assert.notEqual(result.status, 0);
   assert.match(result.stderr, /authorized main-branch/);
+});
+
+test('candidate publishing refuses to replace a branch that moved after it was read', t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'distribution-lease-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const remote = path.join(root, 'remote.git'), source = path.join(root, 'source'), bundle = path.join(root, 'bundle');
+  fs.mkdirSync(source); fs.mkdirSync(bundle);
+  const git = (args, cwd = source) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+  const identity = ['-c', 'user.name=Test', '-c', 'user.email=test@example.invalid'];
+  git(['init', '--bare', remote]);
+  git(['init', '--initial-branch=main']);
+  fs.writeFileSync(path.join(source, 'source.md'), 'Canonical source.\n');
+  git(['add', '.']); git([...identity, 'commit', '-m', 'source']);
+  git(['remote', 'add', 'origin', remote]); git(['push', 'origin', 'main']);
+  const revision = git(['rev-parse', 'HEAD']);
+  fs.writeFileSync(path.join(bundle, 'candidate.md'), 'First.\n');
+  assert.equal(publishDistribution(bundle, remote, revision), true);
+  // Another writer moves the branch right after this publisher read its tip: the remote's
+  // upload-pack is wrapped to do that once it has answered the second read, the tip's.
+  const other = git([...identity, 'commit-tree', git(['write-tree']), '-m', 'other writer']);
+  git(['push', 'origin', `${other}:refs/heads/scratch`]);
+  const wrapper = path.join(root, 'upload-pack.sh'), count = path.join(root, 'reads');
+  fs.writeFileSync(wrapper, `#!/bin/sh\ngit upload-pack "$@"\nstatus=$?\necho >> "${count}"\n`
+    + `if [ "$(wc -l < "${count}" | tr -d ' ')" = 2 ]; then git --git-dir "${remote}" update-ref refs/heads/distribution-next ${other}; fi\nexit $status\n`, { mode: 0o755 });
+  fs.writeFileSync(path.join(bundle, 'candidate.md'), 'Second.\n');
+  const environment = { ...process.env, GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'remote.origin.uploadpack', GIT_CONFIG_VALUE_0: wrapper };
+  assert.throws(() => publishDistribution(bundle, remote, revision, environment), /stale info|rejected/);
+  assert.equal(git(['--git-dir', remote, 'rev-parse', 'distribution-next']), other);
 });
