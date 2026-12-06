@@ -86,8 +86,8 @@ jobs:
         run: npm run test:unit
       - name: Hook report
         run: npm run hooks:report -- --output .eval-results/hook-report.json
-      # The correctness checks of the performance suite, untimed: a hook that stops answering
-      # fails here, before merge; the timed suite runs after merge in its own workflow.
+      # The correctness checks of the performance suite, untimed: a hook that stops answering or an
+      # executable over its size budget fails here, before merge; the timed suite runs after merge.
       - name: Benchmark checks
         run: |
           node tooling/native-install.mjs dist/project-evidence dist/claude --current-target
