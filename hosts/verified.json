@@ -9,7 +9,8 @@
     "edit": "Standards at an edit",
     "subagent": "Subagent standards",
     "stop": "Turn-end review",
-    "commands": "Model runs craft"
+    "commands": "Model runs craft",
+    "update": "Updates"
   },
   "hosts": {
     "claude": {
@@ -68,6 +69,20 @@
     }
   },
   "records": [
+    {
+      "host": "codex", "build": "0.174.0", "os": "macOS", "date": "2026-12-06",
+      "craft": { "release": "0.0.10", "revision": "13b1d46" }, "route": "distribution-next over Git, from 0.0.9 with codex plugin marketplace upgrade, hooks approved again with /hooks, codex exec",
+      "check": "host-session", "features": { "update": "worked", "session": "worked" },
+      "note": "craft doctor read three times. Right after the upgrade every approval belonged to the old content and each package was not active until approved; after approving, activation was not observed; after one codex exec, session-start and turn-end ran 0.0.10.",
+      "evidence": "https://github.com/Aliaksie/engineering-pack/pull/308"
+    },
+    {
+      "host": "claude", "build": "2.1.337", "os": "macOS", "date": "2026-12-06",
+      "craft": { "release": "0.0.10", "revision": "8bddb84" }, "route": "Marketplace from a local folder, from 0.0.8 with claude plugin marketplace update and claude plugin update --scope local, claude -p",
+      "check": "host-session", "features": { "update": "worked", "session": "worked" },
+      "note": "craft doctor read three times. The 0.0.8 install with bin/craft ran its hooks; after the update the running session already ran 0.0.10 hooks from the refreshed folder, and its status line still named the removed bin/craft; a new session ran session-start and turn-end with 0.0.10.",
+      "evidence": "https://github.com/Aliaksie/engineering-pack/pull/308"
+    },
     {
       "host": "claude", "build": "2.1.337", "os": "macOS", "date": "2026-12-05",
       "craft": { "release": "0.0.10", "revision": "3ad5aca" }, "route": "Plugins loaded with --plugin-dir from a local distribution build, the macOS runtime given as CRAFT_NATIVE_BINARY, claude -p",

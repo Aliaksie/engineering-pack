@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- `craft doctor` accepts a package installed by a release before 0.0.10, whose launcher is
+  still `bin/craft`: it reported the launcher missing, told you to reinstall and called the
+  install blocking, although its hooks ran. It now passes and says installing the current
+  release moves the launcher to `support/craft`.
+- `craft doctor` says per package which version is installed and when, and which version the
+  last hook ran. It tells a session still running an older version after the install (restart
+  it) from one where no hook has run since the install (activation not observed yet, start a
+  new session) and from Codex hooks still waiting for approval. Codex installs are judged by
+  the time Codex cached the plugin. A Claude or Codex package older than the `craft` running
+  the check is named with the host's update command.
 - `distribution-next` is replaced by each publish instead of growing: it holds one commit with one
   set of native executables. Claude Code and Codex marketplace updates follow it; a clone of it
   updates with `git fetch --depth 1 origin distribution-next` and `git reset --hard FETCH_HEAD`,
