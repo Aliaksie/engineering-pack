@@ -59,19 +59,15 @@ fn write_hook(hook: &Path, script: &str) -> Result<(), Failure> {
     let directory = hook.parent().ok_or("the hook has no directory")?;
     std::fs::create_dir_all(directory)
         .map_err(|error| format!("{} cannot be created: {error}", directory.display()))?;
-    let staged = directory.join(".pre-commit.craft");
-    std::fs::write(&staged, script)
-        .map_err(|error| format!("{} cannot be written: {error}", staged.display()))?;
     #[cfg(unix)]
-    {
+    let executable = {
         use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&staged, std::fs::Permissions::from_mode(0o755))
-            .map_err(|error| format!("{} cannot be made executable: {error}", staged.display()))?;
-    }
-    std::fs::rename(&staged, hook).map_err(|error| {
-        let _ = std::fs::remove_file(&staged);
-        format!("{} cannot be written: {error}", hook.display()).into()
-    })
+        Some(std::fs::Permissions::from_mode(0o755))
+    };
+    #[cfg(not(unix))]
+    let executable = None;
+    files::replace(hook, script.as_bytes(), executable)
+        .map_err(|error| format!("{} cannot be written: {error}", hook.display()).into())
 }
 
 /// `craft check --install-hook [--apply]`: the pre-commit hook for the project at `root`,

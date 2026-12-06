@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- `craft config --sync --apply`, `craft service-setup` and `craft check --install-hook --apply`
+  no longer write through a symbolic link a repository commits beside the file they replace.
+  The pin was staged at a fixed name, so a link there made `--apply` overwrite a file outside
+  the project; each write now stages in a new file that no existing entry can stand in for.
 - The safety policy and the read-only review guard now read each shell command as Bash does
   as well as as written, so `\rm -rf`, `r\m`, `$'rm'`, `\gh pr create` and `cat .e\nv` meet
   the same rules as `rm -rf`, `gh pr create` and `cat .env`, and an escaped `\"` no longer

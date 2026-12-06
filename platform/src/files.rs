@@ -1,6 +1,13 @@
-//! Bounded file reads, private file and directory creation, change stamps and temporary
-//! directory spellings.
-use std::{fs, fs::File, io, io::Read, path::Path};
+//! Bounded file reads, whole-file replacement, private file and directory creation, change
+//! stamps and temporary directory spellings.
+use std::{
+    fs,
+    fs::File,
+    io,
+    io::{Read, Write},
+    path::{Path, PathBuf},
+    sync::atomic::{AtomicU64, Ordering},
+};
 
 #[derive(Debug)]
 pub enum ReadError {
@@ -221,6 +228,57 @@ pub fn read_tail(path: &Path, max_bytes: usize) -> Result<Vec<u8>, ReadError> {
     Ok(bytes)
 }
 
+/// A staging name beside `file` that no other writer, in this process or another, uses.
+pub(crate) fn staging(file: &Path) -> PathBuf {
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_nanos();
+    let mut name = file.as_os_str().to_owned();
+    name.push(format!(
+        ".{}-{nanos}-{}.tmp",
+        std::process::id(),
+        NEXT.fetch_add(1, Ordering::Relaxed)
+    ));
+    PathBuf::from(name)
+}
+
+/// Replace `file` whole with `bytes`, so a failure midway leaves the previous file. The new
+/// content goes to a fresh staging file beside it, created only where no entry exists, so a
+/// file or symbolic link already at that path is never written through; it is then renamed
+/// over `file`, which replaces a link at `file` instead of following it. With `permissions`
+/// the file gets them; without, it gets the defaults of a newly created file.
+pub fn replace(file: &Path, bytes: &[u8], permissions: Option<fs::Permissions>) -> io::Result<()> {
+    replace_staged(file, &staging(file), bytes, permissions)
+}
+
+fn replace_staged(
+    file: &Path,
+    staged: &Path,
+    bytes: &[u8],
+    permissions: Option<fs::Permissions>,
+) -> io::Result<()> {
+    let created = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(staged)?;
+    let result = fill(created, bytes, permissions).and_then(|()| fs::rename(staged, file));
+    if result.is_err() {
+        let _ = fs::remove_file(staged);
+    }
+    result
+}
+
+/// Write and close the staging file: Windows renames no file that is still open.
+fn fill(mut file: File, bytes: &[u8], permissions: Option<fs::Permissions>) -> io::Result<()> {
+    file.write_all(bytes)?;
+    match permissions {
+        Some(permissions) => file.set_permissions(permissions),
+        None => Ok(()),
+    }
+}
+
 #[cfg(test)]
 mod tests {
 
@@ -352,5 +410,89 @@ mod tests {
         assert_eq!(read_tail(&path, 13).unwrap(), b"summary line\n");
         assert_eq!(read_tail(&path, 1 << 20).unwrap().len(), 10_013);
         assert!(matches!(read_tail(&fixture.0, 10), Err(ReadError::Bounds)));
+    }
+
+    #[test]
+    fn a_replacement_writes_the_whole_file_and_leaves_no_staging_file() {
+        let fixture = Fixture::new();
+        let file = fixture.0.join("project.json");
+        replace(&file, b"first\n", None).unwrap();
+        replace(&file, b"second\n", None).unwrap();
+        assert_eq!(fs::read(&file).unwrap(), b"second\n");
+        assert_eq!(
+            fs::read_dir(&fixture.0).unwrap().count(),
+            1,
+            "only the file remains"
+        );
+    }
+
+    #[test]
+    fn a_failed_replacement_keeps_the_previous_file_and_removes_its_staging_file() {
+        let fixture = Fixture::new();
+        // A directory cannot be replaced by a file: the rename fails after staging.
+        let directory = fixture.0.join("occupied");
+        fs::create_dir(&directory).unwrap();
+        fs::write(directory.join("kept"), "kept").unwrap();
+        assert!(replace(&directory, b"new", None).is_err());
+        assert_eq!(fs::read(directory.join("kept")).unwrap(), b"kept");
+        assert_eq!(
+            fs::read_dir(&fixture.0).unwrap().count(),
+            1,
+            "no staging file left"
+        );
+    }
+
+    #[test]
+    fn an_entry_already_at_the_staging_path_is_refused_not_written_through() {
+        let fixture = Fixture::new();
+        let file = fixture.0.join("organization.json");
+        let staged = fixture.0.join(".organization.json.craft");
+        let outside = fixture.0.join("outside.txt");
+        fs::write(&outside, "outside").unwrap();
+        fs::write(&file, "previous").unwrap();
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(&outside, &staged).unwrap();
+        #[cfg(not(unix))]
+        fs::write(&staged, "planted").unwrap();
+        let error = replace_staged(&file, &staged, b"new", None).unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::AlreadyExists);
+        assert_eq!(fs::read(&outside).unwrap(), b"outside");
+        assert_eq!(fs::read(&file).unwrap(), b"previous");
+        assert!(
+            fs::symlink_metadata(&staged).is_ok(),
+            "a planted entry is not removed"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_link_at_the_file_is_replaced_and_its_target_is_left_alone() {
+        let fixture = Fixture::new();
+        let file = fixture.0.join("pre-commit");
+        let outside = fixture.0.join("outside.txt");
+        fs::write(&outside, "outside").unwrap();
+        std::os::unix::fs::symlink(&outside, &file).unwrap();
+        replace(&file, b"hook", None).unwrap();
+        assert_eq!(fs::read(&outside).unwrap(), b"outside");
+        assert!(fs::symlink_metadata(&file).unwrap().file_type().is_file());
+        assert_eq!(fs::read(&file).unwrap(), b"hook");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_replacement_takes_the_given_permissions() {
+        use std::os::unix::fs::PermissionsExt;
+        let fixture = Fixture::new();
+        let file = fixture.0.join("pre-commit");
+        replace(&file, b"hook", Some(fs::Permissions::from_mode(0o755))).unwrap();
+        let mode = fs::metadata(&file).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode, 0o755);
+    }
+
+    #[test]
+    fn staging_names_differ_within_a_process() {
+        let file = Path::new("/project/.craft/project.json");
+        assert_ne!(staging(file), staging(file));
+        assert_eq!(staging(file).parent(), file.parent());
     }
 }
