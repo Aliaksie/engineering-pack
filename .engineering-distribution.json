@@ -1,0 +1,13 @@
+{
+  "formatVersion": 1,
+  "version": "0.0.10",
+  "generatedFrom": "packages/",
+  "targets": [
+    "gemini-extension",
+    "claude",
+    "codex",
+    "jetbrains",
+    "antigravity",
+    "opencode"
+  ]
+}

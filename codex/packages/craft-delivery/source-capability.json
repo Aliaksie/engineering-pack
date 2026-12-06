@@ -1,0 +1,105 @@
+{
+  "formatVersion": 1,
+  "name": "craft-delivery",
+  "version": "0.0.10",
+  "description": "Project-grounded planning, implementation, review and repository context.",
+  "instructions": "AGENTS.md",
+  "skills": [
+    "skills/write-adr",
+    "skills/apply-change",
+    "skills/inspect-architecture",
+    "skills/review-code",
+    "skills/route-work",
+    "skills/implement-story",
+    "skills/maintain-context",
+    "skills/plan-change",
+    "skills/resolve-service",
+    "skills/configure-service"
+  ],
+  "workflows": [
+    "workflows/deliver-change.md",
+    "workflows/ship-change.md"
+  ],
+  "standards": [
+    "standards/task-runtime.md"
+  ],
+  "evals": [
+    "evals/no-tracker.json",
+    "evals/session-efficiency.json",
+    "evals/workflow-apply-change.json",
+    "evals/workflow-plan-change.json",
+    "evals/workflow-inspect-architecture.json",
+    "evals/workflow-review-code.json",
+    "evals/workflow-route-work.json",
+    "evals/workflow-implement-story.json",
+    "evals/workflow-maintain-context.json",
+    "evals/workflow-resolve-service.json",
+    "evals/workflow-write-adr.json",
+    "evals/workflow-deliver-change.json"
+  ],
+  "tools": [],
+  "hooks": [
+    {
+      "name": "routing",
+      "event": "before-tool",
+      "tool": "any",
+      "handler": "deliver"
+    },
+    {
+      "name": "prompt-routing",
+      "event": "before-prompt",
+      "tool": "any",
+      "handler": "deliver"
+    },
+    {
+      "name": "restore",
+      "event": "session-start",
+      "tool": "any",
+      "handler": "deliver"
+    },
+    {
+      "name": "checkpoint",
+      "event": "before-compact",
+      "tool": "any",
+      "handler": "deliver"
+    },
+    {
+      "name": "milestone",
+      "event": "after-tool",
+      "tool": "any",
+      "handler": "deliver"
+    },
+    {
+      "name": "turn-checkpoint",
+      "event": "turn-end",
+      "tool": "any",
+      "handler": "deliver"
+    },
+    {
+      "name": "delegation",
+      "event": "agent-start",
+      "tool": "any",
+      "handler": "deliver"
+    },
+    {
+      "name": "compact-restore",
+      "event": "after-compact",
+      "tool": "any",
+      "handler": "deliver"
+    },
+    {
+      "name": "test-failure",
+      "event": "after-tool-failure",
+      "tool": "shell",
+      "handler": "deliver"
+    }
+  ],
+  "mcp": [],
+  "optionalDependencies": [
+    "craft-engineering",
+    "craft-review"
+  ],
+  "author": {
+    "name": "craft-capabilities contributors"
+  }
+}
