@@ -20,6 +20,7 @@ function checkedDirectory(directory) {
 
 // Published crates that declare MIT but omit the license file; see tooling/native/notices.
 const supplementalNotices = new Set([
+  'layout-rs@0.1.3',
   'tree-sitter-cpp@0.23.4',
   'tree-sitter-java@0.23.5',
   'tree-sitter-ruby@0.23.1',

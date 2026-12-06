@@ -1,0 +1,23 @@
+# Craft Presentations
+
+Install this optional package for the `craft-presentations:build-deck` skill. It includes a [working example](skills/build-deck/example/deck.json) for an operations director deciding whether to extend an intake pilot.
+
+In a Craft source checkout, build the included architecture review:
+
+```sh
+npm run deck -- build runtime-ownership
+```
+
+Open `.craft/decks/runtime-ownership/build/runtime-ownership.pptx` in PowerPoint. Its chart opens its data in Edit Data, its table cells are editable, and its architecture diagram is made of shapes and attached connectors. The adjacent `preview.html` places the same elements in a browser for a quick review; it is not a rendering of the PowerPoint file. Edit the JSON, CSV and diagram files to keep revisions across builds. Rebuilding replaces manual edits to the generated files.
+
+In a consumer project, author `.craft/decks/NAME/deck.json` and run `craft deck build NAME` with the installed package's `support/craft` launcher. The build needs no network access and no other tools. The [authoring guidance](skills/build-deck/SKILL.md) explains how to revise a slide, and [the deck format](skills/build-deck/deck-format.md) lists every field, including tables, charts, flow diagrams, timelines and sequence diagrams.
+
+The presentation uses one blank slide layout and the deck theme's colours and fonts. It does not import a corporate `.potx` template; set the brand accent, palette and fonts in `.craft/decks/theme.json` instead.
+
+## Sprint demos
+
+Invoke `craft-presentations:build-deck` by its installed skill name or ask:
+
+> Build a sprint demo for QA and DevOps from the current Craft handoff. Show what passed, what remains open and who owns the next step.
+
+Use the [sprint demo guide](skills/build-deck/sprint-demo.md) for role selection and reusable evidence. To try the [example](skills/build-deck/sprint-demo-example/deck.json), copy the whole `sprint-demo-example` directory to `.craft/decks/` in your project and run `craft deck build sprint-demo-example`. In a Craft source checkout, use `npm run deck -- build sprint-demo-example`. The output is under `.craft/decks/sprint-demo-example/build/`.

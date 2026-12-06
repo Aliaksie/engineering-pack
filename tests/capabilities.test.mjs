@@ -34,7 +34,9 @@ function fixture(t) {
 }
 
 test('canonical packages have portable skills, declared resources and evals', () => {
-  assert.ok(packages.length === 4);
+  assert.deepEqual(packages.map(({ manifest }) => manifest.name).sort(), [
+    'craft-delivery', 'craft-engineering', 'craft-presentations', 'craft-review', 'craft-stories'
+  ]);
   for (const { root: directory, manifest } of packages) {
     assert.deepEqual(validateCapability(directory, manifest), []);
     assert.ok(manifest.evals.length, `${manifest.name} has no behavioral case`);

@@ -9,6 +9,7 @@ mod checks;
 pub mod cli;
 mod control;
 mod conventions;
+mod deck;
 mod delegation;
 mod dependencies;
 mod discovery;

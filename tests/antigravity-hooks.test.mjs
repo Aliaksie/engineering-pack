@@ -44,7 +44,10 @@ test('each package is a native plugin with root hooks and distinct skill names',
     // Root AGENTS.md and Markdown workflows are reported as never loaded by the host.
     assert.ok(!fs.existsSync(path.join(root, 'AGENTS.md')) && !fs.existsSync(path.join(root, 'workflows')), pkg);
     assert.ok(fs.existsSync(path.join(root, 'PACKAGE.md')), pkg);
-    const hooks = read(path.join(root, 'hooks.json'));
+    const declared = read(path.join(repo, 'packages', pkg, 'capability.json')).hooks.length;
+    const hookFile = path.join(root, 'hooks.json');
+    assert.equal(fs.existsSync(hookFile), declared > 0, pkg);
+    const hooks = declared ? read(hookFile) : {};
     for (const [name, events] of Object.entries(hooks)) {
       assert.ok(name.startsWith(`${pkg}-`), name);
       for (const [event, handlers] of Object.entries(events)) {

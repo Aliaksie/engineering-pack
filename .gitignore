@@ -14,6 +14,7 @@ dist/
 # Generated from evals/probes by tooling/eval-probes.mjs.
 evals/tasks/repo-*/
 
+**/.craft/decks/*/build/
 **/.craft/state/
 **/.craft/worktrees/
 **/.capabilities/state/

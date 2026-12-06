@@ -1,0 +1,51 @@
+{
+  "version": 1,
+  "title": "Intake pilot review",
+  "audience": "Operations director",
+  "purpose": "Decide whether to extend the intake pilot.",
+  "slides": [
+    {
+      "id": "opening",
+      "layout": "title",
+      "title": "Should we extend the intake pilot?",
+      "body": [
+        "Operations review"
+      ],
+      "speakerNotes": "All figures in this example are illustrative."
+    },
+    {
+      "id": "finding",
+      "layout": "takeaway",
+      "title": "Median intake time fell by 12 minutes",
+      "body": [
+        "The pilot used a shared triage queue."
+      ]
+    },
+    {
+      "id": "times",
+      "layout": "chart",
+      "title": "Median intake time in minutes",
+      "data": "intake.csv",
+      "sources": [
+        "Illustrative intake summary, intake.csv"
+      ]
+    },
+    {
+      "id": "options",
+      "layout": "comparison",
+      "title": "Two options for the next month",
+      "body": [
+        "Extend the pilot to test weekend coverage.",
+        "Return to individual queues to free the triage rotation."
+      ]
+    },
+    {
+      "id": "ask",
+      "layout": "decision",
+      "title": "Approve four more weeks of shared triage",
+      "body": [
+        "The operations lead will report weekday and weekend medians at the next review."
+      ]
+    }
+  ]
+}

@@ -1,0 +1,30 @@
+{
+  "formatVersion": 1,
+  "name": "craft-presentations",
+  "version": "0.0.10",
+  "description": "Build and revise editable PowerPoint decks from slide specifications, CSV data and declarative diagrams.",
+  "instructions": "AGENTS.md",
+  "skills": [
+    "skills/build-deck"
+  ],
+  "workflows": [],
+  "standards": [],
+  "evals": [
+    "evals/revise-chart.json",
+    "evals/add-diagram.json"
+  ],
+  "tools": [
+    {
+      "name": "build-deck",
+      "command": "deck",
+      "runtime": "native",
+      "network": "none"
+    }
+  ],
+  "hooks": [],
+  "mcp": [],
+  "optionalDependencies": [],
+  "author": {
+    "name": "craft-capabilities contributors"
+  }
+}

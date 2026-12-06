@@ -9,6 +9,7 @@ Installation packages use `craft-<domain>`:
 | `craft-delivery` | Planning, implementation, service setup and shipping |
 | `craft-review` | Scoped code review and revision-bound artifacts |
 | `craft-stories` | Grounded specifications and readable user stories |
+| `craft-presentations` | Presentation authoring and revision |
 
 Use lowercase kebab-case for public identifiers, files and directories. Procedure skills use
 clear action names, such as `plan-change`, `inspect-architecture`, `write-adr`, `resolve-service`

@@ -34,8 +34,8 @@ claude plugin install craft-engineering@craft-capabilities
 claude plugin install craft-delivery@craft-capabilities
 ```
 
-In the target project invoke `/craft-engineering:foundations`. Install `craft-review` or
-`craft-stories` from the same marketplace when needed; workflow entry
+In the target project invoke `/craft-engineering:foundations`. Install `craft-review`,
+`craft-stories` or `craft-presentations` from the same marketplace when needed; workflow entry
 points use the `workflow-` prefix, for example `/craft-stories:workflow-prepare-stories`.
 Installation does not configure a task tracker.
 
@@ -63,7 +63,7 @@ Restart Codex, verify the skill appears in `/skills` and invoke
 `$craft-engineering-foundations`. `craft-engineering` carries the engineering guidance and the
 safety policy; `craft-delivery` adds the automatic feedback: prompt and edit routing, standards
 findings, observed test runs, checkpoints and recovery, the stop review and subagent context.
-Add `craft-review` or `craft-stories` the same way when needed. Hook-bearing packages install
+Add `craft-review`, `craft-stories` or `craft-presentations` the same way when needed. Hook-bearing packages install
 manually; the public plugin directory does not accept them. For guidance without plugins or
 hooks, merge the `agents` overlay into the project; Codex discovers `.agents/skills`.
 
@@ -126,7 +126,7 @@ agy plugin install craft/antigravity/plugins/craft-delivery
 agy plugin list
 ```
 
-Install `craft-review` or `craft-stories` the same way when needed. Installing replaces a
+Install `craft-review`, `craft-stories` or `craft-presentations` the same way when needed. Installing replaces a
 plugin of the same name, including one converted from `craft/claude/plugins` by an earlier
 install, which kept skills only. Antigravity loads plugin hooks without asking for trust.
 
