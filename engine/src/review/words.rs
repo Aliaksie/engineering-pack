@@ -7,7 +7,8 @@
 //! A command whose two readings differ yields both, and a decision over its words takes the
 //! strictest.
 //!
-//! What is read: the separators `;`, `|`, `&`, `(`, `)` and line ends outside quotes; the
+//! What is read: the separators `;`, `|`, `&`, `)`, a `(` that starts a word and line ends
+//! outside quotes; the
 //! reserved words that open a compound command (`if`, `then`, `do`, `{`, `!` and their kin)
 //! before a command's own words; backslash escapes, single and double quotes, `$'…'` with
 //! its escapes and `$"…"`. What is not:
@@ -48,6 +49,7 @@ fn as_written(command: &[char]) -> Vec<Vec<String>> {
                 quote = Some(character);
                 reader.started = true;
             }
+            '(' if reader.started => reader.push('('),
             ';' | '|' | '&' | '(' | ')' | '\n' | '\r' => reader.end_segment(),
             space if js_space(space) => reader.end_word(),
             other => reader.push(other),
@@ -72,6 +74,10 @@ fn bash(command: &[char]) -> Vec<Vec<String>> {
             '"' => reader.double(command, at + 1),
             '$' if command.get(at + 1) == Some(&'\'') => reader.ansi_c(command, at + 2),
             '$' if command.get(at + 1) == Some(&'"') => reader.double(command, at + 2),
+            '(' if reader.started => {
+                reader.push('(');
+                at + 1
+            }
             ';' | '|' | '&' | '(' | ')' | '\n' | '\r' => {
                 reader.end_segment();
                 at + 1

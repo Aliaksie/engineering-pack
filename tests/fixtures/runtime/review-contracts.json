@@ -616,7 +616,7 @@
   },
   {
    "command": "echo $( (git push) )",
-   "publishes": false
+   "publishes": true
   },
   {
    "command": "echo $(echo \")\" ; git push)",
