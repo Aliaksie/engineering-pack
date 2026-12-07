@@ -246,7 +246,8 @@ test('registered hook commands run through host shells', t => {
 test('without a bundled runtime, a fail-closed before-tool hook fails so the host stops the call', t => {
   const { root, project } = exported(t, 'claude');
   const packageRoot = hookPackage(root, 'claude', 'craft-delivery');
-  const launcher = path.join(packageRoot, 'support', windows ? 'craft.cmd' : 'craft');
+  // Node starts a .cmd file only through a shell, which needs the path with spaces quoted.
+  const launcher = windows ? `"${path.join(packageRoot, 'support', 'craft.cmd')}"` : path.join(packageRoot, 'support', 'craft');
   const args = ['hook', 'claude', 'before-tool', '--package', 'craft-delivery', '--handler', 'observe', '--scope', 'any'];
   const run = env => spawnSync(launcher, args, { cwd: project, env: { ...plain, ...env }, input: publish(project), encoding: 'utf8', shell: windows });
   const open = run({});
