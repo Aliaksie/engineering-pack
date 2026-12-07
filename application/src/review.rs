@@ -9,12 +9,14 @@ use crate::project::absolute;
 use crate::telemetry::observe;
 use crate::telemetry::{Operation, Recorder};
 use craft_engine::{
-    review::artifact::{self, PROVIDERS, Target, VERIFICATION},
+    review::artifact::{self, PROVIDERS, SEVERITIES, Target, VERIFICATION},
     review::followup::{self, Facts},
+    review::rules::{self, GUIDE_BYTES},
     timestamp,
     values::{js_blank, normalize_numbers},
 };
 use craft_platform::{
+    documents::PROJECT_BYTES,
     files::{ReadError, read_bounded},
     repository::comparison,
 };
@@ -31,6 +33,8 @@ const SNAPSHOT_BYTES: usize = 128 * 1024 * 1024;
 const REVIEW_BYTES: usize = 8 * 1024 * 1024;
 const OBSERVATION_BYTES: usize = 16 * 1024 * 1024;
 const STALE_DAYS: i64 = 5;
+/// A guide larger than this is named without its text.
+const GUIDE_READ_BYTES: usize = 1024 * 1024;
 
 #[derive(Clone, Copy)]
 pub enum Command {
@@ -53,6 +57,8 @@ impl Command {
                 "output",
                 "session",
                 "issue",
+                "max-findings",
+                "min-severity",
             ],
             Self::Check => &["snapshot", "review"],
             Self::Publication => &["snapshot", "review", "current-base", "current-head"],
@@ -69,7 +75,7 @@ impl Command {
     fn usage(self) -> &'static str {
         match self {
             Self::Prepare => {
-                "review-prepare --base ref --head ref --output file [--root repo] [--provider local|github|gitlab --repository name --change-id n] [--session id] [--issue url-or-key]"
+                "review-prepare --base ref --head ref --output file [--root repo] [--provider local|github|gitlab --repository name --change-id n] [--session id] [--issue url-or-key] [--max-findings n] [--min-severity high|medium|low]"
             }
             Self::Check => "review-check --snapshot snapshot.json --review review.json",
             Self::Publication => {
@@ -175,9 +181,15 @@ fn snapshot(options: &Options) -> Result<Value, Failure> {
     let [Some(base), Some(head)] = refs.map(|r| r.filter(|r| !r.starts_with('-'))) else {
         return Err("explicit base and head references required".into());
     };
+    let bounds = rules::bounds(
+        options.get("max-findings"),
+        options.get("min-severity"),
+        &SEVERITIES,
+    )?;
     let root = absolute(options.get("root").unwrap_or("."));
     let compared = comparison::compare(&root, base, head)?;
-    let snapshot = json!({
+    let (standards, guides) = review_rules(&root, &compared.base, &compared.files)?;
+    let mut snapshot = json!({
         "formatVersion": 1,
         "provider": provider,
         "repository": repository,
@@ -188,9 +200,75 @@ fn snapshot(options: &Options) -> Result<Value, Failure> {
         "files": compared.files,
         "diff": compared.diff,
         "verification": VERIFICATION,
+        "standards": standards,
+        "guides": guides,
     });
+    if let Some(bounds) = bounds {
+        snapshot["bounds"] = bounds;
+    }
     artifact::validate_snapshot(&snapshot)?;
     Ok(snapshot)
+}
+
+/// The effective settings with the project configuration `base` holds, so a change cannot
+/// loosen the standards it is reviewed against. Without one at `base`, the checkout's.
+fn base_settings(root: &Path, base: &str) -> Result<Value, Failure> {
+    let path = ".craft/project.json";
+    let Some(blob) = comparison::file_at(root, base, path, PROJECT_BYTES)? else {
+        return crate::project::settings(root, None);
+    };
+    if !blob.regular {
+        return Err(format!("{path} at the base revision is not a regular file").into());
+    }
+    let bytes = blob.bytes.ok_or(format!(
+        "{path} at the base revision exceeds {} MiB",
+        PROJECT_BYTES >> 20
+    ))?;
+    let project: Value = serde_json::from_str(&String::from_utf8_lossy(&bytes))
+        .map_err(|error| format!("{path} at the base revision is not valid JSON: {error}"))?;
+    crate::project::settings_of(root, project)
+}
+
+/// The rules a review of `files` answers to: the declared standards whose place covers them,
+/// as `base` declares them, and the REVIEW.md guides above them as `base` holds them. The
+/// change under review cannot rewrite its own rules; a guide it edits is marked `changed` so
+/// the reviewer inspects that edit as part of the change.
+fn review_rules(root: &Path, base: &str, files: &[String]) -> Result<(Value, Value), Failure> {
+    let settings = base_settings(root, base).map_err(|failure| {
+        Failure::from(format!(
+            "the project's standards could not be read: {}",
+            failure.message
+        ))
+    })?;
+    let changed: Vec<Value> = files.iter().map(|file| json!(file)).collect();
+    let scope = craft_engine::routing::scope(&settings, &changed)?;
+    let standards = craft_engine::standards::for_review(&settings, &scope);
+    let paths = rules::guide_paths(files);
+    let guides: Vec<Value> = comparison::files_at(root, base, &paths, GUIDE_READ_BYTES)?
+        .into_iter()
+        .map(|blob| {
+            let mut guide = json!({"path": blob.path, "changed": files.contains(&blob.path)});
+            match blob.bytes {
+                Some(bytes) => {
+                    let text = String::from_utf8_lossy(&bytes);
+                    let mut end = text.len().min(GUIDE_BYTES);
+                    while !text.is_char_boundary(end) {
+                        end -= 1;
+                    }
+                    guide["text"] = json!(&text[..end]);
+                    if end < text.len() {
+                        guide["truncated"] = json!(true);
+                    }
+                }
+                None => {
+                    guide["text"] = json!("");
+                    guide["truncated"] = json!(true);
+                }
+            }
+            guide
+        })
+        .collect();
+    Ok((Value::Array(standards), Value::Array(guides)))
 }
 
 /// Writes a new artifact only; an existing file is never replaced.

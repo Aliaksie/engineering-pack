@@ -13,8 +13,10 @@ Reports classify findings as high/medium/low and recommend `approve`, `request-c
 `needs-verification`. A clean review can explicitly say the change looks good for approval;
 missing required evidence prevents that conclusion. Recommendations do not post approvals.
 
-`support/craft review-prepare` snapshots a local Git revision range without running project code.
-`support/craft review-check` validates the returned findings against that snapshot. Publication
+`support/craft review-prepare` snapshots a local Git revision range without running project code,
+with the declared standards and REVIEW.md guides the change answers to and the reader's bounds
+on finding count and severity. `support/craft review-check` validates the returned findings
+against that snapshot, including the rule each one cites and which rules were checked. Publication
 belongs to a separately authorized job, which must check that the remote base and head still
 match; `support/craft review-publication` turns a checked review into a comment-only plan for it.
 `support/craft review-followup` reads a fetched GitHub pull request and says

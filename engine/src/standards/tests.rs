@@ -698,3 +698,36 @@ fn a_conditional_review_item_needs_its_fact_in_its_scope() {
         vec!["always", "changelog", "text"]
     );
 }
+
+#[test]
+fn a_review_checks_every_standard_whose_place_covers_the_change() {
+    let project = settings(json!([
+        {"id": "commits", "anchor": "conventional-commits"},
+        {"id": "api", "file": "docs/api.md", "summary": "REST naming", "level": "advise", "scope": {"modules": ["orders"]}},
+        {"id": "ui-docs", "folder": "docs/ui", "scope": {"modules": ["console"]}},
+        {"id": "changelog", "checklist": ["Users read a line"], "when": ["behavior"]},
+        {"id": "stories", "anchor": "connextra", "scope": {"paths": ["services"], "intents": ["story"]}},
+        {"id": "reviewed", "checklist": ["Named"], "scope": {"intents": ["review"]}}
+    ]));
+    let files = [json!("services/orders/total.rs")];
+    let scope = crate::routing::scope(&project, &files).unwrap();
+    let selected = for_review(&project, &scope);
+    assert_eq!(ids(&selected), ["commits", "api", "changelog", "reviewed"]);
+    assert_eq!(selected[1]["level"], "advise");
+    assert_eq!(selected[2]["when"], json!(["behavior"]));
+    let nothing = crate::routing::scope(&project, &[]).unwrap();
+    assert!(for_review(&project, &nothing).is_empty());
+}
+
+#[test]
+fn a_review_default_yields_to_a_declared_standard_of_the_same_id() {
+    let mut project = settings(json!([
+        {"id": "kiss-principle", "file": "docs/simple.md"}
+    ]));
+    project["anchors"]["defaults"] = json!(true);
+    let files = [json!("services/orders/total.rs")];
+    let scope = crate::routing::scope(&project, &files).unwrap();
+    let selected = for_review(&project, &scope);
+    assert_eq!(ids(&selected), ["kiss-principle", "testing-pyramid"]);
+    assert_eq!(selected[0]["file"], "docs/simple.md");
+}
