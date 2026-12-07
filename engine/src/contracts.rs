@@ -687,7 +687,7 @@ pub fn default_settings() -> Value {
 
 /// The safety policy as shipped: on, with every built-in rule.
 fn default_safety() -> Value {
-    json!({ "safety": { "enabled": true } })
+    json!({ "safety": { "enabled": true, "hookFailure": "open" } })
 }
 
 /// Logical classes are declarations, not measured rankings or vendor model names.

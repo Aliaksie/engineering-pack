@@ -5638,7 +5638,8 @@
               }
             },
             "safety": {
-              "enabled": true
+              "enabled": true,
+              "hookFailure": "open"
             },
             "execution": {
               "profiles": {
@@ -5728,6 +5729,7 @@
             "efficiency.delegation.mode": "bundled",
             "efficiency.delegation.maxWorkers": "task",
             "safety.enabled": "bundled",
+            "safety.hookFailure": "bundled",
             "execution.profiles.economical.class": "bundled",
             "execution.profiles.economical.capabilities": "bundled",
             "execution.profiles.economical.escalateTo": "bundled",

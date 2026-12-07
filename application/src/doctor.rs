@@ -1,9 +1,10 @@
 //! `craft doctor`: observe how each host installed Craft for this project and report, from
-//! files only, whether its hooks would run. Read-only unless asked: only
-//! `--deny-secret-files` writes, merging Claude's secret-file deny rules into the project's
-//! local Claude settings. No host is started and nothing is fetched.
+//! files only, whether its hooks would run. Read-only unless asked: `--deny-secret-files`
+//! merges Claude's secret-file deny rules into the project's local Claude settings, and
+//! `--fail-closed` makes Craft's safety hook stop the tool call when it fails, where the host
+//! has a switch. No host is started and nothing is fetched.
 use crate::failure::Failure;
-use craft_platform::{host_install, host_settings, state, telemetry};
+use craft_platform::{host_hooks, host_install, host_settings, state, telemetry};
 use serde_json::{Value, json};
 use std::path::Path;
 
@@ -199,14 +200,188 @@ fn add(found: &mut Value, host: &str, list: &str, value: Value) {
     }
 }
 
-/// The doctor report for the project at `root`. With `deny_secret_files`, the consumer's
-/// consent, Claude's secret-file deny rules are merged into `.claude/settings.local.json`
-/// first, so the report reads the settings as written.
-pub fn run(root: &Path, deny_secret_files: bool, host: Option<&str>) -> Result<Value, Failure> {
+/// What doctor writes, each only on the consumer's explicit request.
+pub struct Writes {
+    pub deny_secret_files: bool,
+    pub fail_closed: bool,
+}
+
+/// Whether the bundle at `path` has a launcher that fails a before-tool hook it cannot run
+/// when told to: one from a release that reads [`host_hooks::CLOSED`]. An earlier launcher,
+/// or one still at `bin/craft`, would let the call through.
+fn fails_closed_launcher(path: &str) -> bool {
+    craft_platform::files::read_bounded(&Path::new(path).join("support/craft"), 65_536)
+        .is_ok_and(|bytes| String::from_utf8_lossy(&bytes).contains("CRAFT_HOOK_FAILURE"))
+}
+
+/// The Craft package whose installed bundle runs the fail-closed hook: `craft-delivery` when
+/// installed, otherwise the first Craft package, as `(package, bundle path)`. Only a bundle
+/// whose `support/craft` launcher can fail closed qualifies.
+fn safety_bundle(packages: &Value) -> Option<(String, String)> {
+    let found: Vec<(&str, &str)> = packages
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|package| package["bundle"]["launcher"] == true)
+        .filter(|package| package["enabled"].as_str().is_none_or(|e| e == "true"))
+        .filter_map(|package| {
+            let name = package["id"].as_str()?.split('@').next()?;
+            Some((name, package["bundle"]["path"].as_str()?))
+        })
+        .filter(|(name, path)| name.starts_with("craft-") && fails_closed_launcher(path))
+        .collect();
+    found
+        .iter()
+        .find(|(name, _)| *name == "craft-delivery")
+        .or(found.first())
+        .map(|(name, path)| (name.to_string(), path.to_string()))
+}
+
+/// `'text'` for a POSIX shell.
+fn quoted(text: &str) -> String {
+    format!("'{}'", text.replace('\'', "'\\''"))
+}
+
+/// The fail-closed before-tool hook for `host`: its `sh` command and, for Codex, the PowerShell
+/// command it runs on Windows. It runs the bundle's launcher, which fails rather than lets the
+/// call through when the runtime cannot answer, so the host stops the call.
+fn closed_hook(host: &str, package: &str, bundle: &str) -> (String, String) {
+    let args = format!("hook {host} before-tool --package {package} --handler observe --scope any");
+    let launcher = Path::new(bundle).join("support/craft");
+    let windows = Path::new(bundle).join("support").join("craft.cmd");
+    (
+        format!(
+            "{} {} {args}",
+            host_hooks::CLOSED,
+            quoted(&launcher.to_string_lossy())
+        ),
+        format!(
+            "$env:CRAFT_HOOK_FAILURE='closed'; & '{}' {args}",
+            windows.to_string_lossy().replace('\'', "''")
+        ),
+    )
+}
+
+/// The launcher a fail-closed command runs, when it names one: the quoted path after
+/// [`host_hooks::CLOSED`].
+fn closed_launcher(command: &str) -> Option<String> {
+    let rest = command.split_once(host_hooks::CLOSED)?.1.trim_start();
+    let rest = rest.strip_prefix('\'')?;
+    Some(rest.split('\'').next()?.to_owned())
+}
+
+/// Craft's fail-closed before-tool hooks found for each host, each with whether the launcher it
+/// names is still there (a hook naming none, as Cursor's project-relative one, counts as there).
+fn fail_closed_facts(claude: &Value, codex: &Value, overlays: &[Value]) -> Value {
+    let present = |command: &str| {
+        closed_launcher(command).is_none_or(|launcher| Path::new(&launcher).is_file())
+    };
+    let row = |command: &str, file: &Value| {
+        json!({"command": command, "file": file, "present": present(command),
+            "marked": command.contains(host_hooks::CLOSED)})
+    };
+    let mut found = json!({"claude": [], "codex": [], "cursor": []});
+    for layer in claude["settings"].as_array().into_iter().flatten() {
+        for command in layer["failClosed"].as_array().into_iter().flatten() {
+            if let Some(command) = command.as_str()
+                && host_hooks::is_craft_before_tool(command, "claude")
+            {
+                found["claude"]
+                    .as_array_mut()
+                    .expect("list")
+                    .push(row(command, &layer["path"]));
+            }
+        }
+    }
+    for entry in codex["failClosed"].as_array().into_iter().flatten() {
+        if let Some(command) = entry["command"].as_str()
+            && host_hooks::is_craft_before_tool(command, "codex")
+        {
+            found["codex"]
+                .as_array_mut()
+                .expect("list")
+                .push(row(command, &entry["path"]));
+        }
+    }
+    for overlay in overlays.iter().filter(|o| o["host"] == "cursor") {
+        for command in overlay["failClosed"].as_array().into_iter().flatten() {
+            if let Some(command) = command.as_str()
+                && host_hooks::is_craft_before_tool(command, "cursor")
+            {
+                found["cursor"]
+                    .as_array_mut()
+                    .expect("list")
+                    .push(row(command, &overlay["path"]));
+            }
+        }
+    }
+    found
+}
+
+/// Make Craft's safety hook fail closed on each installed host that has a switch: written for
+/// Claude Code and Cursor, printed for Codex, whose hook file may be shared, and named as
+/// unchanged for the others.
+fn write_fail_closed(root: &Path, claude: &Value, codex: &Value, overlays: &[Value]) -> Value {
+    let mut done = Vec::new();
+    let failed =
+        |host: &str, error: String| json!({"host": host, "status": "not-written", "reason": error});
+    if claude["packages"].as_array().is_some_and(|p| !p.is_empty()) {
+        done.push(match safety_bundle(&claude["packages"]) {
+            Some((package, bundle)) => {
+                let (command, _) = closed_hook("claude", &package, &bundle);
+                host_hooks::claude(root, &command)
+                    .unwrap_or_else(|e| failed("claude", e.to_string()))
+            }
+            None => failed(
+                "claude",
+                "no installed Craft package whose launcher can fail closed; update Craft and run doctor again".into(),
+            ),
+        });
+    }
+    if codex["packages"].as_array().is_some_and(|p| !p.is_empty()) {
+        done.push(match safety_bundle(&codex["packages"]) {
+            Some((package, bundle)) => {
+                let (command, windows) = closed_hook("codex", &package, &bundle);
+                // Both commands: the entry may land in a hook file shared across machines.
+                let hook = json!({"type": "command", "command": command, "commandWindows": windows, "onFailure": "block"});
+                json!({"host": "codex", "status": "printed", "file": ".codex/hooks.json or ~/.codex/hooks.json",
+                    "entry": {"hooks": {"PreToolUse": [{"hooks": [hook]}]}},
+                    "reason": "Codex keeps project hooks in a file that is often committed, and this hook names this machine's install; add it where it fits and approve it with /hooks"})
+            }
+            None => failed("codex", "no installed Craft package whose launcher can fail closed; update Craft and run doctor again".into()),
+        });
+    }
+    for overlay in overlays.iter().filter(|o| o["present"] == true) {
+        let host = overlay["host"].as_str().unwrap_or_default();
+        done.push(if host == "cursor" {
+            host_hooks::cursor(root).unwrap_or_else(|e| failed("cursor", e.to_string()))
+        } else {
+            json!({"host": host, "status": "unsupported", "reason": "the host has no switch that makes a failed hook stop the tool call"})
+        });
+    }
+    json!(done)
+}
+
+/// The doctor report for the project at `root`. Each of `writes`, the consumer's consent, is
+/// applied first, so the report reads the settings as written.
+pub fn run(root: &Path, writes: Writes, host: Option<&str>) -> Result<Value, Failure> {
     let root = state::canonical_root(root)?;
-    let written = deny_secret_files
+    let written = writes
+        .deny_secret_files
         .then(|| host_settings::deny(&root, &craft_engine::doctor::CLAUDE_SECRET_DENY))
         .transpose()?;
+    let closed_written = writes.fail_closed.then(|| {
+        let overlays: Vec<Value> = OVERLAYS
+            .iter()
+            .map(|(host, relative)| host_install::overlay(host, &root, relative))
+            .collect();
+        write_fail_closed(
+            &root,
+            &host_install::claude(&root),
+            &host_install::codex(&root),
+            &overlays,
+        )
+    });
     let overlays: Vec<Value> = OVERLAYS
         .iter()
         .map(|(host, relative)| {
@@ -231,6 +406,7 @@ pub fn run(root: &Path, deny_secret_files: bool, host: Option<&str>) -> Result<V
                 "layers": report["layers"],
                 "safety": on(craft_engine::safety::enabled),
                 "secretFiles": on(craft_engine::safety::guards_secret_files),
+                "failClosed": on(craft_engine::safety::fails_closed),
                 "serviceSetup": settings.as_ref().map(|settings| crate::service_setup::proposal(&root, settings, None)),
             })
         }
@@ -253,6 +429,7 @@ pub fn run(root: &Path, deny_secret_files: bool, host: Option<&str>) -> Result<V
     claude["statusLine"] = status_line(&root);
     claude["windows"] = json!(cfg!(windows));
     let host_rules = command_rules(&root, &claude, codex["trust"] == "trusted");
+    let fail_closed = fail_closed_facts(&claude, &codex, &overlays);
     let facts = json!({
         "currentHost": host.map(str::to_owned).or_else(invoking_host),
         "configuration": configuration,
@@ -263,10 +440,14 @@ pub fn run(root: &Path, deny_secret_files: bool, host: Option<&str>) -> Result<V
         "codex": codex,
         "overlays": overlays,
         "hostRules": host_rules,
+        "failClosed": fail_closed,
     });
     let mut report = craft_engine::doctor::report(&facts);
     if let Some(written) = written {
         report["secretFilesWritten"] = written;
+    }
+    if let Some(written) = closed_written {
+        report["failClosedWritten"] = written;
     }
     Ok(report)
 }
@@ -341,6 +522,25 @@ pub fn text(report: &Value) -> String {
             format!("wrote nothing: {file} already denies Claude's secret-file reads\n")
         } else {
             format!("wrote to {file}: deny {}\n", added.join(", "))
+        });
+    }
+    for done in report["failClosedWritten"].as_array().into_iter().flatten() {
+        let host = done["host"].as_str().unwrap_or("?");
+        let file = done["file"].as_str().unwrap_or("?");
+        out.push_str(&match done["status"].as_str() {
+            Some("written") => format!("fail-closed {host}: wrote the safety hook to {file}\n"),
+            Some("already-configured") => {
+                format!("fail-closed {host}: wrote nothing, {file} already has it\n")
+            }
+            Some("printed") => format!(
+                "fail-closed {host}: not written ({}); add to {file}:\n{}\n",
+                done["reason"].as_str().unwrap_or_default(),
+                serde_json::to_string_pretty(&done["entry"]).unwrap_or_default()
+            ),
+            _ => format!(
+                "fail-closed {host}: not changed, {}\n",
+                done["reason"].as_str().unwrap_or("unknown")
+            ),
         });
     }
     for next in report["next"].as_array().into_iter().flatten() {

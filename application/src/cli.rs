@@ -154,7 +154,10 @@ const COMMANDS: &[Command] = &[
     Command::run("doctor", |options, _, _| {
         crate::doctor::run(
             &root(options),
-            options.values.contains_key("deny-secret-files"),
+            crate::doctor::Writes {
+                deny_secret_files: options.values.contains_key("deny-secret-files"),
+                fail_closed: options.values.contains_key("fail-closed"),
+            },
             options.get("host"),
         )
     })

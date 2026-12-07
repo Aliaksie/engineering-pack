@@ -115,6 +115,7 @@ const OPTIONS: &[&str] = &[
     "issue-data",
     "response",
     "deny-secret-files",
+    "fail-closed",
     "text",
     "drop",
     "list",
@@ -122,6 +123,7 @@ const OPTIONS: &[&str] = &[
 const FLAGS: &[&str] = &[
     "apply",
     "deny-secret-files",
+    "fail-closed",
     "delegate",
     "json",
     "verbose",
@@ -265,6 +267,9 @@ pub(super) fn parse(action: &str, args: &[String]) -> Result<Options, Failure> {
     }
     if present("deny-secret-files") && action != "doctor" {
         return Err("--deny-secret-files is supported by doctor".into());
+    }
+    if present("fail-closed") && action != "doctor" {
+        return Err("--fail-closed is supported by doctor".into());
     }
     if present("search") && action != "anchors" {
         return Err("--search is supported by anchors".into());

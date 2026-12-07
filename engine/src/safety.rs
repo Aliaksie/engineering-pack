@@ -193,6 +193,13 @@ pub fn enabled(settings: &Value) -> bool {
     settings["safety"]["enabled"] == true
 }
 
+/// Whether the project asks that a safety hook which fails or times out stop the tool call:
+/// `safety.hookFailure` is `closed`. Hooks are registered by the host, so this is a request
+/// `craft doctor` checks and, with `--fail-closed`, sets up where the host has a switch.
+pub fn fails_closed(settings: &Value) -> bool {
+    settings["safety"]["hookFailure"] == "closed"
+}
+
 /// Whether the secret-file rule is in force: the policy is on, does not leave the rule out and
 /// does not set it to `allow`.
 pub fn guards_secret_files(settings: &Value) -> bool {
@@ -217,7 +224,7 @@ fn builtin_outcome(settings: &Value, id: &str) -> Option<Outcome> {
 /// Validate `safety`: `enabled`, `disables` naming built-in rules, `outcomes` setting a
 /// built-in rule's outcome, `rules` and `deny` of the project's own, each an id, the leading
 /// words of a command, an optional reason and, in `rules`, an outcome (`deny` forbids), and
-/// `secretFiles`, each an id and a file pattern.
+/// `secretFiles`, each an id and a file pattern, and `hookFailure`, `open` or `closed`.
 pub fn validate(safety: &Value) -> Result {
     let map = object(
         safety,
@@ -228,9 +235,16 @@ pub fn validate(safety: &Value) -> Result {
             "rules",
             "deny",
             "secretFiles",
+            "hookFailure",
         ],
         "safety",
     )?;
+    if !map
+        .get("hookFailure")
+        .is_none_or(|value| value == "open" || value == "closed")
+    {
+        return Err("safety.hookFailure must be open or closed".into());
+    }
     if let Some(patterns) = map.get("secretFiles") {
         validate_secret_files(patterns)?;
     }

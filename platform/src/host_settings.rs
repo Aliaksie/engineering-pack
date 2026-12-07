@@ -8,9 +8,9 @@ use std::{
     io::ErrorKind,
     path::{Path, PathBuf},
 };
-const BYTES: usize = 65_536;
+pub(crate) const BYTES: usize = 65_536;
 
-fn target(root: &Path, create: bool) -> Result<PathBuf, Error> {
+pub(crate) fn target(root: &Path, create: bool) -> Result<PathBuf, Error> {
     let root = state::canonical_root(root)?;
     let directory = root.join(".claude");
     if create {
@@ -26,7 +26,7 @@ fn target(root: &Path, create: bool) -> Result<PathBuf, Error> {
     Ok(directory.join("settings.local.json"))
 }
 
-fn read(file: &Path) -> Result<Value, Error> {
+pub(crate) fn read(file: &Path) -> Result<Value, Error> {
     let value = match documents::input(file) {
         Ok(value) => value,
         Err(error) if error.io_kind() == Some(ErrorKind::NotFound) => json!({}),

@@ -158,6 +158,21 @@ test('the adapter report names what the host table leaves out, and only that', (
   }
 });
 
+test('the adapter report says how a failed safety hook ends and how the host switches hooks off', () => {
+  for (const host of [...native, 'antigravity', 'agents']) {
+    const entry = read(path.join(root, 'dist', host, 'adapter-report.json')).packages[0];
+    const limits = entry.limitations.join('\n');
+    const enforced = Boolean(HOSTS[host].events?.['before-tool']?.deny);
+    assert.equal(entry.hookControl === null, !enforced, host);
+    if (!enforced) continue;
+    assert.deepEqual(entry.hookControl.failClosed, HOSTS[host].failure.closed, host);
+    assert.equal(/cannot be made to fail closed|no switch to make it fail closed/.test(limits), !HOSTS[host].failure.closed, `${host}: ${limits}`);
+    assert.ok(limits.includes(HOSTS[host].hooksOff.how) && limits.includes(HOSTS[host].hooksOff.tell), `${host}: ${limits}`);
+  }
+  // Both kinds are exercised: a host with a switch and one without.
+  assert.ok(native.some(host => HOSTS[host].failure?.closed) && native.some(host => HOSTS[host].events['before-tool'] && !HOSTS[host].failure?.closed));
+});
+
 test('every supported hook answers in its host wire format and injects context only where declared', (t) => {
   const dir = fixture(t);
   for (const host of native) for (const hook of sources) {

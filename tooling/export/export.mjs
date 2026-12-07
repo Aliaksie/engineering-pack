@@ -164,8 +164,29 @@ export function hookLimits(platform) {
     ...(!shows('before-prompt') ? [`Prompt routing does not reach the model: ${events['before-prompt']?.name ?? 'no prompt event'} takes no context; a task resume comes with the next tool result.`] : []),
     ...(!shows('after-compact') ? ['No event after compaction takes context: a task resume comes at the next event that can show it.'] : []),
     ...(!shows('agent-start') ? ['No subagent start event takes context: delegated work gets no standards from Craft.'] : []),
-    ...(!events['turn-end'] ? ['No turn-end event: no turn-end review.'] : [])
+    ...(!events['turn-end'] ? ['No turn-end event: no turn-end review.'] : []),
+    ...hookControlLimits(platform)
   ];
+}
+
+// How the host treats a safety hook that fails or times out, whether a project can make it fail
+// closed (`craft doctor --fail-closed` writes that switch), and how the host turns hooks off.
+export function hookControl(platform) {
+  const host = HOSTS[platform] ?? {};
+  if (!host.events?.['before-tool']?.deny) return null;
+  const { failure = { default: 'unknown', closed: null, evidence: 'unverified' }, hooksOff = null } = host;
+  return { failure: failure.default, ...(failure.detail ? { detail: failure.detail } : {}), failClosed: failure.closed ?? null,
+    failureEvidence: failure.evidence, hooksOff };
+}
+
+function hookControlLimits(platform) {
+  const control = hookControl(platform);
+  if (!control) return [];
+  const failure = control.failClosed ? []
+    : control.failure === 'mixed' ? [`A failed safety hook cannot be made to fail closed: ${control.detail}`]
+    : control.failure === 'open' ? ['A safety hook that fails or times out lets the tool call run, and the host has no switch to make it fail closed.']
+    : ['How the host treats a safety hook that fails or times out is not recorded, and no switch to make it fail closed is known.'];
+  return [...failure, ...(control.hooksOff ? [`Hooks can be switched off: ${control.hooksOff.how} To tell: ${control.hooksOff.tell}`] : [])];
 }
 
 export function report(manifest, platform, skills, hookStatus, mcpStatus) {
@@ -176,6 +197,7 @@ export function report(manifest, platform, skills, hookStatus, mcpStatus) {
     hooks: hookStatus, mcp: mcpStatus,
     hookMappings: manifest.hooks.map((definition) => ({ id: definition.name, normalizedEvent: definition.event, ...(hookMapping(platform, definition) ?? { supported: false }) })),
     runtime: `support/${packageExecutables(manifest)[0]}`,
+    hookControl: hookControl(platform),
     executionControls: setupControls(platform).execution,
     featureSupport: featureSupport(platform),
     planningSupport: planningSupport(platform),

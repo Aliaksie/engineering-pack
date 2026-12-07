@@ -189,6 +189,41 @@ outside is not seen. Commands are read like the review guard reads them, both wa
 command nested deeper than 16 levels is refused. Personal preferences and task overrides cannot
 change the policy. Use host permissions, sandboxing and credentials for enforcement.
 
+### When the safety hook fails
+
+On most hosts a hook that cannot start, crashes or times out lets the tool call run, so a
+broken or missing `craft` turns the safety policy off without a refusal. A project can ask for
+the opposite with `"safety": {"hookFailure": "closed"}`. Hosts register their own hooks, so
+the setting is a request: `craft doctor` says, per installed host, whether a failed safety hook
+stops the call, and `craft doctor --fail-closed` sets it up where the host has a switch:
+
+| Host | Without `--fail-closed` | With it |
+|---|---|---|
+| Claude Code (2.1.295 or later) | The call runs | A `PreToolUse` hook with `onFailure: "block"` in `.claude/settings.local.json`, running the installed package's launcher |
+| Codex (0.173 or later) | The call runs | Printed, not written: the hook names this machine's install and Codex project hook files are often committed. Add it to `.codex/hooks.json` or `~/.codex/hooks.json` and approve it with `/hooks` |
+| Cursor | The call runs | `failClosed: true` on Craft's `preToolUse` entries in `.cursor/hooks.json` |
+| Copilot CLI | A crash or non-zero exit refuses the call; a timeout lets it run | No switch |
+| Gemini CLI | The call runs | No switch |
+
+The fail-closed hook runs Craft's launcher with `CRAFT_HOOK_FAILURE=closed`, so a launcher that
+finds no working runtime fails the hook instead of letting the call through. It covers a hook
+that cannot start, crashes or times out; a runtime that starts but meets an error while it
+judges the call still lets it run, as without the setting. Only a launcher from a release that
+reads `CRAFT_HOOK_FAILURE` qualifies: with an earlier install `--fail-closed` writes nothing
+and says to update. The trade-off:
+while `craft` cannot answer, every tool call stops. On Claude Code the hook names the installed
+version's folder, which an update removes; `craft doctor` reports such a hook as a problem, and
+running `craft doctor --fail-closed` again from a terminal points it at the current install. To
+undo it, remove the entry from `.claude/settings.local.json`, the Codex hook file or
+`failClosed` from `.cursor/hooks.json`.
+
+Each host can also switch hooks off altogether, which turns the safety policy off with them.
+The adapter report and `craft doctor` name each host's switch and how to tell: for example
+`disableAllHooks` in Claude Code or Copilot CLI settings, `[features] hooks = false` or an
+unapproved hook in Codex, `/hooks disable-all` in Gemini CLI. `craft doctor` reports
+`disableAllHooks` set in a project's Claude Code settings or Craft's Copilot hook file as a
+problem.
+
 ## Builds and state
 
 Builds reject symlinked or escaping package paths, stage output, replace only managed
