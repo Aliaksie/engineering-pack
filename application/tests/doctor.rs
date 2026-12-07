@@ -706,8 +706,9 @@ fn fail_closed_is_reported_then_written_for_claude_and_printed_for_codex() {
         command.starts_with("CRAFT_HOOK_FAILURE=closed '"),
         "{command}"
     );
+    // Windows paths mix separators; the launcher is the same file either way.
     assert!(
-        command.contains("craft-delivery/0.0.5/support/craft' hook claude before-tool --package craft-delivery --handler observe"),
+        command.replace('\\', "/").contains("craft-delivery/0.0.5/support/craft' hook claude before-tool --package craft-delivery --handler observe"),
         "{command}"
     );
     assert_eq!(settings["enabledPlugins"]["craft-delivery@mp"], true);
