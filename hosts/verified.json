@@ -70,6 +70,20 @@
   },
   "records": [
     {
+      "host": "claude", "build": "2.1.337", "os": "macOS", "date": "2026-12-07",
+      "craft": { "release": "0.0.10", "revision": "8bddb84" }, "route": "Plugins loaded with --plugin-dir from the 0.0.10 marketplace folder, a copy of the checkout fixture, claude -p",
+      "check": "host-session", "features": { "skills": "worked" },
+      "note": "Both first-use questions from the install guide. Asked where the order total is calculated and which test covers rounding, the model answered without loading a skill. It named orderTotal and percentOf and said no test covers rounding. Asked for a story about capped promo discounts, it chose craft-stories:write-stories, read the code and left four decisions to product. With only craft-engineering and craft-delivery loaded, the same request still gave a grounded draft with open questions. Its criteria assumed answers to those questions without marking them as assumptions, so the answer alone does not show whether the package is missing.",
+      "evidence": "https://github.com/Aliaksie/engineering-pack/pull/312"
+    },
+    {
+      "host": "codex", "build": "0.174.0", "os": "macOS", "date": "2026-12-07",
+      "craft": { "release": "0.0.8", "revision": "b5ac1ae" }, "route": "Marketplace from a local folder in a separate CODEX_HOME, installed 2026-11-27, a copy of the checkout fixture, codex exec",
+      "check": "host-session", "features": { "skills": "worked" },
+      "note": "Both first-use questions from the install guide. The rounding answer matched Claude Code's and loaded no skill. For the story it read the prepare-stories and write-stories skills and listed three open decisions. It read no code, so its acceptance criteria are generic. Run from a 0.0.10 package, craft doctor said each package runs 0.0.8 and gave the upgrade command.",
+      "evidence": "https://github.com/Aliaksie/engineering-pack/pull/312"
+    },
+    {
       "host": "codex", "build": "0.174.0", "os": "macOS", "date": "2026-12-06",
       "craft": { "release": "0.0.10", "revision": "13b1d46" }, "route": "distribution-next over Git, from 0.0.9 with codex plugin marketplace upgrade, hooks approved again with /hooks, codex exec",
       "check": "host-session", "features": { "update": "worked", "session": "worked" },

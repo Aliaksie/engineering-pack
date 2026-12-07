@@ -179,7 +179,12 @@ covered in [installation](docs/INSTALL.md).
 
    > Check Craft Capabilities setup, hook activity and session usage.
 
-2. Give the agent a real task through a workflow, for example in Claude Code:
+2. Ask an ordinary question about your checkout, such as "Where is the order total
+   calculated, and which test covers rounding?". Or ask for a draft story from a loose
+   request. [First use](docs/INSTALL.md#first-use) shows the answers to expect, and what to
+   check when they show no sign of Craft.
+
+3. Give the agent a real task through a workflow, for example in Claude Code:
 
    ```text
    /craft-delivery:workflow-deliver-change Fix the rounding error in the order total
@@ -188,7 +193,7 @@ covered in [installation](docs/INSTALL.md).
    Codex and other hosts use the package-prefixed name, such as
    `$craft-delivery-workflow-deliver-change`.
 
-3. Declare one standard, then the modules you want checked, as in the example above. Link the
+4. Declare one standard, then the modules you want checked, as in the example above. Link the
    schema with `"$schema"` for completion in your editor:
 
    ```json
