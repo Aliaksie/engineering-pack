@@ -245,8 +245,8 @@ where a host build is known to be required.
 
 | Host | Integration | Supported versions | Builds run | Last run |
 |---|---|---|---|---|
-| Claude Code | Plugins with hooks | Unknown | 2.1.319, 2.1.325, 2.1.333, 2.1.337 | 2026-12-06 |
-| Codex CLI | Plugins with hooks | Unknown | 0.166.0, 0.169, 0.172.0, 0.173.0, 0.174.0 | 2026-12-06 |
+| Claude Code | Plugins with hooks | Unknown | 2.1.319, 2.1.325, 2.1.333, 2.1.337 | 2026-12-07 |
+| Codex CLI | Plugins with hooks | Unknown | 0.166.0, 0.169, 0.172.0, 0.173.0, 0.174.0 | 2026-12-07 |
 | Copilot CLI | Project overlay with hooks | Unknown | 1.0.118 | 2026-12-02 |
 | Cursor | Project overlay with hooks | Unknown | No recorded host run | — |
 | Gemini CLI | Extension (guidance only) or project overlay with hooks | Unknown | No recorded host run | — |
@@ -278,6 +278,7 @@ observed.
 
 | Date | Host build | Craft revision | Installed from | Check | Result | Evidence |
 |---|---|---|---|---|---|---|
+| 2026-12-07 | Claude Code 2.1.337 (macOS) | `8bddb84` | Plugins loaded with --plugin-dir from the 0.0.10 marketplace folder, a copy of the checkout fixture, claude -p | Host session | Worked: Skills. Both first-use questions from the install guide. Asked where the order total is calculated and which test covers rounding, the model answered without loading a skill. It named orderTotal and percentOf and said no test covers rounding. Asked for a story about capped promo discounts, it chose craft-stories:write-stories, read the code and left four decisions to product. With only craft-engineering and craft-delivery loaded, the same request still gave a grounded draft with open questions. Its criteria assumed answers to those questions without marking them as assumptions, so the answer alone does not show whether the package is missing. | [link](https://github.com/Aliaksie/engineering-pack/pull/312) |
 | 2026-12-06 | Claude Code 2.1.337 (macOS) | `8bddb84` | Marketplace from a local folder, from 0.0.8 with claude plugin marketplace update and claude plugin update --scope local, claude -p | Host session | Worked: Updates, Session context. craft doctor read three times. The 0.0.8 install with bin/craft ran its hooks; after the update the running session already ran 0.0.10 hooks from the refreshed folder, and its status line still named the removed bin/craft; a new session ran session-start and turn-end with 0.0.10. | [link](https://github.com/Aliaksie/engineering-pack/pull/308) |
 | 2026-12-06 | Codex CLI 0.174.0 (macOS) | `13b1d46` | distribution-next over Git, from 0.0.9 with codex plugin marketplace upgrade, hooks approved again with /hooks, codex exec | Host session | Worked: Updates, Session context. craft doctor read three times. Right after the upgrade every approval belonged to the old content and each package was not active until approved; after approving, activation was not observed; after one codex exec, session-start and turn-end ran 0.0.10. | [link](https://github.com/Aliaksie/engineering-pack/pull/308) |
 | 2026-12-05 | Claude Code 2.1.337 (macOS) | `3ad5aca` | Plugins loaded with --plugin-dir from a local distribution build, the macOS runtime given as CRAFT_NATIVE_BINARY, claude -p | Host session | Worked: Session context, Turn-end review. A fixture declared a review standard for src. Asked to edit src/price.js and run nothing, the model made the edit and ended its turn; the Stop hook held it with the standard's checklist, and the continued turn told the user the test and the test run were still missing because the prompt forbade them. | [link](https://github.com/Aliaksie/engineering-pack/pull/289) |
@@ -308,6 +309,7 @@ observed.
 
 | Date | Host build | Craft revision | Installed from | Check | Result | Evidence |
 |---|---|---|---|---|---|---|
+| 2026-12-07 | Codex CLI 0.174.0 (macOS) | `b5ac1ae` | Marketplace from a local folder in a separate CODEX_HOME, installed 2026-11-27, a copy of the checkout fixture, codex exec | Host session | Worked: Skills. Both first-use questions from the install guide. The rounding answer matched Claude Code's and loaded no skill. For the story it read the prepare-stories and write-stories skills and listed three open decisions. It read no code, so its acceptance criteria are generic. Run from a 0.0.10 package, craft doctor said each package runs 0.0.8 and gave the upgrade command. | [link](https://github.com/Aliaksie/engineering-pack/pull/312) |
 | 2026-11-24 | Antigravity CLI 1.5.16 | `c46d5ab` | agy plugin install from the Claude plugin folders of a distribution clone | Host session | Worked: Installs, Skills. Skills only: native Antigravity hooks were added after this release. | [link](https://github.com/Aliaksie/engineering-pack/pull/203) |
 
 #### Craft 0.0.7
@@ -343,6 +345,53 @@ observed.
 <!-- verified-hosts:end -->
 
 ## First use
+
+Start with an ordinary question about a checkout you know. Neither example needs a tracker,
+project configuration or a workflow name; both only read files and answer in the session.
+The answers below come from the small
+[checkout fixture](https://github.com/Aliaksie/engineering-pack/tree/main/evals/tasks/plan-discount-cap/environment/repo); in your own project,
+ask about names you know.
+
+### Ask where something happens
+
+With any package installed, ask:
+
+> Where is the order total calculated, and which test covers rounding?
+
+Expect the function and file that compute the value, and the test that covers the case. If no
+test covers it, the answer should say so and explain why. In the fixture, the answer names
+`orderTotal` in `src/order.js` and `percentOf` in `src/money.js`, where amounts are rounded.
+It also says that no test covers rounding, because every amount in the tests comes out to a
+whole cent. The host may answer without loading a skill. To ask for
+Craft's architecture inspection by name, use `/craft-delivery:inspect-architecture <question>`
+in Claude Code or `$craft-delivery-inspect-architecture` in Codex.
+
+### Draft a story from a loose request
+
+With `craft-stories` installed, ask:
+
+> Draft a story: product wants promo discounts capped.
+
+Expect a draft in the reply, not a file or a tracker issue: acceptance criteria tied to the
+code it read, and a list of decisions the request left open. In the fixture, the draft asks
+whether the cap is an amount or a percentage, whether it applies to each order or each promo,
+and who sets it. It writes the criteria that depend on those answers as assumptions. Those
+decisions are yours to make before anything is built. To start the skill by name, use
+`/craft-stories:write-stories <request>` or `$craft-stories-write-stories`.
+
+### When the answer shows no sign of Craft
+
+- **A package is absent.** The host still answers, often well, so a good answer does not show
+  that a package ran. Name the skill as above. If the host does not know it, the package is
+  not installed or not enabled for this project. `support/craft doctor --root <project>` from any installed package lists, for each
+  host, the packages it finds and the version each one runs. If a package is older than the
+  `craft` running the check, doctor gives the update command (see
+  [checking an installation](#checking-an-installation)).
+- **Guidance only** (a JetBrains rule, an `.agents/skills` overlay, skills uploaded to
+  claude.ai): there is no executable and no doctor. Check that the host lists the skill, then
+  name it in the request, for example "Use the write-stories skill to draft a story: …".
+
+### Setup check
 
 Ask the agent: **"Check Craft Capabilities setup, hook activity and session usage."**
 
