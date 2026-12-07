@@ -519,7 +519,12 @@ pub fn for_review(settings: &Value, scope: &crate::routing::Scope) -> Vec<Value>
         })
         .collect();
     if settings["anchors"]["defaults"] == true && !scope.files.is_empty() {
-        selected.extend(defaults(settings, "review"));
+        // A declared standard may take an anchor's id for another source; the project's wins.
+        for default in defaults(settings, "review") {
+            if !selected.iter().any(|shown| shown["id"] == default["id"]) {
+                selected.push(default);
+            }
+        }
     }
     selected
 }

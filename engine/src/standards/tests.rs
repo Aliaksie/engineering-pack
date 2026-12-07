@@ -718,3 +718,16 @@ fn a_review_checks_every_standard_whose_place_covers_the_change() {
     let nothing = crate::routing::scope(&project, &[]).unwrap();
     assert!(for_review(&project, &nothing).is_empty());
 }
+
+#[test]
+fn a_review_default_yields_to_a_declared_standard_of_the_same_id() {
+    let mut project = settings(json!([
+        {"id": "kiss-principle", "file": "docs/simple.md"}
+    ]));
+    project["anchors"]["defaults"] = json!(true);
+    let files = [json!("services/orders/total.rs")];
+    let scope = crate::routing::scope(&project, &files).unwrap();
+    let selected = for_review(&project, &scope);
+    assert_eq!(ids(&selected), ["kiss-principle", "testing-pyramid"]);
+    assert_eq!(selected[0]["file"], "docs/simple.md");
+}

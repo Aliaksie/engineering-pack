@@ -125,9 +125,13 @@ pub fn files_at(
             continue;
         };
         let fields: Vec<&str> = meta.split_whitespace().collect();
-        let [_, "blob", object, size] = fields[..] else {
+        // A regular file only: a symbolic link's blob is its target, not a guide.
+        let [mode, "blob", object, size] = fields[..] else {
             continue;
         };
+        if mode != "100644" && mode != "100755" {
+            continue;
+        }
         let fits = size.parse::<usize>().is_ok_and(|size| size <= max_bytes);
         let bytes = if fits {
             let read = process::git_within(
