@@ -1,0 +1,24 @@
+[package]
+name = "craft-artifacts"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "craft-artifacts"
+path = "src/main.rs"
+
+[dependencies]
+craft-engine = { path = "../engine" }
+craft-platform = { path = "../platform" }
+pptx = { package = "craft-pptx", path = "../pptx" }
+csv.workspace = true
+layout-rs.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+zip.workspace = true

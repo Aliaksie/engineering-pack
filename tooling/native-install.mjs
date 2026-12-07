@@ -5,31 +5,50 @@ import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { copy } from './export/export.mjs';
+import { RUNTIMES } from './export/launcher.mjs';
 import { files } from './lib/capabilities.mjs';
 import { nativeTargets, releaseTargets, validateNativeBundles } from './native-release.mjs';
 
-// Build-time assembly only. Each independently cached plugin carries its own runtime,
-// where its `support/craft` launcher selects it: `support/native-bin/<target>/`.
+// Build-time assembly only. Each independently cached plugin carries the executables its
+// launchers select, and no other: `support/<executable>` runs
+// `support/<directory>/<target>/native-bin/<executable>`, with `native-bin` for `craft`.
 export function installNativeArtifacts({ destination, ...options }) {
   const bundles = validateNativeBundles(options);
-  const roots = files(destination).filter(file => file.endsWith(`${path.sep}support${path.sep}craft`))
-    .map(file => path.dirname(file));
-  if (!roots.length) throw new Error('no package launcher found in distribution');
-  const artifacts = bundles.map(({ target, executable, manifest }) => ({ ...nativeTargets.find(entry => entry.target === target),
-    executable: `${target}/${executable}`, sha256: manifest.files.find(entry => entry.path === executable).sha256,
-    binaryVersion: manifest.binaryVersion, sourceDirty: manifest.sourceDirty }));
-  for (const root of roots) {
-    const directory = path.join(root, 'native-bin');
+  const installs = files(destination).flatMap(file => Object.keys(RUNTIMES)
+    .filter(name => file.endsWith(`${path.sep}support${path.sep}${name}`))
+    .map(name => ({ root: path.dirname(file), name })));
+  if (!installs.length) throw new Error('no package launcher found in distribution');
+  for (const { root, name } of installs) {
+    const directory = path.join(root, RUNTIMES[name].directory);
     // Host builds are fresh. Refuse repeated assembly instead of retaining stale targets.
     if (fs.existsSync(directory)) throw new Error(`native artifacts already installed: ${root}`);
   }
-  for (const root of roots) {
-    const directory = path.join(root, 'native-bin');
-    for (const { root: source, target } of bundles) copy(source, path.join(directory, target));
+  for (const { root, name } of installs) {
+    const directory = path.join(root, RUNTIMES[name].directory);
+    const artifacts = bundles.map(({ root: source, target, executables, manifest }) => {
+      const kept = executables[name];
+      const others = Object.values(executables).filter(file => file !== kept);
+      copy(source, path.join(directory, target));
+      for (const file of others) fs.rmSync(path.join(directory, target, file));
+      // The installed runtime list and inventory name only what this package holds.
+      const runtime = path.join(directory, target, 'native-bin/runtime.json');
+      if (fs.existsSync(runtime)) {
+        const listed = JSON.parse(fs.readFileSync(runtime, 'utf8'));
+        listed.artifacts = listed.artifacts.filter(entry => `native-bin/${entry.executable}` === kept);
+        fs.writeFileSync(runtime, `${JSON.stringify(listed, null, 2)}\n`);
+      }
+      const inventory = { ...manifest, files: manifest.files.filter(file => !others.includes(file.path)).map(file =>
+        file.path === 'native-bin/runtime.json' && fs.existsSync(runtime)
+          ? { ...file, bytes: fs.statSync(runtime).size, sha256: createHash('sha256').update(fs.readFileSync(runtime)).digest('hex') } : file) };
+      fs.writeFileSync(path.join(directory, target, 'native-bundle.json'), `${JSON.stringify(inventory, null, 2)}\n`);
+      return { ...nativeTargets.find(entry => entry.target === target), executable: `${target}/${kept}`,
+        sha256: manifest.files.find(entry => entry.path === kept).sha256,
+        binaryVersion: name === 'craft' ? manifest.binaryVersion : options.version, sourceDirty: manifest.sourceDirty };
+    });
     fs.writeFileSync(path.join(directory, 'runtime.json'), `${JSON.stringify({ formatVersion: 1,
       packVersion: options.version, sourceRevision: options.revision, cargoLockSha256: options.lockSha256, artifacts }, null, 2)}\n`);
   }
-  return { roots: roots.length, targets: artifacts.map(entry => entry.target) };
+  return { roots: installs.length, targets: bundles.map(({ target }) => target) };
 }
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {

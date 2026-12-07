@@ -14,8 +14,10 @@ The repository has one declared module map. `architecture.json` is its machine f
 below is the accepted decision. `npm run architecture` (part of `npm run check`) fails when they
 disagree or when the tree breaks a rule.
 
-The runtime is four Rust crates (`engine` ← `platform` ← `application`, with `application`
-also using `engine` and the independent `pptx`). No runtime JavaScript ships: `hosts/` holds the host tables that the build
+The runtime is five Rust crates: `engine` ← `platform` ← `application`, with `application`
+also using `engine`, and `artifacts`, which uses `engine`, `platform` and the independent `pptx`.
+`application` builds the `craft` executable that every package runs; `artifacts` builds the
+`craft-artifacts` executable that only the optional `craft-artifacts` package ships. No runtime JavaScript ships: `hosts/` holds the host tables that the build
 reads and `craft` embeds, and package hook declarations name a native handler in the manifest. Build tooling,
 content, schemas, docs, tests and examples sit around the crates.
 
@@ -26,7 +28,8 @@ content, schemas, docs, tests and examples sit around the crates.
 | `engine/` | rust-crate | — | yes | Pure decisions, contracts, identities and transitions; the routing and anchor catalogs |
 | `platform/` | rust-crate | engine | yes | Filesystem, state, locks, Git, processes, search, SQLite, HTTP, syntax providers |
 | `pptx/` | rust-crate | — | yes | Editable PowerPoint files from a neutral slide model |
-| `application/` | rust-crate | engine, platform, pptx | yes | Use cases, CLI, host-neutral lifecycle handling, `craft` executable |
+| `application/` | rust-crate | engine, platform | yes | Use cases, CLI, host-neutral lifecycle handling, `craft` executable |
+| `artifacts/` | rust-crate | engine, platform, pptx | yes | Engineering artifacts from project specifications, decks and diagrams, `craft-artifacts` executable |
 | `hosts/` | host-adapter | — | no | Host hook mapping, session, feature and planning capability tables read by the build and embedded in `craft` |
 | `packages/` | content | — | yes | Capability guidance and hook declarations |
 | `tooling/` | build-tooling | * | no | Build, export, release, validation, benchmarks, eval drivers |
@@ -55,8 +58,14 @@ Session state and generated presentation output stay ignored.
 `pptx/` (added 2026-12-05) writes PresentationML from a model of slides, text, tables,
 charts, shapes and connectors. It is a crate of its own because it is generic and replaceable:
 it knows nothing of decks, evidence, hosts or policy and depends on no Craft crate, so a
-maintained library can take its place without changing the deck contract. The application
-owns the deck specification, validation, layout choices and output policy.
+maintained library can take its place without changing the deck contract. `artifacts` owns
+the deck specification, validation, layout choices and output policy.
+
+`artifacts/` (added 2026-12-07) holds decks and diagrams and builds their own executable,
+`craft-artifacts`. It is a crate of its own because its dependencies (`zip`,
+`rust_xlsxwriter`, `csv`, `layout-rs`) serve nothing else, and `craft`, which every package
+installs and every hook starts, should not carry them. It reuses `platform` for bounded reads and
+staged publishing and `engine` for digests; only the code it calls is linked.
 [ADR 0003](0003-presentation-rendering.md) records why it exists and what it delegates.
 
 `engine/anchors/` (added 2026-11-06) holds the anchor data `craft` embeds: `catalog.json`,
@@ -124,6 +133,19 @@ Steps: amend this ADR's table and rationale, add the `architecture.json` entry, 
 fixture if the change introduces a rule, and pass `npm run architecture`. Removing a module is
 the same change in reverse.
 
+## Executables
+
+Packages share one executable, `craft`, built by `application`. A package ships an executable
+of its own only when both hold:
+
+1. Its native code needs heavy dependencies that no other package uses.
+2. It plays no part in hooks, sessions or the shared `.craft` state, so a second executable
+   cannot disagree with `craft` about state formats after an upgrade.
+
+Its crate then owns the executable, and the package carries only that executable and its
+launcher. Today only `craft-artifacts` meets both. There is no required core package: each
+package installs alone and carries the executables it runs.
+
 ## Consequences
 
 Structure changes become explicit, reviewed edits to two files instead of side effects. Shipped
@@ -131,4 +153,4 @@ modules carry no JavaScript, and host adapters stay within a per-file line limit
 tables cannot grow into runtime logic. A new shipped file type needs a manifest update, which is
 intended friction.
 
-The presentations skill ships CSV example data alongside its deck specification so users can build and inspect the chart locally.
+The deck skill ships CSV example data alongside its deck specification so users can build and inspect the chart locally.

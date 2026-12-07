@@ -12,6 +12,7 @@ import { saveCheckpoint, readCheckpoint, recoverCheckpoint } from './checkpoint-
 import { run } from './craft.mjs';
 import { craft, prepareSnapshot, checkReview, planPublication } from './review-tools.mjs';
 import { loadCapabilities } from '../tooling/lib/capabilities.mjs';
+import { artifactsBinary } from '../tooling/lib/native-binary.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const project = readProject(path.join(root, 'examples/project'));
@@ -290,10 +291,17 @@ test('review snapshots pin actual Git revisions without running project code', (
 test('every native package tool names a command of the bundled runtime', () => {
   const tools = loadCapabilities(root).flatMap(({ manifest }) => manifest.tools.filter(tool => tool.runtime === 'native'));
   assert.ok(tools.length);
-  for (const tool of tools) {
+  for (const tool of tools.filter(tool => (tool.executable ?? 'craft') === 'craft')) {
     const help = craft([tool.command, '--help']);
     assert.equal(help.status, 0, `${tool.name}: ${help.stderr}`);
     assert.match(JSON.parse(help.stdout).usage, new RegExp(`^${tool.command} `));
+  }
+  // A tool of another executable is a command of that executable, not of `craft`.
+  for (const tool of tools.filter(tool => tool.executable === 'craft-artifacts')) {
+    const help = spawnSync(artifactsBinary(), [tool.command, '--help'], { encoding: 'utf8' });
+    assert.equal(help.status, 0, `${tool.name}: ${help.stderr}`);
+    assert.match(help.stdout, new RegExp(`craft-artifacts ${tool.command} `));
+    assert.ok(!JSON.parse(craft(['--help']).stdout).commands.includes(tool.command), `${tool.name} is also a craft command`);
   }
 });
 

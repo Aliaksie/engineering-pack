@@ -14,7 +14,7 @@ import { bencherMetrics, testbed } from './bencher-metrics.mjs';
 import { consumer, directoryBytes, git, gitBash, measurer, quote, run, slash, version, windows } from './fixture.mjs';
 import { LANGUAGES, PROBE, languageFixture } from './languages.mjs';
 import { peakMemory } from './peak-memory.mjs';
-import { sizeFailure } from './size-budget.mjs';
+import { ARTIFACTS_BUDGET, sizeFailure, TOLERANCE } from './size-budget.mjs';
 
 const usage = 'usage: suite.mjs --export CLAUDE_EXPORT --fixture SOURCE_CHECKOUT --output NEW_DIRECTORY [--runs 30] [--cold-runs 10] [--hyperfine PATH] [--bash PATH] [--check-only]';
 const options = { runs: '30', 'cold-runs': '10', hyperfine: 'hyperfine' };
@@ -140,6 +140,11 @@ const save = () => fs.writeFileSync(path.join(output, 'results.json'), JSON.stri
 // Pull requests check the executable against its size budget; after merge Bencher tracks the size.
 const oversized = checkOnly ? sizeFailure(targets[0], results.runtime.nativeBytes) : null;
 if (oversized) results.failures.push(oversized);
+// `craft-artifacts` ships only in its own package, with its own line.
+const artifacts = path.resolve(options.export, 'plugins/craft-artifacts/support/artifacts-bin', targets[0], 'native-bin', windows ? 'craft-artifacts.exe' : 'craft-artifacts');
+results.runtime.artifactsBytes = fs.existsSync(artifacts) ? fs.statSync(artifacts).size : null;
+const artifactsOversized = checkOnly ? sizeFailure(targets[0], results.runtime.artifactsBytes, ARTIFACTS_BUDGET, TOLERANCE, 'install/artifacts-binary') : null;
+if (artifactsOversized) results.failures.push(artifactsOversized);
 
 
 const measure = checkOnly ? () => {} : measurer({ hyperfine: options.hyperfine, output, results, save });

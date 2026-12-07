@@ -19,11 +19,14 @@ function fixture(t) {
   for (const { target, platform } of nativeTargets) {
     const root = path.join(options.input, target);
     fs.mkdirSync(path.join(root, 'native-bin'), { recursive: true });
-    const names = ['craft'].map(name => `native-bin/${name}${platform === 'win32' ? '.exe' : ''}`);
-    for (const name of names) fs.writeFileSync(path.join(root, name), target);
+    const names = ['craft', 'craft-artifacts'].map(name => `native-bin/${name}${platform === 'win32' ? '.exe' : ''}`);
+    for (const name of names) fs.writeFileSync(path.join(root, name), name.includes('artifacts') ? `artifacts ${target}` : target);
     fs.writeFileSync(path.join(root, 'native-bundle.json'), JSON.stringify({ formatVersion: 1, packVersion: options.version, protocolVersion: 1, profile: 'release',
       target, sourceRevision: options.revision, sourceDirty: false, cargoLockSha256: options.lockSha256,
-      files: names.map(name => ({ path: name, bytes: Buffer.byteLength(target), sha256: hash(target) })) }));
+      files: names.map(name => {
+        const text = name.includes('artifacts') ? `artifacts ${target}` : target;
+        return { path: name, bytes: Buffer.byteLength(text), sha256: hash(text) };
+      }) }));
   }
   // A package is found by its launcher; the export root has none.
   fs.mkdirSync(path.join(options.destination, 'packages/example/support'), { recursive: true });
@@ -42,6 +45,28 @@ test('each package launcher gets every prebuilt target where it selects them', t
   assert.deepEqual(index.artifacts.map(entry => entry.target), nativeTargets.map(entry => entry.target));
   assert.equal(fs.existsSync(path.join(options.destination, 'native-bin')), false);
   assert.throws(() => installNativeArtifacts(options), /already installed/);
+});
+test('a package gets only the executables its launchers run', t => {
+  const options = fixture(t);
+  fs.mkdirSync(path.join(options.destination, 'packages/artifacts/support'), { recursive: true });
+  fs.writeFileSync(path.join(options.destination, 'packages/artifacts/support/craft-artifacts'), '#!/bin/sh\n');
+  assert.equal(installNativeArtifacts(options).roots, 2);
+  const craft = path.join(options.destination, 'packages/example/support');
+  const artifacts = path.join(options.destination, 'packages/artifacts/support');
+  assert.equal(fs.existsSync(path.join(artifacts, 'native-bin')), false);
+  for (const { target, platform } of nativeTargets) {
+    const suffix = platform === 'win32' ? '.exe' : '';
+    assert.equal(fs.existsSync(path.join(craft, 'native-bin', target, `native-bin/craft-artifacts${suffix}`)), false);
+    assert.equal(fs.existsSync(path.join(artifacts, 'artifacts-bin', target, `native-bin/craft${suffix}`)), false);
+    assert.equal(fs.readFileSync(path.join(artifacts, 'artifacts-bin', target, `native-bin/craft-artifacts${suffix}`), 'utf8'), `artifacts ${target}`);
+    // The installed inventory lists only the files the package holds.
+    const inventory = JSON.parse(fs.readFileSync(path.join(artifacts, 'artifacts-bin', target, 'native-bundle.json'), 'utf8'));
+    assert.deepEqual(inventory.files.map(file => file.path), [`native-bin/craft-artifacts${suffix}`]);
+  }
+  const index = JSON.parse(fs.readFileSync(path.join(artifacts, 'artifacts-bin/runtime.json'), 'utf8'));
+  assert.deepEqual(index.artifacts.map(entry => entry.executable),
+    nativeTargets.map(({ target, platform }) => `${target}/native-bin/craft-artifacts${platform === 'win32' ? '.exe' : ''}`));
+  assert.ok(index.artifacts.every(entry => entry.binaryVersion === options.version));
 });
 test('incomplete target collection leaves host exports untouched', t => {
   const options = fixture(t);

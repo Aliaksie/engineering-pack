@@ -2,7 +2,7 @@ import { readdirSync } from 'node:fs';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
-import { nativeBinary } from './lib/native-binary.mjs';
+import { artifactsBinary, nativeBinary } from './lib/native-binary.mjs';
 
 const repository = fileURLToPath(new URL('../', import.meta.url));
 const suite = fileURLToPath(new URL('../tests/', import.meta.url));
@@ -12,7 +12,7 @@ const selected = readdirSync(suite, { withFileTypes: true })
 if (!selected.length) throw new Error('The test directory contains no runnable suites');
 // Fixtures are removed right after their sessions; no background indexing may outlive them.
 const env = { ...process.env, CRAFT_EVIDENCE_WARM: '0' };
-try { env.CRAFT_NATIVE_BINARY = nativeBinary(env); }
+try { env.CRAFT_NATIVE_BINARY = nativeBinary(env); env.CRAFT_ARTIFACTS_BINARY = artifactsBinary(env); }
 catch (error) { process.stderr.write(`${error.message}\n`); process.exit(1); }
 const runner = spawn(process.execPath, ['--test', ...process.argv.slice(2), ...selected], {
   cwd: repository, stdio: 'inherit', shell: false, env

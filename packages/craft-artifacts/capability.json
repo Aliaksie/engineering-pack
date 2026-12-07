@@ -18,6 +18,7 @@
       "name": "build-deck",
       "command": "deck",
       "runtime": "native",
+      "executable": "craft-artifacts",
       "network": "none"
     }
   ],

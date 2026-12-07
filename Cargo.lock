@@ -116,6 +116,15 @@ version = "0.0.10"
 dependencies = [
  "craft-engine",
  "craft-platform",
+ "serde_json",
+]
+
+[[package]]
+name = "craft-artifacts"
+version = "0.0.10"
+dependencies = [
+ "craft-engine",
+ "craft-platform",
  "craft-pptx",
  "csv",
  "layout-rs",

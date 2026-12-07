@@ -3,7 +3,9 @@
 ## Unreleased
 
 - The optional `craft-artifacts` package builds editable PowerPoint presentations from
-  project-owned JSON and CSV files in `.craft/decks/` with `craft deck build <name>`. Charts
+  project-owned JSON and CSV files in `.craft/decks/` with `craft-artifacts deck build <name>`,
+  run through the package's `support/craft-artifacts` launcher. The package ships its own
+  `craft-artifacts` executable instead of `craft`, so other packages carry none of its code. Charts
   embed their data for Edit Data, tables have editable cells, and flow, timeline and sequence
   diagrams become shapes with attached connectors. A rebuild names the slides whose data
   changed and the slides that depend on them, and warns about text that likely overflows. A

@@ -5,7 +5,7 @@ import { planningSupport } from '../../../hosts/capabilities.mjs';
 // Guidance-only extension: lifecycle enforcement remains an explicit overlay choice.
 export function emit(item, packages, output, adapterRoot) {
   const result = emitBundle(item, packages, output, adapterRoot, 'agents', 'skills');
-  return { ...result, adapter: 'gemini-extension', sessionAdvice: sessionAdvice('gemini-extension', item.manifest.name),
+  return { ...result, adapter: 'gemini-extension', sessionAdvice: sessionAdvice('gemini-extension', item.manifest),
     planningSupport: planningSupport('gemini-extension') };
 }
 export function finish(packages, output) {

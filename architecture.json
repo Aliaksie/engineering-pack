@@ -35,6 +35,15 @@
       "crate": "craft-application",
       "responsibility": "Complete use cases, CLI parsing and rendering, host-neutral lifecycle handling and the craft executable.",
       "allow": ["Cargo.toml", "src/**/*.rs", "tests/**/*.rs", "text/**/*.txt", "text/help.json"],
+      "dependsOn": ["engine", "platform"],
+      "externalDependencies": ["serde_json"],
+      "shipped": true
+    },
+    "artifacts": {
+      "kind": "rust-crate",
+      "crate": "craft-artifacts",
+      "responsibility": "Engineering artifacts built from project specifications, decks and diagrams, and the craft-artifacts executable.",
+      "allow": ["Cargo.toml", "src/**/*.rs", "tests/**/*.rs"],
       "dependsOn": ["engine", "platform", "pptx"],
       "externalDependencies": ["csv", "layout-rs", "serde_json", "zip"],
       "shipped": true

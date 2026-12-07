@@ -1,5 +1,5 @@
 [workspace]
-members = ["engine", "platform", "pptx", "application"]
+members = ["engine", "platform", "pptx", "application", "artifacts"]
 resolver = "3"
 
 [workspace.package]
@@ -43,7 +43,7 @@ unsafe_code = "forbid"
 [profile.dev]
 debug = "line-tables-only"
 
-# One executable ships in every package for every target: size over build time. Nothing
+# Executables ship in packages for every target: size over build time. Nothing
 # catches an unwinding panic, and a hook command treats any crash exit as a crash.
 [profile.release]
 codegen-units = 1

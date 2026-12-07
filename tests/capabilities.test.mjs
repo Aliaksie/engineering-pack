@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { ADAPTERS, build, checkBuild } from '../tooling/build.mjs';
-import { files, frontmatter, json, loadCapabilities, validateCapability } from '../tooling/lib/capabilities.mjs';
+import { files, frontmatter, json, loadCapabilities, packageExecutables, validateCapability } from '../tooling/lib/capabilities.mjs';
 import { evaluateReport } from '../tooling/eval-report.mjs';
 import { copy, PERMISSION } from '../tooling/export/export.mjs';
 import { HOSTS } from '../hosts/registry.mjs';
@@ -108,6 +108,15 @@ test('all adapters preserve resources, separate names, and report actual feature
       const directory = path.join(exportRoot, target === 'claude' ? 'plugins' : 'packages', manifest.name);
       assert.equal(fs.readFileSync(path.join(directory, 'LICENSE'), 'utf8'), license);
       assert.equal(entry.evals, 'included-not-executed');
+      assert.equal(entry.runtime, `support/${packageExecutables(manifest)[0]}`);
+      assert.ok(fs.existsSync(path.join(directory, entry.runtime)), `${target}: ${manifest.name} lacks ${entry.runtime}`);
+      // A package without `craft` has no hooks, status line or session, so no setup to explain.
+      if (!packageExecutables(manifest).includes('craft')) {
+        assert.equal(entry.sessionAdvice, null);
+        assert.equal(fs.existsSync(path.join(directory, 'SETUP.json')), false);
+        assert.equal(fs.existsSync(path.join(directory, 'support/craft')), false);
+        continue;
+      }
       const setup = json(path.join(directory, 'SETUP.json'));
       assert.equal(setup.adapter, target);
       assert.deepEqual(setup.featureSupport, featureSupport(target));

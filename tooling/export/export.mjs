@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { files, frontmatter, stringify } from '../lib/capabilities.mjs';
+import { files, frontmatter, packageExecutables, stringify } from '../lib/capabilities.mjs';
 import { HOSTS, hookMapping } from '../../hosts/registry.mjs';
 import { emitLaunchers, hookArguments, powershellHook, shellHook } from './launcher.mjs';
 import { setupControls } from '../../hosts/onboarding.mjs';
@@ -144,11 +144,13 @@ export function mcpServers(manifest, platform) {
   ]));
 }
 
-// The explicit status read an installed package offers on this host.
-export const sessionAdvice = (host, name) => ({ entry: 'support/craft', args: ['statusline', host, '--package', name], ...SESSION[host],
-  setup: { entry: 'support/craft', args: ['host-setup', '--host', host, '--package', name],
-    apply: host === 'claude' ? 'explicit-display-only' : 'manual-native-controls', permissionSuggestions: 'explicit-only; never applied' },
-  activation: 'explicit-only; no statusline settings or hooks changed' });
+// The explicit status read an installed package offers on this host; none for a package
+// that bundles no `craft`, since it has no session role.
+export const sessionAdvice = (host, manifest) => !packageExecutables(manifest).includes('craft') ? null
+  : ({ entry: 'support/craft', args: ['statusline', host, '--package', manifest.name], ...SESSION[host],
+    setup: { entry: 'support/craft', args: ['host-setup', '--host', host, '--package', manifest.name],
+      apply: host === 'claude' ? 'explicit-display-only' : 'manual-native-controls', permissionSuggestions: 'explicit-only; never applied' },
+    activation: 'explicit-only; no statusline settings or hooks changed' });
 
 // What a host's hook table leaves out, read from the table so the report changes with it. Which
 // host builds ran each Craft release is recorded under Verified hosts in docs/INSTALL.md.
@@ -173,11 +175,11 @@ export function report(manifest, platform, skills, hookStatus, mcpStatus) {
     standards: 'included-on-demand', evals: 'included-not-executed', tools: 'included-not-executed',
     hooks: hookStatus, mcp: mcpStatus,
     hookMappings: manifest.hooks.map((definition) => ({ id: definition.name, normalizedEvent: definition.event, ...(hookMapping(platform, definition) ?? { supported: false }) })),
-    runtime: 'support/craft',
+    runtime: `support/${packageExecutables(manifest)[0]}`,
     executionControls: setupControls(platform).execution,
     featureSupport: featureSupport(platform),
     planningSupport: planningSupport(platform),
-    sessionAdvice: sessionAdvice(platform, manifest.name),
+    sessionAdvice: sessionAdvice(platform, manifest),
     limitations: [...hookLimits(platform),
       ...(platform === 'agents' ? ['MCP declarations require host-specific registration.'] : []),
       ...(platform === 'codex' ? ['Hooks run only after the user approves them in Codex.'] : [])]

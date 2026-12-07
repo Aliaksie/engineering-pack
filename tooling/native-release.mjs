@@ -7,6 +7,8 @@ import { fileURLToPath } from 'node:url';
 
 export const nativeTargets = JSON.parse(fs.readFileSync(new URL('./native/targets.json', import.meta.url), 'utf8'));
 export const releaseTargets = nativeTargets.map(entry => entry.target);
+// Every target bundle carries each executable a package can bundle.
+const EXECUTABLES = ['craft', 'craft-artifacts'];
 const hash = file => createHash('sha256').update(fs.readFileSync(file)).digest('hex');
 function files(root, relative = '') {
   return fs.readdirSync(path.join(root, relative), { withFileTypes: true }).flatMap(entry => {
@@ -38,9 +40,11 @@ export function validateNativeBundles({ input, revision, version, lockSha256, ta
       const location = path.join(root, file.path);
       if (fs.statSync(location).size !== file.bytes || hash(location) !== file.sha256) throw new Error(`native checksum mismatch: ${target}/${file.path}`);
     }
-    const primary = `native-bin/craft${target.includes('windows') ? '.exe' : ''}`;
-    if (!listed.has(primary) || actual.length !== listed.size + 1) throw new Error(`incomplete native inventory: ${target}`);
-    return { root, target, executable: primary, manifest };
+    const named = name => `native-bin/${name}${target.includes('windows') ? '.exe' : ''}`;
+    const primary = named('craft');
+    const executables = Object.fromEntries(EXECUTABLES.map(name => [name, named(name)]));
+    if (Object.values(executables).some(file => !listed.has(file)) || actual.length !== listed.size + 1) throw new Error(`incomplete native inventory: ${target}`);
+    return { root, target, executable: primary, executables, manifest };
   });
 }
 export function assembleNativeRelease(options) {
@@ -55,7 +59,7 @@ export function assembleNativeRelease(options) {
     }
   }
   fs.mkdirSync(output, { recursive: true });
-  const assets = bundles.map(({ root, target, executable, manifest }) => {
+  const assets = bundles.map(({ root, target, executable, executables, manifest }) => {
     const name = `engineering-pack-${version}-native-${target}.tar.gz`;
     const destination = path.join(output, name);
     // Let Node open native paths; tar receives no drive prefixes or Windows separators.
@@ -66,8 +70,10 @@ export function assembleNativeRelease(options) {
       fs.closeSync(archive);
     }
     const binary = manifest.files.find(file => file.path === executable);
+    const artifacts = manifest.files.find(file => file.path === executables['craft-artifacts']);
     return { target, archive: name, sha256: hash(destination), binaryVersion: manifest.binaryVersion,
-      binarySha256: binary.sha256, executableBytes: binary.bytes, staticLibraries: manifest.staticLibraries };
+      binarySha256: binary.sha256, executableBytes: binary.bytes, staticLibraries: manifest.staticLibraries,
+      artifacts: { sha256: artifacts.sha256, executableBytes: artifacts.bytes } };
   });
   const index = { formatVersion: 1, version, sourceRevision: revision, cargoLockSha256: lockSha256, assets };
   fs.writeFileSync(path.join(output, 'native-release.json'), `${JSON.stringify(index, null, 2)}\n`);

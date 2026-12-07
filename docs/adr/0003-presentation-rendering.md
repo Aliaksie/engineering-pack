@@ -1,10 +1,10 @@
 # ADR 0003: Engineering artifacts keep their source contracts and delegate file formats
 
-Status: Accepted — 2026-12-05
+Status: Accepted — 2026-12-05; executable amended 2026-12-07
 
 ## Context
 
-`craft deck build` turns a deck specification, CSV data and evidence references into an
+`craft-artifacts deck build` turns a deck specification, CSV data and evidence references into an
 editable PowerPoint file and a browser preview. Its first version wrote every format itself:
 ZIP archives with their CRC32, a CSV parser, the embedded chart workbook and PresentationML,
 all inside the shared `platform` crate that every package's hooks run. Craft's value is the
@@ -41,14 +41,14 @@ descriptions:
 | CSV parsing | INTEGRATE `csv` | dependency |
 | Graph layout for flow diagrams | INTEGRATE `layout-rs` | dependency |
 | PresentationML: slides, text, tables, charts, shapes, connectors, notes, theme | EXTRACT to the `pptx` crate | Craft, replaceable |
-| Diagram specification, validation and layout into a format-neutral scene | RETAIN in `application`, module `diagram` | Craft |
-| Stable-id field rules and text width estimates shared by specifications | RETAIN in `application`, modules `spec_fields` and `text_metrics` | Craft |
-| Deck specification, path policy, data digests, dependent slides, publish and recovery, slide composition, drawing a diagram scene as slide shapes, fit warnings, preview | RETAIN in `application`, module `deck` | Craft |
+| Diagram specification, validation and layout into a format-neutral scene | RETAIN in `artifacts`, module `diagram` | Craft |
+| Stable-id field rules and text width estimates shared by specifications | RETAIN in `artifacts`, modules `spec_fields` and `text_metrics` | Craft |
+| Deck specification, path policy, data digests, dependent slides, publish and recovery, slide composition, drawing a diagram scene as slide shapes, fit warnings, preview | RETAIN in `artifacts`, module `deck` | Craft |
 | Hand-written ZIP, CRC32, CSV and workbook code; deck code in `platform` | REMOVE | — |
 | Upstream fix for `ppt-rs` chart workbooks | DEFER: useful upstream, but the crate stays unsuitable for its footprint | — |
 | Draw.io, SVG and Mermaid outputs for diagrams, evidence-backed documents | DEFER to their own changes, each a new consumer of the diagram scene or deck sources | — |
 | Format-neutral chart, table and theme models | DEFER until a second output draws charts, tables or themes | — |
-| `.potx` template import, raster images, a package-owned executable | DEFER until a request needs them | — |
+| `.potx` template import, raster images | DEFER until a request needs them | — |
 
 `pptx` takes a neutral model and returns bytes. It depends on no Craft crate and knows nothing
 of decks, evidence, hosts or policy, so a maintained library can replace it behind the same
@@ -61,8 +61,8 @@ publishing needs proof of use beyond Craft.
 
 | Module | Owns | Must not know |
 |---|---|---|
-| `application::diagram` | The diagram specification (`formatVersion` 1: flow, timeline, sequence), its validation and limits, and its layout into a scene: named nodes, markers, lines and labels in points, with text tones instead of colours | Decks, slides, themes, any file format |
-| `application::deck` | The deck specification and its evidence, slide composition, drawing a scene as PowerPoint shapes and attached connectors, theme colours for tones, overflow warnings for PowerPoint's text insets, the browser preview, change reports and publishing | How a diagram is laid out |
+| `artifacts::diagram` | The diagram specification (`formatVersion` 1: flow, timeline, sequence), its validation and limits, and its layout into a scene: named nodes, markers, lines and labels in points, with text tones instead of colours | Decks, slides, themes, any file format |
+| `artifacts::deck` | The deck specification and its evidence, slide composition, drawing a scene as PowerPoint shapes and attached connectors, theme colours for tones, overflow warnings for PowerPoint's text insets, the browser preview, change reports and publishing | How a diagram is laid out |
 | `pptx` | Writing PresentationML from a neutral slide model | Decks, evidence, hosts, policy |
 
 A diagram specification stands alone: it parses and lays out from its own `.json` file
@@ -92,13 +92,17 @@ supported subset of the specification; it does not add a second layout.
 Not goals: a generic rendering framework or plugin system, carrying edits made in an output
 back into the source, raster rendering, network access, and publishing `pptx` as a library.
 
-The artifact code ships in the shared `craft` executable. On aarch64 macOS the release
-executable grows from 28.90 MB to 30.24 MB (4.6%); `rust_xlsxwriter` accounts for 0.76 MB of
-that. Median startup for a native request stays at 6.1–6.2 ms, and no hook path runs the
-deck code. A separate executable for the artifacts package would add a release artifact
-per target, its own notices and provenance and launcher selection. That cost is not justified
-until rendering needs heavy dependencies such as a rasterizer, or the shared executable's size
-becomes a constraint.
+### Executable
+
+The artifact code first shipped in the shared `craft` executable, which grew by 4.6% on
+aarch64 macOS. Every package installs `craft` and every hook starts it, so every user paid for
+dependencies only decks use, and more artifact kinds would add more. The `artifacts` crate
+now builds its own executable, `craft-artifacts`, and only the `craft-artifacts` package ships
+it; `craft` has no deck command and none of these dependencies. That costs a second release
+artifact per target with its own size budget, dependency notices and launcher. The package has
+no hooks, so the executable needs no session, status line or host setup.
+[ADR 0002](0002-module-map-and-boundaries.md#executables) states when a package gets an
+executable of its own.
 
 ## Consequences
 
