@@ -230,6 +230,50 @@ fn compound_wrapped_and_nested_commands_are_read() {
 }
 
 #[test]
+fn commands_inside_compound_commands_are_read() {
+    for (command, expected) in [
+        ("if true; then rm -rf ~/x; fi", "delete-outside-project"),
+        ("if git push --force; then :; fi", "force-push"),
+        (
+            "if false; then :; elif true; then git reset --hard; fi",
+            "discard-changes",
+        ),
+        (
+            "if false; then :; else git clean -fd; fi",
+            "discard-changes",
+        ),
+        ("while true; do git push -f; break; done", "force-push"),
+        (
+            "until false; do rm -rf /var/x; done",
+            "delete-outside-project",
+        ),
+        (
+            "for f in a b; do git push --force origin main; done",
+            "force-push",
+        ),
+        ("{ rm -rf ~; }", "delete-outside-project"),
+        ("(rm -rf ~)", "delete-outside-project"),
+        ("(cd /tmp && git reset --hard)", "discard-changes"),
+        ("! git push --force", "force-push"),
+        ("case x in x) git push -f;; esac", "force-push"),
+        ("if \\rm -rf ~/x; then :; fi", "delete-outside-project"),
+        (
+            "if cat .env >/dev/null 2>&1; then printf ok; fi",
+            "read-secret-file",
+        ),
+    ] {
+        assert_eq!(refused(command).as_deref(), Some(expected), "{command}");
+    }
+    for command in [
+        "if true; then echo 'rm -rf ~'; fi",
+        "(echo 'git push --force')",
+        "git commit -m 'fix(review): read (nested) words'",
+    ] {
+        assert_eq!(refused(command), None, "{command}");
+    }
+}
+
+#[test]
 fn a_disabled_rule_no_longer_refuses() {
     let settings = json!({"safety": {"enabled": true, "disables": ["discard-changes"]}});
     assert_eq!(rule(&settings, ROOT, "git reset --hard"), None);
