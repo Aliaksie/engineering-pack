@@ -895,9 +895,161 @@ fn configuration(facts: &Value, hosts: &[Value], report: &mut Report) -> Vec<Val
             }
         }
     }
+    checks.extend(hook_failure(facts, hosts, report));
     checks.extend(secret_files(facts, hosts, report));
     checks.extend(command_rules(facts, hosts));
     checks
+}
+
+/// With the safety policy on, per installed host that enforces it: whether its safety hook fails open or
+/// closed, against `safety.hookFailure`, and how the host can switch hooks off and how to
+/// tell. A switch found on is a problem: Craft's hooks, the safety policy among them, do not run.
+fn hook_failure(facts: &Value, hosts: &[Value], report: &mut Report) -> Vec<Value> {
+    // A fail-closed hook whose install is gone stops every tool call, whatever else holds:
+    // the host need not look installed any more, nor the policy be on.
+    let mut checks = Vec::new();
+    let mut stopped = Vec::new();
+    for (name, rows) in facts["failClosed"].as_object().into_iter().flatten() {
+        let gone = rows
+            .as_array()
+            .into_iter()
+            .flatten()
+            .find(|row| row["present"] != true && (name != "cursor" || row["marked"] == true));
+        if let Some(gone) = gone {
+            let file = gone["file"].as_str().unwrap_or("its settings");
+            report.next.push(format!(
+                "Run `craft doctor --fail-closed` from a terminal to point the fail-closed hook at the current install, or remove it from {file}"
+            ));
+            checks.push(check(
+                &format!("hook-failure-{name}"),
+                "problem",
+                format!("the fail-closed safety hook in {file} runs an install that is gone, so {name} stops every tool call"),
+            ));
+            stopped.push(name.as_str());
+        }
+    }
+    if facts["configuration"]["safety"] != true {
+        return checks;
+    }
+    let requested = facts["configuration"]["failClosed"] == true;
+    for host in hosts {
+        let name = host["host"].as_str().unwrap_or_default();
+        if stopped.contains(&name) {
+            continue;
+        }
+        if matches!(
+            host["status"].as_str(),
+            Some("not-installed" | "install-not-visible" | "off")
+        ) {
+            continue;
+        }
+        let table = &crate::skills::hosts()[name];
+        if table["events"]["before-tool"]["deny"] != true {
+            continue;
+        }
+        if let Some(layer) = switched_off(facts, name) {
+            checks.push(check(
+                &format!("hooks-off-{name}"),
+                "problem",
+                format!("disableAllHooks is set in {layer}: {name} runs no hook, so Craft's safety policy and routing are off"),
+            ));
+            report.next.push(format!(
+                "Remove disableAllHooks from {layer} for Craft's hooks to run"
+            ));
+        } else if let Some(off) = table["hooksOff"].as_object() {
+            checks.push(check(
+                &format!("hooks-off-{name}"),
+                "ok",
+                format!(
+                    "how {name} can switch hooks off: {} To tell: {}",
+                    off.get("how")
+                        .and_then(Value::as_str)
+                        .unwrap_or("not recorded."),
+                    off.get("tell")
+                        .and_then(Value::as_str)
+                        .unwrap_or("not recorded."),
+                ),
+            ));
+        }
+        checks.push(failure_mode(facts, name, table, requested, report));
+    }
+    checks
+}
+
+/// The settings file that switches every hook of `host` off, if one does.
+fn switched_off(facts: &Value, host: &str) -> Option<String> {
+    let layers: Vec<&Value> = match host {
+        "claude" => facts["claude"]["settings"].as_array()?.iter().collect(),
+        _ => facts["overlays"]
+            .as_array()?
+            .iter()
+            .filter(|overlay| overlay["host"] == host)
+            .collect(),
+    };
+    layers
+        .into_iter()
+        .find(|layer| layer["disableAllHooks"] == true)
+        .and_then(|layer| layer["path"].as_str().map(str::to_owned))
+}
+
+fn failure_mode(
+    facts: &Value,
+    host: &str,
+    table: &Value,
+    requested: bool,
+    report: &mut Report,
+) -> Value {
+    let name = format!("hook-failure-{host}");
+    // Cursor's own entries count once the launcher is told to fail as well; one whose install
+    // is gone was reported before.
+    let closed: Vec<&Value> = facts["failClosed"][host]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|row| host != "cursor" || row["marked"] == true)
+        .collect();
+    if let Some(row) = closed.first() {
+        return check(
+            &name,
+            "ok",
+            format!(
+                "closed: a safety hook that fails or times out stops the tool call (set in {})",
+                row["file"].as_str().unwrap_or("?")
+            ),
+        );
+    }
+    let switch = table["failure"]["closed"].as_object();
+    let open = match table["failure"]["default"].as_str() {
+        Some("open") => {
+            "open: a safety hook that fails or times out lets the tool call run".to_owned()
+        }
+        Some("mixed") => format!(
+            "{} {}",
+            "mixed:",
+            table["failure"]["detail"].as_str().unwrap_or("")
+        ),
+        _ => "not recorded: how the host treats a failed safety hook is unknown".to_owned(),
+    };
+    match (requested, switch) {
+        (true, Some(_)) => {
+            report.next.push(if host == "codex" {
+                "Add the hook `craft doctor --fail-closed` prints to a Codex hook file, then approve it with /hooks".into()
+            } else {
+                "Run `craft doctor --fail-closed` so a failed safety hook stops the tool call, as safety.hookFailure asks".into()
+            });
+            check(
+                &name,
+                "problem",
+                format!("safety.hookFailure is closed, but {open}"),
+            )
+        }
+        (true, None) => check(
+            &name,
+            "off",
+            format!("safety.hookFailure is closed, but {host} has no switch for it; {open}"),
+        ),
+        (false, _) => check(&name, "ok", open),
+    }
 }
 
 /// How many host rules one check lists before counting the rest.

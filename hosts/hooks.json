@@ -12,6 +12,21 @@
     },
     "contextBytes": 9000,
     "projectDirectory": "CLAUDE_PROJECT_DIR",
+    "failure": {
+      "default": "open",
+      "closed": {
+        "key": "onFailure",
+        "value": "block",
+        "since": "2.1.295"
+      },
+      "evidence": "documented",
+      "source": "https://code.claude.com/docs/en/hooks"
+    },
+    "hooksOff": {
+      "how": "disableAllHooks: true in user, project or local settings turns off every hook but managed ones; managed allowManagedHooksOnly turns off plugin and project hooks.",
+      "tell": "craft doctor reads disableAllHooks in the project's .claude settings; /hooks lists the hooks Claude Code loaded.",
+      "evidence": "documented"
+    },
     "events": {
       "before-tool": {
         "name": "PreToolUse",
@@ -82,6 +97,21 @@
       "evidence": "observed"
     },
     "contextBytes": 9000,
+    "failure": {
+      "default": "open",
+      "closed": {
+        "key": "onFailure",
+        "value": "block",
+        "since": "0.173.0"
+      },
+      "evidence": "release-notes",
+      "source": "https://github.com/openai/codex/releases"
+    },
+    "hooksOff": {
+      "how": "[features] hooks = false in config.toml or requirements.toml; hooks that are not reviewed and trusted, and hooks of an untrusted project, do not run; /hooks turns off single hooks; requirements.toml allow_managed_hooks_only skips plugin and project hooks.",
+      "tell": "/hooks shows each hook and whether it is trusted; craft doctor compares each approval with the installed plugin.",
+      "evidence": "documented"
+    },
     "events": {
       "before-tool": {
         "name": "PreToolUse",
@@ -149,6 +179,20 @@
     },
     "config": ".cursor/hooks.json",
     "contextBytes": 9000,
+    "failure": {
+      "default": "open",
+      "closed": {
+        "key": "failClosed",
+        "value": true
+      },
+      "evidence": "documented",
+      "source": "https://cursor.com/docs/agent/hooks"
+    },
+    "hooksOff": {
+      "how": "Removing Craft's entries from .cursor/hooks.json; no other switch is recorded.",
+      "tell": "craft doctor reads Craft's entries in .cursor/hooks.json.",
+      "evidence": "unverified"
+    },
     "events": {
       "before-tool": {
         "name": "preToolUse",
@@ -207,6 +251,18 @@
     },
     "config": ".github/hooks/craft-capabilities.json",
     "contextBytes": 9000,
+    "failure": {
+      "default": "mixed",
+      "detail": "a crash or non-zero exit refuses the tool call; a timeout lets it run.",
+      "closed": null,
+      "evidence": "documented",
+      "source": "https://docs.github.com/en/copilot/reference/hooks-reference"
+    },
+    "hooksOff": {
+      "how": "disableAllHooks: true in a hook file skips that file's hooks, and in the repository's Copilot settings every hook; managed allowManagedHooksOnly skips repository hooks; repository hooks wait for workspace trust.",
+      "tell": "craft doctor reads disableAllHooks in Craft's hook file.",
+      "evidence": "documented"
+    },
     "events": {
       "before-tool": {
         "name": "preToolUse",
@@ -269,6 +325,17 @@
     },
     "config": ".gemini/settings.json",
     "contextBytes": 9000,
+    "failure": {
+      "default": "open",
+      "closed": null,
+      "evidence": "documented",
+      "source": "https://geminicli.com/docs/hooks/reference"
+    },
+    "hooksOff": {
+      "how": "/hooks disable-all or /hooks disable <name>; a changed project hook waits until it is trusted again.",
+      "tell": "The /hooks panel shows each hook's status.",
+      "evidence": "documented"
+    },
     "events": {
       "before-tool": {
         "name": "BeforeTool",
@@ -337,6 +404,16 @@
       "evidence": "observed"
     },
     "contextBytes": 9000,
+    "failure": {
+      "default": "unknown",
+      "closed": null,
+      "evidence": "unverified"
+    },
+    "hooksOff": {
+      "how": "Not recorded: Antigravity documents no switch for plugin hooks.",
+      "tell": "craft doctor names the last hook event it saw from Antigravity.",
+      "evidence": "unverified"
+    },
     "events": {
       "before-tool": {
         "name": "PreToolUse",
@@ -386,6 +463,16 @@
       "evidence": "observed"
     },
     "contextBytes": 9000,
+    "failure": {
+      "default": "unknown",
+      "closed": null,
+      "evidence": "unverified"
+    },
+    "hooksOff": {
+      "how": "A plugin id prefixed with - in the plugins list of opencode.json turns that plugin off; * covers every plugin.",
+      "tell": "The plugins list in opencode.json.",
+      "evidence": "documented"
+    },
     "events": {
       "before-tool": {
         "name": "tool.execute.before",

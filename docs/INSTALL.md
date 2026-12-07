@@ -465,6 +465,13 @@ for the project whether each host would run Craft, from files only:
   requirements are not inspected. With a Cursor overlay, whether the project's
   `.cursorignore` takes `.env` files back out of what Cursor ignores by default; user-level
   ignore settings are not inspected.
+- with the safety policy on, per installed host that enforces it, whether a safety hook that
+  fails or times out stops the tool call, against `safety.hookFailure`, and how the host
+  switches hooks off and how to tell; `disableAllHooks` found in Claude Code settings or
+  Craft's Copilot hook file is a problem. `craft doctor --fail-closed` makes the safety hook
+  fail closed where the host has a switch (see [when the safety hook
+  fails](SECURITY.md#when-the-safety-hook-fails)), and a fail-closed hook whose install is
+  gone is reported whatever the rest of the configuration says;
 - with the safety policy on, per installed host, the shell-command rules the host's own
   settings, rules or policy files hold beside the outcome Craft gives each command: what the
   host forbids or asks about, and its allow rules for commands Craft still stops (see

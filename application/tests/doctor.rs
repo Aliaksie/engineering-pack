@@ -628,3 +628,88 @@ fn doctor_dates_a_claude_install_by_its_last_update() {
         "{checks}"
     );
 }
+
+/// A project that asks for a fail-closed safety hook is told so until `--fail-closed` writes it:
+/// into Claude's local settings, with the installed launcher and `onFailure: "block"`, while
+/// the Codex hook is printed, not written, and the Codex home stays as it was.
+#[test]
+fn fail_closed_is_reported_then_written_for_claude_and_printed_for_codex() {
+    let repo = Repo::new(
+        "doctor-fail-closed",
+        &[(
+            ".craft/project.json",
+            r#"{"formatVersion":1,"safety":{"hookFailure":"closed"}}"#,
+        )],
+    );
+    let homes = homes(&repo);
+    let local = Path::new(repo.path()).join(".claude/settings.local.json");
+    fs::create_dir_all(local.parent().unwrap()).unwrap();
+    fs::write(
+        &local,
+        json!({"enabledPlugins": {"craft-delivery@mp": true}}).to_string(),
+    )
+    .unwrap();
+    let codex_before = tree(&homes.codex);
+    let named = |report: &Value, name: &str| {
+        report["configuration"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|c| c["check"] == name)
+            .cloned()
+            .unwrap_or_else(|| panic!("no {name}: {report}"))
+    };
+
+    let (_, report) = doctor(&repo, &homes);
+    assert_eq!(named(&report, "hook-failure-claude")["status"], "problem");
+    assert!(
+        report["next"]
+            .to_string()
+            .contains("craft doctor --fail-closed")
+    );
+    let untouched: Value = serde_json::from_str(&fs::read_to_string(&local).unwrap()).unwrap();
+    assert!(
+        untouched.get("hooks").is_none(),
+        "doctor writes nothing unasked"
+    );
+
+    let (_, report) = doctor_with(&repo, &homes, &["--fail-closed"]);
+    let settings: Value = serde_json::from_str(&fs::read_to_string(&local).unwrap()).unwrap();
+    let hook = &settings["hooks"]["PreToolUse"][0]["hooks"][0];
+    assert_eq!(hook["onFailure"], "block", "{settings}");
+    let command = hook["command"].as_str().unwrap();
+    assert!(
+        command.starts_with("CRAFT_HOOK_FAILURE=closed '"),
+        "{command}"
+    );
+    assert!(
+        command.contains("craft-delivery/0.0.5/support/craft' hook claude before-tool --package craft-delivery --handler observe"),
+        "{command}"
+    );
+    assert_eq!(settings["enabledPlugins"]["craft-delivery@mp"], true);
+    assert_eq!(
+        named(&report, "hook-failure-claude")["status"],
+        "ok",
+        "{report}"
+    );
+    let written = report["failClosedWritten"].as_array().unwrap();
+    let codex = written.iter().find(|w| w["host"] == "codex").unwrap();
+    assert_eq!(codex["status"], "printed");
+    assert_eq!(
+        codex["entry"]["hooks"]["PreToolUse"][0]["hooks"][0]["onFailure"],
+        "block"
+    );
+    assert_eq!(
+        tree(&homes.codex),
+        codex_before,
+        "the Codex home is not written"
+    );
+    assert!(!Path::new(repo.path()).join(".codex/hooks.json").exists());
+
+    // The install the hook names is gone, as after an upgrade: every tool call would stop.
+    fs::remove_dir_all(homes.claude.join("plugins/cache/mp/craft-delivery/0.0.5")).unwrap();
+    let (_, report) = doctor(&repo, &homes);
+    let gone = named(&report, "hook-failure-claude");
+    assert_eq!(gone["status"], "problem", "{gone}");
+    assert!(gone["detail"].as_str().unwrap().contains("is gone"));
+}

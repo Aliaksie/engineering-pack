@@ -25,13 +25,19 @@ fn facts() -> Value {
     })
 }
 
-/// The configuration checks other than the host's own command rules.
+/// The configuration checks other than the host's own command rules and how each host ends
+/// a failed safety hook or switches hooks off.
 fn without_host_rules(report: &Value) -> Vec<Value> {
     report["configuration"]
         .as_array()
         .unwrap()
         .iter()
-        .filter(|c| !c["check"].as_str().unwrap().starts_with("host-rules"))
+        .filter(|c| {
+            let name = c["check"].as_str().unwrap();
+            !["host-rules", "hook-failure-", "hooks-off-"]
+                .iter()
+                .any(|prefix| name.starts_with(prefix))
+        })
         .cloned()
         .collect()
 }
@@ -946,4 +952,103 @@ fn a_package_older_than_the_running_craft_is_named_with_its_update_command() {
         json!(false);
     facts["codex"]["packages"][0]["enabled"] = json!("false");
     assert!(super::report(&facts)["next"].as_array().unwrap().is_empty());
+}
+
+/// `facts()` with the safety policy on and `hookFailure` as given.
+fn safety_facts(closed: bool) -> Value {
+    let mut facts = facts();
+    facts["configuration"] = json!({"layers": [], "safety": true, "failClosed": closed});
+    facts
+}
+
+fn named<'a>(report: &'a Value, name: &str) -> &'a Value {
+    report["configuration"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["check"] == name)
+        .unwrap_or_else(|| panic!("no {name} in {report}"))
+}
+
+#[test]
+fn each_host_says_how_a_failed_safety_hook_ends_and_how_hooks_are_switched_off() {
+    let report = report(&safety_facts(false));
+    let claude = named(&report, "hook-failure-claude");
+    assert_eq!(claude["status"], "ok");
+    assert!(claude["detail"].as_str().unwrap().starts_with("open:"));
+    let off = named(&report, "hooks-off-claude")["detail"]
+        .as_str()
+        .unwrap();
+    assert!(
+        off.contains("disableAllHooks") && off.contains("To tell:"),
+        "{off}"
+    );
+    assert!(
+        named(&report, "hooks-off-codex")["detail"]
+            .as_str()
+            .unwrap()
+            .contains("/hooks")
+    );
+    // The policy off: nothing to say about how its hook fails.
+    let mut facts = safety_facts(true);
+    facts["configuration"]["safety"] = json!(false);
+    assert!(!report_text(&super::report(&facts)).contains("hook-failure"));
+}
+
+fn report_text(report: &Value) -> String {
+    report["configuration"].to_string()
+}
+
+#[test]
+fn a_closed_request_without_a_closed_hook_names_the_fix_per_host() {
+    let report = report(&safety_facts(true));
+    assert_eq!(named(&report, "hook-failure-claude")["status"], "problem");
+    assert_eq!(named(&report, "hook-failure-codex")["status"], "problem");
+    let next = report["next"].to_string();
+    assert!(next.contains("Run `craft doctor --fail-closed`"), "{next}");
+    assert!(next.contains("approve it with /hooks"), "{next}");
+}
+
+#[test]
+fn a_closed_hook_is_ok_until_the_install_it_runs_is_gone() {
+    let mut facts = safety_facts(true);
+    facts["failClosed"] = json!({"claude": [{"command": "c", "file": "/repo/.claude/settings.local.json", "present": true, "marked": true}],
+        "codex": [], "cursor": []});
+    let found = report(&facts);
+    let claude = named(&found, "hook-failure-claude");
+    assert_eq!(claude["status"], "ok", "{claude}");
+    assert!(claude["detail"].as_str().unwrap().starts_with("closed:"));
+    facts["failClosed"]["claude"][0]["present"] = json!(false);
+    let gone = report(&facts);
+    assert_eq!(named(&gone, "hook-failure-claude")["status"], "problem");
+    assert!(gone["next"].to_string().contains("from a terminal"));
+}
+
+#[test]
+fn disable_all_hooks_in_claude_settings_is_a_problem() {
+    let mut facts = safety_facts(false);
+    facts["claude"]["settings"][1]["disableAllHooks"] = json!(true);
+    facts["claude"]["settings"][1]["path"] = json!("/repo/.claude/settings.local.json");
+    let found = report(&facts);
+    let off = named(&found, "hooks-off-claude");
+    assert_eq!(off["status"], "problem");
+    assert!(
+        off["detail"]
+            .as_str()
+            .unwrap()
+            .contains("settings.local.json")
+    );
+}
+
+#[test]
+fn a_host_without_a_switch_says_so_when_closed_is_asked() {
+    let mut facts = safety_facts(true);
+    facts["overlays"] = json!([{"host": "copilot", "present": true, "commands": [], "bundles": [], "path": "/repo/.github/hooks/craft-capabilities.json"}]);
+    let found = report(&facts);
+    let copilot = named(&found, "hook-failure-copilot");
+    assert_eq!(copilot["status"], "off");
+    assert!(
+        copilot["detail"].as_str().unwrap().contains("timeout"),
+        "{copilot}"
+    );
 }
