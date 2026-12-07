@@ -649,6 +649,30 @@ fn fail_closed_is_reported_then_written_for_claude_and_printed_for_codex() {
         json!({"enabledPlugins": {"craft-delivery@mp": true}}).to_string(),
     )
     .unwrap();
+    // A launcher from a release before fail-closed hooks would let the call through: nothing
+    // is written for it.
+    let launcher = homes
+        .claude
+        .join("plugins/cache/mp/craft-delivery/0.0.5/support/craft");
+    let (_, report) = doctor_with(&repo, &homes, &["--fail-closed"]);
+    let claude = report["failClosedWritten"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|w| w["host"] == "claude")
+        .cloned()
+        .unwrap();
+    assert_eq!(claude["status"], "not-written", "{claude}");
+    let untouched: Value = serde_json::from_str(&fs::read_to_string(&local).unwrap()).unwrap();
+    assert!(untouched.get("hooks").is_none());
+    for home in [&homes.claude, &homes.codex] {
+        let bundle = if home == &homes.claude {
+            launcher.clone()
+        } else {
+            home.join("plugins/cache/pack/craft-delivery/0.0.5/support/craft")
+        };
+        fs::write(bundle, "#!/bin/sh\n# CRAFT_HOOK_FAILURE\n").unwrap();
+    }
     let codex_before = tree(&homes.codex);
     let named = |report: &Value, name: &str| {
         report["configuration"]
@@ -695,9 +719,14 @@ fn fail_closed_is_reported_then_written_for_claude_and_printed_for_codex() {
     let written = report["failClosedWritten"].as_array().unwrap();
     let codex = written.iter().find(|w| w["host"] == "codex").unwrap();
     assert_eq!(codex["status"], "printed");
-    assert_eq!(
-        codex["entry"]["hooks"]["PreToolUse"][0]["hooks"][0]["onFailure"],
-        "block"
+    let printed = &codex["entry"]["hooks"]["PreToolUse"][0]["hooks"][0];
+    assert_eq!(printed["onFailure"], "block");
+    assert!(
+        printed["commandWindows"]
+            .as_str()
+            .unwrap()
+            .starts_with("$env:CRAFT_HOOK_FAILURE='closed'; & '"),
+        "{printed}"
     );
     assert_eq!(
         tree(&homes.codex),

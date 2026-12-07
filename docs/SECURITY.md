@@ -206,7 +206,11 @@ stops the call, and `craft doctor --fail-closed` sets it up where the host has a
 | Gemini CLI | The call runs | No switch |
 
 The fail-closed hook runs Craft's launcher with `CRAFT_HOOK_FAILURE=closed`, so a launcher that
-finds no working runtime fails the hook instead of letting the call through. The trade-off:
+finds no working runtime fails the hook instead of letting the call through. It covers a hook
+that cannot start, crashes or times out; a runtime that starts but meets an error while it
+judges the call still lets it run, as without the setting. Only a launcher from a release that
+reads `CRAFT_HOOK_FAILURE` qualifies: with an earlier install `--fail-closed` writes nothing
+and says to update. The trade-off:
 while `craft` cannot answer, every tool call stops. On Claude Code the hook names the installed
 version's folder, which an update removes; `craft doctor` reports such a hook as a problem, and
 running `craft doctor --fail-closed` again from a terminal points it at the current install. To

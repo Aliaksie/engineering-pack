@@ -2,9 +2,9 @@
 
 ## Unreleased
 
-- A project can ask that a tool call stop when Craft's safety hook fails or times out, with
-  `"safety": {"hookFailure": "closed"}` (default `open`). `craft doctor` reports, per installed
-  host, whether a failed safety hook stops the call, and `craft doctor --fail-closed` sets it
+- A project can ask that a tool call stop when Craft's safety hook cannot start, crashes or
+  times out, with `"safety": {"hookFailure": "closed"}` (default `open`). `craft doctor`
+  reports, per installed host, whether such a hook stops the call, and `craft doctor --fail-closed` sets it
   up: a blocking `PreToolUse` hook in `.claude/settings.local.json` for Claude Code,
   `failClosed` on Craft's entries in `.cursor/hooks.json`, and for Codex an entry it prints to
   add by hand. Copilot CLI and Gemini CLI have no such switch, and the adapter report says so.

@@ -1013,7 +1013,7 @@ fn failure_mode(
             &name,
             "ok",
             format!(
-                "closed: a safety hook that fails or times out stops the tool call (set in {})",
+                "closed: a safety hook that cannot start, crashes or times out stops the tool call (set in {})",
                 row["file"].as_str().unwrap_or("?")
             ),
         );

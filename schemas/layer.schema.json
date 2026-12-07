@@ -626,7 +626,7 @@
             "closed"
           ],
           "default": "open",
-          "description": "What happens to a tool call when Craft's safety hook fails or times out. `open` lets the host carry on, as most hosts do by default. `closed` asks that the call be stopped: the host registers its hooks, so `craft doctor` reports whether each installed host is set up for it and `craft doctor --fail-closed` sets it up where the host has a switch (Claude Code, Codex, Cursor). A broken or missing `craft` then stops every tool call until it is repaired or the setting is undone."
+          "description": "What happens to a tool call when Craft's safety hook cannot start, crashes or times out; an error while the policy is judged lets the call run either way. `open` lets the host carry on, as most hosts do by default. `closed` asks that the call be stopped: the host registers its hooks, so `craft doctor` reports whether each installed host is set up for it and `craft doctor --fail-closed` sets it up where the host has a switch (Claude Code, Codex, Cursor). A broken or missing `craft` then stops every tool call until it is repaired or the setting is undone."
         },
         "disables": {
           "type": "array",

@@ -206,8 +206,17 @@ pub struct Writes {
     pub fail_closed: bool,
 }
 
+/// Whether the bundle at `path` has a launcher that fails a before-tool hook it cannot run
+/// when told to: one from a release that reads [`host_hooks::CLOSED`]. An earlier launcher,
+/// or one still at `bin/craft`, would let the call through.
+fn fails_closed_launcher(path: &str) -> bool {
+    craft_platform::files::read_bounded(&Path::new(path).join("support/craft"), 65_536)
+        .is_ok_and(|bytes| String::from_utf8_lossy(&bytes).contains("CRAFT_HOOK_FAILURE"))
+}
+
 /// The Craft package whose installed bundle runs the fail-closed hook: `craft-delivery` when
-/// installed, otherwise the first Craft package, as `(package, bundle path)`.
+/// installed, otherwise the first Craft package, as `(package, bundle path)`. Only a bundle
+/// whose `support/craft` launcher can fail closed qualifies.
 fn safety_bundle(packages: &Value) -> Option<(String, String)> {
     let found: Vec<(&str, &str)> = packages
         .as_array()
@@ -219,7 +228,7 @@ fn safety_bundle(packages: &Value) -> Option<(String, String)> {
             let name = package["id"].as_str()?.split('@').next()?;
             Some((name, package["bundle"]["path"].as_str()?))
         })
-        .filter(|(name, _)| name.starts_with("craft-"))
+        .filter(|(name, path)| name.starts_with("craft-") && fails_closed_launcher(path))
         .collect();
     found
         .iter()
@@ -325,7 +334,7 @@ fn write_fail_closed(root: &Path, claude: &Value, codex: &Value, overlays: &[Val
             }
             None => failed(
                 "claude",
-                "no installed Craft package with a launcher".into(),
+                "no installed Craft package whose launcher can fail closed; update Craft and run doctor again".into(),
             ),
         });
     }
@@ -333,16 +342,13 @@ fn write_fail_closed(root: &Path, claude: &Value, codex: &Value, overlays: &[Val
         done.push(match safety_bundle(&codex["packages"]) {
             Some((package, bundle)) => {
                 let (command, windows) = closed_hook("codex", &package, &bundle);
-                let hook = if cfg!(windows) {
-                    json!({"type": "command", "command": command, "commandWindows": windows, "onFailure": "block"})
-                } else {
-                    json!({"type": "command", "command": command, "onFailure": "block"})
-                };
+                // Both commands: the entry may land in a hook file shared across machines.
+                let hook = json!({"type": "command", "command": command, "commandWindows": windows, "onFailure": "block"});
                 json!({"host": "codex", "status": "printed", "file": ".codex/hooks.json or ~/.codex/hooks.json",
                     "entry": {"hooks": {"PreToolUse": [{"hooks": [hook]}]}},
                     "reason": "Codex keeps project hooks in a file that is often committed, and this hook names this machine's install; add it where it fits and approve it with /hooks"})
             }
-            None => failed("codex", "no installed Craft package with a launcher".into()),
+            None => failed("codex", "no installed Craft package whose launcher can fail closed; update Craft and run doctor again".into()),
         });
     }
     for overlay in overlays.iter().filter(|o| o["present"] == true) {
