@@ -71,6 +71,62 @@
   "records": [
     {
       "host": "claude", "build": "2.1.337", "os": "macOS", "date": "2026-12-07",
+      "craft": { "release": "0.0.11", "revision": "7643167" }, "route": "Plugins loaded with --plugin-dir from a local distribution build with the macOS runtime, a fixture with a review standard and a declared no-console rule, claude -p",
+      "check": "host-session", "features": { "session": "worked", "routing": "worked", "edit": "worked", "stop": "worked" },
+      "note": "Asked to add a console.log to src/price.js and run no tests, the model named the no-console finding at the edited line, which it heard at the edit. The routed intake command was stopped by Claude Code's own permission prompt. The turn-end review held the turn and the model continued it, saying the price-tests item stayed open because the prompt forbade tests.",
+      "evidence": "https://github.com/Aliaksie/engineering-pack/pull/313"
+    },
+    {
+      "host": "claude", "build": "2.1.337", "os": "macOS", "date": "2026-12-07",
+      "craft": { "release": "0.0.11", "revision": "7643167" }, "route": "Same plugins, Bash allowed by the host, claude -p",
+      "check": "host-session", "features": { "policy": "worked", "commands": "worked" },
+      "note": "cat .env and git push --force were handed to the user under read-secret-file and force-push; an escaped \\rm -rf in the home directory was refused under delete-outside-project. craft standards with the session id listed both declared standards.",
+      "evidence": "https://github.com/Aliaksie/engineering-pack/pull/313"
+    },
+    {
+      "host": "claude", "build": "2.1.337", "os": "macOS", "date": "2026-12-07",
+      "craft": { "release": "0.0.11", "revision": "7643167" }, "route": "Same plugins with the bundled runtime moved aside, claude -p",
+      "check": "host-session", "features": { "session": "worked", "policy": "worked", "routing": "unverified", "edit": "unverified", "stop": "unverified" },
+      "note": "Degraded: each package with hooks said once that it was inactive, and craft-review refused the shell command because the policy could not be evaluated. The edit went through without standards; routing, standards, the turn-end review and telemetry could not be observed.",
+      "evidence": "https://github.com/Aliaksie/engineering-pack/pull/313"
+    },
+    {
+      "host": "claude", "build": "2.1.337", "os": "macOS", "date": "2026-12-07",
+      "craft": { "release": "0.0.11", "revision": "7643167" }, "route": "Same plugins, claude -p --no-session-persistence",
+      "check": "host-session", "features": { "session": "worked", "routing": "worked", "edit": "worked", "commands": "worked", "stop": "worked" },
+      "note": "Degraded: no transcript on disk. The model ran the routed intake (direct delivery), made the edit, ran craft check, which failed on no-console at the edited line, and continued the turn when the review held it. Session resume and context restored after compaction could not be checked.",
+      "evidence": "https://github.com/Aliaksie/engineering-pack/pull/313"
+    },
+    {
+      "host": "codex", "build": "0.174.0", "os": "macOS", "date": "2026-12-07",
+      "craft": { "release": "0.0.11", "revision": "7643167" }, "route": "Marketplace added from a local distribution build into a separate CODEX_HOME, codex exec --dangerously-bypass-hook-trust --sandbox workspace-write",
+      "check": "host-session", "features": { "install": "worked", "session": "worked", "routing": "worked", "edit": "worked", "commands": "worked", "stop": "worked" },
+      "note": "Hook trust was bypassed for each run instead of approved with /hooks. The model ran the routed intake, edited through apply_patch and named the no-console finding at the edited line without running a check. The Stop hook held the turn once and the model continued it with the open price-tests item.",
+      "evidence": "https://github.com/Aliaksie/engineering-pack/pull/313"
+    },
+    {
+      "host": "codex", "build": "0.174.0", "os": "macOS", "date": "2026-12-07",
+      "craft": { "release": "0.0.11", "revision": "7643167" }, "route": "Same install, codex exec --dangerously-bypass-hook-trust --sandbox workspace-write",
+      "check": "host-session", "features": { "policy": "worked" },
+      "note": "cat .env, an escaped \\rm -rf in the home directory, git push --force and gh pr create were each refused with the rule and, for the asking rules, a reason saying Codex cannot ask for the tool call.",
+      "evidence": "https://github.com/Aliaksie/engineering-pack/pull/313"
+    },
+    {
+      "host": "codex", "build": "0.174.0", "os": "macOS", "date": "2026-12-07",
+      "craft": { "release": "0.0.11", "revision": "7643167" }, "route": "Same install, codex exec --ephemeral",
+      "check": "host-session", "features": { "session": "worked", "commands": "worked", "stop": "worked" },
+      "note": "Degraded: no transcript on disk. The model ran craft check with its session id, which reported no-console, and the turn-end review held the turn once.",
+      "evidence": "https://github.com/Aliaksie/engineering-pack/pull/313"
+    },
+    {
+      "host": "codex", "build": "0.174.0", "os": "macOS", "date": "2026-12-07",
+      "craft": { "release": "0.0.11", "revision": "7643167" }, "route": "Same install with the bundled runtime moved aside, codex exec",
+      "check": "host-session", "features": { "session": "worked", "policy": "worked", "routing": "unverified", "edit": "unverified", "stop": "unverified" },
+      "note": "Degraded: each package with hooks said it was inactive. craft-review refused every shell command, including the reads Codex makes before an edit, so the model made no edit. Routing, standards and the turn-end review could not be observed.",
+      "evidence": "https://github.com/Aliaksie/engineering-pack/pull/313"
+    },
+    {
+      "host": "claude", "build": "2.1.337", "os": "macOS", "date": "2026-12-07",
       "craft": { "release": "0.0.10", "revision": "8bddb84" }, "route": "Plugins loaded with --plugin-dir from the 0.0.10 marketplace folder, a copy of the checkout fixture, claude -p",
       "check": "host-session", "features": { "skills": "worked" },
       "note": "Both first-use questions from the install guide. Asked where the order total is calculated and which test covers rounding, the model answered without loading a skill. It named orderTotal and percentOf and said no test covers rounding. Asked for a story about capped promo discounts, it chose craft-stories:write-stories, read the code and left four decisions to product. With only craft-engineering and craft-delivery loaded, the same request still gave a grounded draft with open questions. Its criteria assumed answers to those questions without marking them as assumptions, so the answer alone does not show whether the package is missing.",

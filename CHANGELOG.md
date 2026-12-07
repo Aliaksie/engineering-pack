@@ -1,33 +1,33 @@
 # Changelog
 
-## Unreleased
+## 0.0.11
 
-- The optional `craft-artifacts` package builds editable PowerPoint presentations from
-  project-owned JSON and CSV files in `.craft/decks/` with `craft-artifacts deck build <name>`,
-  run through the package's `support/craft-artifacts` launcher. The package ships its own
-  `craft-artifacts` executable instead of `craft`, so other packages carry none of its code. Charts
-  embed their data for Edit Data, tables have editable cells, and flow, timeline and sequence
-  diagrams become shapes with attached connectors. A rebuild names the slides whose data
-  changed and the slides that depend on them, and warns about text that likely overflows. A
-  diagram can live in its own versioned `.json` file beside the deck. See the [runtime
-  ownership deck](.craft/decks/runtime-ownership/deck.json).
-- The installation guide starts with two first questions that need no tracker, configuration
-  or workflow name. One asks where a value is calculated and which test covers it. The other
-  asks for a story drafted from a loose request. It shows the answer to expect from each, and
-  how to tell whether a package is absent, with guidance-only use covered too. Both were run in
-  Claude Code 2.1.337 and Codex CLI 0.174.0.
-- A project can ask that a tool call stop when Craft's safety hook cannot start, crashes or
-  times out, with `"safety": {"hookFailure": "closed"}` (default `open`). `craft doctor`
-  reports, per installed host, whether such a hook stops the call, and `craft doctor --fail-closed` sets it
-  up: a blocking `PreToolUse` hook in `.claude/settings.local.json` for Claude Code,
-  `failClosed` on Craft's entries in `.cursor/hooks.json`, and for Codex an entry it prints to
-  add by hand. Copilot CLI and Gemini CLI have no such switch, and the adapter report says so.
-  With `CRAFT_HOOK_FAILURE=closed`, Craft's launcher fails a before-tool hook it cannot run
-  instead of letting the call through.
-- The adapter report and `craft doctor` say how each host can switch hooks off and how to tell.
-  `craft doctor` reports as problems `disableAllHooks` in a project's Claude Code settings or
-  Craft's Copilot hook file, and a fail-closed hook whose install is gone after an update,
-  which stops every tool call.
+This release lets a team declare its own engineering rules once, with a severity, and have
+Craft apply them the same way everywhere. A rule in `standards[].match` runs while the agent
+edits, at the turn-end review, in the commit gate, in a Git hook and in CI, with the same
+findings. Standards and rules the user asked to keep come back after compaction and `/clear`,
+and review cites the standard or REVIEW.md guide each finding rests on. Safety rules gain
+`allow`, `ask` and `forbid` outcomes, and new built-in rules ask before publishing,
+deploying or posting to a code host. A project can make a failing safety hook stop the call.
+The new optional `craft-artifacts` package builds editable PowerPoint decks with its own
+executable. Claude Code 2.1.337 and Codex CLI 0.174.0 were run with this release's build; the
+installation guide lists what worked on each.
+
+Rules a team declares:
+
+- A project can declare its own rules in `standards[].match`: a pattern forbidden on added lines,
+  a pattern a file must hold, or a protected path, each with severity `info`, `warn` or
+  `error` and a message. `craft check` runs them on the changed files at every stage, so the
+  commit gate, a Git hook from `--install-hook` and CI apply the same rules; an `error`
+  finding fails the run. See [declared rules](docs/ROUTING.md#declared-rules).
+- Declared rules also run while the agent works: a file it edits hears the rule findings
+  `craft check` would give it now, in the same tool result, and the turn-end review lists
+  those in every file the turn changed, a shell command's included, each with its severity. Both only report; each finding
+  is said once until it is fixed.
+- A rule the user states can be kept for the repository with `craft keep-rule --text "…"`
+  and dropped with `--drop <id>`. Kept rules, and the check and review standards of the
+  session's scope, now come back when a session starts, compacts or is cleared, also without a
+  bound task; Claude and Codex hooks now run on `/clear`. See [kept rules](docs/SESSION.md#kept-rules).
 - `review-prepare` puts the rules a review answers to in its snapshot: the project's declared
   standards whose scope covers the changed files, and the REVIEW.md at the root and in each
   folder above a changed file. Both are read from the base revision, so a change cannot loosen
@@ -36,47 +36,13 @@
   and the review to say which rules it checked and which it could not, and why. Snapshots
   prepared before this release are checked as before. An invalid project configuration now
   stops `review-prepare` instead of producing a review without the project's standards.
-- `craft doctor` accepts a package installed by a release before 0.0.10, whose launcher is
-  still `bin/craft`: it reported the launcher missing, told you to reinstall and called the
-  install blocking, although its hooks ran. It now passes and says installing the current
-  release moves the launcher to `support/craft`.
-- `craft doctor` says per package which version is installed and when, and which version the
-  last hook ran. It tells a session still running an older version after the install (restart
-  it) from one where no hook has run since the install (activation not observed yet, start a
-  new session) and from Codex hooks still waiting for approval. Codex installs are judged by
-  the time Codex cached the plugin. A Claude or Codex package older than the `craft` running
-  the check is named with the host's update command.
-- `distribution-next` is replaced by each publish instead of growing: it holds one commit with one
-  set of native executables. Claude Code and Codex marketplace updates follow it; a clone of it
-  updates with `git fetch --depth 1 origin distribution-next` and `git reset --hard FETCH_HEAD`,
-  since `git pull` refuses the replaced branch.
-- Release notes list the `craft` executable's size per target and the share its compiled language
-  grammars take; `native-release.json` gives each target's executable bytes and the bytes of each
-  static library it links.
 - Secret-file patterns, standards' `match.files` and plan scopes are matched in time that grows
   with the pattern and path lengths. A pattern with many `*` or `**`, declared in a project's
   configuration or passed as a search filter, made every Read hook take seconds; a declared
   pattern with 13 `*` took over 30 seconds. Which files each pattern matches is unchanged.
-- `craft config --sync --apply`, `craft service-setup` and `craft check --install-hook --apply`
-  no longer write through a symbolic link a repository commits beside the file they replace.
-  The pin was staged at a fixed name, so a link there made `--apply` overwrite a file outside
-  the project; each write now stages in a new file that no existing entry can stand in for.
-- The safety policy and the read-only review guard now read each shell command as Bash does
-  as well as as written, so `\rm -rf`, `r\m`, `$'rm'`, `\gh pr create` and `cat .e\nv` meet
-  the same rules as `rm -rf`, `gh pr create` and `cat .env`, and an escaped `\"` no longer
-  hides the commands after its string. Windows drive paths keep their backslashes.
-- The installation guide lists the turn-end review as working in Claude Code 2.1.337: after an
-  edit with no test run, a declared review standard held the turn and the model continued it,
-  telling the user what stayed open.
-- On Copilot CLI, an edit made through `apply_patch` now names the files it writes, so routing,
-  project standards and the safety policy see them. Copilot passes the patch as bare text,
-  which Craft read as no file.
-- `craft doctor` lists, per installed host, the shell commands the host's own settings forbid
-  or ask about, from Claude Code permission rules, Codex `.rules` files and Gemini CLI policy
-  files, each beside the outcome Craft gives the same command. It also names the host's allow
-  rules for a command Craft still stops, such as a Codex approval of `gh pr create` that the
-  `post-to-code-host` rule asks about, and says where it could not look: Copilot CLI's
-  command-line rules, Cursor and managed settings.
+
+Safety:
+
 - Safety rules now have an outcome, `allow`, `ask` or `forbid`. `safety.rules` adds a project
   rule with one (`forbid` when it names none) and `safety.outcomes` changes a built-in rule's;
   `safety.deny` still always forbids. Forced pushes, deleting a remote branch and reading secret
@@ -95,31 +61,90 @@
   pass, and `npx`, `bunx`, `pnpm dlx` and `npm exec` are seen through. On Codex, Gemini CLI and
   Cursor these commands are now refused with a reason until the project sets the rule's
   outcome to `allow` in `safety.outcomes` or allows a narrower command in `safety.rules`.
+- The safety policy and the read-only review guard now read each shell command as Bash does
+  as well as as written, so `\rm -rf`, `r\m`, `$'rm'`, `\gh pr create` and `cat .e\nv` meet
+  the same rules as `rm -rf`, `gh pr create` and `cat .env`, and an escaped `\"` no longer
+  hides the commands after its string. Windows drive paths keep their backslashes.
+- A project can ask that a tool call stop when Craft's safety hook cannot start, crashes or
+  times out, with `"safety": {"hookFailure": "closed"}` (default `open`). `craft doctor`
+  reports, per installed host, whether such a hook stops the call, and `craft doctor --fail-closed` sets it
+  up: a blocking `PreToolUse` hook in `.claude/settings.local.json` for Claude Code,
+  `failClosed` on Craft's entries in `.cursor/hooks.json`, and for Codex an entry it prints to
+  add by hand. Copilot CLI and Gemini CLI have no such switch, and the adapter report says so.
+  With `CRAFT_HOOK_FAILURE=closed`, Craft's launcher fails a before-tool hook it cannot run
+  instead of letting the call through.
+- The adapter report and `craft doctor` say how each host can switch hooks off and how to tell.
+  `craft doctor` reports as problems `disableAllHooks` in a project's Claude Code settings or
+  Craft's Copilot hook file, and a fail-closed hook whose install is gone after an update,
+  which stops every tool call.
+- `craft doctor` lists, per installed host, the shell commands the host's own settings forbid
+  or ask about, from Claude Code permission rules, Codex `.rules` files and Gemini CLI policy
+  files, each beside the outcome Craft gives the same command. It also names the host's allow
+  rules for a command Craft still stops, such as a Codex approval of `gh pr create` that the
+  `post-to-code-host` rule asks about, and says where it could not look: Copilot CLI's
+  command-line rules, Cursor and managed settings.
+- `craft config --sync --apply`, `craft service-setup` and `craft check --install-hook --apply`
+  no longer write through a symbolic link a repository commits beside the file they replace.
+  The pin was staged at a fixed name, so a link there made `--apply` overwrite a file outside
+  the project; each write now stages in a new file that no existing entry can stand in for.
+
+Presentations:
+
+- The optional `craft-artifacts` package builds editable PowerPoint presentations from
+  project-owned JSON and CSV files in `.craft/decks/` with `craft-artifacts deck build <name>`,
+  run through the package's `support/craft-artifacts` launcher. The package ships its own
+  `craft-artifacts` executable instead of `craft`, so other packages carry none of its code. Charts
+  embed their data for Edit Data, tables have editable cells, and flow, timeline and sequence
+  diagrams become shapes with attached connectors. A rebuild names the slides whose data
+  changed and the slides that depend on them, and warns about text that likely overflows. A
+  diagram can live in its own versioned `.json` file beside the deck. See the [runtime
+  ownership deck](.craft/decks/runtime-ownership/deck.json).
+
+Installation and updates:
+
+- The installation guide starts with two first questions that need no tracker, configuration
+  or workflow name. One asks where a value is calculated and which test covers it. The other
+  asks for a story drafted from a loose request. It shows the answer to expect from each, and
+  how to tell whether a package is absent, with guidance-only use covered too. Both were run in
+  Claude Code 2.1.337 and Codex CLI 0.174.0.
+- `craft doctor` says per package which version is installed and when, and which version the
+  last hook ran. It tells a session still running an older version after the install (restart
+  it) from one where no hook has run since the install (activation not observed yet, start a
+  new session) and from Codex hooks still waiting for approval. Codex installs are judged by
+  the time Codex cached the plugin. A Claude or Codex package older than the `craft` running
+  the check is named with the host's update command.
+- `craft doctor` accepts a package installed by a release before 0.0.10, whose launcher is
+  still `bin/craft`: it reported the launcher missing, told you to reinstall and called the
+  install blocking, although its hooks ran. It now passes and says installing the current
+  release moves the launcher to `support/craft`.
+- `distribution-next` is replaced by each publish instead of growing: it holds one commit with one
+  set of native executables. Claude Code and Codex marketplace updates follow it; a clone of it
+  updates with `git fetch --depth 1 origin distribution-next` and `git reset --hard FETCH_HEAD`,
+  since `git pull` refuses the replaced branch.
+- Release notes list the `craft` executable's size per target and the share its compiled language
+  grammars take; `native-release.json` gives each target's executable bytes and the bytes of each
+  static library it links.
+- The installation guide lists the turn-end review as working in Claude Code 2.1.337: after an
+  edit with no test run, a declared review standard held the turn and the model continued it,
+  telling the user what stayed open.
+
+Sessions and hosts:
+
+- The turn-end review now reviews the session's own commits even when Git did not answer in
+  time as the session started. A stop that Git did not answer reports `stopDeferred` in the
+  hook decision and leaves its changes to the next stop.
 - A search run while Craft is still indexing a project, such as right after the first session
   starts on it, is now told once that the index is not ready yet instead of getting no answer
   and no reason; later searches are answered once indexing completes. A lookup that finds the
   index held by that indexing now reports `route.reason` `index-busy`.
-- The turn-end review now reviews the session's own commits even when Git did not answer in
-  time as the session started. A stop that Git did not answer reports `stopDeferred` in the
-  hook decision and leaves its changes to the next stop.
-- A rule the user states can be kept for the repository with `craft keep-rule --text "…"`
-  and dropped with `--drop <id>`. Kept rules, and the check and review standards of the
-  session's scope, now come back when a session starts, compacts or is cleared, also without a
-  bound task; Claude and Codex hooks now run on `/clear`. See [kept rules](docs/SESSION.md#kept-rules).
+- On Copilot CLI, an edit made through `apply_patch` now names the files it writes, so routing,
+  project standards and the safety policy see them. Copilot passes the patch as bare text,
+  which Craft read as no file.
 - A subagent's report, even without its wrapper, and a list of another repository's issues
   (`owner/repo#1 and #2`) no longer start a ticket intake.
 - A bare number after `fix`, `implement` or `tackle` ("yes, fix 2 and document 1") picks one
   of the agent's numbered items and no longer starts a ticket intake; `fix #12`, `fix SHOP-12`
   and "start work on 12" still do.
-- A project can declare its own rules in `standards[].match`: a pattern forbidden on added lines,
-  a pattern a file must hold, or a protected path, each with severity `info`, `warn` or
-  `error` and a message. `craft check` runs them on the changed files at every stage, so the
-  commit gate, a Git hook from `--install-hook` and CI apply the same rules; an `error`
-  finding fails the run. See [declared rules](docs/ROUTING.md#declared-rules).
-- Declared rules also run while the agent works: a file it edits hears the rule findings
-  `craft check` would give it now, in the same tool result, and the turn-end review lists
-  those in every file the turn changed, a shell command's included, each with its severity. Both only report; each finding
-  is said once until it is fixed.
 
 ## 0.0.10
 
