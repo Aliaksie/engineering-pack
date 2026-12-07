@@ -1,7 +1,7 @@
 {
   "formatVersion": 1,
   "name": "craft-artifacts",
-  "version": "0.0.10",
+  "version": "0.0.11",
   "description": "Build and revise editable engineering artifacts from project-owned specifications: PowerPoint decks with charts, tables and diagrams.",
   "instructions": "AGENTS.md",
   "skills": [
