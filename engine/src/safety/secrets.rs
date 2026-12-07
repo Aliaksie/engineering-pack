@@ -5,6 +5,7 @@
 //! read that does not name it (a script, `env`, a broad search) is outside what a name shows.
 //! A configuration layer may add names of its own ([`Declared`]).
 use serde_json::Value;
+use std::{collections::HashMap, rc::Rc};
 
 /// Endings that mark a template or a public half rather than a secret.
 const NOT_SECRET: [&str; 7] = [
@@ -233,26 +234,119 @@ pub fn secret_file(path: &str) -> bool {
         .is_some_and(|(stem, extension)| DATA.contains(&extension) && credential_stem(stem))
 }
 
-/// `*`, `?` and one level of `{a,b}` alternatives against a lower-case name.
+/// `*`, `?` and one level of `{a,b}` alternatives against a lower-case name. Each remaining
+/// pattern is judged once per position in the name, so the time grows with the pattern and
+/// name lengths, never exponentially with the number of `*` or alternatives.
 pub(crate) fn glob_match(pattern: &[char], name: &[char]) -> bool {
-    match pattern.first() {
-        None => name.is_empty(),
-        Some('*') => (0..=name.len()).any(|skip| glob_match(&pattern[1..], &name[skip..])),
-        Some('?') => !name.is_empty() && glob_match(&pattern[1..], &name[1..]),
-        Some('{') => {
-            let Some(close) = pattern.iter().position(|c| *c == '}') else {
-                return name.first() == Some(&'{') && glob_match(&pattern[1..], &name[1..]);
-            };
-            pattern[1..close].split(|c| *c == ',').any(|choice| {
-                let joined: Vec<char> = choice
-                    .iter()
-                    .chain(&pattern[close + 1..])
-                    .copied()
-                    .collect();
-                glob_match(&joined, name)
-            })
+    let mut glob = Glob {
+        name,
+        patterns: Vec::new(),
+        ids: HashMap::new(),
+        tails: Vec::new(),
+        seen: Vec::new(),
+    };
+    let start = glob.intern(pattern);
+    glob.matches(start, 0)
+}
+
+/// One match in progress. Every remaining pattern, a suffix of the given one or of one an
+/// alternative produced, is stored once and named by its number, so the same remaining
+/// pattern reached two ways is judged once.
+struct Glob<'n> {
+    name: &'n [char],
+    patterns: Vec<Rc<[char]>>,
+    ids: HashMap<Rc<[char]>, usize>,
+    /// The number of each pattern without its first character, once known.
+    tails: Vec<Option<usize>>,
+    /// Per pattern, the answer at each position of the name, once known.
+    seen: Vec<Vec<Option<bool>>>,
+}
+
+impl Glob<'_> {
+    fn intern(&mut self, pattern: &[char]) -> usize {
+        if let Some(&id) = self.ids.get(pattern) {
+            return id;
         }
-        Some(c) => name.first() == Some(c) && glob_match(&pattern[1..], &name[1..]),
+        let stored: Rc<[char]> = pattern.into();
+        let id = self.patterns.len();
+        self.patterns.push(stored.clone());
+        self.ids.insert(stored, id);
+        self.tails.push(None);
+        self.seen.push(vec![None; self.name.len() + 1]);
+        id
+    }
+
+    fn tail(&mut self, id: usize) -> usize {
+        if let Some(tail) = self.tails[id] {
+            return tail;
+        }
+        let pattern = self.patterns[id].clone();
+        let tail = self.intern(&pattern[1..]);
+        self.tails[id] = Some(tail);
+        tail
+    }
+
+    fn matches(&mut self, id: usize, at: usize) -> bool {
+        if let Some(known) = self.seen[id][at] {
+            return known;
+        }
+        let pattern = self.patterns[id].clone();
+        let next = self.name.get(at);
+        let result = match pattern.first() {
+            None => next.is_none(),
+            // A loop, not recursion, so the depth stays bounded by the pattern: the first
+            // skip that matches decides, and every position passed shares the answer.
+            Some('*') => {
+                let tail = self.tail(id);
+                let end = self.name.len();
+                let mut decided = (end + 1, false);
+                for skip in at..=end {
+                    if let Some(known) = self.seen[id][skip] {
+                        decided = (skip, known);
+                        break;
+                    }
+                    if self.matches(tail, skip) {
+                        decided = (skip + 1, true);
+                        break;
+                    }
+                }
+                for passed in at..decided.0.min(end + 1) {
+                    self.seen[id][passed] = Some(decided.1);
+                }
+                decided.1
+            }
+            Some('?') => {
+                next.is_some() && {
+                    let tail = self.tail(id);
+                    self.matches(tail, at + 1)
+                }
+            }
+            Some('{') => match pattern.iter().position(|c| *c == '}') {
+                None => {
+                    next == Some(&'{') && {
+                        let tail = self.tail(id);
+                        self.matches(tail, at + 1)
+                    }
+                }
+                Some(close) => pattern[1..close].split(|c| *c == ',').any(|choice| {
+                    let joined: Vec<char> = choice
+                        .iter()
+                        .chain(&pattern[close + 1..])
+                        .copied()
+                        .collect();
+                    let joined = self.intern(&joined);
+                    self.matches(joined, at)
+                }),
+            },
+            Some(c) => {
+                next == Some(c) && {
+                    let tail = self.tail(id);
+                    self.matches(tail, at + 1)
+                }
+            }
+        };
+        self.seen[id][at] = Some(result);
+        result
     }
 }
 

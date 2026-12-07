@@ -494,6 +494,41 @@ pub fn select(settings: &Value, work: &Work) -> Vec<Value> {
     selected
 }
 
+/// The standards a review of a committed change checks: every declared standard whose place
+/// covers the changed files, whatever its level, as a route shows it with its `when`
+/// condition, then Craft's review defaults when the project turns them on. A standard named
+/// only for kinds of work other than implementation and review is left out: the change is
+/// code, and its condition is the reviewer's to judge from the diff.
+pub fn for_review(settings: &Value, scope: &crate::routing::Scope) -> Vec<Value> {
+    let mut selected: Vec<Value> = declared(settings)
+        .iter()
+        .filter(|standard| {
+            let intents = intents(settings, standard);
+            intents.is_empty()
+                || intents
+                    .iter()
+                    .any(|intent| intent == "review" || intent == "implement")
+        })
+        .filter(|standard| covers(standard, scope))
+        .map(|standard| {
+            let mut entry = shown(settings, standard);
+            if let Some(when) = standard.get("when") {
+                entry["when"] = when.clone();
+            }
+            entry
+        })
+        .collect();
+    if settings["anchors"]["defaults"] == true && !scope.files.is_empty() {
+        // A declared standard may take an anchor's id for another source; the project's wins.
+        for default in defaults(settings, "review") {
+            if !selected.iter().any(|shown| shown["id"] == default["id"]) {
+                selected.push(default);
+            }
+        }
+    }
+    selected
+}
+
 /// The declared `review` standards a change falls under, as a route shows them: what the
 /// stop summary asks to be checked before the work is reported done. A standard with `when`
 /// is listed only when one changed file in its scope holds one of those facts; `facts` gives

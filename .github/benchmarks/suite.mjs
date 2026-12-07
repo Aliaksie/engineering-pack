@@ -14,6 +14,7 @@ import { bencherMetrics, testbed } from './bencher-metrics.mjs';
 import { consumer, directoryBytes, git, gitBash, measurer, quote, run, slash, version, windows } from './fixture.mjs';
 import { LANGUAGES, PROBE, languageFixture } from './languages.mjs';
 import { peakMemory } from './peak-memory.mjs';
+import { sizeFailure } from './size-budget.mjs';
 
 const usage = 'usage: suite.mjs --export CLAUDE_EXPORT --fixture SOURCE_CHECKOUT --output NEW_DIRECTORY [--runs 30] [--cold-runs 10] [--hyperfine PATH] [--bash PATH] [--check-only]';
 const options = { runs: '30', 'cold-runs': '10', hyperfine: 'hyperfine' };
@@ -136,6 +137,9 @@ const results = { formatVersion: 1, checkOnly, hyperfine: checkOnly ? null : ver
     phasesMs: { cold: firstRefresh.phasesMs, warm: warmRefresh.phasesMs }, wallTimeMs: { cold: firstRefresh.wallTimeMs, warm: warmRefresh.wallTimeMs }, languages },
   cells: [], checks: [], failures: [] };
 const save = () => fs.writeFileSync(path.join(output, 'results.json'), JSON.stringify(results, null, 2) + '\n');
+// Pull requests check the executable against its size budget; after merge Bencher tracks the size.
+const oversized = checkOnly ? sizeFailure(targets[0], results.runtime.nativeBytes) : null;
+if (oversized) results.failures.push(oversized);
 
 
 const measure = checkOnly ? () => {} : measurer({ hyperfine: options.hyperfine, output, results, save });

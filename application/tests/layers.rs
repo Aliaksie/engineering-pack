@@ -731,3 +731,42 @@ fn an_unusable_layer_leaves_project_intelligence_running_with_the_project_patter
     assert_eq!(paths, ["config/dev-eu.json"], "{located}");
     assert_eq!(located["skipped"]["secret"], 1, "{located}");
 }
+
+/// A repository can commit any entry under `.craft/`, including a symbolic link where the pin
+/// used to be staged or at the pin itself. Writing the pin never writes through either link
+/// to a file outside the project: a link at the staging name is left alone, and a linked pin
+/// is refused as before.
+#[cfg(unix)]
+#[test]
+fn writing_the_pin_never_follows_a_link_the_repository_committed() {
+    let machine = Machine::new("pin-links", ORGANIZATION, None);
+    let repo = Repo::new("layers-pin-links", &[("src/a.txt", "a\n")]);
+    let craft = Path::new(repo.path()).join(".craft");
+    fs::create_dir_all(&craft).unwrap();
+    let outside = machine.dir.join("outside.txt");
+    fs::write(&outside, "outside\n").unwrap();
+    let staged = craft.join(".organization.json.craft");
+    std::os::unix::fs::symlink(&outside, &staged).unwrap();
+
+    let written = machine.json(&repo, &["config", "--sync", "--apply"]);
+    assert_eq!(written["sync"]["applied"], true, "{written}");
+    assert_eq!(fs::read_to_string(&outside).unwrap(), "outside\n");
+    assert!(
+        fs::symlink_metadata(&staged)
+            .unwrap()
+            .file_type()
+            .is_symlink()
+    );
+    let pin = craft.join("organization.json");
+    assert!(fs::symlink_metadata(&pin).unwrap().file_type().is_file());
+    let pinned: Value = serde_json::from_str(&fs::read_to_string(&pin).unwrap()).unwrap();
+    assert_eq!(pinned, serde_json::from_str::<Value>(ORGANIZATION).unwrap());
+
+    fs::remove_file(&pin).unwrap();
+    std::os::unix::fs::symlink(&outside, &pin).unwrap();
+    let output = machine.craft(&["config", "--root", repo.path(), "--sync", "--apply"], "");
+    assert!(!output.status.success());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("may not be a symlink"), "{stderr}");
+    assert_eq!(fs::read_to_string(&outside).unwrap(), "outside\n");
+}

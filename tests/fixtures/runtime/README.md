@@ -213,7 +213,10 @@ failures), 70 `check-review` validations and 12 publication plans. The native
 (`cargo test -p craft-application --test review_tools`), comparing exit status, artifacts,
 mode, stdout and validation messages; usage, Git and JSON parser prose are classes, not text.
 Two cases are corrections: a remote change ID must be a digit string or a safe positive
-integer, where JavaScript accepted `[7]` and `1e20` after `String()` conversion. It covers
+integer, where JavaScript accepted `[7]` and `1e20` after `String()` conversion. Snapshots
+now also carry `standards` and `guides`, the rules a review answers to; the replay checks
+both are empty for this repository, which declares no standards and holds no REVIEW.md, and
+compares the rest of the artifact. It covers
 the nine review cases retired from `engine-contracts.json` and the three review cases
 retired from `cli-contracts.json`.
 

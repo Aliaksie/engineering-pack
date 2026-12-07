@@ -4,7 +4,7 @@ use crate::failure::Failure;
 use crate::telemetry::{Operation, Recorder, now_ms, observe};
 use craft_engine::layers::{self, Layer};
 use craft_engine::{contracts, values, workers};
-use craft_platform::{documents, state};
+use craft_platform::{documents, files, state};
 use serde_json::{Map, Value, json};
 use std::path::{Component, Path, PathBuf};
 
@@ -451,6 +451,22 @@ pub fn settings(root: &Path, preferences: Option<&Path>) -> Result<Value, Failur
     Ok(resolve(root, sources, &json!({}), false, Detect::Conventions)?.0["settings"].take())
 }
 
+/// `settings` with `project` in place of the project file `root` holds, as read from a
+/// revision. The organization and user layers, anchor catalogs and declared skills still come
+/// from where they are found now.
+pub(crate) fn settings_of(root: &Path, mut project: Value) -> Result<Value, Failure> {
+    values::normalize_numbers(&mut project);
+    let resolved = resolve_project(
+        root,
+        project,
+        Sources::default(),
+        &json!({}),
+        false,
+        Detect::Conventions,
+    );
+    Ok(resolved?.0["settings"].take())
+}
+
 /// `settings` recorded as a `project.loaded` child operation of `parent`.
 pub(crate) fn loaded(
     recorder: &mut Recorder,
@@ -692,16 +708,11 @@ fn write_pin(pin: &Path, document: &Value) -> Result<(), Failure> {
     let directory = pin.parent().ok_or("the pin has no directory")?;
     std::fs::create_dir_all(directory)
         .map_err(|error| format!("{} cannot be created: {error}", directory.display()))?;
-    let staged = directory.join(".organization.json.craft");
     let mut text = serde_json::to_string_pretty(document)
         .map_err(|error| format!("the pin cannot be serialized: {error}"))?;
     text.push('\n');
-    std::fs::write(&staged, text)
-        .map_err(|error| format!("{} cannot be written: {error}", staged.display()))?;
-    std::fs::rename(&staged, pin).map_err(|error| {
-        let _ = std::fs::remove_file(&staged);
-        format!("{} cannot be written: {error}", pin.display()).into()
-    })
+    files::replace(pin, text.as_bytes(), None)
+        .map_err(|error| format!("{} cannot be written: {error}", pin.display()).into())
 }
 
 /// Switches read outside the merged settings, with where each value came from: Project

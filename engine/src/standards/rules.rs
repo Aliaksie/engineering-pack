@@ -166,14 +166,35 @@ fn segment(glob: &str, name: &str) -> bool {
     glob_match(&glob, &name)
 }
 
+/// Whether the segment patterns match the path segments. Each pair of positions is judged
+/// once, so several `**` cost time linear in their product, never exponential.
 fn segments(globs: &[&str], parts: &[&str]) -> bool {
-    match globs.split_first() {
-        None => parts.is_empty(),
-        Some((&"**", rest)) => (0..=parts.len()).any(|skip| segments(rest, &parts[skip..])),
-        Some((glob, rest)) => parts
-            .split_first()
-            .is_some_and(|(part, others)| segment(glob, part) && segments(rest, others)),
+    let mut seen = vec![None; (globs.len() + 1) * (parts.len() + 1)];
+    segments_from(globs, parts, 0, 0, &mut seen)
+}
+
+fn segments_from(
+    globs: &[&str],
+    parts: &[&str],
+    glob: usize,
+    part: usize,
+    seen: &mut [Option<bool>],
+) -> bool {
+    let slot = glob * (parts.len() + 1) + part;
+    if let Some(known) = seen[slot] {
+        return known;
     }
+    let result = match globs.get(glob) {
+        None => part == parts.len(),
+        Some(&"**") => {
+            (part..=parts.len()).any(|skip| segments_from(globs, parts, glob + 1, skip, seen))
+        }
+        Some(pattern) => parts.get(part).is_some_and(|name| {
+            segment(pattern, name) && segments_from(globs, parts, glob + 1, part + 1, seen)
+        }),
+    };
+    seen[slot] = Some(result);
+    result
 }
 
 /// Whether the rule reads file content: a `forbid` or `require` pattern. A rule with neither

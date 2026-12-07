@@ -8,7 +8,6 @@ use std::{
     fs::{self, File, OpenOptions},
     io::{ErrorKind, Write},
     path::{Path, PathBuf},
-    sync::atomic::{AtomicU64, Ordering},
 };
 
 #[derive(Debug, Clone, PartialEq)]
@@ -286,18 +285,7 @@ pub fn serialize(value: &Value, pretty: bool) -> Vec<u8> {
 }
 
 fn temporary(file: &Path) -> PathBuf {
-    static NEXT: AtomicU64 = AtomicU64::new(0);
-    let nanos = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_nanos();
-    let mut name = file.as_os_str().to_owned();
-    name.push(format!(
-        ".{}-{nanos}-{}.tmp",
-        std::process::id(),
-        NEXT.fetch_add(1, Ordering::Relaxed)
-    ));
-    PathBuf::from(name)
+    crate::files::staging(file)
 }
 
 fn create_private(path: &Path, bytes: &[u8]) -> Result<(), Error> {

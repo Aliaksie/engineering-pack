@@ -9,6 +9,43 @@
   changed and the slides that depend on them, and warns about text that likely overflows. A
   diagram can live in its own versioned `.json` file beside the deck. See the [runtime
   ownership deck](.craft/decks/runtime-ownership/deck.json).
+- `review-prepare` puts the rules a review answers to in its snapshot: the project's declared
+  standards whose scope covers the changed files, and the REVIEW.md at the root and in each
+  folder above a changed file. Both are read from the base revision, so a change cannot loosen
+  its own rules; a guide the change edits is marked. `--max-findings` and `--min-severity` bound what the review reports. `review-check`
+  then requires each finding to name the standard or guide it rests on, or `null` for none,
+  and the review to say which rules it checked and which it could not, and why. Snapshots
+  prepared before this release are checked as before. An invalid project configuration now
+  stops `review-prepare` instead of producing a review without the project's standards.
+- `craft doctor` accepts a package installed by a release before 0.0.10, whose launcher is
+  still `bin/craft`: it reported the launcher missing, told you to reinstall and called the
+  install blocking, although its hooks ran. It now passes and says installing the current
+  release moves the launcher to `support/craft`.
+- `craft doctor` says per package which version is installed and when, and which version the
+  last hook ran. It tells a session still running an older version after the install (restart
+  it) from one where no hook has run since the install (activation not observed yet, start a
+  new session) and from Codex hooks still waiting for approval. Codex installs are judged by
+  the time Codex cached the plugin. A Claude or Codex package older than the `craft` running
+  the check is named with the host's update command.
+- `distribution-next` is replaced by each publish instead of growing: it holds one commit with one
+  set of native executables. Claude Code and Codex marketplace updates follow it; a clone of it
+  updates with `git fetch --depth 1 origin distribution-next` and `git reset --hard FETCH_HEAD`,
+  since `git pull` refuses the replaced branch.
+- Release notes list the `craft` executable's size per target and the share its compiled language
+  grammars take; `native-release.json` gives each target's executable bytes and the bytes of each
+  static library it links.
+- Secret-file patterns, standards' `match.files` and plan scopes are matched in time that grows
+  with the pattern and path lengths. A pattern with many `*` or `**`, declared in a project's
+  configuration or passed as a search filter, made every Read hook take seconds; a declared
+  pattern with 13 `*` took over 30 seconds. Which files each pattern matches is unchanged.
+- `craft config --sync --apply`, `craft service-setup` and `craft check --install-hook --apply`
+  no longer write through a symbolic link a repository commits beside the file they replace.
+  The pin was staged at a fixed name, so a link there made `--apply` overwrite a file outside
+  the project; each write now stages in a new file that no existing entry can stand in for.
+- The safety policy and the read-only review guard now read each shell command as Bash does
+  as well as as written, so `\rm -rf`, `r\m`, `$'rm'`, `\gh pr create` and `cat .e\nv` meet
+  the same rules as `rm -rf`, `gh pr create` and `cat .env`, and an escaped `\"` no longer
+  hides the commands after its string. Windows drive paths keep their backslashes.
 - The installation guide lists the turn-end review as working in Claude Code 2.1.337: after an
   edit with no test run, a declared review standard held the turn and the model continued it,
   telling the user what stayed open.

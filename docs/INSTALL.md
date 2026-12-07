@@ -13,6 +13,9 @@ dependencies, source checkout or local build.
 Both channels bundle a native `craft` executable in each package; no Node is needed. The
 commands below use `distribution`. To try the candidate, substitute `distribution-next` in a
 disposable project. Guidance-only use needs no executable; local Git operations need Git.
+Each publish replaces `distribution-next` rather than adding to it. The Claude Code and Codex
+marketplace updates follow it (Gemini's is unverified); a clone of it cannot `git pull` and
+updates with `git fetch --depth 1 origin distribution-next` and `git reset --hard FETCH_HEAD`.
 
 Bundles ship executables for macOS 15+ on Apple Silicon, Linux x86-64 and arm64 (glibc) and
 Windows x86-64; the hook command or launcher picks the one for the current OS and CPU. Elsewhere
@@ -242,8 +245,8 @@ where a host build is known to be required.
 
 | Host | Integration | Supported versions | Builds run | Last run |
 |---|---|---|---|---|
-| Claude Code | Plugins with hooks | Unknown | 2.1.319, 2.1.325, 2.1.333, 2.1.337 | 2026-12-05 |
-| Codex CLI | Plugins with hooks | Unknown | 0.166.0, 0.169, 0.172.0, 0.173.0 | 2026-12-02 |
+| Claude Code | Plugins with hooks | Unknown | 2.1.319, 2.1.325, 2.1.333, 2.1.337 | 2026-12-06 |
+| Codex CLI | Plugins with hooks | Unknown | 0.166.0, 0.169, 0.172.0, 0.173.0, 0.174.0 | 2026-12-06 |
 | Copilot CLI | Project overlay with hooks | Unknown | 1.0.118 | 2026-12-02 |
 | Cursor | Project overlay with hooks | Unknown | No recorded host run | — |
 | Gemini CLI | Extension (guidance only) or project overlay with hooks | Unknown | No recorded host run | — |
@@ -275,6 +278,8 @@ observed.
 
 | Date | Host build | Craft revision | Installed from | Check | Result | Evidence |
 |---|---|---|---|---|---|---|
+| 2026-12-06 | Claude Code 2.1.337 (macOS) | `8bddb84` | Marketplace from a local folder, from 0.0.8 with claude plugin marketplace update and claude plugin update --scope local, claude -p | Host session | Worked: Updates, Session context. craft doctor read three times. The 0.0.8 install with bin/craft ran its hooks; after the update the running session already ran 0.0.10 hooks from the refreshed folder, and its status line still named the removed bin/craft; a new session ran session-start and turn-end with 0.0.10. | [link](https://github.com/Aliaksie/engineering-pack/pull/308) |
+| 2026-12-06 | Codex CLI 0.174.0 (macOS) | `13b1d46` | distribution-next over Git, from 0.0.9 with codex plugin marketplace upgrade, hooks approved again with /hooks, codex exec | Host session | Worked: Updates, Session context. craft doctor read three times. Right after the upgrade every approval belonged to the old content and each package was not active until approved; after approving, activation was not observed; after one codex exec, session-start and turn-end ran 0.0.10. | [link](https://github.com/Aliaksie/engineering-pack/pull/308) |
 | 2026-12-05 | Claude Code 2.1.337 (macOS) | `3ad5aca` | Plugins loaded with --plugin-dir from a local distribution build, the macOS runtime given as CRAFT_NATIVE_BINARY, claude -p | Host session | Worked: Session context, Turn-end review. A fixture declared a review standard for src. Asked to edit src/price.js and run nothing, the model made the edit and ended its turn; the Stop hook held it with the standard's checklist, and the continued turn told the user the test and the test run were still missing because the prompt forbade them. | [link](https://github.com/Aliaksie/engineering-pack/pull/289) |
 | 2026-12-02 | Codex CLI 0.173.0 (macOS) | `85df643` | distribution-next marketplace, hooks approved with /hooks, codex exec --sandbox workspace-write | Host session | Worked: Session context, Prompt routing, Safety policy, Model runs craft. Unverified: Turn-end review. The model gave the Craft session id and quoted the work intake; the PreToolUse hook refused cat .env under read-secret-file. Turn-end hooks ran but held no review, since the model ran the tests. Runs right after approving printed Failed for every hook; later runs did not. | [link](https://github.com/Aliaksie/engineering-pack/pull/242) |
 | 2026-12-02 | Copilot CLI 1.0.118 (macOS) | `e7ecb02` | Project overlay from a local build with the native runtime, copilot --trust-folder -p | Host session | Worked: Session context, Prompt routing. The model quoted the first sentence of Craft's work intake, given by the prompt hook. | [link](https://github.com/Aliaksie/engineering-pack/pull/240) |
@@ -402,8 +407,8 @@ separate token measurements and compaction verification.
 | Claude Code | `claude plugin marketplace update craft-capabilities`, then `claude plugin update <package>@craft-capabilities` per installed package |
 | Codex | `codex plugin marketplace upgrade engineering-pack` |
 | Gemini | `gemini extensions update engineering-pack`, then restart |
-| Antigravity | Pull the clone, then `agy plugin install` each plugin folder again |
-| OpenCode | `git -C ~/craft pull`, then restart OpenCode |
+| Antigravity | Pull the clone (a `distribution-next` clone fetches and resets, see [channels](#channels)), then `agy plugin install` each plugin folder again |
+| OpenCode | `git -C ~/craft pull` (a `distribution-next` clone fetches and resets, see [channels](#channels)), then restart OpenCode |
 | Overlays | Review and merge regenerated files, preserving consumer changes |
 
 Verify the skills in a fresh session. Rolling updates can keep the same version; if a host
@@ -430,11 +435,21 @@ for the project whether each host would run Craft, from files only:
   in other hook files;
 - Cursor, Copilot CLI and Gemini CLI project overlays: the bundled runtime each command
   starts;
-- per host and package, the last hook event Craft recorded in this project and the version
-  it ran, so a session that predates an update is named and an event of another version is
-  not taken for the installed one; for a host with no install found, the last event recorded
-  for it; that host reports `install-not-visible` instead of `not-installed`, with
-  `CLAUDE_CONFIG_DIR` or `CODEX_HOME` naming where to point the check;
+- per host and package, the version installed and when (Claude's install record, the time
+  Codex cached the plugin), and the last hook event Craft recorded in this project with the
+  version it ran. Those tell apart whether the host runs the installed version: a hook of it
+  ran (`ok`); a hook of an older version ran after the install, so a session started before
+  the install still runs it (a problem, with the restart to do); every hook recorded ran
+  before the install, so activation is not observed yet (`unknown`, with a new session to
+  start); or Codex still waits for the hooks' approval, so it skips them. An event of
+  another version is never taken for the installed one. For a host with no install found,
+  the last event recorded for it; that host reports `install-not-visible` instead of
+  `not-installed`, with `CLAUDE_CONFIG_DIR` or `CODEX_HOME` naming where to point the check;
+- a Claude or Codex package installed at a version older than the `craft` running the
+  check, with the host's update command as a next step;
+- a package installed by a release before 0.0.10, whose launcher is still `bin/craft`: its
+  runtime check passes and says that installing the current release moves the launcher to
+  `support/craft`;
 - per host, the hook runs in the retained telemetry that gave no answer: input too large,
   unreadable or not JSON, or a failure, with the last one (a problem, not blocking; a hook
   that stays silent is otherwise taken for one with nothing to say);

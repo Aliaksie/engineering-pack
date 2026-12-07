@@ -21,6 +21,12 @@ test('native bundle works after relocation with checked notices and no Node runt
   assert.deepEqual(manifest.providers.map(provider => provider.split(/-tree-sitter-|\//)[0]).sort(),
     ['c', 'config-keys', 'cpp', 'csharp', 'go', 'java', 'javascript', 'markdown-sections', 'php', 'python', 'ruby', 'rust', 'tsx', 'typescript']);
   assert.ok(manifest.files.length > 4);
+  // Every compiled grammar is attributed, and together they are most of the executable's bytes.
+  const grammars = manifest.staticLibraries.filter(library => /^tree-sitter-[^@]+@/.test(library.package));
+  assert.deepEqual(grammars.map(library => library.package.split('@')[0].slice('tree-sitter-'.length)).sort(),
+    ['c', 'c-sharp', 'cpp', 'go', 'java', 'javascript', 'php', 'python', 'ruby', 'rust', 'typescript']);
+  assert.ok(grammars.every(library => library.bytes > 0));
+  assert.ok(manifest.staticLibraries.some(library => library.package.startsWith('libsqlite3-sys@')));
   for (const entry of manifest.files) {
     assert.ok(!path.isAbsolute(entry.path) && !entry.path.split('/').includes('..'));
     const bytes = fs.readFileSync(path.join(bundle, entry.path));

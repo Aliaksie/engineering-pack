@@ -18,20 +18,18 @@ export function publishDistribution(directory, remote, revision, environment = p
     const latest = git(['ls-remote', 'origin', 'refs/heads/main']).split(/\s/)[0];
     if (latest !== revision) throw new Error('main advanced; refusing to publish a stale source revision');
     const previous = git(['ls-remote', 'origin', 'refs/heads/distribution-next']).split(/\s/)[0];
-    if (previous) {
-      git(['fetch', '--depth=1', 'origin', 'distribution-next']);
-      // Preserve branch history without checking old generated files into the new tree.
-      git(['update-ref', 'refs/heads/distribution-next', git(['rev-parse', 'FETCH_HEAD']).trim()]);
-    }
     git(['add', '--all']);
-    if (previous && !git(['diff', '--cached', '--name-only']).trim()) {
-      return false;
-    } else {
-      git(['-c', 'user.name=github-actions[bot]', '-c', 'user.email=41898282+github-actions[bot]@users.noreply.github.com',
-        'commit', '-m', `Generate Craft Capabilities from ${revision}`]);
-      git(['push', 'origin', 'HEAD:refs/heads/distribution-next']);
-      return true;
+    const tree = git(['write-tree']).trim();
+    if (previous) {
+      git(['fetch', '--depth=1', 'origin', 'refs/heads/distribution-next']);
+      if (git(['rev-parse', 'FETCH_HEAD^{tree}']).trim() === tree) return false;
     }
+    // One parentless commit replaces the branch, so it holds one set of native binaries rather
+    // than one more per publish. The lease refuses the push if the branch moved since it was read.
+    const commit = git(['-c', 'user.name=github-actions[bot]', '-c', 'user.email=41898282+github-actions[bot]@users.noreply.github.com',
+      'commit-tree', tree, '-m', `Generate Craft Capabilities from ${revision}`]).trim();
+    git(['push', `--force-with-lease=refs/heads/distribution-next:${previous}`, 'origin', `${commit}:refs/heads/distribution-next`]);
+    return true;
   } finally {
     fs.rmSync(temporary, { recursive: true, force: true });
   }

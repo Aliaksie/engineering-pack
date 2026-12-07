@@ -604,3 +604,27 @@ fn doctor_lists_the_hosts_own_command_rules_beside_crafts_outcome() {
     );
     assert_eq!(tree(&homes.codex), before, "doctor writes nothing");
 }
+
+/// Claude Code keeps `installedAt` from the first install when it updates a plugin and records
+/// the update as `lastUpdated`: the installed version came in then.
+#[test]
+fn doctor_dates_a_claude_install_by_its_last_update() {
+    let repo = Repo::new("doctor-updated", &[("README.md", "x\n")]);
+    let homes = homes(&repo);
+    let record = homes.claude.join("plugins/installed_plugins.json");
+    let mut installed: Value = serde_json::from_str(&fs::read_to_string(&record).unwrap()).unwrap();
+    installed["plugins"]["craft-delivery@mp"][0]["lastUpdated"] = json!("2026-12-06T09:14:30.979Z");
+    fs::write(&record, installed.to_string()).unwrap();
+    fs::create_dir_all(Path::new(repo.path()).join(".claude")).unwrap();
+    fs::write(
+        Path::new(repo.path()).join(".claude/settings.local.json"),
+        json!({"enabledPlugins": {"craft-delivery@mp": true}}).to_string(),
+    )
+    .unwrap();
+    let (_, report) = doctor(&repo, &homes);
+    let checks = host(&report, "claude")["packages"][0]["checks"].to_string();
+    assert!(
+        checks.contains("installed 0.0.5 at 2026-12-06T09:14:30.979Z"),
+        "{checks}"
+    );
+}
