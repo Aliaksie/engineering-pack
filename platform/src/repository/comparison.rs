@@ -87,34 +87,32 @@ pub fn compare(root: &Path, base: &str, head: &str) -> Result<Comparison, String
     })
 }
 
-/// A file of a commit as [`files_at`] reads it.
+/// A file of a commit as [`files_at`] and [`file_at`] read it.
 pub struct Blob {
     pub path: String,
-    /// The file's bytes, or `None` when it is larger than the budget.
+    /// A regular file; a symbolic link or submodule is listed without bytes.
+    pub regular: bool,
+    /// The file's bytes, or `None` when it is larger than the budget or not regular.
     pub bytes: Option<Vec<u8>>,
 }
 
-/// The regular files among `paths` (relative to the repository's top level) in `commit`,
-/// in tree order; a path that is absent or not a file is left out. A file larger than
-/// `max_bytes` is listed without its bytes.
-pub fn files_at(
+/// The entries among `paths` in `commit`, in tree order, named from the repository's top
+/// level with `full_tree`, else from `root`. Absent paths and folders are left out.
+fn entries_at(
     root: &Path,
     commit: &str,
     paths: &[String],
     max_bytes: usize,
+    full_tree: bool,
 ) -> Result<Vec<Blob>, String> {
     if paths.is_empty() {
         return Ok(Vec::new());
     }
-    let mut args = vec![
-        "--literal-pathspecs",
-        "ls-tree",
-        "-z",
-        "-l",
-        "--full-tree",
-        commit,
-        "--",
-    ];
+    let mut args = vec!["--literal-pathspecs", "ls-tree", "-z", "-l"];
+    if full_tree {
+        args.push("--full-tree");
+    }
+    args.extend([commit, "--"]);
     args.extend(paths.iter().map(String::as_str));
     let listing = git(root, &args, || {
         format!("the tree of {commit} could not be read")
@@ -125,15 +123,16 @@ pub fn files_at(
             continue;
         };
         let fields: Vec<&str> = meta.split_whitespace().collect();
-        // A regular file only: a symbolic link's blob is its target, not a guide.
-        let [mode, "blob", object, size] = fields[..] else {
+        let [mode, kind, object, size] = fields[..] else {
             continue;
         };
-        if mode != "100644" && mode != "100755" {
+        if kind == "tree" {
             continue;
         }
+        // A symbolic link's blob is its target, never the file's content.
+        let regular = kind == "blob" && (mode == "100644" || mode == "100755");
         let fits = size.parse::<usize>().is_ok_and(|size| size <= max_bytes);
-        let bytes = if fits {
+        let bytes = if regular && fits {
             let read = process::git_within(
                 "Git snapshot",
                 root,
@@ -147,8 +146,33 @@ pub fn files_at(
         };
         blobs.push(Blob {
             path: path.to_string(),
+            regular,
             bytes,
         });
     }
     Ok(blobs)
+}
+
+/// The regular files among `paths` (relative to the repository's top level) in `commit`,
+/// in tree order; a path that is absent or not a regular file is left out. A file larger
+/// than `max_bytes` is listed without its bytes.
+pub fn files_at(
+    root: &Path,
+    commit: &str,
+    paths: &[String],
+    max_bytes: usize,
+) -> Result<Vec<Blob>, String> {
+    let entries = entries_at(root, commit, paths, max_bytes, true)?;
+    Ok(entries.into_iter().filter(|blob| blob.regular).collect())
+}
+
+/// The entry at `path`, named from `root`, in `commit`; `None` when the commit has none.
+pub fn file_at(
+    root: &Path,
+    commit: &str,
+    path: &str,
+    max_bytes: usize,
+) -> Result<Option<Blob>, String> {
+    let entries = entries_at(root, commit, &[path.to_string()], max_bytes, false)?;
+    Ok(entries.into_iter().next())
 }

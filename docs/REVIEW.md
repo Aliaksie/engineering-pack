@@ -42,8 +42,11 @@ untracked changes directly and say so; never commit just to satisfy the snapshot
 - `standards`: the project's declared [standards](PROJECT-CONFIG.md) whose scope covers a
   changed file, at any level, as a route shows them, with their `when` condition for the
   reviewer to judge from the diff. A standard named only for other kinds of work than
-  implementation and review is left out. They come from the checkout's effective settings;
-  an invalid configuration stops the command rather than leaving them out.
+  implementation and review is left out. They come from `.craft/project.json` as the base
+  revision holds it, so a change cannot loosen the standards it is reviewed against; the
+  organization and user layers and any anchor catalogs are read where they are now. Without
+  a project configuration at the base, the checkout's is used. An invalid configuration stops
+  the command rather than leaving the standards out.
 - `guides`: the `REVIEW.md` at the repository root and in each folder above a changed file,
   shallowest first, read from the base revision so a change cannot rewrite the rules it is
   reviewed against. `changed: true` marks a guide the change edits; inspect that edit as part

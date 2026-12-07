@@ -16,6 +16,7 @@ use craft_engine::{
     values::{js_blank, normalize_numbers},
 };
 use craft_platform::{
+    documents::PROJECT_BYTES,
     files::{ReadError, read_bounded},
     repository::comparison,
 };
@@ -209,12 +210,31 @@ fn snapshot(options: &Options) -> Result<Value, Failure> {
     Ok(snapshot)
 }
 
+/// The effective settings with the project configuration `base` holds, so a change cannot
+/// loosen the standards it is reviewed against. Without one at `base`, the checkout's.
+fn base_settings(root: &Path, base: &str) -> Result<Value, Failure> {
+    let path = ".craft/project.json";
+    let Some(blob) = comparison::file_at(root, base, path, PROJECT_BYTES)? else {
+        return crate::project::settings(root, None);
+    };
+    if !blob.regular {
+        return Err(format!("{path} at the base revision is not a regular file").into());
+    }
+    let bytes = blob.bytes.ok_or(format!(
+        "{path} at the base revision exceeds {} MiB",
+        PROJECT_BYTES >> 20
+    ))?;
+    let project: Value = serde_json::from_str(&String::from_utf8_lossy(&bytes))
+        .map_err(|error| format!("{path} at the base revision is not valid JSON: {error}"))?;
+    crate::project::settings_of(root, project)
+}
+
 /// The rules a review of `files` answers to: the declared standards whose place covers them,
-/// from the checkout's effective settings, and the REVIEW.md guides above them as `base`
-/// holds them. The change under review cannot rewrite its own guide; a guide it edits is
-/// marked `changed` so the reviewer inspects that edit as part of the change.
+/// as `base` declares them, and the REVIEW.md guides above them as `base` holds them. The
+/// change under review cannot rewrite its own rules; a guide it edits is marked `changed` so
+/// the reviewer inspects that edit as part of the change.
 fn review_rules(root: &Path, base: &str, files: &[String]) -> Result<(Value, Value), Failure> {
-    let settings = crate::project::settings(root, None).map_err(|failure| {
+    let settings = base_settings(root, base).map_err(|failure| {
         Failure::from(format!(
             "the project's standards could not be read: {}",
             failure.message

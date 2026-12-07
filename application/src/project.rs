@@ -451,6 +451,22 @@ pub fn settings(root: &Path, preferences: Option<&Path>) -> Result<Value, Failur
     Ok(resolve(root, sources, &json!({}), false, Detect::Conventions)?.0["settings"].take())
 }
 
+/// `settings` with `project` in place of the project file `root` holds, as read from a
+/// revision. The organization and user layers, anchor catalogs and declared skills still come
+/// from where they are found now.
+pub(crate) fn settings_of(root: &Path, mut project: Value) -> Result<Value, Failure> {
+    values::normalize_numbers(&mut project);
+    let resolved = resolve_project(
+        root,
+        project,
+        Sources::default(),
+        &json!({}),
+        false,
+        Detect::Conventions,
+    );
+    Ok(resolved?.0["settings"].take())
+}
+
 /// `settings` recorded as a `project.loaded` child operation of `parent`.
 pub(crate) fn loaded(
     recorder: &mut Recorder,
