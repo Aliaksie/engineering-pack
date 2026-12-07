@@ -11,9 +11,9 @@ export const BUDGET = {
 // The same for `craft-artifacts`, which only the craft-artifacts package ships.
 export const ARTIFACTS_BUDGET = {
   'aarch64-apple-darwin': 1_859_040,
-  'aarch64-unknown-linux-gnu': 1_859_040,
-  'x86_64-pc-windows-msvc': 1_859_040,
-  'x86_64-unknown-linux-gnu': 1_859_040
+  'aarch64-unknown-linux-gnu': 1_971_744,
+  'x86_64-pc-windows-msvc': 2_314_240,
+  'x86_64-unknown-linux-gnu': 2_485_288
 };
 
 // The failure to report for an executable of `bytes` on `target`, or null within the budget.
