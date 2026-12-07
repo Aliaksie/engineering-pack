@@ -7,8 +7,10 @@
 //! A command whose two readings differ yields both, and a decision over its words takes the
 //! strictest.
 //!
-//! What is read: the separators `;`, `|`, `&` and line ends outside quotes; backslash
-//! escapes, single and double quotes, `$'…'` with its escapes and `$"…"`. What is not:
+//! What is read: the separators `;`, `|`, `&`, `(`, `)` and line ends outside quotes; the
+//! reserved words that open a compound command (`if`, `then`, `do`, `{`, `!` and their kin)
+//! before a command's own words; backslash escapes, single and double quotes, `$'…'` with
+//! its escapes and `$"…"`. What is not:
 //! variable and parameter expansion, globbing, brace expansion, aliases and functions,
 //! which need the shell's state; a word holding them is passed on as written. An
 //! unterminated quote or a trailing backslash runs to the end of the text rather than
@@ -46,7 +48,7 @@ fn as_written(command: &[char]) -> Vec<Vec<String>> {
                 quote = Some(character);
                 reader.started = true;
             }
-            ';' | '|' | '&' | '\n' | '\r' => reader.end_segment(),
+            ';' | '|' | '&' | '(' | ')' | '\n' | '\r' => reader.end_segment(),
             space if js_space(space) => reader.end_word(),
             other => reader.push(other),
         }
@@ -70,7 +72,7 @@ fn bash(command: &[char]) -> Vec<Vec<String>> {
             '"' => reader.double(command, at + 1),
             '$' if command.get(at + 1) == Some(&'\'') => reader.ansi_c(command, at + 2),
             '$' if command.get(at + 1) == Some(&'"') => reader.double(command, at + 2),
-            ';' | '|' | '&' | '\n' | '\r' => {
+            ';' | '|' | '&' | '(' | ')' | '\n' | '\r' => {
                 reader.end_segment();
                 at + 1
             }
@@ -101,6 +103,11 @@ fn windows_path(word: &[char]) -> bool {
     }
 }
 
+/// Shell reserved words that can stand before a command's own words.
+const RESERVED: [&str; 12] = [
+    "if", "then", "elif", "else", "fi", "do", "done", "while", "until", "{", "}", "!",
+];
+
 #[derive(Default)]
 struct Reader {
     segments: Vec<Vec<String>>,
@@ -126,10 +133,17 @@ impl Reader {
         }
     }
 
+    /// Ends a command. Reserved words that open or close a compound command are not the
+    /// command: in `if true; then rm -rf ~; fi` the second command is `rm`.
     fn end_segment(&mut self) {
         self.end_word();
-        if !self.words.is_empty() {
-            self.segments.push(std::mem::take(&mut self.words));
+        let words = std::mem::take(&mut self.words);
+        let reserved = words
+            .iter()
+            .take_while(|word| RESERVED.contains(&word.as_str()))
+            .count();
+        if reserved < words.len() {
+            self.segments.push(words[reserved..].to_vec());
         }
     }
 
