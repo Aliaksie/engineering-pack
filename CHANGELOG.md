@@ -10,8 +10,9 @@ and review cites the standard or REVIEW.md guide each finding rests on. Safety r
 `allow`, `ask` and `forbid` outcomes, and new built-in rules ask before publishing,
 deploying or posting to a code host. A project can make a failing safety hook stop the call.
 The new optional `craft-artifacts` package builds editable PowerPoint decks with its own
-executable. Claude Code 2.1.337 and Codex CLI 0.174.0 were run with this release's build; the
-installation guide lists what worked on each.
+executable. Claude Code 2.1.337, Codex CLI 0.174.0, OpenCode 2.4.3 and Copilot CLI 1.0.120 were
+run with this release's build; the installation guide lists what worked on each. Antigravity
+CLI, Cursor, Gemini CLI and JetBrains have no recorded run for this release.
 
 Rules a team declares:
 
@@ -65,6 +66,9 @@ Safety:
   as well as as written, so `\rm -rf`, `r\m`, `$'rm'`, `\gh pr create` and `cat .e\nv` meet
   the same rules as `rm -rf`, `gh pr create` and `cat .env`, and an escaped `\"` no longer
   hides the commands after its string. Windows drive paths keep their backslashes.
+- The safety policy and the read-only review guard now read the commands inside `if`, `while`,
+  `until`, `for` and `case` bodies, `{ … }` groups, `( … )` subshells and after `!`. Before,
+  `if true; then rm -rf ~; fi` or `(git push --force)` met no rule at all.
 - A project can ask that a tool call stop when Craft's safety hook cannot start, crashes or
   times out, with `"safety": {"hookFailure": "closed"}` (default `open`). `craft doctor`
   reports, per installed host, whether such a hook stops the call, and `craft doctor --fail-closed` sets it

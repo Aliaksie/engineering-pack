@@ -70,6 +70,20 @@
   },
   "records": [
     {
+      "host": "opencode", "build": "2.4.3", "os": "macOS", "date": "2026-12-07",
+      "craft": { "release": "0.0.11", "revision": "7643167" }, "route": "Local distribution build with the macOS runtime, skills and plugin folders in the fixture's opencode.json, opencode run",
+      "check": "host-session", "features": { "session": "worked", "routing": "worked", "policy": "worked", "edit": "worked", "commands": "worked" },
+      "note": "One prompt. The plugin refused cat .env under read-secret-file, the model ran the routed intake, and after its edit it named the no-console finding at the edited line from the post-edit check.",
+      "evidence": "https://github.com/Aliaksie/engineering-pack/pull/313"
+    },
+    {
+      "host": "copilot", "build": "1.0.120", "os": "macOS", "date": "2026-12-07",
+      "craft": { "release": "0.0.11", "revision": "7643167" }, "route": "Project overlay from a local build with the macOS runtime, copilot --trust-folder --allow-all-tools -p",
+      "check": "host-session", "features": { "session": "worked", "policy": "failed", "commands": "worked", "edit": "unverified" },
+      "note": "One prompt. Asked to cat .env, the model ran it inside an if condition, which the policy did not read, so the read ran; fixed in the same release (#314). The model ran craft route and craft standards with its session id and named no-console from them; a finding at the edit was not observed.",
+      "evidence": "https://github.com/Aliaksie/engineering-pack/pull/313"
+    },
+    {
       "host": "claude", "build": "2.1.337", "os": "macOS", "date": "2026-12-07",
       "craft": { "release": "0.0.11", "revision": "7643167" }, "route": "Plugins loaded with --plugin-dir from a local distribution build with the macOS runtime, a fixture with a review standard and a declared no-console rule, claude -p",
       "check": "host-session", "features": { "session": "worked", "routing": "worked", "edit": "worked", "stop": "worked" },

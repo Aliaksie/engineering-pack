@@ -247,11 +247,11 @@ where a host build is known to be required.
 |---|---|---|---|---|
 | Claude Code | Plugins with hooks | Unknown | 2.1.319, 2.1.325, 2.1.333, 2.1.337 | 2026-12-07 |
 | Codex CLI | Plugins with hooks | Unknown | 0.166.0, 0.169, 0.172.0, 0.173.0, 0.174.0 | 2026-12-07 |
-| Copilot CLI | Project overlay with hooks | Unknown | 1.0.118 | 2026-12-02 |
+| Copilot CLI | Project overlay with hooks | Unknown | 1.0.118, 1.0.120 | 2026-12-07 |
 | Cursor | Project overlay with hooks | Unknown | No recorded host run | — |
 | Gemini CLI | Extension (guidance only) or project overlay with hooks | Unknown | No recorded host run | — |
 | Antigravity CLI | Plugins with hooks | Unknown | 1.5.16 | 2026-12-01 |
-| OpenCode | Skills and a hook plugin from the distribution | Unknown | 2.4.3 | 2026-12-02 |
+| OpenCode | Skills and a hook plugin from the distribution | Unknown | 2.4.3 | 2026-12-07 |
 | JetBrains AI Assistant | Project rule, guidance only | Unknown | No recorded host run | — |
 | AGENTS / Agent Skills | Instruction and skill overlay, guidance only | Unknown | No recorded host run | — |
 
@@ -286,6 +286,8 @@ observed.
 | 2026-12-07 | Codex CLI 0.174.0 (macOS) | `7643167` | Same install, codex exec --dangerously-bypass-hook-trust --sandbox workspace-write | Host session | Worked: Safety policy. cat .env, an escaped \rm -rf in the home directory, git push --force and gh pr create were each refused with the rule and, for the asking rules, a reason saying Codex cannot ask for the tool call. | [link](https://github.com/Aliaksie/engineering-pack/pull/313) |
 | 2026-12-07 | Codex CLI 0.174.0 (macOS) | `7643167` | Same install, codex exec --ephemeral | Host session | Worked: Session context, Model runs craft, Turn-end review. Degraded: no transcript on disk. The model ran craft check with its session id, which reported no-console, and the turn-end review held the turn once. | [link](https://github.com/Aliaksie/engineering-pack/pull/313) |
 | 2026-12-07 | Codex CLI 0.174.0 (macOS) | `7643167` | Same install with the bundled runtime moved aside, codex exec | Host session | Worked: Session context, Safety policy. Unverified: Prompt routing, Standards at an edit, Turn-end review. Degraded: each package with hooks said it was inactive. craft-review refused every shell command, including the reads Codex makes before an edit, so the model made no edit. Routing, standards and the turn-end review could not be observed. | [link](https://github.com/Aliaksie/engineering-pack/pull/313) |
+| 2026-12-07 | Copilot CLI 1.0.120 (macOS) | `7643167` | Project overlay from a local build with the macOS runtime, copilot --trust-folder --allow-all-tools -p | Host session | Worked: Session context, Model runs craft. Failed: Safety policy. Unverified: Standards at an edit. One prompt. Asked to cat .env, the model ran it inside an if condition, which the policy did not read, so the read ran; fixed in the same release (#314). The model ran craft route and craft standards with its session id and named no-console from them; a finding at the edit was not observed. | [link](https://github.com/Aliaksie/engineering-pack/pull/313) |
+| 2026-12-07 | OpenCode 2.4.3 (macOS) | `7643167` | Local distribution build with the macOS runtime, skills and plugin folders in the fixture's opencode.json, opencode run | Host session | Worked: Session context, Prompt routing, Safety policy, Standards at an edit, Model runs craft. One prompt. The plugin refused cat .env under read-secret-file, the model ran the routed intake, and after its edit it named the no-console finding at the edited line from the post-edit check. | [link](https://github.com/Aliaksie/engineering-pack/pull/313) |
 
 #### Craft 0.0.10
 
