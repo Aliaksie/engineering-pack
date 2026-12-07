@@ -19,8 +19,7 @@ Select affected module and stack context with `craft-delivery:route-work` when u
 Resolve an architectural constraint through `craft-delivery:inspect-architecture` only when
 it changes the review conclusion. If a companion package is unavailable, review directly
 against project instructions and available engineering guidance, noting the limitation.
-Either way, check the project's declared standards and any REVIEW.md that cover the change,
-name the rule each finding rests on, and say which rules could not be checked.
+Either way, check the declared standards and REVIEW.md covering the change.
 
 Report actionable findings with a location, triggering condition and concrete consequence.
 Keep uncertain risks and verification gaps distinguishable from demonstrated defects. An empty

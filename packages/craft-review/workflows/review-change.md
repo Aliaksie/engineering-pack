@@ -15,10 +15,7 @@ results for the reviewed head and unresolved prior findings. A missing tracker o
 skill does not stop direct review; disclose consequential gaps. Assess the raw change rather
 than inheriting the implementation author's conclusion.
 
-Check the change against every standard and REVIEW.md guide the snapshot names, cite the
-rule each finding rests on or none, and say which rules were checked and which could not be.
-Respect the reader's bounds on finding count and severity.
-
+Check every standard and REVIEW.md guide the snapshot names and cite each finding's rule.
 Investigate candidate regressions and return supported findings, unresolved questions and
 actual check outcomes. The report classifies issues high/medium/low and recommends approval,
 changes or further verification. An empty list alone does not satisfy required checks. Validate structured
