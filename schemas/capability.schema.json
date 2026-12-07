@@ -96,7 +96,7 @@
           {
             "type": "object",
             "additionalProperties": false,
-            "description": "A command of the package's bundled craft runtime, run as support/craft <command>.",
+            "description": "A command of an executable the package bundles, run as support/<executable> <command>: craft unless executable names craft-artifacts.",
             "properties": {
               "name": {
                 "type": "string",
@@ -108,6 +108,12 @@
               },
               "runtime": {
                 "const": "native"
+              },
+              "executable": {
+                "enum": [
+                  "craft",
+                  "craft-artifacts"
+                ]
               },
               "network": {
                 "enum": [

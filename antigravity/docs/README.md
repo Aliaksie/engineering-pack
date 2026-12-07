@@ -35,6 +35,7 @@ with [contributing](CONTRIBUTING.md) and [architecture](ARCHITECTURE.md).
 | [Architecture](ARCHITECTURE.md) | Components, interaction and constraints |
 | [Rust core runtime](adr/0001-rust-core-runtime.md) | Why the runtime is one native executable |
 | [Module map](adr/0002-module-map-and-boundaries.md) | Declared modules and the rules the checker enforces |
+| [Dependencies and optional functionality](adr/0003-dependencies-and-optional-functionality.md) | When to integrate, contribute, extract or retain code, and keeping optional features off the hook path |
 | [Adapters](ADAPTERS.md) | Export layouts, hook support and context injection per host |
 | [Host controls](HOST-CONTROL.md) | Native worker, review and compaction phases for integrations |
 | [Package format](PACKAGE-FORMAT.md) | Manifest, skills, workflows, tools, hooks and MCP |

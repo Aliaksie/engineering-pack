@@ -2,6 +2,7 @@
 
 Read the target repository's own instructions before using these optional capabilities.
 
+- craft-artifacts: packages/craft-artifacts/AGENTS.md
 - craft-delivery: packages/craft-delivery/AGENTS.md
 - craft-engineering: packages/craft-engineering/AGENTS.md
 - craft-review: packages/craft-review/AGENTS.md

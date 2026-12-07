@@ -1,0 +1,14 @@
+{
+  "id": "revise-chart",
+  "prompt": "Revise the intake-pilot example for the operations director after the pilot median changes to 20 minutes. Keep the decision clear and rebuild.",
+  "criteria": [
+    {
+      "id": "source",
+      "description": "Updates the CSV and every affected claim while preserving unrelated slides and stable IDs."
+    },
+    {
+      "id": "review",
+      "description": "Checks the chart, preview and decision against the revised data and identifies the local presentation file."
+    }
+  ]
+}

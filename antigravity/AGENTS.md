@@ -2,6 +2,7 @@
 
 Read the target repository's own instructions before using these optional capabilities.
 
+- craft-artifacts: plugins/craft-artifacts/PACKAGE.md
 - craft-delivery: plugins/craft-delivery/PACKAGE.md
 - craft-engineering: plugins/craft-engineering/PACKAGE.md
 - craft-review: plugins/craft-review/PACKAGE.md

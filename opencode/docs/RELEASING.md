@@ -13,8 +13,10 @@ and `npm run version:check` rejects drift. Marketplace identifiers stay `craft-c
 ## Candidate branch
 
 Every successful push to `main` (or **CI → Run workflow** on `main`) runs the **Publish**
-job. It downloads the packaged bundles from the same run and commits them to
-`distribution-next` with the source revision in the commit. Only that job has write
+job. It downloads the packaged bundles from the same run and replaces `distribution-next` with
+one commit without parents, naming the source revision, so the branch holds one set of native
+executables however often it is published. The push leases the tip the job read and fails if
+the branch moved meanwhile; a bundle identical to the tip publishes nothing. Only that job has write
 permission; pull requests and forks cannot publish. The branch must contain:
 
 ```text
@@ -66,11 +68,13 @@ x86-64 and arm64, macOS Apple Silicon and Windows x86-64, and runs every host's 
 command from its installed export under that host's shells on Linux x86-64, macOS and Windows
 ([installed hosts](CONTRIBUTING.md#installed-hosts)). It then archives the eight adapter
 bundles, the distribution and the four native bundles with `native-release.json`, provenance
-and `SHA256SUMS`. Before publication it creates GitHub artifact attestations for all sixteen
+and `SHA256SUMS`. The release notes list each target's executable size and the share its
+compiled tree-sitter grammars take, an upper bound read from the static libraries the build
+links; `native-release.json` carries the bytes per library. Before publication it creates GitHub artifact attestations for all sixteen
 assets. It pushes only the `vX.Y.Z` tag, refreshes
 `distribution-next` at that revision, publishes the GitHub Release once all sixteen assets
 are uploaded and then promotes the release to `distribution` (below). It never bumps
-versions, commits to `main` or forces a ref. The repository must allow the workflow token to
+versions, commits to `main` or forces a ref other than `distribution-next`. The repository must allow the workflow token to
 write tags, releases and both installation branches.
 
 Consumers can verify a downloaded asset against this repository's build identity:

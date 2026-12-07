@@ -1,11 +1,207 @@
 {
   "formatVersion": 1,
-  "version": "0.0.10",
+  "version": "0.0.11",
   "adapter": "opencode",
   "packages": [
     {
+      "package": "craft-artifacts",
+      "version": "0.0.11",
+      "adapter": "opencode",
+      "sourceManifest": "source-capability.json",
+      "skills": [
+        "craft-artifacts-build-deck"
+      ],
+      "workflows": "exported-as-skills",
+      "instructions": "AGENTS.md-linked-from-skills",
+      "standards": "included-on-demand",
+      "evals": "included-not-executed",
+      "tools": "included-not-executed",
+      "hooks": "none",
+      "mcp": "none",
+      "hookMappings": [],
+      "runtime": "support/craft-artifacts",
+      "hookControl": {
+        "failure": "unknown",
+        "failClosed": null,
+        "failureEvidence": "unverified",
+        "hooksOff": {
+          "how": "A plugin id prefixed with - in the plugins list of opencode.json turns that plugin off; * covers every plugin.",
+          "tell": "The plugins list in opencode.json.",
+          "evidence": "documented"
+        }
+      },
+      "executionControls": {
+        "surface": "integration-owned host transport driving the native worker, action and control phases",
+        "entry": "support/craft",
+        "nativeHost": "opencode",
+        "workers": "native phases reserve capacity, bind the configured model and record observed lifecycle; the transport starts, observes and cancels workers",
+        "review": "native phases claim the approved offer and record the scoped result; no semantic verdict inferred",
+        "compaction": "native phases bind the checkpoint and count use only after matching resume evidence",
+        "activation": "an integration you own supplies the host transport and verifies authority; installation attaches nothing",
+        "liveVerification": "not-established-by-export-or-protocol-tests"
+      },
+      "featureSupport": {
+        "formatVersion": 1,
+        "adapter": "opencode",
+        "features": {
+          "routing": {
+            "support": "mapped-hooks-and-portable-command",
+            "activation": "native hook discovery/trust required; explicit CLI fallback",
+            "evidence": "actual delivered/reused context; selection alone is insufficient"
+          },
+          "hint-deduplication": {
+            "support": "mapped-hooks-and-portable-command",
+            "activation": "native hook discovery/trust required; explicit CLI fallback",
+            "evidence": "actual delivered/reused context; selection alone is insufficient"
+          },
+          "lookup": {
+            "support": "portable-command-and-guidance",
+            "activation": "explicit command or agent workflow; host execution required for CLI",
+            "evidence": "runtime receipts or explicit declarations; export alone proves no use"
+          },
+          "batching": {
+            "support": "portable-command-and-guidance",
+            "activation": "explicit command or agent workflow; host execution required for CLI",
+            "evidence": "runtime receipts or explicit declarations; export alone proves no use"
+          },
+          "services": {
+            "support": "portable-command-and-guidance",
+            "activation": "explicit command or agent workflow; host execution required for CLI",
+            "evidence": "runtime receipts or explicit declarations; export alone proves no use"
+          },
+          "attempts": {
+            "support": "portable-command-and-guidance",
+            "activation": "explicit command or agent workflow; host execution required for CLI",
+            "evidence": "runtime receipts or explicit declarations; export alone proves no use"
+          },
+          "loop-detection": {
+            "support": "portable-command-and-guidance",
+            "activation": "explicit command or agent workflow; host execution required for CLI",
+            "evidence": "runtime receipts or explicit declarations; export alone proves no use"
+          },
+          "model-advice": {
+            "support": "portable-command-and-guidance",
+            "activation": "explicit command only; not offered in session output or guidance",
+            "evidence": "runtime receipts or explicit declarations; export alone proves no use"
+          },
+          "delegation": {
+            "support": "integration-owned-transport",
+            "activation": "an integration you own supplies the host transport and verifies authority; installation attaches nothing",
+            "evidence": "scoped decision, native lifecycle/output and separate acceptance"
+          },
+          "checkpoints": {
+            "support": "portable-command-and-guidance",
+            "activation": "explicit command or agent workflow; host execution required for CLI",
+            "evidence": "runtime receipts or explicit declarations; export alone proves no use"
+          },
+          "continuation": {
+            "support": "portable-command-and-guidance",
+            "activation": "explicit command or agent workflow; host execution required for CLI",
+            "evidence": "runtime receipts or explicit declarations; export alone proves no use"
+          },
+          "context-advice": {
+            "support": "portable-command-and-guidance",
+            "activation": "explicit command or agent workflow; host execution required for CLI",
+            "evidence": "runtime receipts or explicit declarations; export alone proves no use"
+          },
+          "next-step": {
+            "support": "portable-command-and-guidance",
+            "activation": "explicit command or agent workflow; host execution required for CLI",
+            "evidence": "runtime receipts or explicit declarations; export alone proves no use"
+          },
+          "compaction": {
+            "support": "integration-owned-transport",
+            "activation": "an integration you own supplies the host transport and verifies authority; installation attaches nothing",
+            "evidence": "native completion, matching checkpoint/resume and acceptance reference"
+          },
+          "context-accounting": {
+            "support": "portable-estimate-and-native-observation",
+            "activation": "fresh matching native usage required for occupancy; selected-file estimates remain separate",
+            "evidence": "unknown when current occupancy is unavailable"
+          },
+          "review": {
+            "support": "integration-owned-transport",
+            "activation": "an integration you own supplies the host transport and verifies authority; installation attaches nothing",
+            "evidence": "scoped decision, native lifecycle/output and separate acceptance"
+          },
+          "telemetry": {
+            "support": "portable-command-and-guidance",
+            "activation": "explicit command or agent workflow; host execution required for CLI",
+            "evidence": "runtime receipts or explicit declarations; export alone proves no use"
+          },
+          "evaluation": {
+            "support": "explicit-frozen-pair-collector",
+            "activation": "caller-owned isolated native runner and acceptance judgments",
+            "evidence": "real outputs and measurements; protocol fixtures are not model evaluation"
+          }
+        },
+        "execution": {
+          "surface": "integration-owned host transport driving the native worker, action and control phases",
+          "entry": "support/craft",
+          "nativeHost": "opencode",
+          "workers": "native phases reserve capacity, bind the configured model and record observed lifecycle; the transport starts, observes and cancels workers",
+          "review": "native phases claim the approved offer and record the scoped result; no semantic verdict inferred",
+          "compaction": "native phases bind the checkpoint and count use only after matching resume evidence",
+          "activation": "an integration you own supplies the host transport and verifies authority; installation attaches nothing",
+          "liveVerification": "not-established-by-export-or-protocol-tests"
+        },
+        "limitations": [
+          "Worker, review and compaction controls need an integration you own to supply the host transport; packages ship none.",
+          "The transport enforces read-only scope and the exact model; native phases record a mismatch and keep its slot occupied but cannot stop a host effect."
+        ]
+      },
+      "planningSupport": {
+        "question": {
+          "feature": null,
+          "tool": null,
+          "observe": {
+            "evidence": "unverified",
+            "what": "tool hooks run for every tool, but no recorded session shows a question tool's answer"
+          },
+          "control": "none",
+          "path": "command"
+        },
+        "approval": {
+          "feature": null,
+          "tool": null,
+          "observe": {
+            "evidence": "unverified",
+            "what": "no question tool whose answer a hook is seen to receive"
+          },
+          "control": "refuse: the before-tool hook refuses repository edits until the approval is recorded",
+          "path": "command"
+        },
+        "tasks": {
+          "feature": null,
+          "tool": null,
+          "observe": {
+            "evidence": "unverified",
+            "what": "no recorded session shows a task list tool in a hook payload"
+          },
+          "control": "none",
+          "path": "command"
+        },
+        "reviewer": {
+          "feature": "subagents",
+          "tool": null,
+          "observe": {
+            "evidence": "unverified",
+            "what": "a subagent session starts with its parent named, but no recorded session shows Craft starting a reviewer"
+          },
+          "control": "none: Craft offers the review; the user chooses whether it runs",
+          "path": "command"
+        }
+      },
+      "sessionAdvice": null,
+      "limitations": [
+        "A hook cannot hand a tool call to the user: a safety rule that asks first refuses the call with its reason.",
+        "How the host treats a safety hook that fails or times out is not recorded, and no switch to make it fail closed is known.",
+        "Hooks can be switched off: A plugin id prefixed with - in the plugins list of opencode.json turns that plugin off; * covers every plugin. To tell: The plugins list in opencode.json."
+      ]
+    },
+    {
       "package": "craft-delivery",
-      "version": "0.0.10",
+      "version": "0.0.11",
       "adapter": "opencode",
       "sourceManifest": "source-capability.json",
       "skills": [
@@ -119,6 +315,16 @@
         }
       ],
       "runtime": "support/craft",
+      "hookControl": {
+        "failure": "unknown",
+        "failClosed": null,
+        "failureEvidence": "unverified",
+        "hooksOff": {
+          "how": "A plugin id prefixed with - in the plugins list of opencode.json turns that plugin off; * covers every plugin.",
+          "tell": "The plugins list in opencode.json.",
+          "evidence": "documented"
+        }
+      },
       "executionControls": {
         "surface": "integration-owned host transport driving the native worker, action and control phases",
         "entry": "support/craft",
@@ -310,11 +516,15 @@
         },
         "activation": "explicit-only; no statusline settings or hooks changed"
       },
-      "limitations": []
+      "limitations": [
+        "A hook cannot hand a tool call to the user: a safety rule that asks first refuses the call with its reason.",
+        "How the host treats a safety hook that fails or times out is not recorded, and no switch to make it fail closed is known.",
+        "Hooks can be switched off: A plugin id prefixed with - in the plugins list of opencode.json turns that plugin off; * covers every plugin. To tell: The plugins list in opencode.json."
+      ]
     },
     {
       "package": "craft-engineering",
-      "version": "0.0.10",
+      "version": "0.0.11",
       "adapter": "opencode",
       "sourceManifest": "source-capability.json",
       "skills": [
@@ -417,6 +627,16 @@
         }
       ],
       "runtime": "support/craft",
+      "hookControl": {
+        "failure": "unknown",
+        "failClosed": null,
+        "failureEvidence": "unverified",
+        "hooksOff": {
+          "how": "A plugin id prefixed with - in the plugins list of opencode.json turns that plugin off; * covers every plugin.",
+          "tell": "The plugins list in opencode.json.",
+          "evidence": "documented"
+        }
+      },
       "executionControls": {
         "surface": "integration-owned host transport driving the native worker, action and control phases",
         "entry": "support/craft",
@@ -608,11 +828,15 @@
         },
         "activation": "explicit-only; no statusline settings or hooks changed"
       },
-      "limitations": []
+      "limitations": [
+        "A hook cannot hand a tool call to the user: a safety rule that asks first refuses the call with its reason.",
+        "How the host treats a safety hook that fails or times out is not recorded, and no switch to make it fail closed is known.",
+        "Hooks can be switched off: A plugin id prefixed with - in the plugins list of opencode.json turns that plugin off; * covers every plugin. To tell: The plugins list in opencode.json."
+      ]
     },
     {
       "package": "craft-review",
-      "version": "0.0.10",
+      "version": "0.0.11",
       "adapter": "opencode",
       "sourceManifest": "source-capability.json",
       "skills": [
@@ -711,6 +935,16 @@
         }
       ],
       "runtime": "support/craft",
+      "hookControl": {
+        "failure": "unknown",
+        "failClosed": null,
+        "failureEvidence": "unverified",
+        "hooksOff": {
+          "how": "A plugin id prefixed with - in the plugins list of opencode.json turns that plugin off; * covers every plugin.",
+          "tell": "The plugins list in opencode.json.",
+          "evidence": "documented"
+        }
+      },
       "executionControls": {
         "surface": "integration-owned host transport driving the native worker, action and control phases",
         "entry": "support/craft",
@@ -902,11 +1136,15 @@
         },
         "activation": "explicit-only; no statusline settings or hooks changed"
       },
-      "limitations": []
+      "limitations": [
+        "A hook cannot hand a tool call to the user: a safety rule that asks first refuses the call with its reason.",
+        "How the host treats a safety hook that fails or times out is not recorded, and no switch to make it fail closed is known.",
+        "Hooks can be switched off: A plugin id prefixed with - in the plugins list of opencode.json turns that plugin off; * covers every plugin. To tell: The plugins list in opencode.json."
+      ]
     },
     {
       "package": "craft-stories",
-      "version": "0.0.10",
+      "version": "0.0.11",
       "adapter": "opencode",
       "sourceManifest": "source-capability.json",
       "skills": [
@@ -997,6 +1235,16 @@
         }
       ],
       "runtime": "support/craft",
+      "hookControl": {
+        "failure": "unknown",
+        "failClosed": null,
+        "failureEvidence": "unverified",
+        "hooksOff": {
+          "how": "A plugin id prefixed with - in the plugins list of opencode.json turns that plugin off; * covers every plugin.",
+          "tell": "The plugins list in opencode.json.",
+          "evidence": "documented"
+        }
+      },
       "executionControls": {
         "surface": "integration-owned host transport driving the native worker, action and control phases",
         "entry": "support/craft",
@@ -1188,7 +1436,11 @@
         },
         "activation": "explicit-only; no statusline settings or hooks changed"
       },
-      "limitations": []
+      "limitations": [
+        "A hook cannot hand a tool call to the user: a safety rule that asks first refuses the call with its reason.",
+        "How the host treats a safety hook that fails or times out is not recorded, and no switch to make it fail closed is known.",
+        "Hooks can be switched off: A plugin id prefixed with - in the plugins list of opencode.json turns that plugin off; * covers every plugin. To tell: The plugins list in opencode.json."
+      ]
     }
   ]
 }

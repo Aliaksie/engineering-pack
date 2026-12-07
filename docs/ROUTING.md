@@ -448,6 +448,46 @@ The same declaration gates commits made outside the agent and pull requests:
   `craft check --stage ci --base origin/<target branch>`. The job needs the tools the declared
   checks run; the snippet says where to add them. Nothing is written.
 
+### Declared rules
+
+A standard with `match` is a rule Craft checks itself, without a command or a model. It
+selects files by `match.files` and the standard's `scope`, and finds one of three things:
+
+| Rule | Finding |
+|---|---|
+| `forbid` | an added line matches the pattern (a forbidden import or API) |
+| `require` | the file does not match the pattern (a required header) |
+| neither | any change to a selected file (a protected path) |
+
+```json
+{ "id": "no-axios", "severity": "error", "message": "Use web/src/net instead of axios",
+  "match": { "files": ["web/**/*.ts"], "forbid": "from ['\"]axios['\"]" } }
+```
+
+`craft check` runs every rule whose files changed, at every stage, so the commit gate, a Git
+hook installed with `--install-hook` and a CI job from `--ci-snippet` run the same rules on
+the same files. A forbidden pattern reads the lines the change adds against `HEAD`, or
+against the merge base of `--base`; the same content against the same base gives the same
+findings wherever it runs. A pattern matches one line at a time; `require` reads the whole
+file, with `^` and `$` at each line's ends. A new file, `match.lines: "all"` and
+`craft check --all` read every line; `--all` changes no file, so a protected path finds
+nothing there. A rule with an `error` finding fails the run; `warn` and `info` findings are
+reported with it. Each finding names the rule id, the file and line, and the message, never
+the file's content. A pattern rule never reads a file that commonly holds secrets, and lists
+a file over 512 KiB or not UTF-8 text as not read, which fails an `error` rule; a protected
+path reads no content, so it also guards those files. `routing.standardChecks: false` turns
+rules off with the anchor checks.
+
+The same rules run in the session and only report there. A file the agent edits is checked
+against `HEAD` at once, and the tool result carries the findings `craft check` would give it
+at that moment. The turn-end review checks every file the turn changed, including files a
+shell command wrote, and lists each finding the session has not heard, with its severity. A finding is
+said once per file until a later check no longer finds it; the commit gate, the Git hook and
+CI are where an `error` finding stops the work.
+
+A rule that needs judgement is not a pattern: declare it as a `review` standard with a
+`checklist`, and the stop review and code review list it.
+
 ## Project anchors
 
 `anchors` in `.craft/project.json` adds the project's own anchors, or changes Craft's:

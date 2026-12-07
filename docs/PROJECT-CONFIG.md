@@ -78,7 +78,7 @@ array of objects. Project standards: consumer-owned declarations routed by scope
 | `standards[].folder` | string |  | Project-relative folder of standard documents. |
 | `standards[].anchor` | string |  | An established standard by name: a Semantic Anchors catalog id, a Craft alias such as semver, or an id from the project's anchor catalogs. Names with a Craft check are checked deterministically; others are advised or reviewed. |
 | `standards[].summary` | string |  | One line shown in routes instead of the standard's content. |
-| `standards[].level` | `advise`, `check`, `review` |  | advise: named when work reaches the scope; check: an anchor check or a run command; review: a checklist. Defaults from the declaration's form. |
+| `standards[].level` | `advise`, `check`, `review` |  | advise: named when work reaches the scope; check: an anchor check, a run command or a match rule; review: a checklist, for a rule that needs judgement. Defaults from the declaration's form. |
 | `standards[].scope` | object |  | Where the standard applies; all keys must match, any value within a key. Absent: the whole project. |
 | `standards[].scope.modules` | array of string |  | Module names from `modules`. |
 | `standards[].scope.languages` | array of `javascript`, `typescript`, `python`, `jvm`, `csharp`, `go`, `java`, `kotlin`, `rust`, `ruby` |  | Languages of the affected files. |
@@ -92,6 +92,13 @@ array of objects. Project standards: consumer-owned declarations routed by scope
 | `standards[].run.stage` | `step`, `commit`, `pr`, `ci` | `commit` | When `craft check` runs the command: at each step, before a commit, before a pull request or in CI. A run at one stage includes the earlier stages and lists later ones as left to their stage, never as passed. |
 | `standards[].run.timeoutSeconds` | integer 1–3600 | `600` | Seconds `craft check` lets the command run before ending it and reporting it as timed out. |
 | `standards[].checklist` | array of string |  | Items shown with the route and in the stop review when work reaches the scope. Defaults `level` to `review`. |
+| `standards[].match` | object |  | A rule Craft checks without a model on each changed file it selects, at every stage of `craft check`: so in the session's commit gate, a Git hook from `craft check --install-hook` and CI. `forbid` finds a pattern on the lines the change adds, `require` a pattern missing from the file; with neither, any change to a selected file is the finding. Patterns use Rust regex syntax and match one line at a time, with `^` and `$` at line ends. A pattern rule never reads a file that commonly holds secrets, and an unread file (over 512 KiB, not UTF-8) fails an `error` rule. |
+| `standards[].match.files` | array of string |  | Project-relative path patterns the rule reads, in addition to `scope`: `*` and `?` stay within a folder, `**` spans folders, `{a,b}` is either (without `/`); a pattern without `/` matches the file name in any folder, and a folder is written `folder/**`. Every changed file in scope when absent. |
+| `standards[].match.forbid` | string |  | A pattern no added line may match, such as a forbidden import or API. |
+| `standards[].match.require` | string |  | A pattern the whole file must match, such as a required header. |
+| `standards[].match.lines` | `added`, `all` |  | For `forbid`: `added` (default) reads the lines the change adds against `HEAD`, or against the merge base of `craft check --base`; `all` reads the whole file. A new file and `craft check --all` read every line; `--all` finds no change for a rule with neither pattern. |
+| `standards[].severity` | `info`, `warn`, `error` |  | For a `match` rule: `error` fails `craft check` and so the commit gate, a Git hook and CI; `warn` and `info` are reported without failing. |
+| `standards[].message` | string |  | For a `match` rule: what each finding tells the agent or developer to do. |
 | `standards[].when` | array of `behavior`, `structure`, `prose` |  | For a `review` standard: the stop review lists it only when a changed file in its scope holds one of these facts. behavior: a line other than a comment or blank line changed in a file that is not a test. structure: an import of another declared module, a new top-level folder, or a new file in a language its module does not declare. prose: a comment or document line added, or a file in a commit the session made. Absent: listed whenever the scope matches. |
 | `standards[].disabled` | boolean | `false` | With only `id`: remove the standard of this id that the organization or user layer declares. Removes nothing when no layer declares it; `craft config` says so. |
 
@@ -197,13 +204,21 @@ object. Review session safety.
 
 ## `safety`
 
-object. Rules that refuse destructive shell commands, commands that reach outside the project and reads of files that commonly hold secrets, on hosts where a hook can refuse a tool call; Claude Code asks the user about a secret read instead. A rule only refuses: nothing here approves a tool call, and the host's own prompts, sandbox and deny rules keep applying. A guardrail, not a security boundary; `craft settings` lists the rules in force.
+object. Rules that forbid a tool call, ask the user first or allow it: destructive shell commands, commands that reach outside the project, reads of files that commonly hold secrets and the project's own commands. `ask` hands the call to the user where the host lets a hook do so (Claude Code, Antigravity, Copilot CLI) and refuses it elsewhere. Nothing here approves a tool call: `allow` only passes it to the host's own prompts, sandbox and deny rules. A guardrail, not a security boundary; `craft settings` lists the rules in force with their outcome.
 
 | Field | Type | Default | Description |
 |---|---|---|---|
 | `safety.enabled` | boolean | `true` | Whether the policy is on. Set `false` to turn it off: no command is refused. |
-| `safety.disables` | array of `delete-outside-project`, `delete-project-root`, `force-push`, `delete-remote-branch`, `discard-changes`, `system-administration`, `read-secret-file` | `[]` | Built-in rules to leave out. |
-| `safety.deny` | array of objects | `[]` | The project's own rules: a command whose leading words match is refused. |
+| `safety.hookFailure` | `open`, `closed` | `open` | What happens to a tool call when Craft's safety hook cannot start, crashes or times out; an error while the policy is judged lets the call run either way. `open` lets the host carry on, as most hosts do by default. `closed` asks that the call be stopped: the host registers its hooks, so `craft doctor` reports whether each installed host is set up for it and `craft doctor --fail-closed` sets it up where the host has a switch (Claude Code, Codex, Cursor). A broken or missing `craft` then stops every tool call until it is repaired or the setting is undone. |
+| `safety.disables` | array of `delete-outside-project`, `delete-project-root`, `force-push`, `delete-remote-branch`, `discard-changes`, `publish-release`, `deploy-environment`, `post-to-code-host`, `system-administration`, `read-secret-file` | `[]` | Built-in rules to leave out. |
+| `safety.outcomes` | map | `{}` | The outcome of a built-in rule, replacing its default: `force-push`, `delete-remote-branch`, `publish-release`, `deploy-environment`, `post-to-code-host` and `read-secret-file` ask, the others forbid. `allow` judges nothing, as `disables` does. |
+| `safety.rules` | array of objects | `[]` | The project's own rules: a command whose leading words match gets the rule's outcome. A built-in rule that forbids the command stands; otherwise the project's rules are judged before the built-in ones, the most specific match wins, the stricter on a tie, so an `allow` rule passes a command a broader rule or a built-in rule that asks would stop. Entries merge by `id` across layers. |
+| `safety.rules[].id` | string |  | Stable handle named in the decision. |
+| `safety.rules[].command` | array of string |  | Leading words of the command, such as `terraform`, `destroy`. The executable matches by name with or without a path; variable assignments and wrappers such as `env` before it are skipped. |
+| `safety.rules[].outcome` | `allow`, `ask`, `forbid` | `forbid` | `forbid` refuses the call, `ask` hands it to the user where the host can and refuses it elsewhere, `allow` passes it to the host's own permissions. |
+| `safety.rules[].reason` | string |  | What the rule covers, shown with its decision. |
+| `safety.rules[].disabled` | boolean | `false` | With only `id`: remove the rule of this id that the organization or user layer declares. |
+| `safety.deny` | array of objects | `[]` | The project's own rules that forbid: a command whose leading words match is refused, as a `rules` entry with outcome `forbid`. |
 | `safety.deny[].id` | string |  | Stable handle named in the refusal. |
 | `safety.deny[].command` | array of string |  | Leading words of the command, such as `terraform`, `destroy`. The executable matches by name with or without a path; variable assignments and wrappers such as `env` before it are skipped. |
 | `safety.deny[].reason` | string |  | What the rule refuses, shown with the refusal. |

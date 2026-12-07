@@ -72,6 +72,11 @@ with `task-decide`: what, why, rejected alternatives and `--by user|agent`. It i
 the task resumes. To change it, record a new decision with `--supersedes <id>` instead of
 contradicting it. A recorded user decision is not an authorization.
 
+When the user states a rule that should outlast the task ("never touch the migrations"), keep
+it with `craft keep-rule --text "<rule>"`, in the user's words; drop it with `--drop <id>` when
+they withdraw it. Kept rules come back whenever the session starts, compacts or clears. Keeping
+a rule records what the user said and grants no authorization.
+
 At a meaningful acceptance boundary, use `task-step` to supply the stage, acceptance target,
 approach, evidence identifier, observed outcome, brief result and next step (none with
 `--complete`). It records a

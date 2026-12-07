@@ -37,13 +37,23 @@ publication, and must not contain credentials, private endpoints or production t
 ## Read-only review guard
 
 The optional review hook recognizes direct publishing commands (PR/MR and issue creation,
-`api` calls whose flags imply a write), quoting, command separators, Git global options,
-`-c` scripts of supported shells and active `$()`/backtick substitutions, and denies nesting
-deeper than 16 levels. The text of a here-document is data, not commands, unless a supported
-shell is named on the line that opens it; substitutions in it are read when its delimiter is
-unquoted. It is a guardrail, not a security boundary: aliases, other
-interpreters and executable paths, and variable expansion are outside it. Enforce with host
-tool permissions, read-only credentials and isolation. `npm run hooks:report` measures it
+`api` calls whose flags imply a write), command separators, Git global options, `-c` scripts
+of supported shells and active `$()`/backtick substitutions, and denies nesting deeper than
+16 levels. The text of a here-document is data, not commands, unless a supported shell is
+named on the line that opens it; substitutions in it are read when its delimiter is unquoted.
+
+Each command is read two ways and the strictest result applies: as written, the way
+PowerShell and `cmd` read it (quotes group words, backslashes stay), and after Bash quote
+removal (backslash escapes, single and double quotes, `$'…'` with its escapes, `$"…"`), so
+`\gh`, `g\h`, `"gh"` and `$'gh'` are all `gh`. A word that starts with a drive letter and
+`:\` keeps its backslashes in both readings. Reading both ways can refuse a command that one
+of the shells reads as harmless text, such as `echo safe\; git push`; it lets nothing through
+that either reading refuses.
+
+It is a guardrail, not a security boundary and not a sandbox: aliases, functions, variable
+and parameter expansion, globbing, `eval`, other interpreters (`python -c`, `node -e`) and
+executable paths are outside it, and it judges the text of a command, never its effect.
+Enforce with host tool permissions, read-only credentials and isolation. `npm run hooks:report` measures it
 against a labeled corpus ([contributing](CONTRIBUTING.md#hook-diagnostics)).
 
 ## Checks read from the project's files
@@ -60,28 +70,38 @@ it commits, detected checks included; `routing.commitGate: false` stops that.
 
 ## Safety policy
 
-Craft refuses destructive shell commands and reads of secret files before they run, on hosts
-where a hook can refuse a tool call (Claude Code, Codex, Cursor, Copilot CLI, Gemini CLI). The policy is on with no
-configuration. `safety` in `.craft/project.json`, or in an organization or user file, leaves
-rules out, adds the project's own or turns the policy off with `"enabled": false`:
+Craft stops destructive shell commands and reads of secret files before they run, on hosts
+where a hook can refuse a tool call (Claude Code, Codex, Cursor, Copilot CLI, Gemini CLI). Each
+rule has an outcome: `forbid` refuses the call, `ask` hands it to you where the host's hook can,
+`allow` judges nothing. The policy is on with no configuration. `safety` in
+`.craft/project.json`, or in an organization or user file, leaves rules out, changes a
+built-in rule's outcome, adds the project's own or turns the policy off with `"enabled": false`:
 
 ```json
 "safety": {
   "disables": ["system-administration"],
+  "outcomes": { "force-push": "forbid" },
+  "rules": [
+    { "id": "infra-apply", "command": ["terraform", "apply"], "outcome": "ask" },
+    { "id": "scratch-force-push", "command": ["git", "push", "--force", "origin", "scratch"], "outcome": "allow" }
+  ],
   "deny": [{ "id": "infra-destroy", "command": ["terraform", "destroy"],
              "reason": "tearing down shared infrastructure" }]
 }
 ```
 
-| Rule | Refuses |
+| Rule | Forbids, unless it says it asks |
 |---|---|
 | `delete-outside-project` | `rm -r`, `find -delete` or `find -exec rm -r` whose target is outside the project root, under `~`, an unexpanded variable or substitution, or read from input as with `xargs rm -r`; a target strictly below a temporary directory (`$TMPDIR`, `/tmp`, `/var/tmp`) passes when written out, and the refusal of a variable target, such as `"$SCRATCH/clone"`, names it and says so |
 | `delete-project-root` | `rm -r` of the project root, of everything in it (`*`, `.`) or of its `.git`; `find` from the project root deleting with no name, path, time or size test |
-| `force-push` | `git push` with `--force`, `-f`, `--mirror` or a `+refspec`; `--force-with-lease` passes |
-| `delete-remote-branch` | `git push` with `--delete`, `-d`, `--prune` or an empty source (`:branch`) |
+| `force-push` | Asks: `git push` with `--force`, `-f`, `--mirror` or a `+refspec`; `--force-with-lease` passes |
+| `delete-remote-branch` | Asks: `git push` with `--delete`, `-d`, `--prune` or an empty source (`:branch`) |
+| `publish-release` | Asks: publishing a package, image or release: `npm`/`pnpm`/`yarn`/`bun publish`, `cargo publish` and `yank`, `twine upload`, `poetry`/`uv`/`hatch`/`pdm publish`, `gem push`, `dotnet nuget push`, `mvn deploy`, Gradle `publish…` tasks but `publishToMavenLocal`, `docker`/`podman push` and `build --push`, `helm push`, `vsce`/`ovsx publish`, `changeset`/`lerna publish`, `goreleaser release` but `--snapshot`, `semantic-release`, `gh`/`glab release create`, `upload`, `edit` and `delete` |
+| `deploy-environment` | Asks: changing a deployed environment: `terraform`/`tofu`/`terragrunt apply` and `destroy`, `pulumi up` and `destroy`, `cdk`, `sam` and `serverless deploy`, `kubectl`/`oc apply`, `create`, `delete`, `patch`, `scale`, `set`, `edit`, `drain` and `rollout` but `status` and `history`, `helm install`, `upgrade`, `uninstall` and `rollback`, `wrangler`, `netlify`, `firebase`, `fly`, `eb`, `railway` and `kamal` deploys, `vercel` without a command, `deploy` or `--prod`, `gcloud … deploy`, `az … deploy`, AWS CloudFormation, Lambda, ECS and Elastic Beanstalk updates, `docker stack deploy` |
+| `post-to-code-host` | Asks: `gh pr` and `glab mr` create, merge, comment, review, close, reopen and edit; issue create, comment, close, reopen, edit and delete; `gh repo` create, delete, edit, archive and rename; `gh gist` changes; `gh workflow run`, `gh run rerun` and `cancel`, `glab ci run`; a `gh api` or `glab api` call with a method other than `GET`, with fields and no method, or a GraphQL mutation. Reading (`view`, `list`, `checkout`, `GET`) passes |
 | `discard-changes` | `git reset --hard`, `git checkout`/`git restore` of the whole tree, `git checkout -f`, `git clean -f` (not a dry run), `git stash drop` and `clear` |
 | `system-administration` | `sudo`, `doas`, shutdown and reboot, stopping or disabling services, mounting, formatting and writing to devices |
-| `read-secret-file` | Reading a file that commonly holds secrets through any tool the hook sees: a file read, a search whose path or file filter names one (`.env*`, `*.key`), an edit of an existing one, or a shell command that prints, searches, copies or sends it (`cat`, `grep`, `base64`, `cp`, `curl -d @file`, `git show HEAD:.env`, `< .env`). Inside or outside the project, in any repository of a workspace. Claude Code asks the user, who sees why; other hosts refuse |
+| `read-secret-file` | Asks: reading a file that commonly holds secrets through any tool the hook sees: a file read, a search whose path or file filter names one (`.env*`, `*.key`), an edit of an existing one, or a shell command that prints, searches, copies or sends it (`cat`, `grep`, `base64`, `cp`, `curl -d @file`, `git show HEAD:.env`, `< .env`). Inside or outside the project, in any repository of a workspace |
 
 ### Secret files
 
@@ -125,26 +145,84 @@ whether the rule is in force or not: `craft locate` skips it (counted under `ski
 and standards checks and the stop review do not read it, so no answer or finding quotes a
 line of it. Its name can still appear where Craft lists changed files.
 
-`disables` leaves built-in rules out. `deny` adds the project's own: a command whose leading
-words match is refused, with the executable matched by name and variable assignments or
-wrappers such as `env` skipped. `craft settings` lists the rules in force and where each
-comes from; refused commands are counted in the session summary. Every installed Craft
-package enforces the policy before a tool call, so it holds with any one of them.
+`disables` leaves built-in rules out. `outcomes` sets a built-in rule's outcome by id; `allow`
+there leaves it out like `disables`. `rules` adds the project's own: a command whose leading
+words (1 to 8) match gets the rule's `outcome`, `forbid` when it names none; `deny` entries
+always forbid. The executable is matched by name, with variable assignments or wrappers such as
+`env` skipped. `rules` merge by `id` across configuration layers, and `{ "id": "…",
+"disabled": true }` removes an inherited one. A built-in rule that forbids a command
+stands; only `outcomes` or `disables`, which name it, relax it. Otherwise the project's own
+rules are judged first and the most specific match, the one with the most leading words, wins,
+the stricter outcome on a tie, so a project `allow` rule passes a command a broader rule or a
+built-in rule that asks would stop. Every command of a compound or nested script is judged and the strictest outcome wins; a
+script nested too deep is refused. `craft settings` lists the rules in force with their
+outcome and where each comes from; refused commands are counted in the session summary, asked
+ones are not. Every installed Craft package enforces the policy before a tool call, so it
+holds with any one of them.
 
-The policy only refuses, or on Claude Code hands a secret read to the user. It never
-approves a tool call, so the host's prompts, sandbox and
+`ask` hands the call to you on Claude Code, Antigravity and Copilot CLI (where autopilot
+refuses an ask). Codex, Cursor, Gemini CLI and OpenCode cannot hand a call to you from a hook,
+so there it is refused with a reason saying the rule asks first. `allow` never approves
+anything at the host; it only passes the call on to the host's own permissions. The policy
+never approves a tool call, so the host's prompts, sandbox and
 deny rules apply as before, and what the host already blocks stays blocked: Claude Code
 refuses deletes of critical paths in every mode and has more rules in auto mode; Codex
 confines writes with its sandbox. The policy adds one command-level rule set that is the same
 on every host and still holds where the host has none, such as Claude Code's bypass mode or
 Codex with full access.
 
+`craft doctor` lists, per installed host, the shell-command rules the host's own files hold
+beside the outcome Craft gives the command each one names: Claude Code `Bash(…)` rules in
+`permissions.deny`, `ask` and `allow` of user, project and local settings; Codex
+`prefix_rule` calls in `.rules` files of its home and, in a trusted project, of `.codex/rules`;
+Gemini CLI policy rules for `run_shell_command` of the user and the administrator, naming the
+project's `.gemini/policies`, which Gemini CLI does not load. It lists what the host forbids
+or asks about, and of the host's allow rules only those for a command Craft's policy still
+stops; the others are counted. A rule with no literal command prefix is not compared. Copilot
+CLI takes its deny rules on its command line and Cursor's are not read, so both are named as
+unknown; managed settings are not inspected.
+
 Targets are judged by name, from the directory the command runs in, against the project
 root as the host names it and as it resolves on disk; a Windows drive or network path is
 judged as absolute. Nothing else is read from disk, so a link inside the project that leads
-outside is not seen. Commands are read like the review guard reads them, with the same limits; a command
-nested deeper than 16 levels is refused. Personal preferences and task overrides cannot
+outside is not seen. Commands are read like the review guard reads them, both ways and with the same limits; a
+command nested deeper than 16 levels is refused. Personal preferences and task overrides cannot
 change the policy. Use host permissions, sandboxing and credentials for enforcement.
+
+### When the safety hook fails
+
+On most hosts a hook that cannot start, crashes or times out lets the tool call run, so a
+broken or missing `craft` turns the safety policy off without a refusal. A project can ask for
+the opposite with `"safety": {"hookFailure": "closed"}`. Hosts register their own hooks, so
+the setting is a request: `craft doctor` says, per installed host, whether a failed safety hook
+stops the call, and `craft doctor --fail-closed` sets it up where the host has a switch:
+
+| Host | Without `--fail-closed` | With it |
+|---|---|---|
+| Claude Code (2.1.295 or later) | The call runs | A `PreToolUse` hook with `onFailure: "block"` in `.claude/settings.local.json`, running the installed package's launcher |
+| Codex (0.173 or later) | The call runs | Printed, not written: the hook names this machine's install and Codex project hook files are often committed. Add it to `.codex/hooks.json` or `~/.codex/hooks.json` and approve it with `/hooks` |
+| Cursor | The call runs | `failClosed: true` on Craft's `preToolUse` entries in `.cursor/hooks.json` |
+| Copilot CLI | A crash or non-zero exit refuses the call; a timeout lets it run | No switch |
+| Gemini CLI | The call runs | No switch |
+
+The fail-closed hook runs Craft's launcher with `CRAFT_HOOK_FAILURE=closed`, so a launcher that
+finds no working runtime fails the hook instead of letting the call through. It covers a hook
+that cannot start, crashes or times out; a runtime that starts but meets an error while it
+judges the call still lets it run, as without the setting. Only a launcher from a release that
+reads `CRAFT_HOOK_FAILURE` qualifies: with an earlier install `--fail-closed` writes nothing
+and says to update. The trade-off:
+while `craft` cannot answer, every tool call stops. On Claude Code the hook names the installed
+version's folder, which an update removes; `craft doctor` reports such a hook as a problem, and
+running `craft doctor --fail-closed` again from a terminal points it at the current install. To
+undo it, remove the entry from `.claude/settings.local.json`, the Codex hook file or
+`failClosed` from `.cursor/hooks.json`.
+
+Each host can also switch hooks off altogether, which turns the safety policy off with them.
+The adapter report and `craft doctor` name each host's switch and how to tell: for example
+`disableAllHooks` in Claude Code or Copilot CLI settings, `[features] hooks = false` or an
+unapproved hook in Codex, `/hooks disable-all` in Gemini CLI. `craft doctor` reports
+`disableAllHooks` set in a project's Claude Code settings or Craft's Copilot hook file as a
+problem.
 
 ## Builds and state
 

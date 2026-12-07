@@ -31,7 +31,7 @@ compacts a host session or posts to a code host.
 | `route` | Intent, paths and risks → guidance loading plan, owners, checks and execution role | Reads configuration; see [routing](ROUTING.md) |
 | `standards` | Declared project standards; with `--propose`, the standards the project's existing convention files support; with `--file` or `--commit-message`, the deterministic anchor checks the hooks run (for a Git hook or CI) | Reads configuration and the named files; `--propose` reads fixed root files and writes nothing; exits non-zero when a standard is not met |
 | `config` | The organization, user and project layers the settings come from and each value one layer set over another; with `--explain`, every effective value with its layer; `--field` keeps one field. `--sync` previews copying the machine's organization file to `.craft/organization.json` for CI and teammates; `--apply` writes it | Reads the layer files; exits non-zero naming the layer and file when one cannot be used; writes only with `--sync --apply`; see [configuration layers](SESSION.md#configuration-layers) |
-| `check` | The project's declared checks (`modules[].checks`, `standards[].run`) for the uncommitted changes, `--file` paths or `--all`, run at `--stage` (`step`, `commit` by default, `pr`, `ci`) | Starts the declared commands without a shell, each within its time bound; checks of a later stage are listed as left to it; with `--session` keeps the result in the session's records; exits non-zero when a check did not pass. `--install-hook` previews a Git pre-commit hook running the commit stage and writes it with `--apply`, never over a hook or hook manager it does not own; `--ci-snippet github\|gitlab` prints a CI job pinned to this release |
+| `check` | The project's declared checks (`modules[].checks`, `standards[].run`, `standards[].match` rules) for the uncommitted changes, `--file` paths or `--all`, run at `--stage` (`step`, `commit` by default, `pr`, `ci`) | Starts the declared commands without a shell, each within its time bound; checks of a later stage are listed as left to it; with `--session` keeps the result in the session's records; exits non-zero when a check did not pass. `--install-hook` previews a Git pre-commit hook running the commit stage and writes it with `--apply`, never over a hook or hook manager it does not own; `--ci-snippet github\|gitlab` prints a CI job pinned to this release |
 | `lookup` | Module inventory or owners of paths | Reads configuration |
 | `locate` | Batched literal terms in scoped paths → path/line/snippet evidence | Bounded scan; optional task-scoped reuse receipts |
 | `context-report` | Selected guidance → paths, hashes, bytes, estimated tokens | Reads package resources; never measures live occupancy |
@@ -43,6 +43,7 @@ compacts a host session or posts to a code host.
 | `task-start` | Bind a task to the session, optionally with repositories and an acceptance contract; `--plan P --ready` claims the plan's next ready task | Writes task state; snapshots selected Git worktrees |
 | `task-adopt` | Continue an earlier session's unfinished task in this session; the result includes its resume | Copies its task state and checkpoint; the earlier session is unchanged |
 | `task-step` | Record a milestone, evidence and continuation | Writes task state; advances the held plan task |
+| `keep-rule` | Keep a rule the user stated for this repository (`--text`), drop one (`--drop <id>`) or list them | Writes the repository's kept-rules record, shared by its worktrees; grants no authorization |
 | `task-decide` | Record a decision on the bound task (what, why, rejected alternatives, by user or agent), optionally superseding an earlier one | Writes task state; grants no authorization |
 | `plan`, `plan-create`, `plan-update` | Show, create or change a work plan whose tasks sessions claim with `task-start --plan` | Writes the local plan record and its Markdown view; never reads a tracker |
 | `plan-next` | A plan's next ready task and its held, stale, orphaned, waiting, retryable and exhausted tasks | Reads the plan; claims nothing |
@@ -78,8 +79,8 @@ See [integrations](INTEGRATIONS.md).
 
 | Command | Purpose | Effects |
 |---|---|---|
-| `review-prepare` | Committed base/head → snapshot with identities, diff and the [issue](ROUTING.md#the-linked-issue) the change implements | Bounded Git reads; writes a new artifact only |
-| `review-check` | Snapshot and review result → structural verdict | Reads artifacts; does not judge findings |
+| `review-prepare` | Committed base/head → snapshot with identities, diff, the [issue](ROUTING.md#the-linked-issue) the change implements, the standards and REVIEW.md guides it answers to and the reader's finding bounds | Bounded Git reads; writes a new artifact only |
+| `review-check` | Snapshot and review result → structural verdict, with the rules each finding cites and the rules checked and not checked | Reads artifacts; does not judge findings |
 | `review-publication` | Checked review, current remote revisions and authorization → comment plan | Reads artifacts; never contacts a code host |
 | `review-followup` | Fetched pull request observation → next follow-up status | Reads one file; stores nothing |
 

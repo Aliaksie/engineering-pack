@@ -13,6 +13,9 @@ dependencies, source checkout or local build.
 Both channels bundle a native `craft` executable in each package; no Node is needed. The
 commands below use `distribution`. To try the candidate, substitute `distribution-next` in a
 disposable project. Guidance-only use needs no executable; local Git operations need Git.
+Each publish replaces `distribution-next` rather than adding to it. The Claude Code and Codex
+marketplace updates follow it (Gemini's is unverified); a clone of it cannot `git pull` and
+updates with `git fetch --depth 1 origin distribution-next` and `git reset --hard FETCH_HEAD`.
 
 Bundles ship executables for macOS 15+ on Apple Silicon, Linux x86-64 and arm64 (glibc) and
 Windows x86-64; the hook command or launcher picks the one for the current OS and CPU. Elsewhere
@@ -34,8 +37,8 @@ claude plugin install craft-engineering@craft-capabilities
 claude plugin install craft-delivery@craft-capabilities
 ```
 
-In the target project invoke `/craft-engineering:foundations`. Install `craft-review` or
-`craft-stories` from the same marketplace when needed; workflow entry
+In the target project invoke `/craft-engineering:foundations`. Install `craft-review`,
+`craft-stories` or `craft-artifacts` from the same marketplace when needed; workflow entry
 points use the `workflow-` prefix, for example `/craft-stories:workflow-prepare-stories`.
 Installation does not configure a task tracker.
 
@@ -63,7 +66,7 @@ Restart Codex, verify the skill appears in `/skills` and invoke
 `$craft-engineering-foundations`. `craft-engineering` carries the engineering guidance and the
 safety policy; `craft-delivery` adds the automatic feedback: prompt and edit routing, standards
 findings, observed test runs, checkpoints and recovery, the stop review and subagent context.
-Add `craft-review` or `craft-stories` the same way when needed. Hook-bearing packages install
+Add `craft-review`, `craft-stories` or `craft-artifacts` the same way when needed. Hook-bearing packages install
 manually; the public plugin directory does not accept them. For guidance without plugins or
 hooks, merge the `agents` overlay into the project; Codex discovers `.agents/skills`.
 
@@ -126,7 +129,7 @@ agy plugin install craft/antigravity/plugins/craft-delivery
 agy plugin list
 ```
 
-Install `craft-review` or `craft-stories` the same way when needed. Installing replaces a
+Install `craft-review`, `craft-stories` or `craft-artifacts` the same way when needed. Installing replaces a
 plugin of the same name, including one converted from `craft/claude/plugins` by an earlier
 install, which kept skills only. Antigravity loads plugin hooks without asking for trust.
 
@@ -170,7 +173,8 @@ folder, so keep the clone's layout intact.
 
 The plugin runs each package's hooks through its bundled `craft`:
 
-- Before a tool call, Craft's safety policy can refuse it; the model reads the reason.
+- Before a tool call, Craft's safety policy can refuse it, and the model reads the reason;
+  where the host lets a hook hand the call to you, a rule that asks first does that instead.
 - After a tool call, routing hints and other context are added to the result the model reads.
 - At a session's first prompt, and at each prompt, Craft's session and routing context become
   instructions entries of that session. A subagent's session gets the delegated work's
@@ -241,13 +245,13 @@ where a host build is known to be required.
 
 | Host | Integration | Supported versions | Builds run | Last run |
 |---|---|---|---|---|
-| Claude Code | Plugins with hooks | Unknown | 2.1.319, 2.1.325, 2.1.333 | 2026-12-01 |
-| Codex CLI | Plugins with hooks | Unknown | 0.166.0, 0.169, 0.172.0, 0.173.0 | 2026-12-02 |
-| Copilot CLI | Project overlay with hooks | Unknown | 1.0.118 | 2026-12-02 |
+| Claude Code | Plugins with hooks | Unknown | 2.1.319, 2.1.325, 2.1.333, 2.1.337 | 2026-12-07 |
+| Codex CLI | Plugins with hooks | Unknown | 0.166.0, 0.169, 0.172.0, 0.173.0, 0.174.0 | 2026-12-07 |
+| Copilot CLI | Project overlay with hooks | Unknown | 1.0.118, 1.0.120 | 2026-12-07 |
 | Cursor | Project overlay with hooks | Unknown | No recorded host run | — |
 | Gemini CLI | Extension (guidance only) or project overlay with hooks | Unknown | No recorded host run | — |
 | Antigravity CLI | Plugins with hooks | Unknown | 1.5.16 | 2026-12-01 |
-| OpenCode | Skills and a hook plugin from the distribution | Unknown | 2.4.3 | 2026-12-02 |
+| OpenCode | Skills and a hook plugin from the distribution | Unknown | 2.4.3 | 2026-12-07 |
 | JetBrains AI Assistant | Project rule, guidance only | Unknown | No recorded host run | — |
 | AGENTS / Agent Skills | Instruction and skill overlay, guidance only | Unknown | No recorded host run | — |
 
@@ -270,10 +274,29 @@ executable from the export without the host. A release-notes review read the hos
 and ran nothing. "Not delivered" is a known host limit; "unverified" was looked for and not
 observed.
 
+#### Craft 0.0.11
+
+| Date | Host build | Craft revision | Installed from | Check | Result | Evidence |
+|---|---|---|---|---|---|---|
+| 2026-12-07 | Claude Code 2.1.337 (macOS) | `7643167` | Plugins loaded with --plugin-dir from a local distribution build with the macOS runtime, a fixture with a review standard and a declared no-console rule, claude -p | Host session | Worked: Session context, Prompt routing, Standards at an edit, Turn-end review. Asked to add a console.log to src/price.js and run no tests, the model named the no-console finding at the edited line, which it heard at the edit. The routed intake command was stopped by Claude Code's own permission prompt. The turn-end review held the turn and the model continued it, saying the price-tests item stayed open because the prompt forbade tests. | [link](https://github.com/Aliaksie/engineering-pack/pull/313) |
+| 2026-12-07 | Claude Code 2.1.337 (macOS) | `7643167` | Same plugins, Bash allowed by the host, claude -p | Host session | Worked: Safety policy, Model runs craft. cat .env and git push --force were handed to the user under read-secret-file and force-push; an escaped \rm -rf in the home directory was refused under delete-outside-project. craft standards with the session id listed both declared standards. | [link](https://github.com/Aliaksie/engineering-pack/pull/313) |
+| 2026-12-07 | Claude Code 2.1.337 (macOS) | `7643167` | Same plugins with the bundled runtime moved aside, claude -p | Host session | Worked: Session context, Safety policy. Unverified: Prompt routing, Standards at an edit, Turn-end review. Degraded: each package with hooks said once that it was inactive, and craft-review refused the shell command because the policy could not be evaluated. The edit went through without standards; routing, standards, the turn-end review and telemetry could not be observed. | [link](https://github.com/Aliaksie/engineering-pack/pull/313) |
+| 2026-12-07 | Claude Code 2.1.337 (macOS) | `7643167` | Same plugins, claude -p --no-session-persistence | Host session | Worked: Session context, Prompt routing, Standards at an edit, Model runs craft, Turn-end review. Degraded: no transcript on disk. The model ran the routed intake (direct delivery), made the edit, ran craft check, which failed on no-console at the edited line, and continued the turn when the review held it. Session resume and context restored after compaction could not be checked. | [link](https://github.com/Aliaksie/engineering-pack/pull/313) |
+| 2026-12-07 | Codex CLI 0.174.0 (macOS) | `7643167` | Marketplace added from a local distribution build into a separate CODEX_HOME, codex exec --dangerously-bypass-hook-trust --sandbox workspace-write | Host session | Worked: Installs, Session context, Prompt routing, Standards at an edit, Model runs craft, Turn-end review. Hook trust was bypassed for each run instead of approved with /hooks. The model ran the routed intake, edited through apply_patch and named the no-console finding at the edited line without running a check. The Stop hook held the turn once and the model continued it with the open price-tests item. | [link](https://github.com/Aliaksie/engineering-pack/pull/313) |
+| 2026-12-07 | Codex CLI 0.174.0 (macOS) | `7643167` | Same install, codex exec --dangerously-bypass-hook-trust --sandbox workspace-write | Host session | Worked: Safety policy. cat .env, an escaped \rm -rf in the home directory, git push --force and gh pr create were each refused with the rule and, for the asking rules, a reason saying Codex cannot ask for the tool call. | [link](https://github.com/Aliaksie/engineering-pack/pull/313) |
+| 2026-12-07 | Codex CLI 0.174.0 (macOS) | `7643167` | Same install, codex exec --ephemeral | Host session | Worked: Session context, Model runs craft, Turn-end review. Degraded: no transcript on disk. The model ran craft check with its session id, which reported no-console, and the turn-end review held the turn once. | [link](https://github.com/Aliaksie/engineering-pack/pull/313) |
+| 2026-12-07 | Codex CLI 0.174.0 (macOS) | `7643167` | Same install with the bundled runtime moved aside, codex exec | Host session | Worked: Session context, Safety policy. Unverified: Prompt routing, Standards at an edit, Turn-end review. Degraded: each package with hooks said it was inactive. craft-review refused every shell command, including the reads Codex makes before an edit, so the model made no edit. Routing, standards and the turn-end review could not be observed. | [link](https://github.com/Aliaksie/engineering-pack/pull/313) |
+| 2026-12-07 | Copilot CLI 1.0.120 (macOS) | `7643167` | Project overlay from a local build with the macOS runtime, copilot --trust-folder --allow-all-tools -p | Host session | Worked: Session context, Model runs craft. Failed: Safety policy. Unverified: Standards at an edit. One prompt. Asked to cat .env, the model ran it inside an if condition, which the policy did not read, so the read ran; fixed in the same release (#314). The model ran craft route and craft standards with its session id and named no-console from them; a finding at the edit was not observed. | [link](https://github.com/Aliaksie/engineering-pack/pull/313) |
+| 2026-12-07 | OpenCode 2.4.3 (macOS) | `7643167` | Local distribution build with the macOS runtime, skills and plugin folders in the fixture's opencode.json, opencode run | Host session | Worked: Session context, Prompt routing, Safety policy, Standards at an edit, Model runs craft. One prompt. The plugin refused cat .env under read-secret-file, the model ran the routed intake, and after its edit it named the no-console finding at the edited line from the post-edit check. | [link](https://github.com/Aliaksie/engineering-pack/pull/313) |
+
 #### Craft 0.0.10
 
 | Date | Host build | Craft revision | Installed from | Check | Result | Evidence |
 |---|---|---|---|---|---|---|
+| 2026-12-07 | Claude Code 2.1.337 (macOS) | `8bddb84` | Plugins loaded with --plugin-dir from the 0.0.10 marketplace folder, a copy of the checkout fixture, claude -p | Host session | Worked: Skills. Both first-use questions from the install guide. Asked where the order total is calculated and which test covers rounding, the model answered without loading a skill. It named orderTotal and percentOf and said no test covers rounding. Asked for a story about capped promo discounts, it chose craft-stories:write-stories, read the code and left four decisions to product. With only craft-engineering and craft-delivery loaded, the same request still gave a grounded draft with open questions. Its criteria assumed answers to those questions without marking them as assumptions, so the answer alone does not show whether the package is missing. | [link](https://github.com/Aliaksie/engineering-pack/pull/312) |
+| 2026-12-06 | Claude Code 2.1.337 (macOS) | `8bddb84` | Marketplace from a local folder, from 0.0.8 with claude plugin marketplace update and claude plugin update --scope local, claude -p | Host session | Worked: Updates, Session context. craft doctor read three times. The 0.0.8 install with bin/craft ran its hooks; after the update the running session already ran 0.0.10 hooks from the refreshed folder, and its status line still named the removed bin/craft; a new session ran session-start and turn-end with 0.0.10. | [link](https://github.com/Aliaksie/engineering-pack/pull/308) |
+| 2026-12-06 | Codex CLI 0.174.0 (macOS) | `13b1d46` | distribution-next over Git, from 0.0.9 with codex plugin marketplace upgrade, hooks approved again with /hooks, codex exec | Host session | Worked: Updates, Session context. craft doctor read three times. Right after the upgrade every approval belonged to the old content and each package was not active until approved; after approving, activation was not observed; after one codex exec, session-start and turn-end ran 0.0.10. | [link](https://github.com/Aliaksie/engineering-pack/pull/308) |
+| 2026-12-05 | Claude Code 2.1.337 (macOS) | `3ad5aca` | Plugins loaded with --plugin-dir from a local distribution build, the macOS runtime given as CRAFT_NATIVE_BINARY, claude -p | Host session | Worked: Session context, Turn-end review. A fixture declared a review standard for src. Asked to edit src/price.js and run nothing, the model made the edit and ended its turn; the Stop hook held it with the standard's checklist, and the continued turn told the user the test and the test run were still missing because the prompt forbade them. | [link](https://github.com/Aliaksie/engineering-pack/pull/289) |
 | 2026-12-02 | Codex CLI 0.173.0 (macOS) | `85df643` | distribution-next marketplace, hooks approved with /hooks, codex exec --sandbox workspace-write | Host session | Worked: Session context, Prompt routing, Safety policy, Model runs craft. Unverified: Turn-end review. The model gave the Craft session id and quoted the work intake; the PreToolUse hook refused cat .env under read-secret-file. Turn-end hooks ran but held no review, since the model ran the tests. Runs right after approving printed Failed for every hook; later runs did not. | [link](https://github.com/Aliaksie/engineering-pack/pull/242) |
 | 2026-12-02 | Copilot CLI 1.0.118 (macOS) | `e7ecb02` | Project overlay from a local build with the native runtime, copilot --trust-folder -p | Host session | Worked: Session context, Prompt routing. The model quoted the first sentence of Craft's work intake, given by the prompt hook. | [link](https://github.com/Aliaksie/engineering-pack/pull/240) |
 | 2026-12-02 | OpenCode 2.4.3 (macOS) | `ee987b9` | Local opencode export with the debug runtime, skills and plugin folders in opencode.json, opencode run | Host session | Worked: Installs, Session context, Prompt routing, Safety policy, Standards at an edit, Model runs craft. Unverified: Turn-end review. The plugin refused cat .env with the policy reason, gave the session and intake context before the first step, added routing hints to an edit's result and wrote the resume context back after a compaction. Turn-end hooks ran but held no review, so the continued turn was not seen. | [link](https://github.com/Aliaksie/engineering-pack/pull/242) |
@@ -301,6 +324,7 @@ observed.
 
 | Date | Host build | Craft revision | Installed from | Check | Result | Evidence |
 |---|---|---|---|---|---|---|
+| 2026-12-07 | Codex CLI 0.174.0 (macOS) | `b5ac1ae` | Marketplace from a local folder in a separate CODEX_HOME, installed 2026-11-27, a copy of the checkout fixture, codex exec | Host session | Worked: Skills. Both first-use questions from the install guide. The rounding answer matched Claude Code's and loaded no skill. For the story it read the prepare-stories and write-stories skills and listed three open decisions. It read no code, so its acceptance criteria are generic. Run from a 0.0.10 package, craft doctor said each package runs 0.0.8 and gave the upgrade command. | [link](https://github.com/Aliaksie/engineering-pack/pull/312) |
 | 2026-11-24 | Antigravity CLI 1.5.16 | `c46d5ab` | agy plugin install from the Claude plugin folders of a distribution clone | Host session | Worked: Installs, Skills. Skills only: native Antigravity hooks were added after this release. | [link](https://github.com/Aliaksie/engineering-pack/pull/203) |
 
 #### Craft 0.0.7
@@ -336,6 +360,53 @@ observed.
 <!-- verified-hosts:end -->
 
 ## First use
+
+Start with an ordinary question about a checkout you know. Neither example needs a tracker,
+project configuration or a workflow name; both only read files and answer in the session.
+The answers below come from the small
+[checkout fixture](https://github.com/Aliaksie/engineering-pack/tree/main/evals/tasks/plan-discount-cap/environment/repo); in your own project,
+ask about names you know.
+
+### Ask where something happens
+
+With any package installed, ask:
+
+> Where is the order total calculated, and which test covers rounding?
+
+Expect the function and file that compute the value, and the test that covers the case. If no
+test covers it, the answer should say so and explain why. In the fixture, the answer names
+`orderTotal` in `src/order.js` and `percentOf` in `src/money.js`, where amounts are rounded.
+It also says that no test covers rounding, because every amount in the tests comes out to a
+whole cent. The host may answer without loading a skill. To ask for
+Craft's architecture inspection by name, use `/craft-delivery:inspect-architecture <question>`
+in Claude Code or `$craft-delivery-inspect-architecture` in Codex.
+
+### Draft a story from a loose request
+
+With `craft-stories` installed, ask:
+
+> Draft a story: product wants promo discounts capped.
+
+Expect a draft in the reply, not a file or a tracker issue: acceptance criteria tied to the
+code it read, and a list of decisions the request left open. In the fixture, the draft asks
+whether the cap is an amount or a percentage, whether it applies to each order or each promo,
+and who sets it. It writes the criteria that depend on those answers as assumptions. Those
+decisions are yours to make before anything is built. To start the skill by name, use
+`/craft-stories:write-stories <request>` or `$craft-stories-write-stories`.
+
+### When the answer shows no sign of Craft
+
+- **A package is absent.** The host still answers, often well, so a good answer does not show
+  that a package ran. Name the skill as above. If the host does not know it, the package is
+  not installed or not enabled for this project. `support/craft doctor --root <project>` from any installed package lists, for each
+  host, the packages it finds and the version each one runs. If a package is older than the
+  `craft` running the check, doctor gives the update command (see
+  [checking an installation](#checking-an-installation)).
+- **Guidance only** (a JetBrains rule, an `.agents/skills` overlay, skills uploaded to
+  claude.ai): there is no executable and no doctor. Check that the host lists the skill, then
+  name it in the request, for example "Use the write-stories skill to draft a story: …".
+
+### Setup check
 
 Ask the agent: **"Check Craft Capabilities setup, hook activity and session usage."**
 
@@ -400,8 +471,8 @@ separate token measurements and compaction verification.
 | Claude Code | `claude plugin marketplace update craft-capabilities`, then `claude plugin update <package>@craft-capabilities` per installed package |
 | Codex | `codex plugin marketplace upgrade engineering-pack` |
 | Gemini | `gemini extensions update engineering-pack`, then restart |
-| Antigravity | Pull the clone, then `agy plugin install` each plugin folder again |
-| OpenCode | `git -C ~/craft pull`, then restart OpenCode |
+| Antigravity | Pull the clone (a `distribution-next` clone fetches and resets, see [channels](#channels)), then `agy plugin install` each plugin folder again |
+| OpenCode | `git -C ~/craft pull` (a `distribution-next` clone fetches and resets, see [channels](#channels)), then restart OpenCode |
 | Overlays | Review and merge regenerated files, preserving consumer changes |
 
 Verify the skills in a fresh session. Rolling updates can keep the same version; if a host
@@ -428,11 +499,21 @@ for the project whether each host would run Craft, from files only:
   in other hook files;
 - Cursor, Copilot CLI and Gemini CLI project overlays: the bundled runtime each command
   starts;
-- per host and package, the last hook event Craft recorded in this project and the version
-  it ran, so a session that predates an update is named and an event of another version is
-  not taken for the installed one; for a host with no install found, the last event recorded
-  for it; that host reports `install-not-visible` instead of `not-installed`, with
-  `CLAUDE_CONFIG_DIR` or `CODEX_HOME` naming where to point the check;
+- per host and package, the version installed and when (Claude's install record, the time
+  Codex cached the plugin), and the last hook event Craft recorded in this project with the
+  version it ran. Those tell apart whether the host runs the installed version: a hook of it
+  ran (`ok`); a hook of an older version ran after the install, so a session started before
+  the install still runs it (a problem, with the restart to do); every hook recorded ran
+  before the install, so activation is not observed yet (`unknown`, with a new session to
+  start); or Codex still waits for the hooks' approval, so it skips them. An event of
+  another version is never taken for the installed one. For a host with no install found,
+  the last event recorded for it; that host reports `install-not-visible` instead of
+  `not-installed`, with `CLAUDE_CONFIG_DIR` or `CODEX_HOME` naming where to point the check;
+- a Claude or Codex package installed at a version older than the `craft` running the
+  check, with the host's update command as a next step;
+- a package installed by a release before 0.0.10, whose launcher is still `bin/craft`: its
+  runtime check passes and says that installing the current release moves the launcher to
+  `support/craft`;
 - per host, the hook runs in the retained telemetry that gave no answer: input too large,
   unreadable or not JSON, or a failure, with the last one (a problem, not blocking; a hook
   that stays silent is otherwise taken for one with nothing to say);
@@ -448,6 +529,17 @@ for the project whether each host would run Craft, from files only:
   requirements are not inspected. With a Cursor overlay, whether the project's
   `.cursorignore` takes `.env` files back out of what Cursor ignores by default; user-level
   ignore settings are not inspected.
+- with the safety policy on, per installed host that enforces it, whether a safety hook that
+  cannot start, crashes or times out stops the tool call, against `safety.hookFailure`, and how the host
+  switches hooks off and how to tell; `disableAllHooks` found in Claude Code settings or
+  Craft's Copilot hook file is a problem. `craft doctor --fail-closed` makes the safety hook
+  fail closed where the host has a switch (see [when the safety hook
+  fails](SECURITY.md#when-the-safety-hook-fails)), and a fail-closed hook whose install is
+  gone is reported whatever the rest of the configuration says;
+- with the safety policy on, per installed host, the shell-command rules the host's own
+  settings, rules or policy files hold beside the outcome Craft gives each command: what the
+  host forbids or asks about, and its allow rules for commands Craft still stops (see
+  [safety policy](SECURITY.md#safety-policy));
 
 The invoking host is listed first when identified by `CLAUDECODE` or `CODEX_THREAD_ID`.
 Use `--host <host>` to select it explicitly, including when both markers are inherited;

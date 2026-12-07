@@ -9,6 +9,10 @@
       "notices": [
         "notices/aho-corasick-1.1.5/COPYING",
         "notices/aho-corasick-1.1.5/LICENSE-MIT"
+      ],
+      "executables": [
+        "craft",
+        "craft-artifacts"
       ]
     },
     {
@@ -19,6 +23,10 @@
       "notices": [
         "notices/bitflags-2.13.2/LICENSE-APACHE",
         "notices/bitflags-2.13.2/LICENSE-MIT"
+      ],
+      "executables": [
+        "craft",
+        "craft-artifacts"
       ]
     },
     {
@@ -29,6 +37,23 @@
       "notices": [
         "notices/block-buffer-0.12.1/LICENSE-APACHE",
         "notices/block-buffer-0.12.1/LICENSE-MIT"
+      ],
+      "executables": [
+        "craft",
+        "craft-artifacts"
+      ]
+    },
+    {
+      "name": "bumpalo",
+      "version": "3.20.4",
+      "license": "MIT OR Apache-2.0",
+      "repository": "https://github.com/fitzgen/bumpalo",
+      "notices": [
+        "notices/bumpalo-3.20.4/LICENSE-APACHE",
+        "notices/bumpalo-3.20.4/LICENSE-MIT"
+      ],
+      "executables": [
+        "craft-artifacts"
       ]
     },
     {
@@ -39,6 +64,10 @@
       "notices": [
         "notices/cc-1.9.0/LICENSE-APACHE",
         "notices/cc-1.9.0/LICENSE-MIT"
+      ],
+      "executables": [
+        "craft",
+        "craft-artifacts"
       ]
     },
     {
@@ -49,6 +78,22 @@
       "notices": [
         "notices/cfg-if-1.0.5/LICENSE-APACHE",
         "notices/cfg-if-1.0.5/LICENSE-MIT"
+      ],
+      "executables": [
+        "craft",
+        "craft-artifacts"
+      ]
+    },
+    {
+      "name": "cfg_aliases",
+      "version": "0.2.2",
+      "license": "MIT",
+      "repository": "https://github.com/katharostech/cfg_aliases",
+      "notices": [
+        "notices/cfg_aliases-0.2.2/LICENSE"
+      ],
+      "executables": [
+        "craft-artifacts"
       ]
     },
     {
@@ -59,6 +104,24 @@
       "notices": [
         "notices/const-oid-0.10.2/LICENSE-APACHE",
         "notices/const-oid-0.10.2/LICENSE-MIT"
+      ],
+      "executables": [
+        "craft",
+        "craft-artifacts"
+      ]
+    },
+    {
+      "name": "constant_time_eq",
+      "version": "0.6.2",
+      "license": "CC0-1.0 OR MIT-0 OR Apache-2.0",
+      "repository": "https://codeberg.org/cesarb/constant_time_eq",
+      "notices": [
+        "notices/constant_time_eq-0.6.2/LICENSE-APACHE",
+        "notices/constant_time_eq-0.6.2/LICENSE-CC0",
+        "notices/constant_time_eq-0.6.2/LICENSE-MIT0"
+      ],
+      "executables": [
+        "craft-artifacts"
       ]
     },
     {
@@ -69,6 +132,10 @@
       "notices": [
         "notices/core-foundation-sys-0.8.7/LICENSE-APACHE",
         "notices/core-foundation-sys-0.8.7/LICENSE-MIT"
+      ],
+      "executables": [
+        "craft",
+        "craft-artifacts"
       ]
     },
     {
@@ -79,6 +146,10 @@
       "notices": [
         "notices/core-foundation-0.10.1/LICENSE-APACHE",
         "notices/core-foundation-0.10.1/LICENSE-MIT"
+      ],
+      "executables": [
+        "craft",
+        "craft-artifacts"
       ]
     },
     {
@@ -89,6 +160,23 @@
       "notices": [
         "notices/cpufeatures-0.3.1/LICENSE-APACHE",
         "notices/cpufeatures-0.3.1/LICENSE-MIT"
+      ],
+      "executables": [
+        "craft",
+        "craft-artifacts"
+      ]
+    },
+    {
+      "name": "crc32fast",
+      "version": "1.5.6",
+      "license": "MIT OR Apache-2.0",
+      "repository": "https://github.com/srijs/rust-crc32fast",
+      "notices": [
+        "notices/crc32fast-1.5.6/LICENSE-APACHE",
+        "notices/crc32fast-1.5.6/LICENSE-MIT"
+      ],
+      "executables": [
+        "craft-artifacts"
       ]
     },
     {
@@ -99,6 +187,36 @@
       "notices": [
         "notices/crypto-common-0.2.2/LICENSE-APACHE",
         "notices/crypto-common-0.2.2/LICENSE-MIT"
+      ],
+      "executables": [
+        "craft",
+        "craft-artifacts"
+      ]
+    },
+    {
+      "name": "csv-core",
+      "version": "0.1.13",
+      "license": "Unlicense/MIT",
+      "repository": "https://github.com/BurntSushi/rust-csv",
+      "notices": [
+        "notices/csv-core-0.1.13/COPYING",
+        "notices/csv-core-0.1.13/LICENSE-MIT"
+      ],
+      "executables": [
+        "craft-artifacts"
+      ]
+    },
+    {
+      "name": "csv",
+      "version": "1.4.0",
+      "license": "Unlicense/MIT",
+      "repository": "https://github.com/BurntSushi/rust-csv",
+      "notices": [
+        "notices/csv-1.4.0/COPYING",
+        "notices/csv-1.4.0/LICENSE-MIT"
+      ],
+      "executables": [
+        "craft-artifacts"
       ]
     },
     {
@@ -109,6 +227,10 @@
       "notices": [
         "notices/digest-0.11.3/LICENSE-APACHE",
         "notices/digest-0.11.3/LICENSE-MIT"
+      ],
+      "executables": [
+        "craft",
+        "craft-artifacts"
       ]
     },
     {
@@ -119,6 +241,10 @@
       "notices": [
         "notices/equivalent-1.0.3/LICENSE-APACHE",
         "notices/equivalent-1.0.3/LICENSE-MIT"
+      ],
+      "executables": [
+        "craft",
+        "craft-artifacts"
       ]
     },
     {
@@ -129,6 +255,10 @@
       "notices": [
         "notices/errno-0.3.14/LICENSE-APACHE",
         "notices/errno-0.3.14/LICENSE-MIT"
+      ],
+      "executables": [
+        "craft",
+        "craft-artifacts"
       ]
     },
     {
@@ -139,6 +269,10 @@
       "notices": [
         "notices/fallible-iterator-0.3.0/LICENSE-APACHE",
         "notices/fallible-iterator-0.3.0/LICENSE-MIT"
+      ],
+      "executables": [
+        "craft",
+        "craft-artifacts"
       ]
     },
     {
@@ -149,6 +283,10 @@
       "notices": [
         "notices/fallible-streaming-iterator-0.1.9/LICENSE-APACHE",
         "notices/fallible-streaming-iterator-0.1.9/LICENSE-MIT"
+      ],
+      "executables": [
+        "craft",
+        "craft-artifacts"
       ]
     },
     {
@@ -159,6 +297,23 @@
       "notices": [
         "notices/find-msvc-tools-0.1.15/LICENSE-APACHE",
         "notices/find-msvc-tools-0.1.15/LICENSE-MIT"
+      ],
+      "executables": [
+        "craft",
+        "craft-artifacts"
+      ]
+    },
+    {
+      "name": "flate2",
+      "version": "1.1.11",
+      "license": "MIT OR Apache-2.0",
+      "repository": "https://github.com/rust-lang/flate2-rs",
+      "notices": [
+        "notices/flate2-1.1.11/LICENSE-APACHE",
+        "notices/flate2-1.1.11/LICENSE-MIT"
+      ],
+      "executables": [
+        "craft-artifacts"
       ]
     },
     {
@@ -168,6 +323,10 @@
       "repository": "https://github.com/orlp/foldhash",
       "notices": [
         "notices/foldhash-0.2.0/LICENSE"
+      ],
+      "executables": [
+        "craft",
+        "craft-artifacts"
       ]
     },
     {
@@ -178,6 +337,10 @@
       "notices": [
         "notices/getrandom-0.2.17/LICENSE-APACHE",
         "notices/getrandom-0.2.17/LICENSE-MIT"
+      ],
+      "executables": [
+        "craft",
+        "craft-artifacts"
       ]
     },
     {
@@ -188,6 +351,10 @@
       "notices": [
         "notices/getrandom-0.4.3/LICENSE-APACHE",
         "notices/getrandom-0.4.3/LICENSE-MIT"
+      ],
+      "executables": [
+        "craft",
+        "craft-artifacts"
       ]
     },
     {
@@ -198,6 +365,10 @@
       "notices": [
         "notices/hashbrown-0.17.1/LICENSE-APACHE",
         "notices/hashbrown-0.17.1/LICENSE-MIT"
+      ],
+      "executables": [
+        "craft",
+        "craft-artifacts"
       ]
     },
     {
@@ -208,6 +379,10 @@
       "notices": [
         "notices/hashlink-0.12.2/LICENSE-APACHE",
         "notices/hashlink-0.12.2/LICENSE-MIT"
+      ],
+      "executables": [
+        "craft",
+        "craft-artifacts"
       ]
     },
     {
@@ -218,6 +393,10 @@
       "notices": [
         "notices/hybrid-array-0.4.15/LICENSE-APACHE",
         "notices/hybrid-array-0.4.15/LICENSE-MIT"
+      ],
+      "executables": [
+        "craft",
+        "craft-artifacts"
       ]
     },
     {
@@ -228,6 +407,10 @@
       "notices": [
         "notices/indexmap-2.14.2/LICENSE-APACHE",
         "notices/indexmap-2.14.2/LICENSE-MIT"
+      ],
+      "executables": [
+        "craft",
+        "craft-artifacts"
       ]
     },
     {
@@ -238,6 +421,22 @@
       "notices": [
         "notices/itoa-1.0.18/LICENSE-APACHE",
         "notices/itoa-1.0.18/LICENSE-MIT"
+      ],
+      "executables": [
+        "craft",
+        "craft-artifacts"
+      ]
+    },
+    {
+      "name": "layout-rs",
+      "version": "0.1.3",
+      "license": "MIT",
+      "repository": "https://github.com/nadavrot/layout",
+      "notices": [
+        "notices/layout-rs-0.1.3/layout-rs-0.1.3-LICENSE"
+      ],
+      "executables": [
+        "craft-artifacts"
       ]
     },
     {
@@ -248,6 +447,10 @@
       "notices": [
         "notices/libc-0.2.191/LICENSE-APACHE",
         "notices/libc-0.2.191/LICENSE-MIT"
+      ],
+      "executables": [
+        "craft",
+        "craft-artifacts"
       ]
     },
     {
@@ -258,6 +461,10 @@
       "notices": [
         "notices/libsqlite3-sys-0.40.0/LICENSE",
         "notices/libsqlite3-sys-0.40.0/SQLite-NOTICE"
+      ],
+      "executables": [
+        "craft",
+        "craft-artifacts"
       ]
     },
     {
@@ -268,6 +475,10 @@
       "notices": [
         "notices/log-0.4.34/LICENSE-APACHE",
         "notices/log-0.4.34/LICENSE-MIT"
+      ],
+      "executables": [
+        "craft",
+        "craft-artifacts"
       ]
     },
     {
@@ -278,6 +489,22 @@
       "notices": [
         "notices/memchr-2.8.3/COPYING",
         "notices/memchr-2.8.3/LICENSE-MIT"
+      ],
+      "executables": [
+        "craft",
+        "craft-artifacts"
+      ]
+    },
+    {
+      "name": "nix",
+      "version": "0.32.0",
+      "license": "MIT",
+      "repository": "https://github.com/nix-rust/nix",
+      "notices": [
+        "notices/nix-0.32.0/LICENSE"
+      ],
+      "executables": [
+        "craft-artifacts"
       ]
     },
     {
@@ -288,6 +515,10 @@
       "notices": [
         "notices/once_cell-1.21.4/LICENSE-APACHE",
         "notices/once_cell-1.21.4/LICENSE-MIT"
+      ],
+      "executables": [
+        "craft",
+        "craft-artifacts"
       ]
     },
     {
@@ -298,6 +529,10 @@
       "notices": [
         "notices/pkg-config-0.3.34/LICENSE-APACHE",
         "notices/pkg-config-0.3.34/LICENSE-MIT"
+      ],
+      "executables": [
+        "craft",
+        "craft-artifacts"
       ]
     },
     {
@@ -308,6 +543,10 @@
       "notices": [
         "notices/proc-macro2-1.0.107/LICENSE-APACHE",
         "notices/proc-macro2-1.0.107/LICENSE-MIT"
+      ],
+      "executables": [
+        "craft",
+        "craft-artifacts"
       ]
     },
     {
@@ -318,6 +557,10 @@
       "notices": [
         "notices/quote-1.0.47/LICENSE-APACHE",
         "notices/quote-1.0.47/LICENSE-MIT"
+      ],
+      "executables": [
+        "craft",
+        "craft-artifacts"
       ]
     },
     {
@@ -328,6 +571,10 @@
       "notices": [
         "notices/regex-automata-0.4.18/LICENSE-APACHE",
         "notices/regex-automata-0.4.18/LICENSE-MIT"
+      ],
+      "executables": [
+        "craft",
+        "craft-artifacts"
       ]
     },
     {
@@ -338,6 +585,10 @@
       "notices": [
         "notices/regex-syntax-0.8.11/LICENSE-APACHE",
         "notices/regex-syntax-0.8.11/LICENSE-MIT"
+      ],
+      "executables": [
+        "craft",
+        "craft-artifacts"
       ]
     },
     {
@@ -348,6 +599,10 @@
       "notices": [
         "notices/regex-1.13.1/LICENSE-APACHE",
         "notices/regex-1.13.1/LICENSE-MIT"
+      ],
+      "executables": [
+        "craft",
+        "craft-artifacts"
       ]
     },
     {
@@ -359,6 +614,10 @@
         "notices/ring-0.17.14/LICENSE",
         "notices/ring-0.17.14/LICENSE-BoringSSL",
         "notices/ring-0.17.14/LICENSE-other-bits"
+      ],
+      "executables": [
+        "craft",
+        "craft-artifacts"
       ]
     },
     {
@@ -368,6 +627,23 @@
       "repository": "https://github.com/rusqlite/rusqlite",
       "notices": [
         "notices/rusqlite-0.43.0/LICENSE"
+      ],
+      "executables": [
+        "craft",
+        "craft-artifacts"
+      ]
+    },
+    {
+      "name": "rust_xlsxwriter",
+      "version": "0.105.0",
+      "license": "MIT OR Apache-2.0",
+      "repository": "https://github.com/jmcnamara/rust_xlsxwriter",
+      "notices": [
+        "notices/rust_xlsxwriter-0.105.0/LICENSE_Apache2.0",
+        "notices/rust_xlsxwriter-0.105.0/LICENSE_MIT"
+      ],
+      "executables": [
+        "craft-artifacts"
       ]
     },
     {
@@ -379,6 +655,10 @@
         "notices/rustix-1.1.6/LICENSE-APACHE",
         "notices/rustix-1.1.6/LICENSE-Apache-2.0_WITH_LLVM-exception",
         "notices/rustix-1.1.6/LICENSE-MIT"
+      ],
+      "executables": [
+        "craft",
+        "craft-artifacts"
       ]
     },
     {
@@ -389,6 +669,10 @@
       "notices": [
         "notices/rustls-pki-types-1.15.1/LICENSE-APACHE",
         "notices/rustls-pki-types-1.15.1/LICENSE-MIT"
+      ],
+      "executables": [
+        "craft",
+        "craft-artifacts"
       ]
     },
     {
@@ -399,6 +683,10 @@
       "notices": [
         "notices/rustls-platform-verifier-0.7.1/LICENSE-APACHE",
         "notices/rustls-platform-verifier-0.7.1/LICENSE-MIT"
+      ],
+      "executables": [
+        "craft",
+        "craft-artifacts"
       ]
     },
     {
@@ -408,6 +696,10 @@
       "repository": "https://github.com/rustls/webpki",
       "notices": [
         "notices/rustls-webpki-0.103.16/LICENSE"
+      ],
+      "executables": [
+        "craft",
+        "craft-artifacts"
       ]
     },
     {
@@ -419,6 +711,36 @@
         "notices/rustls-0.23.46/LICENSE-APACHE",
         "notices/rustls-0.23.46/LICENSE-ISC",
         "notices/rustls-0.23.46/LICENSE-MIT"
+      ],
+      "executables": [
+        "craft",
+        "craft-artifacts"
+      ]
+    },
+    {
+      "name": "rustversion",
+      "version": "1.0.23",
+      "license": "MIT OR Apache-2.0",
+      "repository": "https://github.com/dtolnay/rustversion",
+      "notices": [
+        "notices/rustversion-1.0.23/LICENSE-APACHE",
+        "notices/rustversion-1.0.23/LICENSE-MIT"
+      ],
+      "executables": [
+        "craft-artifacts"
+      ]
+    },
+    {
+      "name": "ryu",
+      "version": "1.0.23",
+      "license": "Apache-2.0 OR BSL-1.0",
+      "repository": "https://github.com/dtolnay/ryu",
+      "notices": [
+        "notices/ryu-1.0.23/LICENSE-APACHE",
+        "notices/ryu-1.0.23/LICENSE-BOOST"
+      ],
+      "executables": [
+        "craft-artifacts"
       ]
     },
     {
@@ -429,6 +751,10 @@
       "notices": [
         "notices/security-framework-sys-2.17.0/LICENSE-APACHE",
         "notices/security-framework-sys-2.17.0/LICENSE-MIT"
+      ],
+      "executables": [
+        "craft",
+        "craft-artifacts"
       ]
     },
     {
@@ -439,6 +765,10 @@
       "notices": [
         "notices/security-framework-3.7.0/LICENSE-APACHE",
         "notices/security-framework-3.7.0/LICENSE-MIT"
+      ],
+      "executables": [
+        "craft",
+        "craft-artifacts"
       ]
     },
     {
@@ -449,6 +779,10 @@
       "notices": [
         "notices/serde-1.0.229/LICENSE-APACHE",
         "notices/serde-1.0.229/LICENSE-MIT"
+      ],
+      "executables": [
+        "craft",
+        "craft-artifacts"
       ]
     },
     {
@@ -459,6 +793,10 @@
       "notices": [
         "notices/serde_core-1.0.229/LICENSE-APACHE",
         "notices/serde_core-1.0.229/LICENSE-MIT"
+      ],
+      "executables": [
+        "craft",
+        "craft-artifacts"
       ]
     },
     {
@@ -469,16 +807,24 @@
       "notices": [
         "notices/serde_derive-1.0.229/LICENSE-APACHE",
         "notices/serde_derive-1.0.229/LICENSE-MIT"
+      ],
+      "executables": [
+        "craft",
+        "craft-artifacts"
       ]
     },
     {
       "name": "serde_json",
-      "version": "1.0.154",
+      "version": "1.0.157",
       "license": "MIT OR Apache-2.0",
       "repository": "https://github.com/serde-rs/json",
       "notices": [
-        "notices/serde_json-1.0.154/LICENSE-APACHE",
-        "notices/serde_json-1.0.154/LICENSE-MIT"
+        "notices/serde_json-1.0.157/LICENSE-APACHE",
+        "notices/serde_json-1.0.157/LICENSE-MIT"
+      ],
+      "executables": [
+        "craft",
+        "craft-artifacts"
       ]
     },
     {
@@ -489,6 +835,10 @@
       "notices": [
         "notices/sha2-0.11.1/LICENSE-APACHE",
         "notices/sha2-0.11.1/LICENSE-MIT"
+      ],
+      "executables": [
+        "craft",
+        "craft-artifacts"
       ]
     },
     {
@@ -499,6 +849,22 @@
       "notices": [
         "notices/shlex-2.0.1/LICENSE-APACHE",
         "notices/shlex-2.0.1/LICENSE-MIT"
+      ],
+      "executables": [
+        "craft",
+        "craft-artifacts"
+      ]
+    },
+    {
+      "name": "simd-adler32",
+      "version": "0.3.10",
+      "license": "MIT",
+      "repository": "https://github.com/mcountryman/simd-adler32",
+      "notices": [
+        "notices/simd-adler32-0.3.10/LICENSE.md"
+      ],
+      "executables": [
+        "craft-artifacts"
       ]
     },
     {
@@ -509,6 +875,10 @@
       "notices": [
         "notices/smallvec-1.16.3/LICENSE-APACHE",
         "notices/smallvec-1.16.3/LICENSE-MIT"
+      ],
+      "executables": [
+        "craft",
+        "craft-artifacts"
       ]
     },
     {
@@ -519,6 +889,10 @@
       "notices": [
         "notices/streaming-iterator-0.1.9/LICENSE-APACHE",
         "notices/streaming-iterator-0.1.9/LICENSE-MIT"
+      ],
+      "executables": [
+        "craft",
+        "craft-artifacts"
       ]
     },
     {
@@ -528,6 +902,24 @@
       "repository": "https://github.com/dalek-cryptography/subtle",
       "notices": [
         "notices/subtle-2.6.1/LICENSE"
+      ],
+      "executables": [
+        "craft",
+        "craft-artifacts"
+      ]
+    },
+    {
+      "name": "syn",
+      "version": "2.0.119",
+      "license": "MIT OR Apache-2.0",
+      "repository": "https://github.com/dtolnay/syn",
+      "notices": [
+        "notices/syn-2.0.119/LICENSE-APACHE",
+        "notices/syn-2.0.119/LICENSE-MIT"
+      ],
+      "executables": [
+        "craft",
+        "craft-artifacts"
       ]
     },
     {
@@ -538,6 +930,10 @@
       "notices": [
         "notices/syn-3.0.9/LICENSE-APACHE",
         "notices/syn-3.0.9/LICENSE-MIT"
+      ],
+      "executables": [
+        "craft",
+        "craft-artifacts"
       ]
     },
     {
@@ -547,6 +943,10 @@
       "repository": "https://github.com/tree-sitter/tree-sitter-c-sharp",
       "notices": [
         "notices/tree-sitter-c-sharp-0.24.0/LICENSE"
+      ],
+      "executables": [
+        "craft",
+        "craft-artifacts"
       ]
     },
     {
@@ -556,6 +956,10 @@
       "repository": "https://github.com/tree-sitter/tree-sitter-c",
       "notices": [
         "notices/tree-sitter-c-0.24.2/LICENSE"
+      ],
+      "executables": [
+        "craft",
+        "craft-artifacts"
       ]
     },
     {
@@ -565,6 +969,10 @@
       "repository": "https://github.com/tree-sitter/tree-sitter-cpp",
       "notices": [
         "notices/tree-sitter-cpp-0.23.4/tree-sitter-cpp-0.23.4-LICENSE"
+      ],
+      "executables": [
+        "craft",
+        "craft-artifacts"
       ]
     },
     {
@@ -574,6 +982,10 @@
       "repository": "https://github.com/tree-sitter/tree-sitter-go",
       "notices": [
         "notices/tree-sitter-go-0.25.0/LICENSE"
+      ],
+      "executables": [
+        "craft",
+        "craft-artifacts"
       ]
     },
     {
@@ -583,6 +995,10 @@
       "repository": "https://github.com/tree-sitter/tree-sitter-java",
       "notices": [
         "notices/tree-sitter-java-0.23.5/tree-sitter-java-0.23.5-LICENSE"
+      ],
+      "executables": [
+        "craft",
+        "craft-artifacts"
       ]
     },
     {
@@ -592,6 +1008,10 @@
       "repository": "https://github.com/tree-sitter/tree-sitter-javascript",
       "notices": [
         "notices/tree-sitter-javascript-0.25.0/LICENSE"
+      ],
+      "executables": [
+        "craft",
+        "craft-artifacts"
       ]
     },
     {
@@ -601,6 +1021,10 @@
       "repository": "https://github.com/tree-sitter/tree-sitter",
       "notices": [
         "notices/tree-sitter-language-0.1.9/LICENSE"
+      ],
+      "executables": [
+        "craft",
+        "craft-artifacts"
       ]
     },
     {
@@ -610,6 +1034,10 @@
       "repository": "https://github.com/tree-sitter/tree-sitter-php",
       "notices": [
         "notices/tree-sitter-php-0.25.2/LICENSE"
+      ],
+      "executables": [
+        "craft",
+        "craft-artifacts"
       ]
     },
     {
@@ -619,6 +1047,10 @@
       "repository": "https://github.com/tree-sitter/tree-sitter-python",
       "notices": [
         "notices/tree-sitter-python-0.25.0/LICENSE"
+      ],
+      "executables": [
+        "craft",
+        "craft-artifacts"
       ]
     },
     {
@@ -628,6 +1060,10 @@
       "repository": "https://github.com/tree-sitter/tree-sitter-ruby",
       "notices": [
         "notices/tree-sitter-ruby-0.23.1/tree-sitter-ruby-0.23.1-LICENSE"
+      ],
+      "executables": [
+        "craft",
+        "craft-artifacts"
       ]
     },
     {
@@ -637,6 +1073,10 @@
       "repository": "https://github.com/tree-sitter/tree-sitter-rust",
       "notices": [
         "notices/tree-sitter-rust-0.24.2/LICENSE"
+      ],
+      "executables": [
+        "craft",
+        "craft-artifacts"
       ]
     },
     {
@@ -646,6 +1086,10 @@
       "repository": "https://github.com/tree-sitter/tree-sitter-typescript",
       "notices": [
         "notices/tree-sitter-typescript-0.23.2/tree-sitter-typescript-0.23.2-LICENSE"
+      ],
+      "executables": [
+        "craft",
+        "craft-artifacts"
       ]
     },
     {
@@ -655,6 +1099,23 @@
       "repository": "https://github.com/tree-sitter/tree-sitter",
       "notices": [
         "notices/tree-sitter-0.27.2/LICENSE"
+      ],
+      "executables": [
+        "craft",
+        "craft-artifacts"
+      ]
+    },
+    {
+      "name": "typed-path",
+      "version": "0.13.0",
+      "license": "MIT OR Apache-2.0",
+      "repository": "https://github.com/chipsenkbeil/typed-path",
+      "notices": [
+        "notices/typed-path-0.13.0/LICENSE-APACHE",
+        "notices/typed-path-0.13.0/LICENSE-MIT"
+      ],
+      "executables": [
+        "craft-artifacts"
       ]
     },
     {
@@ -666,6 +1127,10 @@
         "notices/typenum-1.20.1/LICENSE",
         "notices/typenum-1.20.1/LICENSE-APACHE",
         "notices/typenum-1.20.1/LICENSE-MIT"
+      ],
+      "executables": [
+        "craft",
+        "craft-artifacts"
       ]
     },
     {
@@ -677,6 +1142,10 @@
         "notices/unicode-ident-1.0.27/LICENSE-APACHE",
         "notices/unicode-ident-1.0.27/LICENSE-MIT",
         "notices/unicode-ident-1.0.27/LICENSE-UNICODE"
+      ],
+      "executables": [
+        "craft",
+        "craft-artifacts"
       ]
     },
     {
@@ -686,6 +1155,10 @@
       "repository": "https://github.com/briansmith/untrusted",
       "notices": [
         "notices/untrusted-0.9.0/LICENSE.txt"
+      ],
+      "executables": [
+        "craft",
+        "craft-artifacts"
       ]
     },
     {
@@ -696,6 +1169,10 @@
       "notices": [
         "notices/vcpkg-0.2.15/LICENSE-APACHE",
         "notices/vcpkg-0.2.15/LICENSE-MIT"
+      ],
+      "executables": [
+        "craft",
+        "craft-artifacts"
       ]
     },
     {
@@ -706,6 +1183,48 @@
       "notices": [
         "notices/zeroize-1.9.1/LICENSE-APACHE",
         "notices/zeroize-1.9.1/LICENSE-MIT"
+      ],
+      "executables": [
+        "craft",
+        "craft-artifacts"
+      ]
+    },
+    {
+      "name": "zeroize_derive",
+      "version": "1.5.0",
+      "license": "Apache-2.0 OR MIT",
+      "repository": "https://github.com/RustCrypto/utils",
+      "notices": [
+        "notices/zeroize_derive-1.5.0/LICENSE-APACHE",
+        "notices/zeroize_derive-1.5.0/LICENSE-MIT"
+      ],
+      "executables": [
+        "craft",
+        "craft-artifacts"
+      ]
+    },
+    {
+      "name": "zip",
+      "version": "9.9.0",
+      "license": "MIT",
+      "repository": "https://github.com/zip-rs/zip2",
+      "notices": [
+        "notices/zip-9.9.0/LICENSE"
+      ],
+      "executables": [
+        "craft-artifacts"
+      ]
+    },
+    {
+      "name": "zlib-rs",
+      "version": "0.6.9",
+      "license": "Zlib",
+      "repository": "https://github.com/trifectatechfoundation/zlib-rs",
+      "notices": [
+        "notices/zlib-rs-0.6.9/LICENSE"
+      ],
+      "executables": [
+        "craft-artifacts"
       ]
     },
     {
@@ -715,6 +1234,22 @@
       "repository": "https://github.com/dtolnay/zmij",
       "notices": [
         "notices/zmij-1.0.23/LICENSE-MIT"
+      ],
+      "executables": [
+        "craft",
+        "craft-artifacts"
+      ]
+    },
+    {
+      "name": "zopfli",
+      "version": "0.8.4",
+      "license": "Apache-2.0",
+      "repository": "https://github.com/zopfli-rs/zopfli",
+      "notices": [
+        "notices/zopfli-0.8.4/COPYING"
+      ],
+      "executables": [
+        "craft-artifacts"
       ]
     },
     {
@@ -726,6 +1261,9 @@
       "notices": [
         "notices/semantic-anchors/LICENSE",
         "notices/semantic-anchors/NOTICE"
+      ],
+      "executables": [
+        "craft"
       ]
     }
   ]

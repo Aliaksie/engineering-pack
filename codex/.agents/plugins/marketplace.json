@@ -5,6 +5,18 @@
   },
   "plugins": [
     {
+      "name": "craft-artifacts",
+      "source": {
+        "source": "local",
+        "path": "./packages/craft-artifacts"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Productivity"
+    },
+    {
       "name": "craft-delivery",
       "source": {
         "source": "local",

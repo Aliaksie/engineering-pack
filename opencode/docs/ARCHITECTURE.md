@@ -76,7 +76,8 @@ Remote telemetry, when configured, is posted after the process writes its output
 
 Each exported package is self-contained: its skills, resources, hook configuration, the
 generated `support/craft` and `support/craft.cmd` launchers and the native executables under
-`support/native-bin/<target>/`. Installed packages run after relocation without Node,
+`support/native-bin/<target>/`. The optional `craft-artifacts` package has no hooks and ships
+`support/craft-artifacts` with its executable under `support/artifacts-bin/<target>/` instead. Installed packages run after relocation without Node,
 authoring scripts or sibling packages. Builds validate source, stage output and refuse
 unmanaged or symlinked targets. `package.json` holds the pack version; package and runtime
 metadata are synchronized projections checked before every build. Deterministic checks

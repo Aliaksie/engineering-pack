@@ -8,6 +8,7 @@ if not exist "%binary%" goto unavailable
 "%binary%" %*
 if %ERRORLEVEL% GEQ 0 if %ERRORLEVEL% LEQ 2 exit /b %ERRORLEVEL%
 :unavailable
+if "%CRAFT_HOOK_FAILURE%"=="closed" if "%~1 %~3"=="hook before-tool" (>&2 echo craft: bundled native runtime unavailable; the safety hook fails closed& exit /b 1)
 if "%~1 %~2 %~3 %~7"=="hook opencode before-tool review-read-only" goto answer0
 if "%~1 %~2 %~3 %~7"=="hook opencode session-start observe" goto answer1
 if "%~1 %~2 %~3 %~7"=="hook opencode after-compact observe" goto answer2
