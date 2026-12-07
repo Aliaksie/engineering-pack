@@ -44,6 +44,7 @@ export function staticLibraries(messages, size = file => fs.statSync(file).size)
 
 // Published crates that declare MIT but omit the license file; see tooling/native/notices.
 const supplementalNotices = new Set([
+  'layout-rs@0.1.3',
   'tree-sitter-cpp@0.23.4',
   'tree-sitter-java@0.23.5',
   'tree-sitter-ruby@0.23.1',
@@ -63,20 +64,27 @@ function dataNotice(stage) {
   return { name: 'semantic-anchors', version: source.commit, license: source.license, repository: source.repository, kind: 'data', notices: retained };
 }
 
+// The workspace crate that builds each bundled executable.
+export const EXECUTABLE_CRATES = { craft: 'craft-application', 'craft-artifacts': 'craft-artifacts' };
+
 function notices(metadata, stage) {
   const packages = new Map(metadata.packages.map(pkg => [pkg.id, pkg]));
   const nodes = new Map(metadata.resolve.nodes.map(node => [node.id, node]));
-  const root = metadata.packages.find(pkg => pkg.name === 'craft-application');
-  if (!root) throw new Error('native application package missing');
-  const selected = new Set();
-  const visit = id => {
-    if (selected.has(id)) return;
-    selected.add(id);
-    for (const dependency of nodes.get(id)?.deps ?? []) visit(dependency.pkg);
-  };
-  visit(root.id);
+  // Each dependency records the executables that link it, so a package can tell its own.
+  const usedBy = new Map();
+  for (const [executable, crate] of Object.entries(EXECUTABLE_CRATES)) {
+    const root = metadata.packages.find(pkg => pkg.name === crate);
+    if (!root) throw new Error(`native package missing: ${crate}`);
+    const visit = id => {
+      const users = usedBy.get(id) ?? [];
+      if (users.includes(executable)) return;
+      usedBy.set(id, [...users, executable]);
+      for (const dependency of nodes.get(id)?.deps ?? []) visit(dependency.pkg);
+    };
+    visit(root.id);
+  }
   const records = [];
-  for (const id of [...selected].sort()) {
+  for (const id of [...usedBy.keys()].sort()) {
     const pkg = packages.get(id);
     if (!pkg || !pkg.license) throw new Error(`dependency lacks license metadata: ${id}`);
     if (metadata.workspace_members.includes(id)) continue;
@@ -108,9 +116,9 @@ function notices(metadata, stage) {
       fs.writeFileSync(path.join(destination, 'SQLite-NOTICE'), `${source.slice(0, end + 2)}\n${source.slice(noticeStart, noticeEnd + 2)}\n`);
       retained.push(`notices/${pkg.name}-${pkg.version}/SQLite-NOTICE`);
     }
-    records.push({ name: pkg.name, version: pkg.version, license: pkg.license, repository: pkg.repository, notices: retained });
+    records.push({ name: pkg.name, version: pkg.version, license: pkg.license, repository: pkg.repository, notices: retained, executables: usedBy.get(id) });
   }
-  records.push(dataNotice(stage));
+  records.push({ ...dataNotice(stage), executables: ['craft'] });
   writeJson(path.join(stage, 'dependencies.json'), { scope: 'current-target resolved graph including build dependencies, and data the executable embeds', packages: records });
 }
 
@@ -141,23 +149,29 @@ export function buildNativeBundle() {
     if (!fs.existsSync(existing) || fs.lstatSync(existing).isSymbolicLink()
       || JSON.parse(fs.readFileSync(existing, 'utf8')).target !== target) throw new Error('refusing to replace unmanaged native bundle');
   }
-  const messages = run(cargo, ['build', '--release', '--locked', '--offline', '--package', 'craft-application', '--target', target,
-    '--message-format=json-render-diagnostics']);
+  const messages = run(cargo, ['build', '--release', '--locked', '--offline', '--package', 'craft-application', '--package', 'craft-artifacts',
+    '--target', target, '--message-format=json-render-diagnostics']);
   const metadata = JSON.parse(run(cargo, ['metadata', '--format-version', '1', '--locked', '--offline', '--filter-platform', target]));
   const executable = `craft${process.platform === 'win32' ? '.exe' : ''}`;
   const binary = path.join(metadata.target_directory, target, 'release', executable);
   const versionResponse = JSON.parse(execFileSync(binary, [], { input: JSON.stringify({ formatVersion: 1, operation: 'version' }), encoding: 'utf8', timeout: 10000 }));
   if (versionResponse.ok !== true || versionResponse.formatVersion !== 1 || versionResponse.result?.schemaVersion !== 5) throw new Error('incompatible native binary');
   if (versionResponse.result.binaryVersion !== packVersion(repository)) throw new Error('native binary version differs from the pack version');
+  const artifactsExecutable = `craft-artifacts${process.platform === 'win32' ? '.exe' : ''}`;
+  const artifactsBinary = path.join(metadata.target_directory, target, 'release', artifactsExecutable);
+  const artifactsVersion = JSON.parse(execFileSync(artifactsBinary, ['version', '--json'], { encoding: 'utf8', timeout: 10000 }));
+  if (artifactsVersion.name !== 'craft-artifacts' || artifactsVersion.version !== packVersion(repository)) throw new Error('craft-artifacts version differs from the pack version');
   const stage = fs.mkdtempSync(path.join(parent, '.bundle-'));
   try {
     fs.copyFileSync(path.join(repository, 'LICENSE'), path.join(stage, 'LICENSE'));
     fs.mkdirSync(path.join(stage, 'native-bin'));
-    fs.copyFileSync(binary, path.join(stage, 'native-bin', executable));
-    fs.chmodSync(path.join(stage, 'native-bin', executable), 0o755);
-    writeJson(path.join(stage, 'native-bin/runtime.json'), { formatVersion: 1, artifacts: [{
-      target, platform: process.platform, arch: process.arch, executable, sha256: digest(path.join(stage, 'native-bin', executable))
-    }] });
+    const artifacts = [];
+    for (const [name, source] of [[executable, binary], [artifactsExecutable, artifactsBinary]]) {
+      fs.copyFileSync(source, path.join(stage, 'native-bin', name));
+      fs.chmodSync(path.join(stage, 'native-bin', name), 0o755);
+      artifacts.push({ target, platform: process.platform, arch: process.arch, executable: name, sha256: digest(path.join(stage, 'native-bin', name)) });
+    }
+    writeJson(path.join(stage, 'native-bin/runtime.json'), { formatVersion: 1, artifacts });
     notices(metadata, stage);
     const craft = `native-bin/craft${process.platform === 'win32' ? '.exe' : ''}`;
     fs.writeFileSync(path.join(stage, 'README.md'), `# Project evidence local bundle\n\nTarget: ${target}. Requires Git on PATH; Node and Rust are not required.\n\nRun from this directory:\n\n\`\`\`sh\n${craft} project-evidence version --enable\n${craft} project-evidence refresh --enable --root /absolute/repository\n${craft} project-evidence query --enable --root /absolute/repository --value symbol --verify\n\`\`\`\n\nMove the whole directory together. Omit --enable to disable native access. No hooks or host configuration are installed. Keep the previous bundle directory for rollback; source evidence remains in each selected repository's private .craft state. Replacing a bundle does not migrate that state. Other targets are unverified. See dependencies.json and notices/ for dependency notices.\n`);

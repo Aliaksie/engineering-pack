@@ -36,6 +36,7 @@
     "eval:summary": "node tooling/eval-summary.mjs",
     "eval:probes": "node tooling/eval-probes.mjs",
     "overhead": "node tooling/overhead.mjs",
+    "deck": "node tooling/craft.mjs --artifacts deck",
     "route": "node tooling/craft.mjs route",
     "ticket": "node tooling/craft.mjs ticket",
     "standards": "node tooling/craft.mjs standards",

@@ -6,6 +6,18 @@ const VERSION = /^\d+\.\d+\.\d+(?:-[a-z0-9.-]+)?$/;
 const ARRAYS = ['skills', 'workflows', 'standards', 'evals', 'tools', 'hooks', 'mcp', 'optionalDependencies'];
 // Native hook handlers of the bundled runtime (`craft hook --handler`).
 const HANDLERS = ['deliver', 'review-read-only', 'observe'];
+// Executables a package can bundle. `craft` runs hooks, the status line and native tools;
+// `craft-artifacts` builds artifacts and has no hook or session role.
+export const EXECUTABLES = ['craft', 'craft-artifacts'];
+
+// The executables a package bundles: `craft` unless the package has no hooks and every tool
+// names another executable.
+export function packageExecutables(manifest) {
+  const named = manifest.tools.filter(tool => tool.runtime === 'native').map(tool => tool.executable ?? 'craft');
+  const others = named.filter(name => name !== 'craft');
+  const craft = manifest.hooks.length > 0 || !manifest.tools.length || manifest.tools.length !== others.length;
+  return EXECUTABLES.filter(name => name === 'craft' ? craft : others.includes(name));
+}
 const KEYS = ['formatVersion', 'name', 'version', 'description', 'author', 'instructions', ...ARRAYS];
 export const json = (file) => JSON.parse(fs.readFileSync(file, 'utf8'));
 export const stringify = (value) => `${JSON.stringify(value, null, 2)}\n`;
@@ -108,9 +120,10 @@ export function validateCapability(root, manifest) {
   });
   for (const key of ['tools', 'hooks', 'mcp']) check(() => unique(manifest[key].map((entry) => entry.name), key));
   for (const tool of manifest.tools) check(() => {
-    // A native tool is a command of the bundled runtime, run as `support/craft <command>`.
+    // A native tool is a command of a bundled executable, run as `support/<executable> <command>`.
     const native = tool.runtime === 'native';
-    for (const key of Object.keys(tool)) if (!['name', native ? 'command' : 'path', 'runtime', 'network'].includes(key)) throw new Error(`unknown tool field: ${key}`);
+    for (const key of Object.keys(tool)) if (!['name', ...(native ? ['command', 'executable'] : ['path']), 'runtime', 'network'].includes(key)) throw new Error(`unknown tool field: ${key}`);
+    if (native && tool.executable !== undefined && !EXECUTABLES.includes(tool.executable)) throw new Error(`unknown native executable: ${tool.executable}`);
     if (!NAME.test(tool.name) || !['node', 'bash', 'native'].includes(tool.runtime) || !['none', 'read', 'write'].includes(tool.network)) throw new Error('invalid tool declaration');
     if (native) { if (typeof tool.command !== 'string' || !NAME.test(tool.command)) throw new Error('native tool command must name a runtime command'); }
     else localPath(root, tool.path);

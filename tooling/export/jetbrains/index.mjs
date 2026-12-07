@@ -7,7 +7,7 @@ import { planningSupport } from '../../../hosts/capabilities.mjs';
 
 export function emit(item, packages, output, adapterRoot) {
   const result = emitBundle(item, packages, output, adapterRoot);
-  return { ...result, adapter: 'jetbrains', sessionAdvice: sessionAdvice('jetbrains', item.manifest.name),
+  return { ...result, adapter: 'jetbrains', sessionAdvice: sessionAdvice('jetbrains', item.manifest),
     planningSupport: planningSupport('jetbrains') };
 }
 export function finish(packages, output) {

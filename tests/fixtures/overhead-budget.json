@@ -3,7 +3,7 @@
   "note": "Ceilings for tooling/overhead.mjs. Lower them when a change reduces overhead; raise one only with the reason in the pull request.",
   "hosts": {
     "claude": {
-      "always": 4657,
+      "always": 4792,
       "hooks": 2125,
       "session": 5403,
       "guidance": {
@@ -17,7 +17,7 @@
       }
     },
     "codex": {
-      "always": 5942,
+      "always": 6108,
       "hooks": 2122,
       "session": 5401,
       "guidance": {
@@ -31,7 +31,7 @@
       }
     },
     "cursor": {
-      "always": 6877,
+      "always": 7125,
       "hooks": 321,
       "session": 1543,
       "guidance": {
@@ -45,7 +45,7 @@
       }
     },
     "copilot": {
-      "always": 6941,
+      "always": 7184,
       "hooks": 1906,
       "session": 2484,
       "guidance": {
@@ -59,7 +59,7 @@
       }
     },
     "gemini": {
-      "always": 6553,
+      "always": 6739,
       "hooks": 2114,
       "session": 2831,
       "guidance": {
@@ -73,7 +73,7 @@
       }
     },
     "gemini-extension": {
-      "always": 6648,
+      "always": 6834,
       "hooks": 0,
       "session": 0,
       "guidance": {
@@ -87,7 +87,7 @@
       }
     },
     "antigravity": {
-      "always": 7520,
+      "always": 7695,
       "hooks": 2150,
       "session": 1560,
       "guidance": {
@@ -101,7 +101,7 @@
       }
     },
     "opencode": {
-      "always": 6600,
+      "always": 6678,
       "hooks": 1950,
       "session": 700,
       "guidance": {
@@ -115,7 +115,7 @@
       }
     },
     "jetbrains": {
-      "always": 11037,
+      "always": 11267,
       "hooks": 0,
       "session": 0,
       "guidance": {
@@ -129,7 +129,7 @@
       }
     },
     "agents": {
-      "always": 6877,
+      "always": 7125,
       "hooks": 0,
       "session": 0,
       "guidance": {

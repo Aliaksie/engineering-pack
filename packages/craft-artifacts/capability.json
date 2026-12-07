@@ -1,0 +1,31 @@
+{
+  "formatVersion": 1,
+  "name": "craft-artifacts",
+  "version": "0.0.10",
+  "description": "Build and revise editable engineering artifacts from project-owned specifications: PowerPoint decks with charts, tables and diagrams.",
+  "instructions": "AGENTS.md",
+  "skills": [
+    "skills/build-deck"
+  ],
+  "workflows": [],
+  "standards": [],
+  "evals": [
+    "evals/revise-chart.json",
+    "evals/add-diagram.json"
+  ],
+  "tools": [
+    {
+      "name": "build-deck",
+      "command": "deck",
+      "runtime": "native",
+      "executable": "craft-artifacts",
+      "network": "none"
+    }
+  ],
+  "hooks": [],
+  "mcp": [],
+  "optionalDependencies": [],
+  "author": {
+    "name": "craft-capabilities contributors"
+  }
+}

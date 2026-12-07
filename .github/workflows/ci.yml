@@ -94,12 +94,14 @@ jobs:
             target
           key: cargo-check-${{ runner.os }}-${{ env.RUSTUP_TOOLCHAIN }}-${{ hashFiles('Cargo.lock') }}
       - name: Build test runtime
-        run: cargo build --locked --package craft-application --bin craft
+        run: cargo build --locked --package craft-application --bin craft --package craft-artifacts --bin craft-artifacts
       - name: Upload test runtime
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: linux-test-runtime-${{ github.sha }}
-          path: target/debug/craft
+          path: |
+            target/debug/craft
+            target/debug/craft-artifacts
           if-no-files-found: error
           retention-days: 1
 
@@ -113,6 +115,7 @@ jobs:
     timeout-minutes: 15
     env:
       CRAFT_NATIVE_BINARY: ${{ github.workspace }}/.eval-results/test-runtime/craft
+      CRAFT_ARTIFACTS_BINARY: ${{ github.workspace }}/.eval-results/test-runtime/craft-artifacts
     strategy:
       fail-fast: false
       matrix:
@@ -146,7 +149,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: gh run download "$GITHUB_RUN_ID" --name "linux-test-runtime-${GITHUB_SHA}" --dir .eval-results/test-runtime
       - name: Restore executable permission
-        run: chmod +x "$CRAFT_NATIVE_BINARY"
+        run: chmod +x "$CRAFT_NATIVE_BINARY" "$CRAFT_ARTIFACTS_BINARY"
       - name: Test
         env:
           CRAFT_DECISION_SUMMARY: ${{ matrix.node == '24' }}

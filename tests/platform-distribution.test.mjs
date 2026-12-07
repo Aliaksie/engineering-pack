@@ -8,7 +8,7 @@ import { copy } from '../tooling/export/export.mjs';
 import { assembleDistribution } from '../tooling/distribution.mjs';
 import { validateMarketplace } from '../tooling/validate-marketplace.mjs';
 import { build } from '../tooling/build.mjs';
-import { files, loadCapabilities } from '../tooling/lib/capabilities.mjs';
+import { files, loadCapabilities, packageExecutables } from '../tooling/lib/capabilities.mjs';
 
 const repo = fileURLToPath(new URL('../', import.meta.url));
 const read = file => JSON.parse(fs.readFileSync(file, 'utf8'));
@@ -73,12 +73,14 @@ test('GitHub branch exposes all native entry points and reproducible plugin sour
   const codex = read(path.join(output, '.agents/plugins/marketplace.json'));
   for (const plugin of codex.plugins) {
     assert.equal(read(path.join(output, plugin.source.path, '.codex-plugin/plugin.json')).name, plugin.name);
-    assert.ok(fs.existsSync(path.join(output, plugin.source.path, 'support/craft')));
+    const launcher = `support/${packageExecutables(read(path.join(repo, 'packages', plugin.name, 'capability.json')))[0]}`;
+    assert.ok(fs.existsSync(path.join(output, plugin.source.path, launcher)), plugin.name);
   }
   for (const name of fs.readdirSync(path.join(output, 'antigravity/plugins'))) {
     const plugin = path.join(output, 'antigravity/plugins', name);
     assert.equal(read(path.join(plugin, 'plugin.json')).name, name);
-    assert.ok(fs.existsSync(path.join(plugin, 'hooks.json')) && fs.existsSync(path.join(plugin, 'support/craft')), name);
+    assert.equal(fs.existsSync(path.join(plugin, 'hooks.json')), read(path.join(repo, 'packages', name, 'capability.json')).hooks.length > 0, name);
+    assert.ok(fs.existsSync(path.join(plugin, `support/${packageExecutables(read(path.join(repo, 'packages', name, 'capability.json')))[0]}`)), name);
   }
   // Stable promotes candidate bytes unchanged: links must name the release, not a channel.
   const version = read(path.join(fixture, 'package.json')).version;

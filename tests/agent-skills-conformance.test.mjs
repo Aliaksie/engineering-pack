@@ -93,11 +93,14 @@ test('a skill that runs Craft names a package root that holds the bundled execut
   for (const { root, adapter } of adapters()) {
     for (const folder of skillFolders(root)) {
       const text = fs.readFileSync(path.join(folder, 'SKILL.md'), 'utf8');
-      if (!text.includes('<package-root>/support/craft')) continue;
+      const launchers = new Set([...text.matchAll(/<package-root>\/support\/(craft(?:-[a-z]+)?)\b/g)].map(match => match[1]));
+      if (!launchers.size) continue;
       const label = path.relative(repo, folder);
       const named = /`([^`]+)` is the package root, relative to this skill's directory/.exec(text);
       assert.ok(named, `${label}: <package-root> is used but not defined`);
-      assert.ok(fs.existsSync(path.join(folder, named[1], 'support', 'craft')), `${adapter}: ${label}: ${named[1]}/support/craft does not exist`);
+      for (const launcher of launchers) {
+        assert.ok(fs.existsSync(path.join(folder, named[1], 'support', launcher)), `${adapter}: ${label}: ${named[1]}/support/${launcher} does not exist`);
+      }
       checked++;
     }
   }

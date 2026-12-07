@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { synchronizeVersion } from './version.mjs';
-import { files, loadCapabilities } from './lib/capabilities.mjs';
+import { files, loadCapabilities, packageExecutables } from './lib/capabilities.mjs';
 import { setupControls } from '../hosts/onboarding.mjs';
 import { featureSupport, planningSupport } from '../hosts/capabilities.mjs';
 
@@ -49,6 +49,8 @@ export function build(repo, target) {
     for (const { manifest } of packages) {
       const destination = path.join(stage, packageFolder(target), manifest.name);
       const adapter = reports.find(entry => entry.package === manifest.name);
+      // A package without `craft` has no hooks, status line or session to set up.
+      if (!packageExecutables(manifest).includes('craft')) continue;
       fs.appendFileSync(path.join(destination, instructionsFile(target)), `\n${setupNotice(adapter.hooks, setupControls(target))}\n`);
       const setup = {
         formatVersion: 1, adapter: target, hooks: adapter.hooks, sessionAdvice: adapter.sessionAdvice,

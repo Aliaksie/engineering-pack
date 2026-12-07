@@ -136,11 +136,15 @@ test('guidance-only adapters report unsupported observational hooks without regi
   for (const host of ['agents', 'gemini-extension', 'jetbrains']) {
     const output = path.resolve('dist', host);
     for (const report of read(path.join(output, 'adapter-report.json')).packages) {
-      assert.match(report.hooks, /unsupported|guidance/);
+      if (read(path.resolve('packages', report.package, 'capability.json')).hooks.length) {
+        assert.match(report.hooks, /unsupported|guidance/);
+      } else {
+        assert.equal(report.hooks, 'none');
+      }
       assert.ok(report.hookMappings.every(mapping => mapping.supported === false));
       assert.ok(!fs.existsSync(path.join(output, `packages/${report.package}/platform-hooks`)));
       // The launcher runs native tools and the status line; it answers no hook here.
-      const launcher = fs.readFileSync(path.join(output, `packages/${report.package}/support/craft`), 'utf8');
+      const launcher = fs.readFileSync(path.join(output, `packages/${report.package}`, report.runtime), 'utf8');
       assert.doesNotMatch(launcher, /^  'hook [a-z]/m, report.package);
     }
   }

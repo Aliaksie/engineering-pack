@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { bencherMetrics, testbed } from '../.github/benchmarks/bencher-metrics.mjs';
-import { BUDGET, sizeFailure } from '../.github/benchmarks/size-budget.mjs';
+import { ARTIFACTS_BUDGET, BUDGET, sizeFailure } from '../.github/benchmarks/size-budget.mjs';
 
 const run = (seconds, extra = {}) => ({ time_wall_clock: { value: seconds, unit: 'second' }, time_user: { value: seconds / 2, unit: 'second' }, ...extra });
 const results = {
@@ -65,6 +65,7 @@ test('the size budget passes growth within its tolerance and names the line to r
   assert.match(sizeFailure('x86_64-unknown-linux-gnu', 1021, budget, 0.02), /exceed .* budget of 1000 bytes .*size-budget\.mjs/);
   assert.match(sizeFailure('riscv64gc-unknown-linux-gnu', 1, budget, 0.02), /no size budget for riscv64gc/);
   assert.match(sizeFailure('x86_64-unknown-linux-gnu', undefined, budget, 0.02), /exceed/);
+  assert.match(sizeFailure('x86_64-unknown-linux-gnu', 2000, budget, 0.02, 'install/artifacts-binary'), /^install\/artifacts-binary: 2000 bytes/);
 });
 
 test('every release target has a size budget', () => {
@@ -72,4 +73,5 @@ test('every release target has a size budget', () => {
   const targets = declared.map(entry => entry.target);
   assert.ok(targets.length > 0);
   assert.deepEqual(Object.keys(BUDGET).toSorted(), targets.toSorted());
+  assert.deepEqual(Object.keys(ARTIFACTS_BUDGET).toSorted(), targets.toSorted());
 });

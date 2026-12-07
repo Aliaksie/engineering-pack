@@ -1,0 +1,84 @@
+{
+  "version": 1,
+  "title": "Craft runtime ownership",
+  "audience": "Craft contributors",
+  "purpose": "Apply the accepted runtime boundary during code review.",
+  "theme": "235374",
+  "slides": [
+    {
+      "id": "decision",
+      "layout": "title",
+      "title": "Where should new Craft behavior live?",
+      "body": [
+        "Architecture review for Craft contributors"
+      ],
+      "speakerNotes": "ADR 0001 records the accepted decision. This deck applies it to incoming changes.",
+      "sources": [
+        "docs/adr/0001-rust-core-runtime.md"
+      ]
+    },
+    {
+      "id": "ownership",
+      "layout": "takeaway",
+      "title": "One runtime owns state and policy",
+      "body": [
+        "The engine makes decisions.",
+        "The application coordinates use cases.",
+        "The platform owns filesystem and process access."
+      ],
+      "sources": [
+        "docs/adr/0001-rust-core-runtime.md",
+        "docs/adr/0002-module-map-and-boundaries.md"
+      ]
+    },
+    {
+      "id": "runtime",
+      "layout": "diagram",
+      "title": "Hooks reach one native executable",
+      "body": [
+        "Arrows point from a module to the module it depends on."
+      ],
+      "diagram": "diagrams/runtime.json",
+      "speakerNotes": "The dashed edge is the presentation writer, used only when a deck is built.",
+      "sources": [
+        "architecture.json",
+        "docs/adr/0002-module-map-and-boundaries.md"
+      ]
+    },
+    {
+      "id": "distribution",
+      "layout": "chart",
+      "title": "Linux has two declared release targets",
+      "data": "assets/targets.csv",
+      "speakerNotes": "Count one entry per target triple in tooling/native/targets.json, grouped by operating system. These counts describe the release matrix.",
+      "sources": [
+        "tooling/native/targets.json"
+      ]
+    },
+    {
+      "id": "tradeoff",
+      "layout": "comparison",
+      "title": "The toolchain cost falls on contributors",
+      "sources": [
+        "docs/adr/0001-rust-core-runtime.md"
+      ],
+      "data": "assets/toolchains.csv"
+    },
+    {
+      "id": "review",
+      "layout": "decision",
+      "title": "Place new runtime behavior in Rust",
+      "body": [
+        "During review, identify the crate that owns the behavior.",
+        "For a new platform, check the release targets before promising support."
+      ],
+      "sources": [
+        "docs/adr/0001-rust-core-runtime.md",
+        "tooling/native/targets.json"
+      ],
+      "dependsOn": [
+        "distribution"
+      ]
+    }
+  ]
+}

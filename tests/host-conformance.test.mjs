@@ -20,9 +20,15 @@ const sources = packages.flatMap(pkg =>
 const order = ['session-start', 'before-prompt', 'before-tool', 'after-tool', 'before-compact', 'after-compact', 'turn-end', 'agent-start', 'after-tool-failure'];
 
 const read = file => JSON.parse(fs.readFileSync(file, 'utf8'));
+function packageHooks(folder) {
+  return packages.flatMap(pkg => {
+    const file = path.join(root, folder, pkg, 'platform-hooks/hooks.json');
+    return fs.existsSync(file) ? [read(file)] : [];
+  });
+}
 const configs = {
-  claude: () => packages.map(pkg => read(path.join(root, 'dist/claude/plugins', pkg, 'platform-hooks/hooks.json'))),
-  codex: () => packages.map(pkg => read(path.join(root, 'dist/codex/packages', pkg, 'platform-hooks/hooks.json'))),
+  claude: () => packageHooks('dist/claude/plugins'),
+  codex: () => packageHooks('dist/codex/packages'),
   cursor: () => [read(path.join(root, 'dist/cursor/.cursor/hooks.json'))],
   copilot: () => [read(path.join(root, 'dist/copilot/.github/hooks/craft-capabilities.json'))],
   gemini: () => [read(path.join(root, 'dist/gemini/.gemini/settings.json'))],

@@ -79,6 +79,7 @@ jobs:
           if [[ "$RUNNER_OS" == 'Windows' ]]; then suffix='.exe'; fi
           {
             echo "CRAFT_NATIVE_BINARY=$GITHUB_WORKSPACE/target/$target/release/craft$suffix"
+            echo "CRAFT_ARTIFACTS_BINARY=$GITHUB_WORKSPACE/target/$target/release/craft-artifacts$suffix"
             echo "CRAFT_PROJECT_EVIDENCE_BINARY=$GITHUB_WORKSPACE/target/$target/release/craft$suffix"
             echo "CRAFT_PROJECT_EVIDENCE_BUNDLE=$GITHUB_WORKSPACE/dist/project-evidence/$target"
           } >> "$GITHUB_ENV"

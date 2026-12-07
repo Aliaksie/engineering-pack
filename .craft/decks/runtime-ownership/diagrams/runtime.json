@@ -1,0 +1,21 @@
+{
+  "formatVersion": 1,
+  "kind": "flow",
+  "direction": "down",
+  "nodes": [
+    { "id": "host", "label": "Agent host", "shape": "rounded" },
+    { "id": "launcher", "label": "support/craft launcher" },
+    { "id": "application", "label": "application: craft executable" },
+    { "id": "engine", "label": "engine: decisions" },
+    { "id": "platform", "label": "platform: files, Git, processes" },
+    { "id": "pptx", "label": "pptx: presentation files" }
+  ],
+  "edges": [
+    { "from": "host", "to": "launcher", "label": "hook payload" },
+    { "from": "launcher", "to": "application" },
+    { "from": "application", "to": "engine" },
+    { "from": "application", "to": "platform" },
+    { "from": "platform", "to": "engine" },
+    { "from": "application", "to": "pptx", "style": "dashed" }
+  ]
+}

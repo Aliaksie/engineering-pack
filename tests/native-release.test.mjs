@@ -15,11 +15,13 @@ function fixture(t) {
     const root = path.join(options.input, target);
     fs.mkdirSync(path.join(root, 'native-bin'), { recursive: true });
     const primary = `native-bin/craft${target.includes('windows') ? '.exe' : ''}`;
+    const artifacts = `native-bin/craft-artifacts${target.includes('windows') ? '.exe' : ''}`;
     fs.writeFileSync(path.join(root, primary), 'binary', { mode: 0o755 });
+    fs.writeFileSync(path.join(root, artifacts), 'binary', { mode: 0o755 });
     fs.writeFileSync(path.join(root, 'native-bundle.json'), JSON.stringify({ formatVersion: 1, packVersion: options.version, protocolVersion: 1, profile: 'release', target,
       sourceRevision: options.revision, sourceDirty: false, cargoLockSha256: options.lockSha256, binaryVersion: '0.0.1',
       staticLibraries: [{ package: 'tree-sitter-go@0.25.0', bytes: 4 }, { package: 'tree-sitter@0.27.2', bytes: 1 }],
-      files: [primary].map(file => ({ path: file, bytes: 6, sha256: digest('binary') })) }));
+      files: [primary, artifacts].map(file => ({ path: file, bytes: 6, sha256: digest('binary') })) }));
   }
   return options;
 }
@@ -33,6 +35,7 @@ test('release collects checked targets with checksummed archives and binary prov
     assert.equal(digest(fs.readFileSync(archive)), asset.sha256);
     assert.equal(asset.binarySha256, digest('binary'));
     assert.equal(asset.executableBytes, 6);
+    assert.deepEqual(asset.artifacts, { sha256: digest('binary'), executableBytes: 6 });
     assert.deepEqual(asset.staticLibraries.map(library => library.bytes), [4, 1]);
     const relocated = path.join(options.output, asset.target);
     fs.mkdirSync(relocated);
