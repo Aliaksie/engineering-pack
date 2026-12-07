@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- The installation guide starts with two first questions that need no tracker, configuration
+  or workflow name. One asks where a value is calculated and which test covers it. The other
+  asks for a story drafted from a loose request. It shows the answer to expect from each, and
+  how to tell whether a package is absent, with guidance-only use covered too. Both were run in
+  Claude Code 2.1.337 and Codex CLI 0.174.0.
 - A project can ask that a tool call stop when Craft's safety hook cannot start, crashes or
   times out, with `"safety": {"hookFailure": "closed"}` (default `open`). `craft doctor`
   reports, per installed host, whether such a hook stops the call, and `craft doctor --fail-closed` sets it
