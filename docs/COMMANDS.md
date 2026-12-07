@@ -79,8 +79,8 @@ See [integrations](INTEGRATIONS.md).
 
 | Command | Purpose | Effects |
 |---|---|---|
-| `review-prepare` | Committed base/head → snapshot with identities, diff and the [issue](ROUTING.md#the-linked-issue) the change implements | Bounded Git reads; writes a new artifact only |
-| `review-check` | Snapshot and review result → structural verdict | Reads artifacts; does not judge findings |
+| `review-prepare` | Committed base/head → snapshot with identities, diff, the [issue](ROUTING.md#the-linked-issue) the change implements, the standards and REVIEW.md guides it answers to and the reader's finding bounds | Bounded Git reads; writes a new artifact only |
+| `review-check` | Snapshot and review result → structural verdict, with the rules each finding cites and the rules checked and not checked | Reads artifacts; does not judge findings |
 | `review-publication` | Checked review, current remote revisions and authorization → comment plan | Reads artifacts; never contacts a code host |
 | `review-followup` | Fetched pull request observation → next follow-up status | Reads one file; stores nothing |
 

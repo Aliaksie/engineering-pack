@@ -273,13 +273,14 @@ test('review snapshots pin actual Git revisions without running project code', (
   const work = temp(t);
   assert.equal(input.baseSha, base); assert.equal(input.headSha, head); assert.equal(input.mergeBase, base);
   assert.deepEqual(input.files, ['orders.py']); assert.match(input.diff, /value = 2/);
-  const result = { baseSha: base, headSha: head, summary: 'Static review', recommendation: 'request-changes', verification: ['Tests not run.'], findings: [{ id: 'F1', severity: 'medium', path: 'orders.py', side: 'new', line: 1, summary: 'Fixture finding', evidence: 'Synthetic validation fixture.' }] };
+  const result = { baseSha: base, headSha: head, summary: 'Static review', recommendation: 'request-changes', verification: ['Tests not run.'], findings: [{ id: 'F1', severity: 'medium', path: 'orders.py', side: 'new', line: 1, summary: 'Fixture finding', evidence: 'Synthetic validation fixture.', rule: null }] };
   assert.equal(checkReview(work, input, result).valid, true);
   for (const bad of [
     { ...result, headSha: base }, { ...result, verification: [] },
     { ...result, findings: [{ ...result.findings[0], path: 'not-changed.py' }] },
     { ...result, findings: [{ ...result.findings[0], line: 0 }] },
-    { ...result, findings: [...result.findings, result.findings[0]] }
+    { ...result, findings: [...result.findings, result.findings[0]] },
+    { ...result, findings: [{ ...result.findings[0], rule: undefined }] }
   ]) assert.throws(() => checkReview(work, input, bad));
   assert.throws(() => planPublication(work, input, result, { currentHead: head, currentBase: base }), /authorization/);
     assert.throws(() => planPublication(work, input, result, { currentHead: base, currentBase: base, authorized: true }), /changed/);

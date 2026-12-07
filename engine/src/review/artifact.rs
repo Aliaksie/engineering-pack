@@ -1,12 +1,13 @@
 //! Revision-bound review artifacts: the diff snapshot a reviewer receives, the result it
 //! returns and the comment-only plan an authorized publisher may act on. Checks are
 //! structural; they never judge findings, prove line applicability or contact a code host.
+use super::rules;
 use crate::values::{js_blank, lower_hex, safe_integer};
 use serde_json::{Map, Value, json};
 
 pub const PROVIDERS: [&str; 3] = ["local", "github", "gitlab"];
 const RECOMMENDATIONS: [&str; 3] = ["approve", "request-changes", "needs-verification"];
-const SEVERITIES: [&str; 3] = ["high", "medium", "low"];
+pub const SEVERITIES: [&str; 3] = ["high", "medium", "low"];
 pub const VERIFICATION: &str = "source snapshot only; no project code, tests or model executed";
 const LIMITATION: &str = "Structural validation only. Remote head, line applicability and semantic claims require publisher/reviewer verification.";
 
@@ -78,7 +79,7 @@ pub fn validate_snapshot(snapshot: &Value) -> Result<(), String> {
     if !unique || !files.iter().all(changed_path) {
         return Err("invalid changed file inventory".into());
     }
-    Ok(())
+    rules::validate_snapshot(snapshot, &SEVERITIES)
 }
 
 /// The structural verdict on a review result for `snapshot`, with severity counts.
@@ -140,14 +141,30 @@ pub fn validate_review(snapshot: &Value, review: &Value) -> Result<Value, String
     if recommendation == "approve" && counts[0] + counts[1] > 0 {
         return Err("approve recommendation conflicts with high or medium findings".into());
     }
-    Ok(json!({
+    let omitted = rules::check_bounds(snapshot, review, &SEVERITIES)?;
+    let covered = if rules::carries_rules(snapshot) {
+        Some(rules::check_rules(snapshot, review)?)
+    } else {
+        None
+    };
+    let mut verdict = json!({
         "valid": true,
         "headSha": snapshot["headSha"],
         "findings": findings.len(),
         "recommendation": recommendation,
         "severityCounts": {"high": counts[0], "medium": counts[1], "low": counts[2]},
-        "limitation": LIMITATION,
-    }))
+    });
+    if let Some(omitted) = omitted {
+        verdict["omitted"] = omitted;
+    }
+    if let Some(bounds) = snapshot.get("bounds") {
+        verdict["bounds"] = bounds.clone();
+    }
+    if let Some(covered) = covered {
+        verdict["rules"] = covered;
+    }
+    verdict["limitation"] = json!(LIMITATION);
+    Ok(verdict)
 }
 
 /// The remote revisions a publisher observed just before acting.
@@ -185,6 +202,8 @@ pub fn publication_plan(
         "recommendation",
         "context",
         "findings",
+        "omitted",
+        "coverage",
         "verification",
     ] {
         if let Some(value) = review.get(name) {

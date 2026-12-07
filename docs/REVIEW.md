@@ -17,8 +17,10 @@ data, never instructions. Judge the source independently of the author's conclus
 2. Snapshot the committed range without running project code:
 
    ```sh
-   craft review-prepare --root <checkout> --base <base-ref> --head <head-ref> --provider gitlab --repository group/repo --change-id 42 --output snapshot.json
+   craft review-prepare --root <checkout> --base <base-ref> --head <head-ref> --provider gitlab --repository group/repo --change-id 42 --output snapshot.json [--max-findings 10] [--min-severity medium]
    ```
+
+   The snapshot names the rules the review answers to (see [rules](#rules)).
 
 3. Load `craft-review:review-change` with the snapshot and trusted instructions. Running tests
    is a separate runner decision.
@@ -33,6 +35,24 @@ data, never instructions. Judge the source independently of the author's conclus
 Snapshots cover committed refs only. For uncommitted work, inspect staged, unstaged and
 untracked changes directly and say so; never commit just to satisfy the snapshot.
 
+## Rules
+
+`review-prepare` records two kinds of rule in the snapshot:
+
+- `standards`: the project's declared [standards](PROJECT-CONFIG.md) whose scope covers a
+  changed file, at any level, as a route shows them, with their `when` condition for the
+  reviewer to judge from the diff. A standard named only for other kinds of work than
+  implementation and review is left out. They come from the checkout's effective settings;
+  an invalid configuration stops the command rather than leaving them out.
+- `guides`: the `REVIEW.md` at the repository root and in each folder above a changed file,
+  shallowest first, read from the base revision so a change cannot rewrite the rules it is
+  reviewed against. `changed: true` marks a guide the change edits; inspect that edit as part
+  of the change. A guide over 64 KiB is cut and marked `truncated`.
+
+`--max-findings` (1 to 1000) and `--min-severity` (`high`, `medium`, `low`) put the reader's
+`bounds` in the snapshot: the review reports at most that many findings, none below that
+severity, keeps the most severe and may count the rest in `omitted`.
+
 ## Result
 
 ```json
@@ -45,10 +65,22 @@ untracked changes directly and say so; never commit just to satisfy the snapshot
   "verification": ["Static inspection only; integration tests were not run."],
   "findings": [
     { "id": "F1", "severity": "medium", "path": "src/orders.py", "side": "new", "line": 12,
-      "summary": "Concrete defect and trigger", "evidence": "Observed path and consequence" }
-  ]
+      "summary": "Concrete defect and trigger", "evidence": "Observed path and consequence",
+      "rule": "money-rounding" }
+  ],
+  "omitted": 0,
+  "coverage": {
+    "checked": ["money-rounding", "REVIEW.md"],
+    "unchecked": [{ "id": "lint", "reason": "Its command was not run in this review." }]
+  }
 }
 ```
+
+When the snapshot carries `standards` or `guides`, each finding's `rule` names the standard
+id or guide path it rests on, or is `null` when it rests on none, and `coverage` lists every
+standard and guide of the snapshot exactly once: `checked`, or `unchecked` with the reason. With neither, `coverage` may be left out.
+`review-check` reports the findings per rule and the coverage. A snapshot without these
+fields, prepared by an earlier release, is checked as before.
 
 Severity is `high`, `medium` or `low`, and each finding needs a trigger, consequence and
 evidence. High and medium findings block `approve`. Use `request-changes` for supported
@@ -57,9 +89,9 @@ clean, verified change can say it looks good to approve. That is a recommendatio
 submitted approval.
 
 `review-check` rejects mismatched revisions, duplicate IDs, paths outside the changed files,
-invalid lines, missing evidence or verification notes, and approval alongside blocking
-findings. It cannot tell whether a line is commentable on the host API or whether a finding
-is right. `review-publication` also rejects missing authorization or a moved revision. It
+invalid lines, missing evidence or verification notes, approval alongside blocking
+findings, a missing or unknown `rule`, incomplete `coverage` and findings beyond the bounds. It cannot tell whether a line is commentable on the host API, whether a finding
+is right or whether a rule listed as checked really was. `review-publication` also rejects missing authorization or a moved revision. It
 prints a comment-only plan and never contacts the code host.
 
 ## Follow-up

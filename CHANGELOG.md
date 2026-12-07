@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- `review-prepare` puts the rules a review answers to in its snapshot: the project's declared
+  standards whose scope covers the changed files, and the REVIEW.md at the root and in each
+  folder above a changed file, read from the base revision and marked when the change edits
+  one. `--max-findings` and `--min-severity` bound what the review reports. `review-check`
+  then requires each finding to name the standard or guide it rests on, or `null` for none,
+  and the review to say which rules it checked and which it could not, and why. Snapshots
+  prepared before this release are checked as before. An invalid project configuration now
+  stops `review-prepare` instead of producing a review without the project's standards.
 - `craft doctor` accepts a package installed by a release before 0.0.10, whose launcher is
   still `bin/craft`: it reported the launcher missing, told you to reinstall and called the
   install blocking, although its hooks ran. It now passes and says installing the current

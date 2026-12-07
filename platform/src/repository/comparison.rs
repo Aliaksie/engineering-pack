@@ -86,3 +86,65 @@ pub fn compare(root: &Path, base: &str, head: &str) -> Result<Comparison, String
         diff,
     })
 }
+
+/// A file of a commit as [`files_at`] reads it.
+pub struct Blob {
+    pub path: String,
+    /// The file's bytes, or `None` when it is larger than the budget.
+    pub bytes: Option<Vec<u8>>,
+}
+
+/// The regular files among `paths` (relative to the repository's top level) in `commit`,
+/// in tree order; a path that is absent or not a file is left out. A file larger than
+/// `max_bytes` is listed without its bytes.
+pub fn files_at(
+    root: &Path,
+    commit: &str,
+    paths: &[String],
+    max_bytes: usize,
+) -> Result<Vec<Blob>, String> {
+    if paths.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut args = vec![
+        "--literal-pathspecs",
+        "ls-tree",
+        "-z",
+        "-l",
+        "--full-tree",
+        commit,
+        "--",
+    ];
+    args.extend(paths.iter().map(String::as_str));
+    let listing = git(root, &args, || {
+        format!("the tree of {commit} could not be read")
+    })?;
+    let mut blobs = Vec::new();
+    for entry in listing.split('\0').filter(|entry| !entry.is_empty()) {
+        let Some((meta, path)) = entry.split_once('\t') else {
+            continue;
+        };
+        let fields: Vec<&str> = meta.split_whitespace().collect();
+        let [_, "blob", object, size] = fields[..] else {
+            continue;
+        };
+        let fits = size.parse::<usize>().is_ok_and(|size| size <= max_bytes);
+        let bytes = if fits {
+            let read = process::git_within(
+                "Git snapshot",
+                root,
+                &["cat-file", "blob", object],
+                max_bytes,
+                TIMEOUT,
+            )?;
+            Some(read.ok_or_else(|| format!("Git snapshot failed: {path} could not be read"))?)
+        } else {
+            None
+        };
+        blobs.push(Blob {
+            path: path.to_string(),
+            bytes,
+        });
+    }
+    Ok(blobs)
+}

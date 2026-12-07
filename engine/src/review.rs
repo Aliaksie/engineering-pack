@@ -9,6 +9,7 @@ use serde_json::{Value, json};
 
 pub mod artifact;
 pub mod followup;
+pub mod rules;
 mod words;
 
 use words::segments;
