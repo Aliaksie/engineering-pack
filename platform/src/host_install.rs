@@ -167,6 +167,28 @@ fn settings_commands(settings: &Value) -> Vec<String> {
         .collect()
 }
 
+/// The before-tool hook commands of a settings or hook file that stop the tool call when the
+/// hook fails: `onFailure: "block"` (Claude Code, Codex) or `failClosed: true` (Cursor), under
+/// `PreToolUse` or `preToolUse`, in a hook group or listed directly.
+fn fail_closed(settings: &Value) -> Vec<String> {
+    let mut found = Vec::new();
+    for event in ["PreToolUse", "preToolUse"] {
+        for entry in settings["hooks"][event].as_array().into_iter().flatten() {
+            let hooks = entry["hooks"]
+                .as_array()
+                .map_or(vec![entry], |h| h.iter().collect());
+            for hook in hooks {
+                if (hook["onFailure"] == "block" || hook["failClosed"] == true)
+                    && let Some(command) = hook["command"].as_str()
+                {
+                    found.push(command.to_owned());
+                }
+            }
+        }
+    }
+    found
+}
+
 /// A Claude settings file's `permissions.<outcome>` rules.
 fn permission<'a>(settings: &'a Value, outcome: &str) -> Vec<&'a str> {
     settings["permissions"][outcome]
@@ -312,6 +334,8 @@ pub fn claude(root: &Path) -> Value {
                     "deny": permission(&settings, "deny"),
                     "ask": permission(&settings, "ask"),
                     "allow": permission(&settings, "allow"),
+                    "disableAllHooks": settings["disableAllHooks"] == true,
+                    "failClosed": fail_closed(&settings),
                 }));
             }
             Err(_) if !path.exists() => sources.push(looked(&path, false, None)),
@@ -557,10 +581,16 @@ pub fn codex(root: &Path) -> Value {
         })
         .collect();
     let mut commands = Vec::new();
+    let mut closed = Vec::new();
     for path in [home.join("hooks.json"), root.join(".codex/hooks.json")] {
         match json_file(&path) {
             Ok(Some(hooks)) => {
                 sources.push(looked(&path, true, None));
+                closed.extend(
+                    fail_closed(&hooks)
+                        .into_iter()
+                        .map(|c| json!({"path": path.to_string_lossy(), "command": c})),
+                );
                 commands.extend(
                     settings_commands(&hooks)
                         .into_iter()
@@ -580,7 +610,7 @@ pub fn codex(root: &Path) -> Value {
     json!({
         "host": "codex", "installed": home.is_dir(), "config": home.to_string_lossy(),
         "trust": trust, "hooksFeature": hooks_feature, "packages": packages,
-        "configured": configured, "commands": commands, "sources": sources,
+        "configured": configured, "commands": commands, "failClosed": closed, "sources": sources,
         "defaultPermissions": keys.get("default_permissions").cloned().unwrap_or(Value::Null),
         "denied": denied,
     })
@@ -876,7 +906,8 @@ pub fn overlay(host: &str, root: &Path, relative: &str) -> Value {
             roots.sort();
             roots.dedup();
             let bundles: Vec<Value> = roots.iter().map(|r| bundle(&root.join(r))).collect();
-            json!({"host": host, "path": path.to_string_lossy(), "present": true, "commands": commands, "bundles": bundles})
+            json!({"host": host, "path": path.to_string_lossy(), "present": true, "commands": commands, "bundles": bundles,
+                "failClosed": fail_closed(&found), "disableAllHooks": found["disableAllHooks"] == true})
         }
         Ok(None) => {
             json!({"host": host, "path": path.to_string_lossy(), "present": false, "commands": []})

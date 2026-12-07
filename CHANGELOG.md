@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- A project can ask that a tool call stop when Craft's safety hook cannot start, crashes or
+  times out, with `"safety": {"hookFailure": "closed"}` (default `open`). `craft doctor`
+  reports, per installed host, whether such a hook stops the call, and `craft doctor --fail-closed` sets it
+  up: a blocking `PreToolUse` hook in `.claude/settings.local.json` for Claude Code,
+  `failClosed` on Craft's entries in `.cursor/hooks.json`, and for Codex an entry it prints to
+  add by hand. Copilot CLI and Gemini CLI have no such switch, and the adapter report says so.
+  With `CRAFT_HOOK_FAILURE=closed`, Craft's launcher fails a before-tool hook it cannot run
+  instead of letting the call through.
+- The adapter report and `craft doctor` say how each host can switch hooks off and how to tell.
+  `craft doctor` reports as problems `disableAllHooks` in a project's Claude Code settings or
+  Craft's Copilot hook file, and a fail-closed hook whose install is gone after an update,
+  which stops every tool call.
 - `review-prepare` puts the rules a review answers to in its snapshot: the project's declared
   standards whose scope covers the changed files, and the REVIEW.md at the root and in each
   folder above a changed file. Both are read from the base revision, so a change cannot loosen

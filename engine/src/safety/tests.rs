@@ -1032,3 +1032,17 @@ fn a_project_can_allow_or_forbid_what_is_published_deployed_or_posted() {
     let left_out = json!({"safety": {"enabled": true, "disables": ["publish-release"]}});
     assert_eq!(outcome_of(&left_out, "npm publish").0, "allow");
 }
+
+#[test]
+fn hook_failure_is_open_or_closed_and_only_closed_asks_to_stop_the_call() {
+    for value in ["open", "closed"] {
+        assert!(validate(&json!({"hookFailure": value})).is_ok(), "{value}");
+    }
+    for value in [json!("block"), json!(true), json!(null)] {
+        let error = validate(&json!({"hookFailure": value})).unwrap_err();
+        assert!(error.contains("safety.hookFailure"), "{error}");
+    }
+    assert!(fails_closed(&json!({"safety": {"hookFailure": "closed"}})));
+    assert!(!fails_closed(&json!({"safety": {"hookFailure": "open"}})));
+    assert!(!fails_closed(&json!({"safety": {}})));
+}

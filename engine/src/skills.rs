@@ -18,7 +18,7 @@ pub const MAX_HEADER: usize = 4096;
 const HOSTS: &str = include_str!("../../hosts/hooks.json");
 const STILL_LISTED: &str = "disabled in routing; the host may still list it";
 
-fn hosts() -> &'static Value {
+pub(crate) fn hosts() -> &'static Value {
     static TABLE: OnceLock<Value> = OnceLock::new();
     TABLE.get_or_init(|| serde_json::from_str(HOSTS).expect("embedded host hook table"))
 }
