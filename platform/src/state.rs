@@ -199,6 +199,16 @@ pub fn kept_rules(root: &Path, create: bool) -> Result<PathBuf, Error> {
         .join("kept-rules.json"))
 }
 
+/// What Craft counted across the repository's sessions, beside `plans/`: every worktree of a
+/// repository shares the main checkout's record.
+pub fn ledger(root: &Path, create: bool) -> Result<PathBuf, Error> {
+    let canonical = canonical_root(root)?;
+    let home = main_checkout(&canonical).unwrap_or(canonical);
+    Ok(location_at(&home, None, create)?
+        .directory
+        .join("ledger.json"))
+}
+
 /// The main checkout of the repository `worktree` is a linked worktree of, read from Git's
 /// own files without starting Git. `None` for a main checkout, a bare repository's worktree,
 /// a submodule, or any record that does not lead back to `worktree`.

@@ -329,6 +329,21 @@ fn a_finding_is_said_once_per_session_and_a_reverted_file_counts_it_fixed() {
     // A further edit that leaves the same finding in place says nothing again.
     let again = edit(&format!("{broken}- Another.\n"));
     assert!(!again.contains("Project standards not met"), "{again}");
+    // That edit left the told finding in place: it counts as dismissed, under its rule.
+    let first_told = session.record()["findings"]["open"]["CHANGELOG.md"].clone();
+    assert_eq!(
+        session.record()["findings"]["kept"]["CHANGELOG.md"],
+        first_told
+    );
+    let rules = session.record()["findings"]["rules"].clone();
+    assert!(
+        rules
+            .as_object()
+            .unwrap()
+            .values()
+            .all(|rule| rule["id"].as_str().unwrap().starts_with("changelog")),
+        "{rules}"
+    );
     // A new finding in the same file is said, without the one already told.
     let more = edit("# Changelog\n\n## Next\n\n### Misc\n- x\n");
     assert!(more.contains("Project standards not met"), "{more}");
@@ -350,4 +365,123 @@ fn a_finding_is_said_once_per_session_and_a_reverted_file_counts_it_fixed() {
         "{line}"
     );
     assert!(session.record()["findings"].get("open").is_none());
+    assert!(session.record()["findings"].get("kept").is_none());
+}
+
+#[test]
+fn a_finding_no_later_edit_touched_is_left_open_not_dismissed() {
+    let repo = project(
+        "findings-stop",
+        r#"{"formatVersion":1,"standards":[{"id":"changelog","anchor":"keep-a-changelog"}]}"#,
+    );
+    repo.write("CHANGELOG.md", "# Changelog\n\n## [Unreleased]\n");
+    repo.git(&["add", "."]);
+    repo.git(&["commit", "-qm", "docs: changelog"]);
+    let session = Session {
+        repo: &repo,
+        host: "claude",
+        id: "S1",
+    };
+    session.at("session-start", json!({"source": "startup"}));
+    let file = Path::new(repo.path()).join("CHANGELOG.md");
+    repo.write("CHANGELOG.md", "# Changelog\n\n## Next\n");
+    let said = session.at(
+        "after-tool",
+        json!({"tool_name": "Edit", "tool_input": {"file_path": file.to_string_lossy()}}),
+    );
+    assert!(said.contains("Project standards not met"), "{said}");
+    session.message();
+    let record = session.record();
+    assert!(
+        record["findings"]["open"]["CHANGELOG.md"].is_array(),
+        "{record}"
+    );
+    assert!(record["findings"].get("kept").is_none(), "{record}");
+    let status = repo
+        .cli(&[
+            "session",
+            "--session",
+            "S1",
+            "--bundle",
+            repo.path(),
+            "--json",
+        ])
+        .unwrap();
+    assert_eq!(status["delivered"]["findingsDismissed"], 0);
+    assert!(status["delivered"]["findingsLeftOpen"].as_u64().unwrap() >= 1);
+}
+
+#[test]
+fn each_turn_end_keeps_the_session_counts_in_the_repository_ledger() {
+    let repo = project(
+        "ledger",
+        r#"{"formatVersion":1,"standards":[{"id":"changelog","anchor":"keep-a-changelog"}]}"#,
+    );
+    repo.write("CHANGELOG.md", "# Changelog\n\n## [Unreleased]\n");
+    repo.git(&["add", "."]);
+    repo.git(&["commit", "-qm", "docs: changelog"]);
+    let ledger = craft_platform::state::ledger(Path::new(repo.path()), false).unwrap();
+    let report = |since: &str| repo.cli(&["report", "--since", since]).unwrap();
+    assert_eq!(report("7d")["sessions"], 0, "nothing recorded yet");
+    let file = Path::new(repo.path()).join("CHANGELOG.md");
+    for (id, host) in [("S1", "claude"), ("S2", "cursor")] {
+        let session = Session {
+            repo: &repo,
+            host,
+            id,
+        };
+        session.at("session-start", json!({"source": "startup"}));
+        repo.write("CHANGELOG.md", "# Changelog\n\n## Next\n");
+        session.at(
+            "after-tool",
+            json!({"tool_name": "Edit", "tool_input": {"file_path": file.to_string_lossy()}}),
+        );
+        // A host that shows the user no line at the turn end still keeps the counts.
+        session.at("turn-end", json!({}));
+        repo.write("CHANGELOG.md", "# Changelog\n\n## [Unreleased]\n");
+    }
+    // The next turn ends find the reverted file fixed, and the ledger follows.
+    for (id, host) in [("S1", "claude"), ("S2", "cursor")] {
+        Session {
+            repo: &repo,
+            host,
+            id,
+        }
+        .at("turn-end", json!({}));
+    }
+    let written = std::fs::metadata(&ledger).unwrap().modified().unwrap();
+    let week = report("7d");
+    assert_eq!(week["sessions"], 2, "{week}");
+    let raised = week["counts"]["findingsRaised"].as_u64().unwrap();
+    assert!(raised >= 2, "{week}");
+    assert_eq!(week["kinds"]["standards"]["raised"], raised);
+    assert_eq!(week["counts"]["findingsFixed"], raised, "{week}");
+    assert!(
+        week["rules"]
+            .as_object()
+            .unwrap()
+            .keys()
+            .all(|rule| rule.starts_with("changelog")),
+        "{week}"
+    );
+    // A turn end with nothing new leaves the ledger as it is.
+    Session {
+        repo: &repo,
+        host: "claude",
+        id: "S1",
+    }
+    .at("turn-end", json!({}));
+    assert_eq!(
+        std::fs::metadata(&ledger).unwrap().modified().unwrap(),
+        written
+    );
+    let text = craft_application::cli::run(&[
+        "report".to_string(),
+        "--root".to_string(),
+        repo.path().to_string(),
+    ])
+    .stdout;
+    assert!(text.contains(": 2 sessions ("), "{text}");
+    assert!(text.contains("By rule:"), "{text}");
+    assert!(repo.cli(&["report", "--since", "soon"]).is_err());
 }

@@ -438,6 +438,15 @@ fn account(
                     .flatten()
                     .filter_map(|key| key.as_str().map(str::to_owned))
                     .collect(),
+                rules: check["rules"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|named| {
+                        Some((named[0].as_str()?.to_owned(), named[1].as_str()?.to_owned()))
+                    })
+                    .collect(),
+                edited: check["edited"] == true,
             })
             .collect()
     } else {
@@ -491,6 +500,11 @@ fn account(
         })
         .is_err()
     {
+        recorder.report("state", "STATE_UNAVAILABLE", Map::new(), hook);
+    }
+    // The repository's ledger keeps what the session counted, whether or not the host shows
+    // the user a line.
+    if event.lifecycle == "turn-end" && crate::ledger::record(root, session, now_ms()).is_err() {
         recorder.report("state", "STATE_UNAVAILABLE", Map::new(), hook);
     }
     // One line for the user once the turn ends, never beside a held stop: what Craft did in
@@ -1292,30 +1306,26 @@ fn checks(checked: &[Checked]) -> Value {
     json!(
         checked
             .iter()
-            .map(|c| json!({"scope": c.scope, "kinds": c.kinds, "keys": c.keys}))
+            .map(|c| {
+                json!({"scope": c.scope, "kinds": c.kinds, "keys": c.keys, "rules": c.rules,
+                    "edited": c.edited})
+            })
             .collect::<Vec<_>>()
     )
 }
 
-/// The keys of the findings in failing `verdicts`, for one kind of check.
-fn finding_keys(kind: char, verdicts: &[Value]) -> Vec<String> {
-    verdicts
-        .iter()
-        .flat_map(|verdict| {
-            verdict["findings"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .map(|finding| {
-                    delivered::finding_key(
-                        kind,
-                        &verdict["standard"],
-                        &finding["rule"],
-                        &finding["message"],
-                    )
-                })
-        })
-        .collect()
+/// Add the findings in failing `verdicts`, for one kind of check, to `scope`.
+fn add_found(scope: &mut Checked, kind: char, verdicts: &[Value]) {
+    for verdict in verdicts {
+        for finding in verdict["findings"].as_array().into_iter().flatten() {
+            scope.found(
+                kind,
+                &verdict["standard"],
+                &finding["rule"],
+                &finding["message"],
+            );
+        }
+    }
 }
 
 /// Anchor check results for the files an edit wrote or the commit a shell command made, and
@@ -1339,7 +1349,10 @@ fn standard_findings(
     };
     for file in edited {
         let (verdicts, scope) = file_findings(root, settings, file, &told);
-        checked.extend(scope);
+        checked.extend(scope.map(|scope| Checked {
+            edited: true,
+            ..scope
+        }));
         found.extend(verdicts.into_iter().map(|mut verdict| {
             if several {
                 verdict["file"] = json!(file);
@@ -1374,11 +1387,13 @@ fn standard_findings(
         return (found, checked);
     };
     let verdicts = standards::verdicts(&checks, &message, None);
-    checked.push(Checked {
+    let mut commit = Checked {
         scope: "commit".into(),
         kinds: "c".into(),
-        keys: finding_keys('c', &verdicts),
-    });
+        ..Checked::default()
+    };
+    add_found(&mut commit, 'c', &verdicts);
+    checked.push(commit);
     found.extend(verdicts);
     (found, checked)
 }
@@ -1433,16 +1448,16 @@ pub(crate) fn file_findings(
     };
     let mut scope = Checked {
         scope: file.to_string(),
-        kinds: String::new(),
-        keys: finding_keys('a', &found),
+        ..Checked::default()
     };
+    add_found(&mut scope, 'a', &found);
     if !checks.is_empty() {
         scope.kinds.push('a');
     }
     let depends = crate::dependencies::verdicts(root, settings, file, &bytes);
     if imports {
         scope.kinds.push('d');
-        scope.keys.extend(finding_keys('d', &depends));
+        add_found(&mut scope, 'd', &depends);
     }
     found = delivered::unheard(told, file, 'a', found);
     found.extend(delivered::unheard(told, file, 'd', depends));
@@ -1457,7 +1472,7 @@ pub(crate) fn file_findings(
             Vec::new()
         };
         scope.kinds.push('r');
-        scope.keys.extend(finding_keys('r', &rules));
+        add_found(&mut scope, 'r', &rules);
         found.extend(delivered::unheard(told, file, 'r', rules));
     }
     if scope.kinds.is_empty() {

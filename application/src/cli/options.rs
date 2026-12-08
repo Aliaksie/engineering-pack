@@ -119,6 +119,7 @@ const OPTIONS: &[&str] = &[
     "text",
     "drop",
     "list",
+    "since",
 ];
 const FLAGS: &[&str] = &[
     "apply",
@@ -222,6 +223,9 @@ pub(super) fn parse(action: &str, args: &[String]) -> Result<Options, Failure> {
     }
     if ["text", "drop", "list"].iter().any(|name| present(name)) && action != "keep-rule" {
         return Err("--text, --drop and --list are supported by keep-rule".into());
+    }
+    if present("since") && action != "report" {
+        return Err("--since is supported by report".into());
     }
     if present("commit-message") && action != "standards" {
         return Err("--commit-message is supported by standards".into());

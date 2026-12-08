@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+- `craft report` shows what Craft counted in this repository's sessions over a period
+  (`--since 7d`, `30d` or a date): standards findings raised, fixed, left in place after an
+  edit and left open, per kind and per rule, with empty test runs, lookups answered, contexts
+  restored, commands refused and hook failures. Each turn end writes the session's counts to a
+  private per-repository ledger kept for 90 days. See
+  [Across sessions](docs/SESSION.md#across-sessions).
+- The turn-end session line names findings an edit left in place
+  (`4 standards findings raised, 2 fixed, 1 left in place after an edit`), and `craft session
+  --json` gives `findingsDismissed` and `findingsLeftOpen`.
+- A finding's identity now carries its rule. In a session that was already running when
+  Craft was upgraded, findings it had been told once are told once more.
+
 ## 0.0.11
 
 This release lets a team declare its own engineering rules once, with a severity, and have
