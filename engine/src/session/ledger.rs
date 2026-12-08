@@ -5,7 +5,8 @@
 //! `{formatVersion: 1, sessions: [{session, first, last, counts: {<count>: n},
 //! kinds: {<kind>: {raised?, fixed?, dismissed?, leftOpen?}}, rules: {<rule>: {…}}}]}`, oldest
 //! first. `session` is a one-way identity of the session id; `first` and `last` are the
-//! milliseconds of the first and the latest turn end that wrote the entry.
+//! milliseconds of the first and the latest turn end that wrote the entry. A count or kind
+//! this version does not know is a later version's: it is kept and left out of the report.
 use crate::session::delivered;
 use serde_json::{Map, Value, json};
 
@@ -25,12 +26,18 @@ pub const COUNTS: &[&str] = &[
     "findingsDismissed",
     "findingsLeftOpen",
     "emptyTestRuns",
+    "testsRefuted",
     "lookupsAnswered",
     "resumes",
     "commandsRefused",
     "hookFailures",
 ];
 const STATES: &[&str] = &["raised", "fixed", "dismissed", "leftOpen"];
+/// Counts and kinds one entry may hold, those of later versions included, and the longest
+/// name of one.
+const ENTRY_COUNTS: usize = 32;
+const ENTRY_KINDS: usize = 16;
+const NAME_BYTES: usize = 64;
 
 /// The one-way identity a ledger entry gives `session`.
 pub fn session_key(session: &str) -> String {
@@ -133,11 +140,12 @@ pub fn merged(ledger: &Value, entry: Value, now: i64) -> Value {
     ledger
 }
 
+/// A tally of finding states; a state this version does not know is a later version's.
 fn valid_tally(tally: &Value) -> bool {
     tally.as_object().is_some_and(|tally| {
         tally
             .iter()
-            .all(|(state, count)| STATES.contains(&state.as_str()) && count.is_u64())
+            .all(|(state, count)| state.len() <= NAME_BYTES && count.is_u64())
     })
 }
 
@@ -155,12 +163,13 @@ fn valid_entry(entry: &Value) -> bool {
         return false;
     };
     let known = ["session", "first", "last", "counts", "kinds", "rules"];
+    let named = |name: &str| !name.is_empty() && name.len() <= NAME_BYTES;
     let counts = entry["counts"].as_object().is_some_and(|counts| {
-        counts
-            .iter()
-            .all(|(name, count)| COUNTS.contains(&name.as_str()) && count.is_u64())
+        counts.len() <= ENTRY_COUNTS
+            && counts
+                .iter()
+                .all(|(name, count)| named(name) && count.is_u64())
     });
-    let kind = |name: &str| delivered::KINDS.iter().any(|(_, kind)| *kind == name);
     let rule = |name: &str| !name.is_empty() && name.len() <= delivered::RULE_BYTES;
     fields.keys().all(|field| known.contains(&field.as_str()))
         && entry["session"]
@@ -171,7 +180,7 @@ fn valid_entry(entry: &Value) -> bool {
             .as_i64()
             .is_some_and(|last| Some(last) >= entry["first"].as_i64())
         && counts
-        && valid_tallies(&entry["kinds"], kind, delivered::KINDS.len())
+        && valid_tallies(&entry["kinds"], named, ENTRY_KINDS)
         && valid_tallies(&entry["rules"], rule, ENTRY_RULES)
 }
 
@@ -283,7 +292,7 @@ pub fn text(report: &Value) -> String {
     let since = day(report["since"].as_i64().unwrap_or(0));
     if sessions == 0 {
         return format!(
-            "Craft recorded nothing in this project since {since}: no session counted a finding, test run, lookup, restored context, refusal or hook failure.\n"
+            "Craft recorded nothing in this project since {since}: no session counted a finding, test run, refused verification, lookup, restored context, refusal or hook failure.\n"
         );
     }
     let first = day(report["first"].as_i64().unwrap_or(0));
@@ -316,6 +325,10 @@ pub fn text(report: &Value) -> String {
     out.push('\n');
     for (name, label) in [
         ("emptyTestRuns", "Test runs that ran no test"),
+        (
+            "testsRefuted",
+            "Passing verifications refused after a failing test run",
+        ),
         ("lookupsAnswered", "Lookups answered from the project index"),
         ("resumes", "Contexts restored after compaction"),
         ("commandsRefused", "Commands refused by the safety policy"),

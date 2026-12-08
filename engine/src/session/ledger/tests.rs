@@ -168,11 +168,24 @@ fn ledgers_of_another_shape_are_refused() {
         json!({"formatVersion": 1, "sessions": [], "extra": 1}),
         with("session", json!("S1")),
         with("last", json!(0)),
-        with("counts", json!({"guessed": 1})),
-        with("kinds", json!({"other": {"raised": 1}})),
-        with("rules", json!({"r": {"estimated": 1}})),
+        with("counts", json!({"": 1})),
+        with("counts", json!({"guessed": -1})),
+        with("kinds", json!({"other": {"raised": "1"}})),
+        with("rules", json!({"r": {"estimated": 1.5}})),
         with("path", json!("a.md")),
     ] {
         assert!(validate(&ledger).is_err(), "{ledger}");
     }
+    // A later version's counts and kinds are kept and left out of the report.
+    let later = with("counts", json!({"emptyTestRuns": 1, "guessed": 4}));
+    let later = {
+        let mut later = later;
+        later["sessions"][0]["kinds"] = json!({"other": {"raised": 1}});
+        later
+    };
+    validate(&later).unwrap();
+    let report = report(&later, 0);
+    assert_eq!(report["counts"]["emptyTestRuns"], 1);
+    assert!(report["counts"].get("guessed").is_none());
+    assert!(report["kinds"].get("other").is_none());
 }

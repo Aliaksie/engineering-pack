@@ -3,13 +3,24 @@
 //! from the whole file, so existing debt stays quiet. The stop summary collects these, module
 //! dependency findings and the declared `review` items of the changed scope, and speaks only
 //! for what this session has not been told yet.
+use crate::test_honesty;
 use serde_json::{Value, json};
 
-/// The lines a unified diff adds, with their 1-based line in the new file, and the lines it
-/// removes. Expects `git diff -U0` output for one file; anything else contributes nothing.
-pub fn changes(diff: &str) -> (Vec<(usize, String)>, Vec<String>) {
-    let mut added = Vec::new();
-    let mut removed = Vec::new();
+/// One hunk of a unified diff: where it sits in the new file, the lines it adds there, each
+/// with its 1-based line, and the lines it removes.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct Hunk {
+    /// The new file's line the hunk starts at; for a hunk that only removes, the line before
+    /// the removal (0 at the top of the file).
+    pub at: usize,
+    pub added: Vec<(usize, String)>,
+    pub removed: Vec<String>,
+}
+
+/// The hunks of a unified diff. Expects `git diff -U0` output for one file; anything else
+/// contributes nothing.
+pub fn hunks(diff: &str) -> Vec<Hunk> {
+    let mut hunks: Vec<Hunk> = Vec::new();
     let mut next = None;
     for line in diff.lines() {
         if let Some(header) = line.strip_prefix("@@ ") {
@@ -19,26 +30,49 @@ pub fn changes(diff: &str) -> (Vec<(usize, String)>, Vec<String>) {
                 .find_map(|part| part.strip_prefix('+'))
                 .and_then(|range| range.split(',').next())
                 .and_then(|start| start.parse::<usize>().ok());
+            if let Some(at) = next {
+                hunks.push(Hunk {
+                    at,
+                    ..Hunk::default()
+                });
+            }
             continue;
         }
-        let Some(at) = next.as_mut() else {
+        let (Some(at), Some(hunk)) = (next.as_mut(), hunks.last_mut()) else {
             continue;
         };
         if let Some(text) = line.strip_prefix('+') {
-            added.push((*at, text.to_owned()));
+            hunk.added.push((*at, text.to_owned()));
             *at += 1;
         } else if let Some(text) = line.strip_prefix('-') {
-            removed.push(text.to_owned());
+            hunk.removed.push(text.to_owned());
         } else if !line.starts_with('\\') {
             // A context line (none with -U0) or the next file's header.
             *at += 1;
         }
     }
+    hunks
+}
+
+/// The lines a unified diff adds, with their 1-based line in the new file, and the lines it
+/// removes. Expects `git diff -U0` output for one file; anything else contributes nothing.
+pub fn changes(diff: &str) -> (Vec<(usize, String)>, Vec<String>) {
+    flatten(&hunks(diff))
+}
+
+/// The lines `hunks` add, with their line in the new file, and the lines they remove.
+pub fn flatten(hunks: &[Hunk]) -> (Vec<(usize, String)>, Vec<String>) {
+    let mut added = Vec::new();
+    let mut removed = Vec::new();
+    for hunk in hunks {
+        added.extend(hunk.added.iter().cloned());
+        removed.extend(hunk.removed.iter().cloned());
+    }
     (added, removed)
 }
 
 const TODO: &[&str] = &["TODO", "FIXME", "XXX", "HACK"];
-const COMMENTS: &[&str] = &["//", "#", "/*", "*", "--", "<!--", ";", "%"];
+pub(crate) const COMMENTS: &[&str] = &["//", "#", "/*", "*", "--", "<!--", ";", "%"];
 const SUPPRESSIONS: &[&str] = &[
     "eslint-disable",
     "@ts-ignore",
@@ -61,26 +95,9 @@ const SUPPRESSIONS: &[&str] = &[
     "c8 ignore",
     "pragma: no cover",
 ];
-const SKIPS: &[&str] = &[
-    "#[ignore]",
-    "it.skip(",
-    "describe.skip(",
-    "test.skip(",
-    "suite.skip(",
-    "context.skip(",
-    "xit(",
-    "xdescribe(",
-    "xtest(",
-    "@Disabled",
-    "@Ignore",
-    "@pytest.mark.skip",
-    "@unittest.skip",
-    "t.Skip(",
-    "{ skip: true }",
-];
 
 /// Whether `word` occurs in `text` with no identifier character on either side.
-fn word_at(text: &str, word: &str) -> Option<usize> {
+pub(crate) fn word_at(text: &str, word: &str) -> Option<usize> {
     let identifier = |c: char| c.is_ascii_alphanumeric() || c == '_';
     text.match_indices(word).map(|(at, _)| at).find(|&at| {
         let before = text[..at].chars().next_back();
@@ -93,7 +110,7 @@ fn word_at(text: &str, word: &str) -> Option<usize> {
 /// (a Markdown code span too), a backslash escaping the next character, and Rust's raw
 /// `r"…"` and `r#"…"#`, which hold quotes and no escapes. A quote with no closing one on the
 /// line (a Rust lifetime, an apostrophe) opens no string, so a comment after it is still found.
-fn code(text: &str) -> String {
+pub(crate) fn code(text: &str) -> String {
     let chars: Vec<char> = text.chars().collect();
     let identifier = |c: char| c.is_ascii_alphanumeric() || c == '_';
     let mut code = String::with_capacity(text.len());
@@ -145,21 +162,16 @@ fn code(text: &str) -> String {
     code
 }
 
-/// A line that states an assertion: `assert…`, `expect(`, `.should`, testify `require.`.
-fn asserts(line: &str) -> bool {
-    let line = line.trim_start();
-    if COMMENTS.iter().any(|comment| line.starts_with(comment)) {
-        return false;
-    }
-    ["assert", "Assert", "expect(", ".should", "require."]
-        .iter()
-        .any(|token| line.contains(token))
-}
-
 /// Debt markers in what a change adds: a new TODO-style comment, a lint or type-check
 /// suppression, a skipped or disabled test, and fewer assertions than the change removed.
 /// Each finding is `{rule, line?, message}`; commented-out code is not detected.
 pub fn markers(added: &[(usize, String)], removed: &[String]) -> Vec<Value> {
+    markers_of(added, removed, true)
+}
+
+/// [`markers`], with the skipped-test and removed-assertion markers only when `tests`: a
+/// project that checks test changes on their own reports those there.
+pub fn markers_of(added: &[(usize, String)], removed: &[String], tests: bool) -> Vec<Value> {
     let mut found = Vec::new();
     for (line, text) in added {
         let trimmed = text.trim();
@@ -178,12 +190,24 @@ pub fn markers(added: &[(usize, String)], removed: &[String]) -> Vec<Value> {
         if let Some(token) = SUPPRESSIONS.iter().find(|token| outside.contains(*token)) {
             found.push(json!({"rule": "suppression", "line": line, "message": format!("adds a {token} suppression: {}", excerpt(trimmed))}));
         }
-        if let Some(token) = SKIPS.iter().find(|token| outside.contains(*token)) {
+        if !tests {
+            continue;
+        }
+        if let Some((token, _)) = test_honesty::skip(trimmed).filter(|(_, focus)| !focus) {
             found.push(json!({"rule": "skipped-test", "line": line, "message": format!("skips a test with {token}: {}", excerpt(trimmed))}));
         }
     }
-    let lost = removed.iter().filter(|line| asserts(line)).count();
-    let kept = added.iter().filter(|(_, line)| asserts(line)).count();
+    if !tests {
+        return found;
+    }
+    let lost = removed
+        .iter()
+        .filter(|line| test_honesty::asserts(line))
+        .count();
+    let kept = added
+        .iter()
+        .filter(|(_, line)| test_honesty::asserts(line))
+        .count();
     if lost > kept {
         found.push(json!({
             "rule": "removed-assertion",
@@ -194,7 +218,7 @@ pub fn markers(added: &[(usize, String)], removed: &[String]) -> Vec<Value> {
 }
 
 /// At most 80 characters of a line, cut at a character boundary.
-fn excerpt(line: &str) -> String {
+pub(crate) fn excerpt(line: &str) -> String {
     match line.char_indices().nth(80) {
         Some((at, _)) => format!("{}…", &line[..at]),
         None => line.to_owned(),

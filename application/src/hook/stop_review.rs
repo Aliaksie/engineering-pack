@@ -20,7 +20,7 @@ use crate::project::{Checkout, checkouts};
 use crate::session::read_record;
 use craft_engine::safety::secrets::Declared;
 use craft_engine::session::delivered::{Checked, finding_key, rule_name};
-use craft_engine::{debt, hash, routing, standards};
+use craft_engine::{debt, hash, routing, standards, test_honesty};
 use craft_platform::state;
 use serde_json::{Map, Value, json};
 use std::path::Path;
@@ -87,10 +87,16 @@ fn git(directory: &Path, args: &[&str], max_bytes: usize) -> Result<Answer, Unre
     }
 }
 
+/// A file `git status` lists, named from the project root.
+struct Listed {
+    file: String,
+    tracked: bool,
+    deleted: bool,
+}
+
 /// A checkout's files that differ from `HEAD` (modified, added or untracked outside
-/// ignores), named from the project root, each with whether Git tracks it; `None` without
-/// Git or when the listing overflows.
-fn dirty(checkout: &Checkout) -> Result<Option<Vec<(String, bool)>>, Unread> {
+/// ignores, and deleted test files); `None` without Git or when the listing overflows.
+fn dirty(checkout: &Checkout) -> Result<Option<Vec<Listed>>, Unread> {
     let output = git(
         &checkout.directory,
         &[
@@ -116,9 +122,17 @@ fn dirty(checkout: &Checkout) -> Result<Option<Vec<(String, bool)>>, Unread> {
                     entry.get(..2)?,
                     entry.get(3..)?.strip_prefix(&*checkout.prefix)?,
                 );
-                // A deleted file adds nothing to review.
-                (!code.contains('D') && !path.is_empty() && !routing::private_path(path))
-                    .then(|| (format!("{}{path}", checkout.folder), code != "??"))
+                // A deleted file adds nothing to review, unless it held tests.
+                let deleted = code.contains('D');
+                let file = format!("{}{path}", checkout.folder);
+                (!path.is_empty()
+                    && !routing::private_path(path)
+                    && (!deleted || standards::change::test_file(&file)))
+                .then(|| Listed {
+                    file,
+                    tracked: code != "??",
+                    deleted,
+                })
             })
             .collect(),
     ))
@@ -195,7 +209,6 @@ fn committed(root: &Path, base: &str, current: &str, own: &[&str]) -> Result<Vec
             "--format=%x01%H",
             "--name-only",
             "--no-renames",
-            "--diff-filter=d",
             // Only the project's files, named from its root.
             "--relative",
             &range,
@@ -238,6 +251,24 @@ struct Dirty {
     tracked: bool,
     bytes: Vec<u8>,
     digest: String,
+    /// A tracked test file deleted from the worktree: no bytes, the digest [`DELETED`].
+    deleted: bool,
+}
+
+/// The digest a record keeps for a deleted test file.
+const DELETED: &str = "deleted";
+
+impl Dirty {
+    fn deleted(checkout: usize, file: String) -> Self {
+        Dirty {
+            checkout,
+            file,
+            tracked: true,
+            bytes: Vec::new(),
+            digest: DELETED.to_owned(),
+            deleted: true,
+        }
+    }
 }
 
 /// Each dirty file's content now, with its hash and whether Git tracks it. `None` when no
@@ -247,7 +278,7 @@ fn observed(
     secrets: &Declared,
     checkouts: &[Checkout],
 ) -> Result<Option<Vec<Dirty>>, Unread> {
-    let mut listed: Vec<(usize, Vec<(String, bool)>)> = Vec::new();
+    let mut listed: Vec<(usize, Vec<Listed>)> = Vec::new();
     for (index, checkout) in checkouts.iter().enumerate() {
         if let Some(files) = dirty(checkout)? {
             listed.push((index, files));
@@ -256,12 +287,12 @@ fn observed(
     if listed.is_empty() {
         return Ok(None);
     }
-    let mut files: Vec<(usize, String, bool)> = listed
+    let mut files: Vec<(usize, String, bool, bool)> = listed
         .into_iter()
         .flat_map(|(index, files)| {
             files
                 .into_iter()
-                .map(move |(file, tracked)| (index, file, tracked))
+                .map(move |found| (index, found.file, found.tracked, found.deleted))
         })
         .collect();
     files.sort_by(|a, b| a.1.cmp(&b.1));
@@ -269,7 +300,10 @@ fn observed(
     Ok(Some(
         files
             .into_iter()
-            .filter_map(|(checkout, file, tracked)| {
+            .filter_map(|(checkout, file, tracked, deleted)| {
+                if deleted {
+                    return Some(Dirty::deleted(checkout, file));
+                }
                 let bytes = bytes(root, secrets, &file)?;
                 let digest = hash(&bytes);
                 Some(Dirty {
@@ -278,6 +312,7 @@ fn observed(
                     tracked,
                     bytes,
                     digest,
+                    deleted: false,
                 })
             })
             .collect(),
@@ -658,9 +693,6 @@ fn written_within(root: &Path, file: &str, spans: &[Value], now: i64) -> bool {
     })
 }
 
-/// Lines a change adds, each with its line in the new file, and lines it removes.
-type Lines = (Vec<(usize, String)>, Vec<String>);
-
 /// The lines `file`, named within its checkout at `root`, adds and removes against `base`:
 /// every line of an untracked file; `None` when the diff is too large or there is no commit
 /// to compare with.
@@ -670,7 +702,7 @@ fn lines(
     tracked: bool,
     bytes: &[u8],
     base: &str,
-) -> Result<Option<Lines>, Unread> {
+) -> Result<Option<Vec<debt::Hunk>>, Unread> {
     let diff = tracked
         .then(|| {
             git(
@@ -691,17 +723,18 @@ fn lines(
         .transpose()?
         .map(Answer::output);
     Ok(match diff {
-        Some(Some(diff)) => Some(debt::changes(&String::from_utf8_lossy(&diff))),
+        Some(Some(diff)) => Some(debt::hunks(&String::from_utf8_lossy(&diff))),
         // Too large to compare, or no commit to compare with: unknown.
         Some(None) => None,
-        None => Some((
-            String::from_utf8_lossy(bytes)
+        None => Some(vec![debt::Hunk {
+            at: 1,
+            added: String::from_utf8_lossy(bytes)
                 .lines()
                 .enumerate()
                 .map(|(index, line)| (index + 1, line.to_owned()))
                 .collect(),
-            Vec::new(),
-        )),
+            removed: Vec::new(),
+        }]),
     })
 }
 
@@ -915,6 +948,11 @@ fn review(
                 .take(room)
                 .cloned()
                 .filter_map(|file| {
+                    // A committed deletion is a change only for a test file.
+                    if !root.join(&file).exists() {
+                        return standards::change::test_file(&file)
+                            .then(|| Dirty::deleted(index, file));
+                    }
                     let bytes = bytes(root, &secrets, &file)?;
                     let digest = hash(&bytes);
                     Some(Dirty {
@@ -923,6 +961,7 @@ fn review(
                         tracked: true,
                         bytes,
                         digest,
+                        deleted: false,
                     })
                 }),
         );
@@ -932,7 +971,14 @@ fn review(
     }
     let spans = record["spans"].as_array().cloned().unwrap_or_default();
     let now = crate::telemetry::now_ms();
-    let written = |dirty: &Dirty| !attribute || written_within(root, &dirty.file, &spans, now);
+    // A deletion leaves no file: the folder it was removed from was written then.
+    let written = |dirty: &Dirty| {
+        let file = match Path::new(&dirty.file).parent() {
+            Some(folder) if dirty.deleted => folder.to_string_lossy().into_owned(),
+            _ => dirty.file.clone(),
+        };
+        !attribute || written_within(root, &file, &spans, now)
+    };
     let changed: Vec<&Dirty> = files
         .iter()
         .filter(|dirty| written(dirty))
@@ -956,6 +1002,7 @@ fn review(
         let mut findings = Vec::new();
         let mut facts: Vec<(String, Vec<&str>)> = Vec::new();
         let markers_on = standards::debt_markers(settings);
+        let honesty = standards::test_honesty(settings);
         let conditions = standards::conditions(settings);
         let wants = |fact: &str| conditions.contains(&fact);
         for Dirty {
@@ -963,18 +1010,41 @@ fn review(
             file,
             tracked,
             bytes,
+            deleted,
             ..
         } in changed.iter().copied()
         {
             let within = &checkouts[*checkout];
             let inside = file.strip_prefix(&*within.folder).unwrap_or(file);
             let base = bases[*checkout];
+            if *deleted {
+                if honesty && let Ok(Some(old)) = earlier(&within.directory, inside, true, base)? {
+                    let mut scope = Checked {
+                        scope: file.clone(),
+                        kinds: "t".into(),
+                        ..Checked::default()
+                    };
+                    let old = String::from_utf8_lossy(&old);
+                    if let Some(mut finding) = test_honesty::deleted(file, &old) {
+                        scope.found('t', &Value::Null, &finding["rule"], &finding["message"]);
+                        finding["file"] = json!(file);
+                        findings.push(finding);
+                    }
+                    checked.push(scope);
+                }
+                continue;
+            }
             let held = crate::checks::rules::applying(settings, file);
-            let diff = if markers_on || wants("behavior") || wants("prose") || !held.is_empty() {
-                lines(&within.directory, inside, *tracked, bytes, base)?
-            } else {
-                None
-            };
+            // Only a file with test code is read for weakened tests.
+            let tests =
+                honesty && test_honesty::region(file, &String::from_utf8_lossy(bytes)).is_some();
+            let hunks =
+                if tests || markers_on || wants("behavior") || wants("prose") || !held.is_empty() {
+                    lines(&within.directory, inside, *tracked, bytes, base)?
+                } else {
+                    None
+                };
+            let diff = hunks.as_deref().map(debt::flatten);
             if !conditions.is_empty() {
                 let (created, imports) = if wants("structure") {
                     match earlier(&within.directory, inside, *tracked, base)? {
@@ -1009,7 +1079,7 @@ fn review(
                 }
             }
             if markers_on && let Some((added, removed)) = &diff {
-                for mut finding in debt::markers(added, removed) {
+                for mut finding in debt::markers_of(added, removed, !honesty) {
                     finding["file"] = json!(file);
                     findings.push(finding);
                 }
@@ -1041,6 +1111,21 @@ fn review(
                     )
                 })
                 .collect();
+            // Test changes that weaken what the suite checks, against the same base.
+            if tests && let Some(hunks) = &hunks {
+                let text = String::from_utf8_lossy(bytes);
+                for mut finding in test_honesty::findings(file, &text, hunks) {
+                    name(&Value::Null, &finding["rule"]);
+                    keys.push(finding_key(
+                        't',
+                        &Value::Null,
+                        &finding["rule"],
+                        &finding["message"],
+                    ));
+                    finding["file"] = json!(file);
+                    findings.push(finding);
+                }
+            }
             // A file no edit hook saw (a shell command or a script wrote it) was never
             // checked against its anchors: the stop does it, and says what is new.
             let anchors = standards::file_checks(settings, file);
@@ -1108,6 +1193,10 @@ fn review(
             let mut kinds = String::from("d");
             if markers_on {
                 kinds.push('m');
+            }
+            // A diff too large to read leaves the file's weakened tests as they were.
+            if tests && hunks.is_some() {
+                kinds.push('t');
             }
             if !anchors.is_empty() {
                 kinds.push('a');

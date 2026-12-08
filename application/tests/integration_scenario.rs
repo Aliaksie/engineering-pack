@@ -633,13 +633,14 @@ fn scenario(host: Host) {
     assert!(stop.contains("refund.ts:2 todo-marker"), "{stop}");
     // The same findings never hold a stop twice: the turn ends, and the user reads one line
     // whose counts are what happened above (rings and changelog raised and fixed, the commit
-    // message and the marker raised, one empty test run, one resume after compaction, one
-    // command refused). The line is there because the user's file asked for it.
+    // message and the marker raised, one empty test run and the passing verification it
+    // refused, one resume after compaction, one command refused). The line is there because
+    // the user's file asked for it.
     let ended = host.hook(&repo, "turn-end", json!({"stop_hook_active": false}));
     let ended: Value = serde_json::from_str(&ended).unwrap_or_else(|_| panic!("{ended}"));
     assert_eq!(
         ended,
-        json!({"systemMessage": "Craft this session: 4 standards findings raised, 2 fixed · 1 test run that ran no test caught · 1 context restored after compaction · 1 command refused by the safety policy"})
+        json!({"systemMessage": "Craft this session: 4 standards findings raised, 2 fixed · 1 test run that ran no test caught · 1 passing verification refused after a failing test run · 1 context restored after compaction · 1 command refused by the safety policy"})
     );
     assert_eq!(
         host.hook(&repo, "turn-end", json!({"stop_hook_active": false})),

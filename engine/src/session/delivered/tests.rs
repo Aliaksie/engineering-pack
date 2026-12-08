@@ -419,11 +419,12 @@ fn records_of_another_shape_are_refused() {
         json!({"formatVersion": 1, "resumes": -1}),
         json!({"formatVersion": 1, "answers": {"window": {"keys": [1]}}}),
         json!({"formatVersion": 1, "findings": {"open": []}}),
-        json!({"formatVersion": 1, "context": {"text": "x"}}),
+        json!({"formatVersion": 1, "context": []}),
         json!({"formatVersion": 1, "shown": 1}),
-        json!({"formatVersion": 1, "hooks": {"unread": 1}}),
         json!({"formatVersion": 1, "hooks": {"failed": "1"}}),
-        json!({"formatVersion": 1, "findings": {"kinds": {"z": {"raised": 1}}}}),
+        json!({"formatVersion": 1, "findings": {"kinds": {"Z": {"raised": 1}}}}),
+        json!({"formatVersion": 1, "findings": {"kinds": {"zz": {"raised": 1}}}}),
+        json!({"formatVersion": 1, "tests": {"refuted": "1"}}),
         json!({"formatVersion": 1, "findings": {"kinds": {"a": {"id": "x"}}}}),
         json!({"formatVersion": 1, "findings": {"rules": {"0123abcd": {"raised": 1}}}}),
         json!({"formatVersion": 1, "findings": {"rules": {"short": {"id": "x"}}}}),
@@ -431,4 +432,58 @@ fn records_of_another_shape_are_refused() {
     ] {
         assert!(validate(&record).is_err(), "{record}");
     }
+}
+
+#[test]
+fn a_later_versions_fields_and_kinds_are_kept_and_not_counted() {
+    let record = json!({"formatVersion": 1, "context": {"hooks": 1, "later": 2},
+        "hooks": {"unread": 1},
+        "findings": {"raised": 1, "kinds": {"z": {"raised": 1, "later": 1}}}});
+    validate(&record).unwrap();
+    let next = refutation(&record);
+    assert_eq!(next["hooks"]["unread"], 1);
+    assert_eq!(next["context"]["later"], 2);
+    assert!(findings(&next)["kinds"].get("z").is_none());
+    assert_eq!(counts(&next)["testsRefuted"], 1);
+}
+
+#[test]
+fn weakened_tests_and_refused_verifications_are_said_apart_from_standards() {
+    let mut weakened = Checked {
+        scope: "tests/a.rs".into(),
+        kinds: "t".into(),
+        ..Checked::default()
+    };
+    weakened.found(
+        't',
+        &Value::Null,
+        &json!("skipped-test"),
+        &json!("skips a test"),
+    );
+    weakened.found(
+        't',
+        &Value::Null,
+        &json!("removed-test"),
+        &json!("removes 1 test(s)"),
+    );
+    let record = check(
+        &Value::Null,
+        &[weakened, anchors("docs/a.md", "plain", &["x"], false)],
+    );
+    let record = refutation(&record);
+    assert_eq!(
+        summary(&record).as_deref(),
+        Some(
+            "Craft this session: 1 standards finding raised, 0 fixed · 2 weakened tests flagged, 0 fixed · 1 passing verification refused after a failing test run"
+        )
+    );
+    assert_eq!(findings(&record)["kinds"][WEAKENED_TESTS]["leftOpen"], 2);
+    assert_eq!(findings(&record)["rules"]["skipped-test"]["leftOpen"], 1);
+    // Fixed by a later check of the file that no longer finds them.
+    let record = check(&record, &[checked("tests/a.rs", "t", &[])]);
+    assert!(
+        summary(&record)
+            .unwrap()
+            .contains("2 weakened tests flagged, 2 fixed")
+    );
 }

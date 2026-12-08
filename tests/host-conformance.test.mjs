@@ -224,11 +224,13 @@ function sequence(t, host) {
 const signature = event => `${event.attributes?.package} ${event.name} ${event.outcome} ${event.reasonCode ?? ''} ${Object.keys(event.attributes ?? {}).sort()}`;
 // Records and events that exist only because a host can show routing hints to the model.
 const delivered = { records: /\/routing-<hash>\.json$/, telemetry: /^craft-delivery (?:cache\.observed|routing\.completed|guidance\.selected) / };
+// The record of when tool calls ran, kept only where a host reports every write around it.
+const attributed = /\/stop-review\.json$/;
 
 test('one lifecycle sequence records the same state and telemetry on every host', (t) => {
   const runs = Object.fromEntries(native.map(host => [host, sequence(t, host)]));
   const portable = host => ({
-    records: runs[host].records.filter(name => !delivered.records.test(name)),
+    records: runs[host].records.filter(name => !delivered.records.test(name) && !attributed.test(name)),
     telemetry: runs[host].telemetry.map(signature).filter(line => !delivered.telemetry.test(line)).sort(),
   });
   for (const host of native) {
@@ -236,6 +238,8 @@ test('one lifecycle sequence records the same state and telemetry on every host'
     const hinted = HOSTS[host].events['before-prompt'].context;
     assert.equal(runs[host].records.some(name => delivered.records.test(name)), hinted, `${host}: routing record follows prompt context`);
     assert.equal(runs[host].telemetry.map(signature).some(line => delivered.telemetry.test(line)), hinted, `${host}: routing telemetry follows prompt context`);
+    const attributes = Boolean(HOSTS[host].events['turn-end']?.attributeWrites);
+    assert.equal(runs[host].records.some(name => attributed.test(name)), attributes, `${host}: tool-call spans follow write attribution`);
   }
 });
 

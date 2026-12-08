@@ -346,6 +346,7 @@ pub fn validate_project(project: &Value) -> Result {
                 "standardChecks",
                 "stopReview",
                 "debtMarkers",
+                "testHonesty",
                 "testRuns",
                 "workerStandards",
                 "sessionRecords",
@@ -364,6 +365,7 @@ pub fn validate_project(project: &Value) -> Result {
             "standardChecks",
             "stopReview",
             "debtMarkers",
+            "testHonesty",
             "testRuns",
             "workerStandards",
             "sessionRecords",
@@ -663,7 +665,8 @@ pub fn default_settings() -> Value {
         // its origin.
         "routing": {
             "promptHints": true, "editHints": true, "dedupeHints": true, "standardChecks": true,
-            "stopReview": true, "debtMarkers": false, "testRuns": true, "workerStandards": true,
+            "stopReview": true, "debtMarkers": false, "testHonesty": true, "testRuns": true,
+            "workerStandards": true,
             "sessionRecords": true, "sessionSummary": true, "conventionProposals": true,
             "projectChecks": true, "commitGate": true, "ticketOffer": true
         },

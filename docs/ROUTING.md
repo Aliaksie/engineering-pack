@@ -299,12 +299,30 @@ Cursor), holds the stop with one summary the agent addresses before reporting do
 - anchor check findings (above) for a changed file the session was not told about when the
   file was written: a file a script, generator or formatter wrote passes no edit hook, so its
   check runs here;
+- test changes that weaken what the suite checks, unless `routing.testHonesty` is false.
+  They are read in test code only: a file that is a test by its folder or name, or what
+  follows `#[cfg(test)]` in a Rust file, against the stop's base. Each names its file and,
+  except for a deleted file, its line:
+  - `skipped-test`: a skip or focus marker added (`it.skip(`, `xit(`, `#[ignore]`,
+    `@Disabled`, `@pytest.mark.skip`, `t.Skip(`, `it.only(`, `fit(`, …);
+  - `removed-test`: fewer test declarations in the file than before (`#[test]`, `it(`,
+    `def test_`, `@Test`, `func Test`, …);
+  - `removed-assertion`: fewer assertion lines than before, outside a removed test;
+  - `loosened-assertion`: an assertion commented out, or one that compares with an expected
+    value (`assert_eq!`, `toEqual(`, `assertEquals(`, `==`, …) replaced in the same place by
+    one that does not (`assert!(x > 0)`, `toBeDefined()`, `assertNotNull(`, …);
+  - `deleted-test-file`: a test file that declared tests deleted, in the worktree or in a
+    commit the session made.
+
+  A test or assertion moved within its file is no finding, nor is a spelling inside a string
+  literal or a comment. A runner or assertion library the tables do not name is not reported.
+  These count as weakened tests in the [session summary](SESSION.md#session-summary);
 - debt markers the changes add, when `routing.debtMarkers` is true: a
-  TODO/FIXME/XXX/HACK comment, a lint or type-check suppression (`eslint-disable`,
-  `@ts-ignore`, `# noqa`, `#[allow(`, `@SuppressWarnings`, …), a skipped or disabled test
-  (`it.skip(`, `#[ignore]`, `@Disabled`, `@pytest.mark.skip`, …) and fewer assertion lines
-  than the change removed. Text inside a string literal or a Markdown code span on the same
-  line is not a marker. Commented-out code is not detected;
+  TODO/FIXME/XXX/HACK comment and a lint or type-check suppression (`eslint-disable`,
+  `@ts-ignore`, `# noqa`, `#[allow(`, `@SuppressWarnings`, …); while `routing.testHonesty` is
+  false, also a skipped or disabled test and fewer assertion lines than the change removed.
+  Text inside a string literal or a Markdown code span on the same line is not a marker.
+  Commented-out code is not detected;
 - the declared `review` standards whose scope the changed files fall under, with their
   checklist. A standard with `when` is listed only when a changed file in its scope holds one
   of the named facts, read from the lines the change adds and removes against the stop's
