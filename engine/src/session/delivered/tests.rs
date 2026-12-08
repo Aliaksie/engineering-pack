@@ -44,6 +44,7 @@ fn an_edit_hears_only_findings_it_was_not_told_and_a_fixed_one_again() {
         scope: "a.md".into(),
         kinds: "a".into(),
         keys,
+        ..Checked::default()
     };
     let told = after(
         &Value::Null,
@@ -155,7 +156,136 @@ fn checked(scope: &str, kinds: &str, keys: &[&str]) -> Checked {
         scope: scope.into(),
         kinds: kinds.into(),
         keys: keys.iter().map(|k| k.to_string()).collect(),
+        ..Checked::default()
     }
+}
+
+/// A check of `scope` for anchor findings of rule `rule` with `messages`.
+fn anchors(scope: &str, rule: &str, messages: &[&str], edited: bool) -> Checked {
+    let mut checked = Checked {
+        scope: scope.into(),
+        kinds: "a".into(),
+        edited,
+        ..Checked::default()
+    };
+    for message in messages {
+        checked.found('a', &json!("docs"), &json!(rule), &json!(message));
+    }
+    checked
+}
+
+fn check(record: &Value, scopes: &[Checked]) -> Value {
+    after(
+        record,
+        Delivery {
+            checked: scopes,
+            ..Delivery::default()
+        },
+    )
+}
+
+#[test]
+fn a_finding_key_names_its_rule_so_a_fixed_finding_counts_for_it() {
+    let key = finding_key('a', &json!("docs"), &json!("title"), &json!("missing"));
+    assert_eq!(key.len(), 18);
+    assert!(key.starts_with("a:"));
+    let other = finding_key('a', &json!("docs"), &json!("title"), &json!("too long"));
+    assert_eq!(key[..10], other[..10], "same rule, same rule part");
+    assert_ne!(key, other);
+    assert_eq!(
+        rule_name(&json!("docs"), &json!("title")),
+        Some((key[2..10].to_string(), "docs/title".to_string()))
+    );
+    assert_eq!(rule_name(&Value::Null, &json!("todo")).unwrap().1, "todo");
+    assert_eq!(rule_name(&Value::Null, &Value::Null), None);
+    assert_eq!(rule_name(&json!("x".repeat(RULE_BYTES)), &json!("r")), None);
+
+    let record = check(
+        &Value::Null,
+        &[anchors("a.md", "title", &["one", "two"], true)],
+    );
+    let record = check(&record, &[anchors("a.md", "title", &["two"], true)]);
+    let findings = findings(&record);
+    assert_eq!(
+        findings["rules"]["docs/title"],
+        json!({"raised": 2, "fixed": 1, "dismissed": 1})
+    );
+    assert_eq!(
+        findings["kinds"]["standards"],
+        json!({"raised": 2, "fixed": 1, "dismissed": 1})
+    );
+    assert_eq!(findings["kinds"].get("commit messages"), None);
+}
+
+#[test]
+fn a_finding_an_edit_leaves_in_place_is_dismissed_once_and_a_stop_check_is_no_edit() {
+    let raised = check(&Value::Null, &[anchors("a.md", "title", &["one"], true)]);
+    let counts_of = |record: &Value| {
+        let counts = counts(record);
+        (
+            counts["findingsDismissed"].as_u64().unwrap(),
+            counts["findingsLeftOpen"].as_u64().unwrap(),
+        )
+    };
+    // Raised by this edit: told now, not yet left in place.
+    assert_eq!(counts_of(&raised), (0, 1));
+    // The stop reads the file again without an edit: still only left open.
+    let mut stop = anchors("a.md", "title", &["one", "two"], false);
+    stop.kinds = "a".into();
+    let stopped = check(&raised, &[stop]);
+    assert_eq!(counts_of(&stopped), (0, 2));
+    // An edit keeps both: both dismissed, each once however often it happens.
+    let edited = check(&stopped, &[anchors("a.md", "title", &["one", "two"], true)]);
+    assert_eq!(counts_of(&edited), (2, 0));
+    let again = recorded(
+        &edited,
+        &Delivery {
+            checked: &[anchors("a.md", "title", &["one", "two"], true)],
+            ..Delivery::default()
+        },
+    );
+    assert_eq!(again, None, "nothing new to record");
+    // Fixing a dismissed finding moves it to fixed.
+    let fixed = check(&edited, &[anchors("a.md", "title", &["two"], true)]);
+    assert_eq!(counts_of(&fixed), (1, 0));
+    assert_eq!(counts(&fixed)["findingsFixed"], 1);
+    assert!(
+        summary(&fixed)
+            .unwrap()
+            .contains("2 standards findings raised, 1 fixed, 1 left in place after an edit")
+    );
+    // Fixing the rest leaves no kept list behind.
+    let clean = check(&fixed, &[anchors("a.md", "title", &[], true)]);
+    assert!(clean["findings"].get("kept").is_none());
+    assert!(clean["findings"].get("open").is_none());
+}
+
+#[test]
+fn rules_counted_by_name_stay_bounded_and_the_rest_count_per_kind() {
+    let scopes: Vec<Checked> = (0..RULES + 2)
+        .map(|index| anchors(&format!("f{index}.md"), &format!("r{index}"), &["x"], true))
+        .collect();
+    let mut record = Value::Null;
+    for scope in scopes.chunks(8) {
+        record = check(&record, scope);
+    }
+    let findings = findings(&record);
+    assert_eq!(findings["rules"].as_object().unwrap().len(), RULES);
+    assert_eq!(findings["kinds"]["standards"]["raised"], RULES as u64 + 2);
+    validate(&record).unwrap();
+}
+
+#[test]
+fn records_from_before_rule_counts_still_validate_and_count() {
+    let older = json!({"formatVersion": 1, "findings": {"raised": 2, "fixed": 1,
+        "open": {"a.md": ["a:0123456789abcdef"]}}});
+    validate(&older).unwrap();
+    assert_eq!(counts(&older)["findingsLeftOpen"], 1);
+    assert_eq!(
+        findings(&older)["kinds"]["standards"],
+        json!({"leftOpen": 1})
+    );
+    assert_eq!(findings(&older)["rules"], json!({}));
 }
 
 #[test]
@@ -293,6 +423,11 @@ fn records_of_another_shape_are_refused() {
         json!({"formatVersion": 1, "shown": 1}),
         json!({"formatVersion": 1, "hooks": {"unread": 1}}),
         json!({"formatVersion": 1, "hooks": {"failed": "1"}}),
+        json!({"formatVersion": 1, "findings": {"kinds": {"z": {"raised": 1}}}}),
+        json!({"formatVersion": 1, "findings": {"kinds": {"a": {"id": "x"}}}}),
+        json!({"formatVersion": 1, "findings": {"rules": {"0123abcd": {"raised": 1}}}}),
+        json!({"formatVersion": 1, "findings": {"rules": {"short": {"id": "x"}}}}),
+        json!({"formatVersion": 1, "findings": {"kept": []}}),
     ] {
         assert!(validate(&record).is_err(), "{record}");
     }

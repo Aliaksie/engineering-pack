@@ -354,7 +354,7 @@ anything ran. Execution belongs to the host or to an integration driving the
 When a turn ends, the user reads one line on what Craft did in the session so far:
 
 ```text
-Craft this session: 4 standards findings raised, 2 fixed · 1 test run that ran no test caught · 3 lookups answered from the project index · 1 context restored after compaction
+Craft this session: 4 standards findings raised, 2 fixed, 1 left in place after an edit · 1 test run that ran no test caught · 3 lookups answered from the project index · 1 context restored after compaction
 ```
 
 Hook runs that gave no answer are named too: `1 hook failure` when the runtime could not
@@ -368,6 +368,13 @@ host's own message to the user (`systemMessage`), not context for the model, on 
 Codex and Gemini CLI; Cursor and Copilot have no such message at the end of a turn, so there
 the line is in `craft session` only. Codex shows it in its interactive interface; `codex exec`
 prints no hook message, so a non-interactive run reads the line from `craft session` too. `routing.sessionSummary: false` shows none.
+
+A standards finding counts as raised once, when a check first finds it, and as fixed when a
+later check of its file or commit no longer finds it. One still open at the end of a turn is
+either *left in place after an edit*, when the model was told it and a later edit of the same
+file kept it, or *left open*, when no edit touched it since. A check the turn-end review runs is
+not an edit, so it never makes a finding left in place. `craft session --json` gives these as
+`findingsRaised`, `findingsFixed`, `findingsDismissed` and `findingsLeftOpen`.
 
 The same message names one next step when Craft holds a fact that calls for it, and only then:
 
@@ -409,6 +416,52 @@ After a `craft check --session <id>`, `craft session` also shows that run in a `
 line: its result and stage, how many checks ran, passed, were skipped and were left to a
 later stage, and whether the tree is still the one the checks ran on (`lastCheck` in
 `--json`; `current` is `null` when the tree cannot be fingerprinted).
+
+## Across sessions
+
+Each turn end also writes the session's counts into the repository's value ledger, on every
+host, whether or not the host shows the line and whatever `routing.sessionSummary` says. It
+reads the session's `delivered.json`, so it needs `routing.sessionRecords` as the line does.
+`craft report` sums them over a period, the last 7 days unless `--since 30d` or
+`--since 2026-12-01` says otherwise:
+
+```text
+Craft in this project since 2026-12-01: 5 sessions (2026-12-02 to 2026-12-08)
+
+Findings: 12 raised, 8 fixed, 1 left in place after an edit, 3 left open
+  standards: 7 raised, 5 fixed, 2 left open
+  declared rules: 4 raised, 3 fixed, 1 left in place after an edit
+  commit messages: 1 raised, 0 fixed, 1 left open
+
+By rule:
+  commits/conventional-commits: 1 raised, 0 fixed, 1 left open
+  …
+
+Test runs that ran no test: 2
+Lookups answered from the project index: 31
+Contexts restored after compaction: 1
+Commands refused by the safety policy: 0
+Hook failures: 0
+```
+
+The kinds are standards (anchor checks), declared rules (`standards[].match`), module
+boundaries, commit messages and design-debt markers; a rule is named `<standard>/<rule>`.
+`--json` gives the same sums with every count present.
+
+Every number is something a hook observed in a session; nothing is estimated, sampled or
+inferred, and no model decides any of it. Limits:
+
+- A session's counts reach the ledger at a turn end. What happened after the last turn end of
+  a session (a host that stopped, a crash) is not in the ledger.
+- A session record remembers open findings in its 64 most recently checked files, 32 each, and
+  names 64 rules; findings past those count in the totals and their kind only. A ledger entry
+  names the 32 rules with the most findings.
+- The ledger keeps sessions written in the last 90 days, at most 256 of them and 1 MiB. It
+  holds counts and rule names only: no path, file content, prompt or session id (a session is
+  a one-way identity). It lives in the private state directory beside the repository's plans
+  and is shared by its worktrees; it is never exported.
+- A finding is identified by its standard, rule and message, so one fixed and introduced again
+  with the same message is raised again.
 
 ## What is measured
 
@@ -521,6 +574,7 @@ The resume is delivered once per compaction, at the first event after it that ca
     workspaces/             # guard.json, <workspace-id>/{owner.json,scratch/,evidence/}
     notices/                # conventions.json: the proposals a session start last named
                             # practice.json: recent commit subjects of the commit checked out
+    ledger.json             # what each session counted, for craft report (main checkout's)
 ```
 
 Session IDs are hashes of the host session; raw names never become paths. Each root, whether

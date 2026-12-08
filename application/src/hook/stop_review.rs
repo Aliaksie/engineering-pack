@@ -19,7 +19,7 @@ use crate::failure::Failure;
 use crate::project::{Checkout, checkouts};
 use crate::session::read_record;
 use craft_engine::safety::secrets::Declared;
-use craft_engine::session::delivered::{Checked, finding_key};
+use craft_engine::session::delivered::{Checked, finding_key, rule_name};
 use craft_engine::{debt, hash, routing, standards};
 use craft_platform::state;
 use serde_json::{Map, Value, json};
@@ -760,7 +760,7 @@ fn settled(root: &Path, settings: &Value, told: &Value, reviewed: &[&str]) -> Ve
                 return Some(Checked {
                     scope: scope.clone(),
                     kinds: kinds.into_iter().collect(),
-                    keys: Vec::new(),
+                    ..Checked::default()
                 });
             }
             crate::hook::delivery::file_findings(root, settings, scope, &Value::Null).1
@@ -1014,6 +1014,17 @@ fn review(
                     findings.push(finding);
                 }
             }
+            let mut rules: Vec<(String, String)> = Vec::new();
+            let mut name = |standard: &Value, rule: &Value| {
+                if let Some(named) = rule_name(standard, rule)
+                    && !rules.contains(&named)
+                {
+                    rules.push(named);
+                }
+            };
+            for finding in &findings[from..] {
+                name(&finding["standard"], &finding["rule"]);
+            }
             let mut keys: Vec<String> = findings[from..]
                 .iter()
                 .map(|finding| {
@@ -1044,6 +1055,7 @@ fn review(
                             &finding["rule"],
                             &finding["message"],
                         );
+                        name(&verdict["standard"], &finding["rule"]);
                         let known = heard
                             .as_array()
                             .is_some_and(|heard| heard.iter().any(|k| k == key.as_str()));
@@ -1074,6 +1086,7 @@ fn review(
                             &finding["rule"],
                             &finding["message"],
                         );
+                        name(&verdict["standard"], &finding["rule"]);
                         let known = heard
                             .as_array()
                             .is_some_and(|heard| heard.iter().any(|k| k == key.as_str()));
@@ -1106,6 +1119,8 @@ fn review(
                 scope: file.clone(),
                 kinds,
                 keys,
+                rules,
+                edited: false,
             });
         }
         let paths: Vec<Value> = changed.iter().map(|dirty| json!(dirty.file)).collect();

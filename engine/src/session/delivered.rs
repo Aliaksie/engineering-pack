@@ -4,10 +4,15 @@
 //! summary counts. It holds counts and short hashes, never the delivered text.
 //!
 //! `{formatVersion: 1, context: {hooks, bytes, dropped}, answers: {delivered, bytes, repeated,
-//! overBudget, window: {bytes, keys}}, findings: {raised, fixed, open: {<scope>: [key]}},
-//! tests: {empty}, hooks: {failed}, resumes, refused, shown?, next?}`; `Null` is no record.
+//! overBudget, window: {bytes, keys}}, findings: {raised, fixed, open: {<scope>: [key]},
+//! kept: {<scope>: [key]}, kinds: {<kind>: {raised, fixed}}, rules: {<rule>: {id, raised,
+//! fixed}}}, tests: {empty}, hooks: {failed}, resumes, refused, shown?, next?}`; `Null` is no
+//! record. `kept` holds the open findings an edit of their file left in place after the model
+//! was told them: the session's dismissed findings. A finding key is `<kind>:<rule><finding>`,
+//! eight hex digits each, so a fixed or kept finding still names its rule.
 //! `hooks.failed` counts delivery hooks that failed to decide and so gave no answer. `shown` is the last
-//! summary line the user was shown and `next` the next step said last.
+//! summary line the user was shown and `next` the next step said last; `ledgered` identifies
+//! what the repository's value ledger was last given for the session.
 use serde_json::{Map, Value, json};
 
 /// Bytes of Project Intelligence answers one context window receives. A compaction starts a
@@ -22,6 +27,21 @@ const OPEN_KEYS: usize = 32;
 const SCOPE_BYTES: usize = 512;
 const SHOWN_BYTES: usize = 512;
 const KEY: usize = 16;
+/// Half a finding key: the part that names its rule, and the part that names the finding.
+const PART: usize = 8;
+/// How many rules a session record counts by name; findings of further rules count only in
+/// the totals and their kind.
+pub const RULES: usize = 64;
+/// Longest rule name (`<standard>/<rule>`) kept.
+pub const RULE_BYTES: usize = 128;
+/// The kinds of finding a check reports, by the letter that starts its key, and their names.
+pub const KINDS: &[(char, &str)] = &[
+    ('a', "standards"),
+    ('r', "declared rules"),
+    ('d', "module boundaries"),
+    ('c', "commit messages"),
+    ('m', "design-debt markers"),
+];
 
 fn count(value: &Value) -> u64 {
     value.as_u64().unwrap_or(0)
@@ -51,6 +71,41 @@ fn valid_keys(value: Option<&Value>, most: usize) -> bool {
     })
 }
 
+/// `kinds` and `rules` of a record's findings: bounded maps of counts, each rule named.
+fn valid_tallies(findings: &Value) -> bool {
+    let tally = |value: &Value, named: bool| {
+        value.as_object().is_some_and(|tally| {
+            tally.iter().all(|(field, value)| match field.as_str() {
+                "raised" | "fixed" => value.is_u64(),
+                "id" => named && value.as_str().is_some_and(valid_rule),
+                _ => false,
+            }) && (!named || tally.contains_key("id"))
+        })
+    };
+    let kinds = findings.get("kinds").is_none_or(|kinds| {
+        kinds.as_object().is_some_and(|kinds| {
+            kinds.iter().all(|(kind, counts)| {
+                KINDS.iter().any(|(k, _)| kind == &k.to_string()) && tally(counts, false)
+            })
+        })
+    });
+    let rules = findings.get("rules").is_none_or(|rules| {
+        rules.as_object().is_some_and(|rules| {
+            rules.len() <= RULES
+                && rules.iter().all(|(part, counts)| {
+                    part.len() == PART
+                        && part.bytes().all(|b| b.is_ascii_hexdigit())
+                        && tally(counts, true)
+                })
+        })
+    });
+    kinds && rules
+}
+
+fn valid_rule(id: &str) -> bool {
+    !id.is_empty() && id.len() <= RULE_BYTES
+}
+
 fn section<'a>(record: &'a Value, name: &str, fields: &[&str]) -> Result<&'a Value, String> {
     let section = &record[name];
     let known = match section {
@@ -78,7 +133,11 @@ pub fn validate(record: &Value) -> Result<(), String> {
         &["delivered", "bytes", "repeated", "overBudget", "window"],
     )?;
     let window = section(answers, "window", &["bytes", "keys"])?;
-    let findings = section(record, "findings", &["raised", "fixed", "open"])?;
+    let findings = section(
+        record,
+        "findings",
+        &["raised", "fixed", "open", "kept", "kinds", "rules"],
+    )?;
     let tests = section(record, "tests", &["empty"])?;
     let hooks = section(record, "hooks", &["failed"])?;
     let counts = [
@@ -97,7 +156,7 @@ pub fn validate(record: &Value) -> Result<(), String> {
         record.get("resumes"),
         record.get("refused"),
     ];
-    let open = match findings.get("open") {
+    let scoped = |name: &str| match findings.get(name) {
         None => true,
         Some(Value::Object(open)) => {
             open.len() <= OPEN_SCOPES
@@ -107,12 +166,13 @@ pub fn validate(record: &Value) -> Result<(), String> {
         }
         Some(_) => false,
     };
+    let open = scoped("open") && scoped("kept") && valid_tallies(findings);
     let line = |name: &str| {
         record
             .get(name)
             .is_none_or(|line| line.as_str().is_some_and(|l| l.len() <= SHOWN_BYTES))
     };
-    let shown = line("shown") && line("next");
+    let shown = line("shown") && line("next") && line("ledgered");
     if record["formatVersion"] != 1
         || !counts.into_iter().all(valid_count)
         || !valid_keys(window.get("keys"), ANSWER_KEYS)
@@ -129,12 +189,37 @@ pub fn answer_key(answer: &Value) -> String {
     crate::digest(answer)[..KEY].to_string()
 }
 
+fn text(value: &Value) -> String {
+    value.as_str().unwrap_or_default().to_string()
+}
+
 /// The identity of one finding of `kind` (one letter per kind of check) across checks: its
-/// standard, rule and message, not its line, so an edit above it does not make it new.
+/// standard, rule and message, not its line, so an edit above it does not make it new. The
+/// first half names the rule, so a count can follow the rule after the finding is gone.
 pub fn finding_key(kind: char, standard: &Value, rule: &Value, message: &Value) -> String {
-    let text = |value: &Value| value.as_str().unwrap_or_default().to_string();
     let identity = crate::identity(&[&text(standard), &text(rule), &text(message)]);
-    format!("{kind}:{}", &identity[..KEY])
+    format!("{kind}:{}{}", rule_part(standard, rule), &identity[..PART])
+}
+
+fn rule_part(standard: &Value, rule: &Value) -> String {
+    crate::identity(&[&text(standard), &text(rule)])[..PART].to_string()
+}
+
+/// The name a report gives the rule of a finding: `<standard>/<rule>`, or the one of them a
+/// finding has; `None` when it has neither or the name is too long to keep.
+pub fn rule_name(standard: &Value, rule: &Value) -> Option<(String, String)> {
+    let id = match (text(standard), text(rule)) {
+        (standard, rule) if standard.is_empty() => rule,
+        (standard, rule) if rule.is_empty() => standard,
+        (standard, rule) => format!("{standard}/{rule}"),
+    };
+    valid_rule(&id).then(|| (rule_part(standard, rule), id))
+}
+
+/// The rule part of a finding key; `None` for a key of another shape.
+fn key_rule(key: &str) -> Option<&str> {
+    key.get(2..2 + PART)
+        .filter(|_| key.len() == 2 + 2 * PART && key.as_bytes()[1] == b':')
 }
 
 /// The failing `verdicts` (`{standard, findings: [{rule, message, …}], …}`) of a check of
@@ -189,11 +274,28 @@ pub fn answer(record: &Value, key: &str, bytes: usize) -> Answer {
 
 /// One scope a check just covered: the file (or `commit`) it read, the kinds of finding it
 /// looks for and the keys of those it found. A kind checked and not found is fixed.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct Checked {
     pub scope: String,
     pub kinds: String,
     pub keys: Vec<String>,
+    /// The rule parts of `keys` with their names ([`rule_name`]), for counting by rule.
+    pub rules: Vec<(String, String)>,
+    /// The check followed an edit of the scope: a finding the model was told and that is
+    /// still there was left in place by that edit.
+    pub edited: bool,
+}
+
+impl Checked {
+    /// Record `key` and its rule's name.
+    pub fn found(&mut self, kind: char, standard: &Value, rule: &Value, message: &Value) {
+        self.keys.push(finding_key(kind, standard, rule, message));
+        if let Some(named) = rule_name(standard, rule)
+            && !self.rules.contains(&named)
+        {
+            self.rules.push(named);
+        }
+    }
 }
 
 /// What one hook delivered.
@@ -258,31 +360,47 @@ pub fn recorded(record: &Value, delivery: &Delivery) -> Option<Value> {
         };
         let before = keys(&next["findings"]["open"][checked.scope.as_str()]);
         let (covered, mut open): (Vec<String>, Vec<String>) = before.into_iter().partition(covers);
-        let raised = checked.keys.iter().filter(|k| !covered.contains(k)).count();
-        let fixed = covered.iter().filter(|k| !checked.keys.contains(k)).count();
-        add(&mut next["findings"]["raised"], raised as u64);
-        add(&mut next["findings"]["fixed"], fixed as u64);
+        let raised: Vec<&String> = checked
+            .keys
+            .iter()
+            .filter(|k| !covered.contains(k))
+            .collect();
+        let fixed: Vec<&String> = covered
+            .iter()
+            .filter(|k| !checked.keys.contains(k))
+            .collect();
+        add(&mut next["findings"]["raised"], raised.len() as u64);
+        add(&mut next["findings"]["fixed"], fixed.len() as u64);
+        for key in &raised {
+            tally(&mut next, key, "raised", &checked.rules);
+        }
+        for key in &fixed {
+            tally(&mut next, key, "fixed", &checked.rules);
+        }
+        let mut kept: Vec<String> = keys(&next["findings"]["kept"][checked.scope.as_str()])
+            .into_iter()
+            .filter(|key| !fixed.contains(&key))
+            .collect();
+        if checked.edited {
+            for key in covered.iter().filter(|k| checked.keys.contains(k)) {
+                if !kept.contains(key) {
+                    kept.push(key.clone());
+                }
+            }
+        }
         for key in &checked.keys {
             if !open.contains(key) && open.len() < OPEN_KEYS {
                 open.push(key.clone());
             }
         }
-        if !next["findings"]["open"].is_object() {
-            next["findings"]["open"] = json!({});
-        }
-        let scopes = next["findings"]["open"]
-            .as_object_mut()
-            .expect("open findings object");
+        kept.retain(|key| open.contains(key));
         // A scope checked again moves to the end, so the oldest is the one forgotten.
-        scopes.shift_remove(&checked.scope);
-        if !open.is_empty() {
-            while scopes.len() >= OPEN_SCOPES {
-                let Some(oldest) = scopes.keys().next().cloned() else {
-                    break;
-                };
-                scopes.shift_remove(&oldest);
+        let forgotten = scoped(&mut next, "open", &checked.scope, open);
+        scoped(&mut next, "kept", &checked.scope, kept);
+        if let Some(scopes) = next["findings"]["kept"].as_object_mut() {
+            for scope in forgotten {
+                scopes.shift_remove(&scope);
             }
-            scopes.insert(checked.scope.clone(), json!(open));
         }
     }
     if delivery.empty_test {
@@ -293,6 +411,57 @@ pub fn recorded(record: &Value, delivery: &Delivery) -> Option<Value> {
     }
     pruned(&mut next);
     (next != *record && next != json!({"formatVersion": 1})).then_some(next)
+}
+
+/// Replace `scope`'s keys in the findings' `field` map, moving it to the end and forgetting
+/// the oldest scopes past the bound. Returns the scopes forgotten.
+fn scoped(record: &mut Value, field: &str, scope: &str, keys: Vec<String>) -> Vec<String> {
+    if !record["findings"][field].is_object() {
+        record["findings"][field] = json!({});
+    }
+    let scopes = record["findings"][field]
+        .as_object_mut()
+        .expect("findings scope object");
+    scopes.shift_remove(scope);
+    let mut forgotten = Vec::new();
+    if !keys.is_empty() {
+        while scopes.len() >= OPEN_SCOPES {
+            let Some(oldest) = scopes.keys().next().cloned() else {
+                break;
+            };
+            scopes.shift_remove(&oldest);
+            forgotten.push(oldest);
+        }
+        scopes.insert(scope.to_string(), json!(keys));
+    }
+    forgotten
+}
+
+/// Count `key` as `field` (raised or fixed) for its kind and, when the rule is named in
+/// `rules` or already counted, for its rule.
+fn tally(record: &mut Value, key: &str, field: &str, rules: &[(String, String)]) {
+    if let Some(kind) = key
+        .chars()
+        .next()
+        .filter(|kind| KINDS.iter().any(|(k, _)| k == kind))
+    {
+        add(&mut record["findings"]["kinds"][kind.to_string()][field], 1);
+    }
+    let Some(part) = key_rule(key) else {
+        return;
+    };
+    let known = record["findings"]["rules"].get(part).is_some();
+    let named = rules.iter().find(|(p, _)| p == part);
+    let room = record["findings"]["rules"]
+        .as_object()
+        .is_none_or(|rules| rules.len() < RULES);
+    if known || (named.is_some() && room) {
+        let counts = &mut record["findings"]["rules"][part];
+        if let Some((_, id)) = named.filter(|_| counts.get("id").is_none()) {
+            counts["id"] = json!(id);
+        }
+        add(&mut counts[field], 1);
+    }
 }
 
 /// Drop zero counts and empty lists `add` and indexing created, so an unchanged record
@@ -357,16 +526,84 @@ pub fn hook_failure(record: &Value) -> Value {
     next
 }
 
+/// The session's findings per kind (`{<kind name>: {raised, fixed, dismissed, leftOpen}}`)
+/// and per named rule (`{<rule name>: {…}}`), without zero counts. Findings of a rule the
+/// record could not name count only per kind.
+pub fn findings(record: &Value) -> Value {
+    let open = scoped_keys(record, "open");
+    let kept = scoped_keys(record, "kept");
+    let state = |key: &String| {
+        if kept.contains(key) {
+            "dismissed"
+        } else {
+            "leftOpen"
+        }
+    };
+    let mut kinds = json!({});
+    for (letter, name) in KINDS {
+        let counts = &record["findings"]["kinds"][letter.to_string()];
+        let mut entry =
+            json!({"raised": count(&counts["raised"]), "fixed": count(&counts["fixed"])});
+        for key in open.iter().filter(|key| key.starts_with(*letter)) {
+            add(&mut entry[state(key)], 1);
+        }
+        kinds[*name] = entry;
+    }
+    let mut rules = json!({});
+    for (part, counts) in record["findings"]["rules"]
+        .as_object()
+        .into_iter()
+        .flatten()
+    {
+        let Some(id) = counts["id"].as_str() else {
+            continue;
+        };
+        let entry = &mut rules[id];
+        add(&mut entry["raised"], count(&counts["raised"]));
+        add(&mut entry["fixed"], count(&counts["fixed"]));
+        for key in open
+            .iter()
+            .filter(|key| key_rule(key) == Some(part.as_str()))
+        {
+            add(&mut entry[state(key)], 1);
+        }
+    }
+    let mut result = json!({"kinds": kinds, "rules": rules});
+    pruned(&mut result);
+    for field in ["kinds", "rules"] {
+        if result.get(field).is_none() {
+            result[field] = json!({});
+        }
+    }
+    result
+}
+
 fn counted(count: u64, one: &str, many: &str) -> String {
     format!("{count} {}", if count == 1 { one } else { many })
 }
 
-/// The counts the session summary shows: `{findingsRaised, findingsFixed, emptyTestRuns,
-/// lookupsAnswered, resumes, commandsRefused, hookFailures}`.
+/// The keys of the findings' `field` map (`open` or `kept`), across scopes.
+fn scoped_keys(record: &Value, field: &str) -> Vec<String> {
+    record["findings"][field]
+        .as_object()
+        .into_iter()
+        .flatten()
+        .flat_map(|(_, keys)| self::keys(keys))
+        .collect()
+}
+
+/// The counts the session summary shows: `{findingsRaised, findingsFixed, findingsDismissed,
+/// findingsLeftOpen, emptyTestRuns, lookupsAnswered, resumes, commandsRefused, hookFailures}`.
+/// A finding still open is dismissed when an edit of its file left it in place after the
+/// model was told it, and left open otherwise.
 pub fn counts(record: &Value) -> Value {
+    let open = scoped_keys(record, "open").len();
+    let kept = scoped_keys(record, "kept").len();
     json!({
         "findingsRaised": count(&record["findings"]["raised"]),
         "findingsFixed": count(&record["findings"]["fixed"]),
+        "findingsDismissed": kept,
+        "findingsLeftOpen": open.saturating_sub(kept),
         "emptyTestRuns": count(&record["tests"]["empty"]),
         "lookupsAnswered": count(&record["answers"]["delivered"]),
         "resumes": count(&record["resumes"]),
@@ -381,8 +618,12 @@ pub fn summary(record: &Value) -> Option<String> {
     let of = |name: &str| count(&counts[name]);
     let mut parts = Vec::new();
     if of("findingsRaised") > 0 {
+        let dismissed = match of("findingsDismissed") {
+            0 => String::new(),
+            dismissed => format!(", {dismissed} left in place after an edit"),
+        };
         parts.push(format!(
-            "{} raised, {} fixed",
+            "{} raised, {} fixed{dismissed}",
             counted(
                 of("findingsRaised"),
                 "standards finding",

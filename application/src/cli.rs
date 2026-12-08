@@ -167,6 +167,14 @@ const COMMANDS: &[Command] = &[
     Command::run("session", session_status)
         .bundled()
         .receipt(|_, value| session_view(value)),
+    Command::run("report", |options, _, _| {
+        crate::ledger::report(
+            &root(options),
+            options.get("since"),
+            crate::telemetry::now_ms(),
+        )
+    })
+    .receipt(|_, value| craft_engine::session::ledger::text(value)),
     Command::run("session-advice", session_status)
         .bundled()
         .receipt(|_, value| session_view(value)),

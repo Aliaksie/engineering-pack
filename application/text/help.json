@@ -207,6 +207,10 @@
     ],
     "mode": "recommendation-only"
   },
+  "report": {
+    "usage": "report [--root project] [--since 7d|30d|YYYY-MM-DD] [--json]",
+    "mode": "read-only: what Craft counted in this repository's sessions over a period (findings raised, fixed, left in place after an edit and left open, per kind and per rule; empty test runs, lookups answered, contexts restored, commands refused, hook failures). Observed counts only, nothing estimated"
+  },
   "session-attempt": {
     "usage": "session-attempt --root project --session id --task task-id --data attempt.json",
     "example": {
