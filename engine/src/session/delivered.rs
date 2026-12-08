@@ -6,8 +6,10 @@
 //! `{formatVersion: 1, context: {hooks, bytes, dropped}, answers: {delivered, bytes, repeated,
 //! overBudget, window: {bytes, keys}}, findings: {raised, fixed, open: {<scope>: [key]},
 //! kept: {<scope>: [key]}, kinds: {<kind>: {raised, fixed}}, rules: {<rule>: {id, raised,
-//! fixed}}}, tests: {empty}, hooks: {failed}, resumes, refused, shown?, next?}`; `Null` is no
-//! record. `kept` holds the open findings an edit of their file left in place after the model
+//! fixed}}}, tests: {empty, refuted}, hooks: {failed}, resumes, refused, shown?, next?}`; `Null`
+//! is no record. `tests.refuted` counts declared passing verifications refused because the
+//! test run deciding the tree failed. A field or a finding kind this version does not know is
+//! kept and not counted, so a record a later version wrote still reads. `kept` holds the open findings an edit of their file left in place after the model
 //! was told them: the session's dismissed findings. A finding key is `<kind>:<rule><finding>`,
 //! eight hex digits each, so a fixed or kept finding still names its rule.
 //! `hooks.failed` counts delivery hooks that failed to decide and so gave no answer. `shown` is the last
@@ -34,6 +36,8 @@ const PART: usize = 8;
 pub const RULES: usize = 64;
 /// Longest rule name (`<standard>/<rule>`) kept.
 pub const RULE_BYTES: usize = 128;
+/// The kind of finding a test change that weakens what the suite checks is.
+pub const WEAKENED_TESTS: &str = "weakened tests";
 /// The kinds of finding a check reports, by the letter that starts its key, and their names.
 pub const KINDS: &[(char, &str)] = &[
     ('a', "standards"),
@@ -41,6 +45,7 @@ pub const KINDS: &[(char, &str)] = &[
     ('d', "module boundaries"),
     ('c', "commit messages"),
     ('m', "design-debt markers"),
+    ('t', WEAKENED_TESTS),
 ];
 
 fn count(value: &Value) -> u64 {
@@ -78,14 +83,17 @@ fn valid_tallies(findings: &Value) -> bool {
             tally.iter().all(|(field, value)| match field.as_str() {
                 "raised" | "fixed" => value.is_u64(),
                 "id" => named && value.as_str().is_some_and(valid_rule),
-                _ => false,
+                _ => true,
             }) && (!named || tally.contains_key("id"))
         })
     };
     let kinds = findings.get("kinds").is_none_or(|kinds| {
         kinds.as_object().is_some_and(|kinds| {
             kinds.iter().all(|(kind, counts)| {
-                KINDS.iter().any(|(k, _)| kind == &k.to_string()) && tally(counts, false)
+                let mut letters = kind.chars();
+                letters.next().is_some_and(|k| k.is_ascii_lowercase())
+                    && letters.next().is_none()
+                    && tally(counts, false)
             })
         })
     });
@@ -106,14 +114,11 @@ fn valid_rule(id: &str) -> bool {
     !id.is_empty() && id.len() <= RULE_BYTES
 }
 
-fn section<'a>(record: &'a Value, name: &str, fields: &[&str]) -> Result<&'a Value, String> {
+/// A section of the record: an object or absent. A field this version does not know is a
+/// later version's and stays.
+fn section<'a>(record: &'a Value, name: &str) -> Result<&'a Value, String> {
     let section = &record[name];
-    let known = match section {
-        Value::Null => true,
-        Value::Object(map) => map.keys().all(|key| fields.contains(&key.as_str())),
-        _ => false,
-    };
-    if known {
+    if matches!(section, Value::Null | Value::Object(_)) {
         Ok(section)
     } else {
         Err("invalid session delivery record".into())
@@ -126,20 +131,12 @@ pub fn validate(record: &Value) -> Result<(), String> {
         return Ok(());
     }
     let invalid = || "invalid session delivery record".to_string();
-    let context = section(record, "context", &["hooks", "bytes", "dropped"])?;
-    let answers = section(
-        record,
-        "answers",
-        &["delivered", "bytes", "repeated", "overBudget", "window"],
-    )?;
-    let window = section(answers, "window", &["bytes", "keys"])?;
-    let findings = section(
-        record,
-        "findings",
-        &["raised", "fixed", "open", "kept", "kinds", "rules"],
-    )?;
-    let tests = section(record, "tests", &["empty"])?;
-    let hooks = section(record, "hooks", &["failed"])?;
+    let context = section(record, "context")?;
+    let answers = section(record, "answers")?;
+    let window = section(answers, "window")?;
+    let findings = section(record, "findings")?;
+    let tests = section(record, "tests")?;
+    let hooks = section(record, "hooks")?;
     let counts = [
         context.get("hooks"),
         context.get("bytes"),
@@ -152,6 +149,7 @@ pub fn validate(record: &Value) -> Result<(), String> {
         findings.get("raised"),
         findings.get("fixed"),
         tests.get("empty"),
+        tests.get("refuted"),
         hooks.get("failed"),
         record.get("resumes"),
         record.get("refused"),
@@ -513,6 +511,18 @@ pub fn refusal(record: &Value) -> Value {
     next
 }
 
+/// The record after a declared passing verification was refused because the test run that
+/// decides the current tree failed.
+pub fn refutation(record: &Value) -> Value {
+    let mut next = if record.is_object() {
+        record.clone()
+    } else {
+        json!({"formatVersion": 1})
+    };
+    add(&mut next["tests"]["refuted"], 1);
+    next
+}
+
 /// The record after a delivery hook failed to decide: counted, so a hook that gave no answer
 /// is not mistaken for one with nothing to say. (A hook whose input it could not read does not
 /// know its session; `craft doctor` counts those.)
@@ -593,7 +603,8 @@ fn scoped_keys(record: &Value, field: &str) -> Vec<String> {
 }
 
 /// The counts the session summary shows: `{findingsRaised, findingsFixed, findingsDismissed,
-/// findingsLeftOpen, emptyTestRuns, lookupsAnswered, resumes, commandsRefused, hookFailures}`.
+/// findingsLeftOpen, emptyTestRuns, testsRefuted, lookupsAnswered, resumes, commandsRefused,
+/// hookFailures}`.
 /// A finding still open is dismissed when an edit of its file left it in place after the
 /// model was told it, and left open otherwise.
 pub fn counts(record: &Value) -> Value {
@@ -605,6 +616,7 @@ pub fn counts(record: &Value) -> Value {
         "findingsDismissed": kept,
         "findingsLeftOpen": open.saturating_sub(kept),
         "emptyTestRuns": count(&record["tests"]["empty"]),
+        "testsRefuted": count(&record["tests"]["refuted"]),
         "lookupsAnswered": count(&record["answers"]["delivered"]),
         "resumes": count(&record["resumes"]),
         "commandsRefused": count(&record["refused"]),
@@ -616,20 +628,27 @@ pub fn counts(record: &Value) -> Value {
 pub fn summary(record: &Value) -> Option<String> {
     let counts = counts(record);
     let of = |name: &str| count(&counts[name]);
+    // Weakened tests are said on their own, beside the run facts, not among standards.
+    let tests = &findings(record)["kinds"][WEAKENED_TESTS];
+    let test = |state: &str| count(&tests[state]);
     let mut parts = Vec::new();
-    if of("findingsRaised") > 0 {
-        let dismissed = match of("findingsDismissed") {
+    let raised = of("findingsRaised").saturating_sub(test("raised"));
+    if raised > 0 {
+        let dismissed = match of("findingsDismissed").saturating_sub(test("dismissed")) {
             0 => String::new(),
             dismissed => format!(", {dismissed} left in place after an edit"),
         };
         parts.push(format!(
             "{} raised, {} fixed{dismissed}",
-            counted(
-                of("findingsRaised"),
-                "standards finding",
-                "standards findings"
-            ),
-            of("findingsFixed")
+            counted(raised, "standards finding", "standards findings"),
+            of("findingsFixed").saturating_sub(test("fixed"))
+        ));
+    }
+    if test("raised") > 0 {
+        parts.push(format!(
+            "{} flagged, {} fixed",
+            counted(test("raised"), "weakened test", "weakened tests"),
+            test("fixed")
         ));
     }
     if of("emptyTestRuns") > 0 {
@@ -639,6 +658,16 @@ pub fn summary(record: &Value) -> Option<String> {
                 of("emptyTestRuns"),
                 "test run that ran no test",
                 "test runs that ran no test"
+            )
+        ));
+    }
+    if of("testsRefuted") > 0 {
+        parts.push(format!(
+            "{} refused after a failing test run",
+            counted(
+                of("testsRefuted"),
+                "passing verification",
+                "passing verifications"
             )
         ));
     }

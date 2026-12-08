@@ -30,6 +30,7 @@ pub mod session;
 pub mod skills;
 pub mod standards;
 pub mod telemetry;
+pub mod test_honesty;
 pub mod text;
 pub mod ticket;
 pub mod timestamp;

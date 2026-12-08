@@ -354,7 +354,7 @@ anything ran. Execution belongs to the host or to an integration driving the
 When a turn ends, the user reads one line on what Craft did in the session so far:
 
 ```text
-Craft this session: 4 standards findings raised, 2 fixed, 1 left in place after an edit · 1 test run that ran no test caught · 3 lookups answered from the project index · 1 context restored after compaction
+Craft this session: 4 standards findings raised, 2 fixed, 1 left in place after an edit · 2 weakened tests flagged, 1 fixed · 1 test run that ran no test caught · 1 passing verification refused after a failing test run · 3 lookups answered from the project index · 1 context restored after compaction
 ```
 
 Hook runs that gave no answer are named too: `1 hook failure` when the runtime could not
@@ -402,7 +402,9 @@ false` turns it off; `routing.projectChecks: false` leaves checks out of it.
 |---|---|
 | Standards findings raised | A check of a written file, a commit message or the stop review reports a finding the session was not yet told for that file |
 | Fixed | The same kind of check runs on that file again and no longer finds it |
+| Weakened tests flagged | The turn-end review found a test change that weakens what the suite checks (see [stop review](ROUTING.md#stop-review)); said apart from standards findings, and fixed when a later review of the file no longer finds it |
 | Test runs that ran no test | The model was told a test command executed no test |
+| Passing verifications refused | `task-step` refused to record a passed verification because the test run that decides the current tree failed or ran no test |
 | Lookups answered | A prompt or search got its answer from Project Intelligence in the hook |
 | Contexts restored after compaction | A task or checkpoint was restated after the host compacted the context. What a session start restates is not counted: a session the host starts again keeps its transcript |
 
@@ -432,12 +434,14 @@ Findings: 12 raised, 8 fixed, 1 left in place after an edit, 3 left open
   standards: 7 raised, 5 fixed, 2 left open
   declared rules: 4 raised, 3 fixed, 1 left in place after an edit
   commit messages: 1 raised, 0 fixed, 1 left open
+  weakened tests: 2 raised, 1 fixed, 1 left open
 
 By rule:
   commits/conventional-commits: 1 raised, 0 fixed, 1 left open
   …
 
 Test runs that ran no test: 2
+Passing verifications refused after a failing test run: 1
 Lookups answered from the project index: 31
 Contexts restored after compaction: 1
 Commands refused by the safety policy: 0
@@ -445,7 +449,8 @@ Hook failures: 0
 ```
 
 The kinds are standards (anchor checks), declared rules (`standards[].match`), module
-boundaries, commit messages and design-debt markers; a rule is named `<standard>/<rule>`.
+boundaries, commit messages, design-debt markers and weakened tests; a rule is named
+`<standard>/<rule>`, and a weakened test by its rule alone (`skipped-test`).
 `--json` gives the same sums with every count present.
 
 Every number is something a hook observed in a session; nothing is estimated, sampled or
@@ -462,6 +467,10 @@ inferred, and no model decides any of it. Limits:
   and is shared by its worktrees; it is never exported.
 - A finding is identified by its standard, rule and message, so one fixed and introduced again
   with the same message is raised again.
+- A count or a kind of finding written by a later Craft version is kept in the session record
+  and the ledger and left out of the report. Versions up to 0.0.11 cannot read a session
+  record or ledger that holds weakened tests or refused verifications: there the session
+  goes uncounted and `craft report` fails until a newer version is installed.
 
 ## What is measured
 

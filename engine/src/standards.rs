@@ -700,12 +700,20 @@ pub fn debt_markers(settings: &Value) -> bool {
     settings["routing"]["debtMarkers"] == true
 }
 
+/// Whether test changes that weaken what a suite checks are reported: unless
+/// `routing.testHonesty` is false.
+pub fn test_honesty(settings: &Value) -> bool {
+    settings["routing"]["testHonesty"] != false
+}
+
 /// Whether a stop has anything to review here: the summary is on and the project reports
-/// debt markers, declares a `review` standard or a rule, checks module dependencies or checks
-/// written files against an anchor. Otherwise a stop reads no Git state at all.
+/// weakened tests or debt markers, declares a `review` standard or a rule, checks module
+/// dependencies or checks written files against an anchor. Otherwise a stop reads no Git
+/// state at all.
 pub fn stop_relevant(settings: &Value) -> bool {
     stop_review(settings)
-        && (debt_markers(settings)
+        && (test_honesty(settings)
+            || debt_markers(settings)
             || declared(settings)
                 .iter()
                 .any(|standard| level(settings, standard) == "review")

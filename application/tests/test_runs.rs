@@ -383,6 +383,16 @@ fn a_declared_pass_is_refused_when_the_latest_run_on_the_tree_failed() {
         "{refused}"
     );
     assert!(refused.contains("zero-tests"), "{refused}");
+    // The refusal counts for the session summary and the value ledger.
+    let delivered = craft_platform::state::file(
+        std::path::Path::new(repo.path()),
+        "delivered.json",
+        false,
+        Some("S1"),
+    )
+    .unwrap();
+    let record: Value = serde_json::from_str(&std::fs::read_to_string(delivered).unwrap()).unwrap();
+    assert_eq!(record["tests"]["refuted"], 1, "{record}");
     // The tree changed since: no run speaks for it, and the declaration stands as before.
     repo.write("value.mjs", "export const value = 2;\n");
     assert!(verify(&repo).is_ok());

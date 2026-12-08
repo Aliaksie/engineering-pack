@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- The turn-end review flags test changes that weaken what the suite checks, with no
+  configuration: a skip or focus marker added, a test or a test file removed, an assertion
+  removed, commented out or replaced by a weaker one. Each names its file and line and is
+  read only in test code against the review's base. `routing.testHonesty: false` turns it
+  off. With `routing.debtMarkers: true`, skipped tests and removed assertions are now
+  reported there instead of as debt markers. See [Stop review](docs/ROUTING.md#stop-review).
+- The session line and `craft report` count weakened tests on their own, and passing
+  verifications `task-step` refused because the test run deciding the tree failed.
+- A debt marker no longer reads `exit(` as the `xit(` skip, nor a skip inside a comment.
+- The session record and value ledger keep counts and finding kinds a later Craft version
+  writes instead of refusing them. Craft 0.0.11 and earlier cannot read a record or ledger
+  this version wrote once it holds weakened tests or refused verifications.
+
 - `craft report` shows what Craft counted in this repository's sessions over a period
   (`--since 7d`, `30d` or a date): standards findings raised, fixed, left in place after an
   edit and left open, per kind and per rule, with empty test runs, lookups answered, contexts

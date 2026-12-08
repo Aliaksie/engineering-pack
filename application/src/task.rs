@@ -447,6 +447,11 @@ pub fn step(
         && let Some(status) = crate::test_runs::status(root, name, repositories)?
         && let Some(refusal) = session::test_runs::refutes_pass(&status)
     {
+        // Counted for the session summary and the value ledger; a busy or unreadable record
+        // leaves it uncounted rather than changing the refusal.
+        let _ = crate::hook::delivered::update(root, name, |record| {
+            Some(craft_engine::session::delivered::refutation(record))
+        });
         return Err(refusal.into());
     }
     // The source the agent verified; a worktree completion is recorded against it, before

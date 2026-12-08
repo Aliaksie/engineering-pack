@@ -90,6 +90,22 @@ fn fewer_assertions_than_removed_is_a_finding() {
 }
 
 #[test]
+fn a_skip_spelling_inside_a_word_or_a_comment_is_no_marker() {
+    let found = markers(
+        &[
+            (1, "    process.exit(1);".to_owned()),
+            (2, "    // it.skip('was flaky')".to_owned()),
+        ],
+        &[],
+    );
+    assert!(found.is_empty());
+    // Without test markers, a skip is left to the test-change check.
+    let skip = [(1, "it.skip('flaky', () => {})".to_owned())];
+    assert_eq!(rules(&markers(&skip, &[])), vec!["skipped-test"]);
+    assert!(markers_of(&skip, &[], false).is_empty());
+}
+
+#[test]
 fn stop_speaks_once_per_finding_and_review_item() {
     let finding = json!({"file": "a.rs", "rule": "todo-marker", "line": 3, "message": "adds a TODO comment: // TODO"});
     let review = json!({"id": "api-review", "level": "review", "checklist": ["versioned"]});

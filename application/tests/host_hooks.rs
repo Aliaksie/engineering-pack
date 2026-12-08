@@ -936,6 +936,121 @@ fn a_turn_that_adds_debt_ends_with_one_summary_said_once() {
     assert!(turn_end(root, json!({})).get("stop").is_none());
 }
 
+/// A git command in `root` with a fixed identity, asserted to succeed.
+fn git_in(root: &Path, args: &[&str]) {
+    let output = std::process::Command::new("git")
+        .args([
+            "-c",
+            "user.name=t",
+            "-c",
+            "user.email=t@t",
+            "-c",
+            "commit.gpgsign=false",
+        ])
+        .args(args)
+        .current_dir(root)
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+}
+
+/// The session's delivery record.
+fn delivered(root: &Path) -> Value {
+    let file = craft_platform::state::file(root, "delivered.json", false, Some("S-1")).unwrap();
+    serde_json::from_str(&fs::read_to_string(file).unwrap()).unwrap()
+}
+
+#[test]
+fn a_turn_that_weakens_tests_says_where_with_no_configuration_and_counts_them() {
+    let fixture = project("stop-weakened", Some(r#"{"formatVersion":1}"#));
+    let root = &fixture.0;
+    fs::remove_dir_all(root.join(".git")).unwrap();
+    fs::create_dir_all(root.join("tests")).unwrap();
+    let math = root.join("tests/math.test.ts");
+    let tests = "it('adds', () => {\n  expect(add(1, 2)).toBe(3);\n});\nit('subtracts', () => {\n  expect(sub(2, 1)).toBe(1);\n});\n";
+    fs::write(&math, tests).unwrap();
+    fs::write(root.join("tests/old.test.ts"), "test('old', () => {});\n").unwrap();
+    fs::write(root.join("tests/helpers.ts"), "export const one = 1;\n").unwrap();
+    git_in(root, &["init", "-q"]);
+    git_in(root, &["add", "tests"]);
+    git_in(root, &["commit", "-qm", "init"]);
+    lifecycle(root, "session-start", json!({}));
+
+    tool_call(root, json!({}), || {
+        fs::write(
+            &math,
+            tests.replace("it('adds'", "it.skip('adds'").replace(
+                "expect(sub(2, 1)).toBe(1)",
+                "expect(sub(2, 1)).toBeDefined()",
+            ),
+        )
+        .unwrap();
+        fs::remove_file(root.join("tests/old.test.ts")).unwrap();
+        // A helper with no tests is no weakened test when it goes.
+        fs::remove_file(root.join("tests/helpers.ts")).unwrap();
+    });
+    let decision = turn_end(root, json!({}));
+    let found: Vec<(&str, &str, Value)> = decision["stop"]["findings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|f| {
+            (
+                f["file"].as_str().unwrap(),
+                f["rule"].as_str().unwrap(),
+                f["line"].clone(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        found,
+        vec![
+            ("tests/math.test.ts", "skipped-test", json!(1)),
+            ("tests/math.test.ts", "loosened-assertion", json!(5)),
+            ("tests/old.test.ts", "deleted-test-file", Value::Null),
+        ],
+        "{decision}"
+    );
+    let record = delivered(root);
+    assert_eq!(record["findings"]["kinds"]["t"]["raised"], 3, "{record}");
+
+    // Taking the skip back counts it fixed; the rest stays open and is not said again.
+    tool_call(root, json!({}), || {
+        fs::write(
+            &math,
+            tests.replace(
+                "expect(sub(2, 1)).toBe(1)",
+                "expect(sub(2, 1)).toBeDefined()",
+            ),
+        )
+        .unwrap();
+    });
+    assert!(turn_end(root, json!({})).get("stop").is_none());
+    let record = delivered(root);
+    assert_eq!(record["findings"]["kinds"]["t"]["fixed"], 1, "{record}");
+    assert!(
+        craft_engine::session::delivered::summary(&record)
+            .unwrap()
+            .contains("3 weakened tests flagged, 1 fixed"),
+        "{record}"
+    );
+
+    // Off when the project says so.
+    fs::write(
+        root.join(".craft/project.json"),
+        r#"{"formatVersion":1,"routing":{"testHonesty":false}}"#,
+    )
+    .unwrap();
+    tool_call(root, json!({}), || {
+        fs::write(
+            &math,
+            tests.replace("it('subtracts'", "it.only('subtracts'"),
+        )
+        .unwrap();
+    });
+    assert!(turn_end(root, json!({})).get("stop").is_none());
+}
+
 /// A review item with `when` is listed only when the change holds its condition: a session
 /// that only edits a test, with no comment, import or folder, is told none of them.
 #[test]
