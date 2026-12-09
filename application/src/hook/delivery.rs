@@ -862,12 +862,19 @@ fn decide(
     if let (true, Some(session)) = (records && event.lifecycle == "before-compact", session) {
         let restate = (plan.mark_restore && task.is_some())
             || restatable(root, settings, session, recorder, hook);
+        // With checkpoints off, a compaction with nothing to restate writes no new state; an
+        // earlier record is still updated, so it does not speak for this compaction.
+        let record = restate
+            || plan.mark_restore
+            || restore_record(root, session).is_ok_and(|record| !record.is_null());
         let at = now_ms();
-        match update_restore(root, session, |record| {
-            restore::compacted(record, event.host, at, restate)
-        }) {
-            Ok(()) => restored = Some(if restate { "prepared" } else { "nothing" }),
-            Err(_) => recorder.report("state", "STATE_UNAVAILABLE", Map::new(), hook),
+        if record {
+            match update_restore(root, session, |record| {
+                restore::compacted(record, event.host, at, restate)
+            }) {
+                Ok(()) => restored = Some(if restate { "prepared" } else { "nothing" }),
+                Err(_) => recorder.report("state", "STATE_UNAVAILABLE", Map::new(), hook),
+            }
         }
     }
     if let Some(session) = session {
