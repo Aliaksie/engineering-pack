@@ -24,6 +24,21 @@ fn hook(repo: &Repo, host: &str, lifecycle: &str, session: &str, extra: Value) -
     craft_application::hook::host::run(&facts).unwrap()
 }
 
+/// What `craft session` says became of the session's last resume after a compaction.
+fn resume_status(repo: &Repo, session: &str) -> Value {
+    let status = repo
+        .cli(&[
+            "session",
+            "--session",
+            session,
+            "--bundle",
+            repo.path(),
+            "--json",
+        ])
+        .unwrap();
+    status["resume"].clone()
+}
+
 fn resumed(decision: &Value) -> Option<&Value> {
     (decision["context"]["kind"] == "resume").then(|| &decision["context"]["data"])
 }
@@ -172,9 +187,33 @@ fn compaction_resumes_the_task_once_with_its_decisions() {
         assert!(resumed(&started).is_some(), "{started}");
     }
     assert_eq!(restorations(), 0);
+    assert!(resume_status(&repo, "S1").is_null(), "no compaction yet");
     hook(&repo, "claude", "before-compact", "S1", json!({}));
+    let prepared = resume_status(&repo, "S1");
+    assert_eq!(prepared["status"], "pending", "{prepared}");
+    assert_eq!(
+        prepared["waitsFor"],
+        json!(["SessionStart (compact)", "UserPromptSubmit", "PostToolUse"])
+    );
     let restored = hook(&repo, "claude", "after-compact", "S1", json!({}));
     assert_eq!(restorations(), 1);
+    let shown = resume_status(&repo, "S1");
+    assert_eq!(shown["status"], "delivered", "{shown}");
+    assert_eq!(shown["deliveredBy"], "SessionStart (compact)");
+    let text = craft_application::cli::run(&[
+        "session".into(),
+        "--root".into(),
+        repo.path().into(),
+        "--session".into(),
+        "S1".into(),
+        "--bundle".into(),
+        repo.path().into(),
+    ])
+    .stdout;
+    assert!(
+        text.contains("Resume after compaction: delivered by SessionStart (compact) at "),
+        "{text}"
+    );
     let resume = resumed(&restored).expect("resume after compaction");
     assert_resume(resume);
     assert_eq!(resume["source"], "unchanged since the last checkpoint");
@@ -216,6 +255,18 @@ fn a_host_without_a_restore_event_resumes_at_the_next_event_that_can_show_it() {
             (&tool, &tool)
         };
         assert_resume(resumed(first).unwrap_or_else(|| panic!("{host} resumes at {at}")));
+        // The session says which of the host's events carried it.
+        let shown = resume_status(&repo, "S1");
+        let event = if host == "copilot" {
+            "userPromptSubmitted"
+        } else {
+            "postToolUse"
+        };
+        assert_eq!(
+            (&shown["status"], &shown["deliveredBy"]),
+            (&json!("delivered"), &json!(event)),
+            "{host}: {shown}"
+        );
         let again = hook(&repo, host, "after-tool", "S1", json!({}));
         assert!(resumed(&again).is_none(), "{host} delivered once: {again}");
         if at == "before-prompt" {
@@ -236,6 +287,8 @@ fn a_session_without_a_task_has_nothing_to_resume() {
         json!({"prompt": "continue"}),
     );
     assert!(resumed(&prompt).is_none());
+    // The session says the compaction left nothing to restate, not that a resume was lost.
+    assert_eq!(resume_status(&repo, "S1")["status"], "nothing-to-restate");
 }
 
 #[test]

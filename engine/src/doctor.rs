@@ -1391,6 +1391,89 @@ fn unanswered(telemetry: &Value, host: &str) -> Option<Value> {
     ))
 }
 
+/// What became of each host session's last resume after a compaction, from the hook events
+/// that recorded one (`{host, session, state, lifecycle, at}`): per host the sessions whose
+/// resume was delivered, still waits, or had nothing to restate, and the last delivery.
+pub fn resumes(rows: &[Value]) -> Value {
+    let mut hosts: Vec<Value> = Vec::new();
+    for row in rows {
+        let Some(host) = row["host"].as_str() else {
+            continue;
+        };
+        let index = hosts
+            .iter()
+            .position(|seen| seen["host"] == host)
+            .unwrap_or_else(|| {
+                hosts.push(json!({"host": host, "delivered": 0, "pending": 0, "nothing": 0}));
+                hosts.len() - 1
+            });
+        let entry = &mut hosts[index];
+        let field = match row["state"].as_str() {
+            Some("delivered") => "delivered",
+            Some("nothing") => "nothing",
+            _ => "pending",
+        };
+        entry[field] = json!(entry[field].as_u64().unwrap_or(0) + 1);
+        let at = row["at"].as_str().unwrap_or_default();
+        if field == "delivered" && entry["last"]["at"].as_str().is_none_or(|seen| seen < at) {
+            let lifecycle = row["lifecycle"].as_str().unwrap_or_default();
+            let event = crate::session::restore::event_name(host, lifecycle)
+                .unwrap_or_else(|| lifecycle.to_owned());
+            entry["last"] = json!({"event": event, "at": at});
+        }
+    }
+    json!(hosts)
+}
+
+/// Whether a compaction's resume reaches the model on `host`: unknown where the host reports
+/// no compaction to hooks; otherwise what the recorded sessions show, if any.
+fn resume_check(telemetry: &Value, host: &str) -> Option<Value> {
+    use crate::session::restore;
+    if !restore::observable(host) {
+        return Some(check(
+            "resume",
+            "unknown",
+            format!(
+                "{host} reports no compaction to hooks: Craft cannot restate the task after one"
+            ),
+        ));
+    }
+    let row = telemetry["resumes"]
+        .as_array()?
+        .iter()
+        .find(|row| row["host"] == host)?;
+    let count = |field: &str| row[field].as_u64().unwrap_or(0);
+    let (delivered, pending, nothing) = (count("delivered"), count("pending"), count("nothing"));
+    let sessions = delivered + pending + nothing;
+    let mut parts = vec![format!("{delivered} delivered")];
+    if pending > 0 {
+        let carriers = restore::carriers(host).join(" or ");
+        parts.push(format!(
+            "{pending} not delivered yet (it goes with the next {carriers})"
+        ));
+    }
+    if nothing > 0 {
+        parts.push(format!("{nothing} with nothing to restate"));
+    }
+    let last = row["last"]["event"]
+        .as_str()
+        .map_or(String::new(), |event| {
+            format!(
+                "; last delivered by {event} at {}",
+                row["last"]["at"].as_str().unwrap_or("?")
+            )
+        });
+    Some(check(
+        "resume",
+        if pending > 0 { "unknown" } else { "ok" },
+        format!(
+            "after compaction in {sessions} session{}: {}{last}",
+            if sessions == 1 { "" } else { "s" },
+            parts.join(", ")
+        ),
+    ))
+}
+
 /// The doctor report over observed facts: `{formatVersion, readOnly, project, craftVersion,
 /// hosts, configuration, blocking, next, unknown}`.
 /// The update command for each enabled Claude or Codex package installed at a version older
@@ -1466,6 +1549,13 @@ pub fn report(facts: &Value) -> Value {
         {
             checks.push(found);
             host["status"] = json!("problem");
+        }
+        // Not a problem: whether a compaction's resume reached the model.
+        if let (Some(found), Some(checks)) = (
+            resume_check(telemetry, &name),
+            host["checks"].as_array_mut(),
+        ) {
+            checks.push(found);
         }
     }
     state.next.extend(behind(&hosts, &facts["craftVersion"]));

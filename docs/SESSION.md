@@ -557,14 +557,24 @@ an earlier session; no authorization implied, recheck evidence when source chang
 It stays within 4096 bytes; steps, then the oldest decisions, give way first. A session
 without a bound task keeps the session line and checkpoint recovery as before.
 
-The resume is delivered once per compaction, at the first event after it that can show context:
+The resume is prepared when the host says it is about to compact, and delivered once, at the
+first event after it that can show context:
 
 | Host | After compaction |
 |---|---|
 | Claude Code, Codex | SessionStart `compact` |
-| Gemini CLI | Next prompt |
+| OpenCode | `session.compaction.ended` |
+| Copilot CLI, Gemini CLI | Next prompt |
 | Cursor | Next tool result (prompts cannot carry context) |
-| Copilot | None; a new session adopts the task and gets the resume from `task-adopt` |
+| Antigravity | None: it reports no compaction to hooks; a new session adopts the task and gets the resume from `task-adopt` |
+
+A resume the host's hook output ceiling leaves out stays pending for the next such event.
+`craft session --session <id>` says what became of the last one, in a `Resume after
+compaction:` line (`resume` in `--json`): delivered, with the host event and time; prepared and
+not delivered yet, with the events it waits for and how often the ceiling left it out; nothing
+to restate (no bound task, kept rule or scope standard); or, on a host that reports no
+compaction, that none can be prepared. `craft doctor` gives the same per host over the
+sessions its telemetry recorded ([checking an installation](INSTALL.md#checking-an-installation)).
 
 ## State storage
 
@@ -578,7 +588,7 @@ The resume is delivered once per compaction, at the first event after it that ca
       checkpoint.json
       task.json             # active task binding
       activity-<id>.json    # per-task activity, lookups, attempts and decisions
-      restore.json          # resume pending after compaction
+      restore.json          # last compaction's resume: prepared, delivered by which event
       next-call.json        # context a tool hook found, held for the next model call (Antigravity)
       workers-<id>.json  control-<id>.json  routing-<id>.json(.generation)
       intent.json           # intent the requests established, routed files, planning evidence

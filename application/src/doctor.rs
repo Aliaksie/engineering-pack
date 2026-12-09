@@ -26,6 +26,8 @@ fn hook_events(root: &Path) -> Value {
     // Hook runs that gave no answer, per host and package: input not read, or a failure.
     let mut unanswered: Vec<Value> = Vec::new();
     let mut first: Option<&str> = None;
+    // The last resume state each host session reached after a compaction.
+    let mut resumes: Vec<Value> = Vec::new();
     for record in &records {
         let at = record["timestamp"].as_str().unwrap_or_default();
         if first.is_none_or(|f| at < f) && !at.is_empty() {
@@ -33,6 +35,18 @@ fn hook_events(root: &Path) -> Value {
         }
         if record["name"] != "host.hook" {
             continue;
+        }
+        if let Some(state) = record["attributes"]["restore"].as_str() {
+            let row = json!({"host": record["host"], "session": record["sessionId"], "state": state,
+                "lifecycle": record["attributes"]["lifecycle"], "at": at});
+            match resumes
+                .iter_mut()
+                .find(|seen| seen["host"] == row["host"] && seen["session"] == row["session"])
+            {
+                Some(seen) if seen["at"].as_str().unwrap_or_default() <= at => *seen = row,
+                Some(_) => {}
+                None => resumes.push(row),
+            }
         }
         let status = record["attributes"]["inputStatus"]
             .as_str()
@@ -82,7 +96,8 @@ fn hook_events(root: &Path) -> Value {
             None => per_host.push(row),
         }
     }
-    json!({"local": effective["local"], "window": {"first": first}, "lastSeen": latest, "unanswered": per_host})
+    json!({"local": effective["local"], "window": {"first": first}, "lastSeen": latest, "unanswered": per_host,
+        "resumes": craft_engine::doctor::resumes(&resumes)})
 }
 
 /// The launcher a status-line command runs when it is Craft's own (`'<launcher>' statusline

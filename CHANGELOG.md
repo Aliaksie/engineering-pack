@@ -16,6 +16,12 @@
   results and stale evidence; the session line names the first two.
 - `review-check --session <id>` keeps the reviewed revisions and recommendation for that
   session, and the `review-change` skill passes the session when it has one.
+- `craft session` says whether the resume after the last compaction reached the model: the
+  host event that delivered it and when, the events it still waits for, or that there was
+  nothing to restate. `craft doctor` gives the same per host over the recorded sessions, and
+  says when a host reports no compaction to hooks. A resume the host's hook output ceiling
+  left out now stays pending for the next event instead of being taken as delivered. See
+  [Checkpoint and recovery](docs/SESSION.md#checkpoint-and-recovery).
 
 - The turn-end review flags test changes that weaken what the suite checks, with no
   configuration: a skip or focus marker added, a test or a test file removed, an assertion

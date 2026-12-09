@@ -16,6 +16,7 @@ pub mod handoff;
 pub mod host_context;
 pub mod ledger;
 pub mod next;
+pub mod restore;
 pub mod resume;
 pub mod status;
 pub mod step;

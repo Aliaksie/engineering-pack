@@ -236,6 +236,7 @@ const ENUMS: &[(&str, &[&str])] = &[
     ),
     ("capabilityClass", &["economical", "standard", "strong"]),
     ("identityScope", &["session", "invocation"]),
+    ("restore", &["prepared", "nothing", "delivered", "dropped"]),
     (
         "reason",
         &[

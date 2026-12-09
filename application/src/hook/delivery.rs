@@ -8,6 +8,7 @@ use crate::session::{active_task, read_record};
 use crate::telemetry::{Operation, Recorder, now_ms};
 use craft_engine::delivery::{self, answer};
 use craft_engine::session::delivered::{self, Checked, Delivery};
+use craft_engine::session::restore;
 use craft_engine::{hash, identity, routing, standards};
 use craft_platform::repository::worktree;
 use craft_platform::{state, telemetry::uuid};
@@ -18,7 +19,6 @@ mod next_step;
 
 const HINT_BYTES: usize = 2048;
 const INTENT_BYTES: usize = 16384;
-const RESTORE_BYTES: usize = 256;
 
 /// One delivery hook event, in host-neutral facts.
 pub struct Event<'a> {
@@ -411,7 +411,9 @@ fn account(
     recorder: &mut Recorder,
     hook: &Operation,
 ) {
-    use crate::hook::{ANSWER, CHECKPOINT, RESUME, ROUTING, STANDARDS, TESTS};
+    use crate::hook::{
+        ANSWER, CHECKPOINT, KEPT_RULES, RESUME, ROUTING, SCOPE_STANDARDS, STANDARDS, TESTS,
+    };
     let shaped = crate::hook::shaped(decision, event.host, event.lifecycle);
     let mut take = |field: &str| {
         decision
@@ -426,6 +428,7 @@ fn account(
     };
     let checks = take("checked");
     let changed = take("changed");
+    let restored = take("restore");
     let kept = |name: &str| shaped.kept.contains(&name);
     let context = &decision["context"];
     let answered = match context["kind"].as_str() {
@@ -480,6 +483,26 @@ fn account(
         "contextBytes": delivery.context_bytes, "droppedPieces": delivery.dropped,
         "heldAnswers": u64::from(held.is_some()),
     });
+    // A resume the host's output ceiling left out did not reach the model: it stays pending
+    // for the next event that can show it.
+    let restated = [RESUME, CHECKPOINT, KEPT_RULES, SCOPE_STANDARDS];
+    let restored = match restored.as_str() {
+        Some("delivered") if shaped.dropped.iter().any(|name| restated.contains(name)) => {
+            let left = event
+                .session
+                .filter(|s| !s.is_empty())
+                .map(|session| update_restore(event.root, session, restore::dropped));
+            if matches!(left, Some(Err(_))) {
+                recorder.report("state", "STATE_UNAVAILABLE", Map::new(), hook);
+            }
+            Some("dropped")
+        }
+        Some(state @ ("prepared" | "nothing" | "delivered")) => Some(state),
+        _ => None,
+    };
+    if let Some(restored) = restored {
+        decision["delivered"]["restore"] = json!(restored);
+    }
     let Some(session) = event
         .session
         .filter(|s| !s.is_empty() && delivery::session_records(settings))
@@ -833,23 +856,33 @@ fn decide(
         }
     }
     // A bound task's records come back with its checkpoint; kept rules and the scope's
-    // standards come back whether or not checkpoints are enabled.
-    if let (true, Some(session)) = (records && event.lifecycle == "before-compact", session)
-        && ((plan.mark_restore && task.is_some())
-            || restatable(root, settings, session, recorder, hook))
-        && mark_restore(root, session, true).is_err()
-    {
-        recorder.report("state", "STATE_UNAVAILABLE", Map::new(), hook);
+    // standards come back whether or not checkpoints are enabled. The record says the resume
+    // was prepared, or that the compaction left nothing to restate.
+    let mut restored = None;
+    if let (true, Some(session)) = (records && event.lifecycle == "before-compact", session) {
+        let restate = (plan.mark_restore && task.is_some())
+            || restatable(root, settings, session, recorder, hook);
+        // With checkpoints off, a compaction with nothing to restate writes no new state; an
+        // earlier record is still updated, so it does not speak for this compaction.
+        let record = restate
+            || plan.mark_restore
+            || restore_record(root, session).is_ok_and(|record| !record.is_null());
+        let at = now_ms();
+        if record {
+            match update_restore(root, session, |record| {
+                restore::compacted(record, event.host, at, restate)
+            }) {
+                Ok(()) => restored = Some(if restate { "prepared" } else { "nothing" }),
+                Err(_) => recorder.report("state", "STATE_UNAVAILABLE", Map::new(), hook),
+            }
+        }
     }
     if let Some(session) = session {
         if plan.recover_checkpoint {
             saved = Some(checkpoint::recover(root, session, recorder, hook)?);
             // Delivered here, so the next prompt does not repeat it.
-            if event.context_supported
-                && restore_pending(root, session)
-                && mark_restore(root, session, false).is_err()
-            {
-                recorder.report("state", "STATE_UNAVAILABLE", Map::new(), hook);
+            if event.context_supported && restore_pending(root, session) {
+                restored = Some(restore_delivered(root, session, event, recorder, hook));
             }
         } else if plan.read_checkpoint {
             saved = Some(json!({"saved": checkpoint::read(root, session, recorder, hook)?}));
@@ -954,8 +987,8 @@ fn decide(
             Err(_) => recorder.report("state", "STATE_UNAVAILABLE", Map::new(), hook),
         }
         // Without checkpoints nothing else clears the marker: delivered here, once.
-        if pending && !plan.recover_checkpoint && mark_restore(root, session, false).is_err() {
-            recorder.report("state", "STATE_UNAVAILABLE", Map::new(), hook);
+        if pending && !plan.recover_checkpoint {
+            restored = Some(restore_delivered(root, session, event, recorder, hook));
         }
         if !resuming {
             // A cleared session starts with no scope of its own: the one it replaced lends
@@ -1109,6 +1142,10 @@ fn decide(
     {
         recorder.report("cache", "CACHE_UNAVAILABLE", Map::new(), hook);
         decision["warning"] = json!(format!("Routing hint reuse unavailable: {message}"));
+    }
+    // What became of a compaction's resume at this event, for the record of what was shown.
+    if let Some(restored) = restored {
+        decision["restore"] = json!(restored);
     }
     Ok(decision)
 }
@@ -1662,17 +1699,54 @@ fn hint_file(root: &Path, session: &str, host: &str) -> Result<PathBuf, Failure>
 fn restore_pending(root: &Path, session: &str) -> bool {
     state::file(root, "restore.json", false, Some(session))
         .ok()
-        .and_then(|file| read_record(&file, RESTORE_BYTES).ok())
-        .is_some_and(|record| record["pending"] == true)
+        .and_then(|file| read_record(&file, restore::BYTES).ok())
+        .is_some_and(|record| restore::pending(&record))
 }
 
-fn mark_restore(root: &Path, session: &str, pending: bool) -> Result<(), Failure> {
-    let file = state::file(root, "restore.json", pending, Some(session))?;
-    if !pending && !file.exists() {
-        return Ok(());
+/// The session's restore record; `Null` when there is none.
+pub(crate) fn restore_record(root: &Path, session: &str) -> Result<Value, Failure> {
+    let file = state::file(root, "restore.json", false, Some(session))?;
+    read_record(&file, restore::BYTES)
+}
+
+/// Write the session's restore record after `change`; one that cannot be read is replaced,
+/// as it reads as no pending resume.
+fn update_restore(
+    root: &Path,
+    session: &str,
+    change: impl FnOnce(&Value) -> Value,
+) -> Result<(), Failure> {
+    let record = restore_record(root, session).unwrap_or(Value::Null);
+    let file = state::file(root, "restore.json", true, Some(session))?;
+    Ok(state::write(
+        &file,
+        &change(&record),
+        restore::BYTES,
+        false,
+    )?)
+}
+
+/// Mark the pending resume delivered at this event; `"delivered"`, or `"unavailable"` when
+/// the record could not be written.
+fn restore_delivered(
+    root: &Path,
+    session: &str,
+    event: &Event,
+    recorder: &mut Recorder,
+    hook: &Operation,
+) -> &'static str {
+    let name = restore::event_name(event.host, event.lifecycle)
+        .unwrap_or_else(|| event.lifecycle.to_owned());
+    let at = now_ms();
+    match update_restore(root, session, |record| {
+        restore::delivered(record, event.lifecycle, &name, at)
+    }) {
+        Ok(()) => "delivered",
+        Err(_) => {
+            recorder.report("state", "STATE_UNAVAILABLE", Map::new(), hook);
+            "unavailable"
+        }
     }
-    let record = json!({"formatVersion": 1, "pending": pending});
-    Ok(state::write(&file, &record, RESTORE_BYTES, false)?)
 }
 
 fn intent_file(root: &Path, session: &str, create: bool) -> Result<PathBuf, Failure> {

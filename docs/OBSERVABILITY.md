@@ -19,8 +19,9 @@ host when known, outcome, duration, a stable reason code on failure and allowlis
 attributes such as selected catalog skills, guidance size, lookup and cache counts, advice and
 checkpoints. Hook events also record the package, whether the input was complete,
 invalid, oversized or unreadable, the bytes of context the hook returned, how many pieces it
-left out to stay under the host's output ceiling and whether a lookup answer was held back by
-the session budget.
+left out to stay under the host's output ceiling, whether a lookup answer was held back by
+the session budget and, around a compaction, whether a resume was prepared, had nothing to
+restate, was delivered or was left out at the ceiling (`restore`).
 
 Never recorded: prompts, transcripts, code, file contents, paths, search terms, tool output,
 commands, environment variables, credentials, raw errors, model names, and consumer

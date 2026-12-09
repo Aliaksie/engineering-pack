@@ -743,3 +743,84 @@ fn fail_closed_is_reported_then_written_for_claude_and_printed_for_codex() {
     assert_eq!(gone["status"], "problem", "{gone}");
     assert!(gone["detail"].as_str().unwrap().contains("is gone"));
 }
+
+/// Run Craft's delivery hook for Claude Code at `lifecycle` with `payload`, as the host does.
+fn claude_hook(repo: &Repo, lifecycle: &str, payload: &Value) {
+    use std::io::Write;
+    let mut child = std::process::Command::new(env!("CARGO_BIN_EXE_craft"))
+        .args(["hook", "claude", lifecycle, "--package", "craft-delivery"])
+        .args(["--handler", "deliver", "--scope", "any"])
+        .current_dir(repo.path())
+        .env("CRAFT_EVIDENCE_WARM", "0")
+        .env_remove("CRAFT_PACKAGE_ROOT")
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(payload.to_string().as_bytes())
+        .unwrap();
+    let output = child.wait_with_output().unwrap();
+    assert_eq!(
+        output.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
+
+#[test]
+fn doctor_says_whether_a_compactions_resume_reached_the_model() {
+    let repo = Repo::new("doctor-resume", &[("value.mjs", "export const v = 1;\n")]);
+    let homes = homes(&repo);
+    let resume = |report: &Value, name: &str| {
+        host(report, name)["checks"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .find(|c| c["check"] == "resume")
+            .cloned()
+    };
+    repo.cli(&[
+        "task-start",
+        "--session",
+        "S-1",
+        "--task",
+        "fix",
+        "--goal",
+        "Fix it",
+        "--file",
+        "value.mjs",
+    ])
+    .unwrap();
+    let payload = |event: &str| {
+        json!({"hook_event_name": event, "session_id": "S-1", "cwd": repo.path(),
+            "source": "compact", "trigger": "auto"})
+    };
+    claude_hook(&repo, "before-compact", &payload("PreCompact"));
+    let (_, report) = doctor(&repo, &homes);
+    let waiting = resume(&report, "claude").unwrap_or_else(|| panic!("{report}"));
+    assert_eq!(waiting["status"], "unknown", "{waiting}");
+    assert!(
+        waiting["detail"]
+            .as_str()
+            .unwrap()
+            .contains("1 not delivered yet (it goes with the next SessionStart (compact)"),
+        "{waiting}"
+    );
+
+    claude_hook(&repo, "after-compact", &payload("SessionStart"));
+    let (_, report) = doctor(&repo, &homes);
+    let found = resume(&report, "claude").unwrap_or_else(|| panic!("{report}"));
+    assert_eq!(found["status"], "ok", "{found}");
+    let detail = found["detail"].as_str().unwrap();
+    assert!(
+        detail.starts_with("after compaction in 1 session: 1 delivered; last delivered by SessionStart (compact) at "),
+        "{detail}"
+    );
+    assert_eq!(report["blocking"], false);
+}
