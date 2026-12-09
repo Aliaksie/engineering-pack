@@ -14,7 +14,9 @@
 //! no repository itself, each member repository is read the same way and its files are named
 //! from the workspace root. While a ticket's plan waits for the user's approval, files the
 //! session changed since the plan was chosen are named too: a shell command writes past the
-//! hold on edit tools.
+//! hold on edit tools. When the session reported its task complete while steps the project
+//! requires of the change are unmet, or reported a result the host observed otherwise, the
+//! change record's unmet steps are named, once per state of them.
 use crate::failure::Failure;
 use crate::project::{Checkout, checkouts};
 use crate::session::read_record;
@@ -362,6 +364,22 @@ fn hashes(files: &[Dirty]) -> Value {
             .map(|dirty| (dirty.file.clone(), json!(dirty.digest)))
             .collect::<Map<_, _>>(),
     )
+}
+
+/// The commits every checkout was on when the session began, which each stop's `head` and
+/// `heads` move past: kept from the first stop on, taken before that from the record the
+/// session start (or the first commit command) wrote. None when that record named no commit.
+fn began(record: &Value) -> Option<Value> {
+    if let Some(began) = record.get("began") {
+        return Some(began.clone());
+    }
+    let mut began = Map::new();
+    for key in ["head", "heads"] {
+        if let Some(value) = record.get(key) {
+            began.insert(key.to_owned(), value.clone());
+        }
+    }
+    (!began.is_empty()).then_some(Value::Object(began))
 }
 
 /// Remember what the worktree already holds when a session starts, so the first stop reviews
@@ -986,6 +1004,9 @@ fn review(
         .filter(|dirty| record["files"][dirty.file.as_str()] != json!(dirty.digest))
         .collect();
     let mut next = self::record(&files, &delivered, &own, &checkouts, &heads);
+    if let Some(began) = began(&record) {
+        next["began"] = began;
+    }
     if let Some(held) = record.get("beforeApproval") {
         next["beforeApproval"] = held.clone();
     }
@@ -998,6 +1019,8 @@ fn review(
         .map(|dirty| dirty.file.as_str())
         .collect();
     let mut checked = settled(root, settings, &told, &reviewed);
+    let mut approval_said = false;
+    let mut review_items: Vec<Value> = Vec::new();
     if !changed.is_empty() {
         let mut findings = Vec::new();
         let mut facts: Vec<(String, Vec<&str>)> = Vec::new();
@@ -1222,9 +1245,37 @@ fn review(
             next["delivered"] = json!(debt::delivered(&delivered, &stop.keys));
             summary = Some(stop.summary);
         }
-        if let Some(waiting) = unapproved(root, session, host, &record, &changed) {
+        let waiting = unapproved(root, session, host, &record, &changed);
+        approval_said = waiting.is_some();
+        if let Some(waiting) = waiting {
             summary.get_or_insert_with(|| json!({}))["approval"] = waiting;
         }
+        review_items = review;
+    }
+    // The steps the project requires of the whole change, said once per state of them: after
+    // a turn that changed files, and after a reported completion, which a later observation
+    // can contradict without any file changing.
+    if !changed.is_empty() || crate::change_record::claimed(root, session) {
+        let known = crate::change_record::Known {
+            intent: intent.map(str::to_owned),
+            reviewed: review_items,
+        };
+        let (unmet, told) = crate::change_record::at_stop(
+            root,
+            settings,
+            session,
+            known,
+            &record["changeRecord"],
+            approval_said,
+        );
+        if let Some(unmet) = unmet {
+            summary.get_or_insert_with(|| json!({}))["changeRecord"] = unmet;
+        }
+        if !told.is_null() {
+            next["changeRecord"] = told;
+        }
+    } else if let Some(told) = record.get("changeRecord") {
+        next["changeRecord"] = told.clone();
     }
     if next != record {
         state::write(&file, &next, RECORD_BYTES, false).map_err(Failure::from)?;

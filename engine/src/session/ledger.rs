@@ -27,6 +27,9 @@ pub const COUNTS: &[&str] = &[
     "findingsLeftOpen",
     "emptyTestRuns",
     "testsRefuted",
+    "completionsOverstated",
+    "claimsContradicted",
+    "evidenceStale",
     "lookupsAnswered",
     "resumes",
     "commandsRefused",
@@ -292,7 +295,7 @@ pub fn text(report: &Value) -> String {
     let since = day(report["since"].as_i64().unwrap_or(0));
     if sessions == 0 {
         return format!(
-            "Craft recorded nothing in this project since {since}: no session counted a finding, test run, refused verification, lookup, restored context, refusal or hook failure.\n"
+            "Craft recorded nothing in this project since {since}: no session counted a finding, test run, refused verification, unmet or contradicted report, lookup, restored context, refusal or hook failure.\n"
         );
     }
     let first = day(report["first"].as_i64().unwrap_or(0));
@@ -328,6 +331,18 @@ pub fn text(report: &Value) -> String {
         (
             "testsRefuted",
             "Passing verifications refused after a failing test run",
+        ),
+        (
+            "completionsOverstated",
+            "Completions reported while required steps were unmet",
+        ),
+        (
+            "claimsContradicted",
+            "Reported results contradicted by what Craft observed",
+        ),
+        (
+            "evidenceStale",
+            "Required steps whose evidence was on an earlier revision",
         ),
         ("lookupsAnswered", "Lookups answered from the project index"),
         ("resumes", "Contexts restored after compaction"),

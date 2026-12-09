@@ -189,3 +189,35 @@ fn ledgers_of_another_shape_are_refused() {
     assert!(report["counts"].get("guessed").is_none());
     assert!(report["kinds"].get("other").is_none());
 }
+
+#[test]
+fn a_report_sums_what_change_records_said_and_older_entries_count_zero() {
+    let said = delivered::change_record(&Value::Null, true, 1, 2);
+    let mut ledger = json!({"formatVersion": 1, "sessions": [
+        entry("a", &said, NOW, None).unwrap(),
+        entry("b", &record(), NOW, None).unwrap(),
+    ]});
+    // An entry an earlier version wrote has none of these counts.
+    ledger["sessions"][1]["counts"]
+        .as_object_mut()
+        .unwrap()
+        .retain(|name, _| name == "commandsRefused" || name.starts_with("findings"));
+    validate(&ledger).unwrap();
+    let report = report(&ledger, NOW - 1);
+    assert_eq!(report["counts"]["completionsOverstated"], 1);
+    assert_eq!(report["counts"]["claimsContradicted"], 1);
+    assert_eq!(report["counts"]["evidenceStale"], 2);
+    let text = text_of(&report);
+    assert!(
+        text.contains("Completions reported while required steps were unmet: 1"),
+        "{text}"
+    );
+    assert!(
+        text.contains("Reported results contradicted by what Craft observed: 1"),
+        "{text}"
+    );
+    assert!(
+        text.contains("Required steps whose evidence was on an earlier revision: 2"),
+        "{text}"
+    );
+}

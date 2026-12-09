@@ -1511,6 +1511,19 @@ fn acceptance_view(
             })
             .transpose()
     };
+    // The change record needs no contract: the session's own records are its facts.
+    if options.get("view") == Some("change") {
+        let session = options.get("session").ok_or_else(usage)?;
+        if ["contract", "acceptance-evidence", "probes", "focus"]
+            .iter()
+            .any(|name| options.get(name).is_some())
+        {
+            return Err(usage());
+        }
+        let settings = loaded(options, recorder, parent)?;
+        let known = crate::change_record::Known::default();
+        return crate::change_record::build(&root(options), &settings, session, known);
+    }
     let probes = file("probes")?;
     let focus = file("focus")?;
     let (contract, evidence, current) = match options.get("session") {
@@ -1568,7 +1581,18 @@ fn acceptance_view(
         ),
         _ => return Err(usage()),
     };
-    Ok(view?)
+    let mut view = view?;
+    // A session's reader also sees which steps the project requires of the change were met.
+    if let Some(session) = options.get("session") {
+        let record = loaded(options, recorder, parent).and_then(|settings| {
+            let known = crate::change_record::Known::default();
+            crate::change_record::build(&root(options), &settings, session, known)
+        });
+        if let Ok(record) = record {
+            view["changeRecord"] = record;
+        }
+    }
+    Ok(view)
 }
 
 /// The contract, evidence ledger and current repository identity of the task bound to

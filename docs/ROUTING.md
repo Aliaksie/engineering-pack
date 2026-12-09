@@ -323,6 +323,10 @@ Cursor), holds the stop with one summary the agent addresses before reporting do
   false, also a skipped or disabled test and fewer assertion lines than the change removed.
   Text inside a string literal or a Markdown code span on the same line is not a marker.
   Commented-out code is not detected;
+- the [change record](ACCEPTANCE.md#change-record): its unmet steps, when the session reported
+  its task complete while steps the project requires of the change are unmet or reported a
+  result Craft observed otherwise. It is said once per state of the record, also at a turn
+  that changed no file, as when a test run fails after the report;
 - the declared `review` standards whose scope the changed files fall under, with their
   checklist. A standard with `when` is listed only when a changed file in its scope holds one
   of the named facts, read from the lines the change adds and removes against the stop's

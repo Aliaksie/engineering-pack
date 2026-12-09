@@ -111,8 +111,8 @@ where the finding is anchored. A minimal result:
                "side": "new", "summary": "...", "evidence": "...", "rule": "cache-policy"}],
  "coverage": {"checked": ["cache-policy"], "unchecked": [{"id": "lint", "reason": "Not run"}]}}
 ```
-Run `<package-root>/support/craft review-check --snapshot <file> --review <file>` against the snapshot. It checks structure only, not severity,
-line applicability or whether a defect is real.
+Run `<package-root>/support/craft review-check --snapshot <file> --review <file> [--session <id>]`.
+It checks structure only, not severity, line applicability or whether a defect is real.
 
 A working-directory draft needs scope, supported findings and check limitations without
 pretending to have passed snapshot validation. If source changes during the review, refresh

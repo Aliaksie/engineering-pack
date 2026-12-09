@@ -487,7 +487,9 @@ pub fn step(
         _ => Vec::new(),
     };
     let mut recorded = None;
+    let mut completed_before = false;
     let updated = records::update_state(root, name, task, recorder, parent, |state| {
+        completed_before = state["taskRecord"]["goalComplete"] == true;
         recorded = Some(session::step::step(state, &input, &repository, &id, &at)?);
         Ok(())
     })?;
@@ -639,6 +641,20 @@ pub fn step(
     } else {
         status.get("suggestion").cloned().unwrap_or(Value::Null)
     };
+    // A completion says which steps the project requires of the change are still unmet; it
+    // does not refuse them: the acceptance contract alone decides whether a task may complete.
+    // Reporting a task complete again counts no second overstated completion.
+    if complete {
+        let known = crate::change_record::Known::default();
+        if let Ok(record) = crate::change_record::build(root, settings, name, known)
+            && let Some(unmet) = crate::change_record::unmet(&record, false)
+        {
+            if !completed_before {
+                crate::change_record::count_said(root, name, &record, true);
+            }
+            response["changeRecord"] = unmet;
+        }
+    }
     response["status"] = status;
     response["authorization"] =
         json!("Agent-declared acceptance recorded locally; no recommended action was executed.");

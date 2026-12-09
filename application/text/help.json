@@ -209,7 +209,7 @@
   },
   "report": {
     "usage": "report [--root project] [--since 7d|30d|YYYY-MM-DD] [--json]",
-    "mode": "read-only: what Craft counted in this repository's sessions over a period (findings raised, fixed, left in place after an edit and left open, per kind and per rule; empty test runs, lookups answered, contexts restored, commands refused, hook failures). Observed counts only, nothing estimated"
+    "mode": "read-only: what Craft counted in this repository's sessions over a period (findings raised, fixed, left in place after an edit and left open, per kind and per rule; empty test runs, completions reported while required steps were unmet, reported results contradicted by what Craft observed, required steps whose evidence was on an earlier revision, lookups answered, contexts restored, commands refused, hook failures). Observed counts only, nothing estimated"
   },
   "session-attempt": {
     "usage": "session-attempt --root project --session id --task task-id --data attempt.json",
@@ -243,8 +243,8 @@
     "mode": "read-only recovery comparison"
   },
   "acceptance-view": {
-    "usage": "acceptance-view --view qa|product|architecture (--session id [--task id] | --contract contract.json --acceptance-evidence ledger.json) [--current-kind repository|environment [--current-identity id]] [--probes probes.json (qa)] [--focus focus.json (product, architecture)] [--blockers]",
-    "mode": "read-only reader view of a contract, its evidence and probes: the session's bound task (or --task) with its contract and ledger, judged against its checkout unless --current-kind names another build, or supplied files with --current-kind; executes nothing and writes no task state"
+    "usage": "acceptance-view --view qa|product|architecture (--session id [--task id] | --contract contract.json --acceptance-evidence ledger.json) [--current-kind repository|environment [--current-identity id]] [--probes probes.json (qa)] [--focus focus.json (product, architecture)] [--blockers] | acceptance-view --view change --session id",
+    "mode": "read-only reader view of a contract, its evidence and probes: the session's bound task (or --task) with its contract and ledger, judged against its checkout unless --current-kind names another build, or supplied files with --current-kind. With --session a view also carries the session's change record: each step the project requires of the change (plan approval, declared checks, required criteria, review checklists) as satisfied, missing, stale, failed, contradicted, unknown or deferred, observed by the host or reported by the agent; --view change shows that record alone and needs no contract. Executes nothing and writes no task state"
   },
   "ticket": {
     "usage": "ticket --ticket url-or-key --criteria clear|unclear|missing [--questions n] [--label name ...] [--path file ...] [--affects schema|config|state|hooks|api ...] [--host name] [--session id] [--issue-data response.json] [--root project] | ticket --ticket url-or-key --issue-data response.json --session id | ticket --ticket url-or-key --accept plan|direct --session id [--host name] | ticket --ticket url-or-key --approve --session id",

@@ -60,7 +60,7 @@ impl Command {
                 "max-findings",
                 "min-severity",
             ],
-            Self::Check => &["snapshot", "review"],
+            Self::Check => &["snapshot", "review", "root", "session"],
             Self::Publication => &["snapshot", "review", "current-base", "current-head"],
             Self::Followup => &[
                 "observation",
@@ -77,7 +77,9 @@ impl Command {
             Self::Prepare => {
                 "review-prepare --base ref --head ref --output file [--root repo] [--provider local|github|gitlab --repository name --change-id n] [--session id] [--issue url-or-key] [--max-findings n] [--min-severity high|medium|low]"
             }
-            Self::Check => "review-check --snapshot snapshot.json --review review.json",
+            Self::Check => {
+                "review-check --snapshot snapshot.json --review review.json [--root repo] [--session id]"
+            }
             Self::Publication => {
                 "review-publication --snapshot snapshot.json --review review.json --current-base sha --current-head sha [--authorized]"
             }
@@ -402,14 +404,28 @@ fn evaluate(
     let result = if matches!(command, Command::Check) {
         let snapshot = artifact(snapshot_file, SNAPSHOT_BYTES, "snapshot")?;
         let review = artifact(review_file, REVIEW_BYTES, "review")?;
-        observe(
+        let mut verdict = observe(
             recorder,
             "review.completed",
             parent,
             "REVIEW_INVALID",
             summary,
             |_, _| Ok(artifact::validate_review(&snapshot, &review)?),
-        )?
+        )?;
+        // A session's valid review joins the change record of that session. The verdict stands
+        // whether or not it could be kept, and says which.
+        if let Some(session) = options.get("session").filter(|s| !s.is_empty()) {
+            let root = absolute(options.get("root").unwrap_or("."));
+            let at = timestamp::format(crate::telemetry::now_ms());
+            match crate::change_record::record_review(&root, session, &snapshot, &verdict, &at) {
+                Ok(()) => verdict["session"] = json!("recorded"),
+                Err(failure) => {
+                    verdict["session"] = json!("not-recorded");
+                    verdict["sessionReason"] = json!(failure.message);
+                }
+            }
+        }
+        verdict
     } else {
         let target = Target {
             current_base: required(options, command, "current-base")?,

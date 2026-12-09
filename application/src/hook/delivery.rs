@@ -220,6 +220,17 @@ pub fn run(event: &Event, recorder: &mut Recorder, hook: &Operation) -> Result<V
         if recorded.is_err() {
             recorder.report("state", "STATE_UNAVAILABLE", Map::new(), hook);
         }
+        // Evidence a commit of the whole tree carries to the commit's content stays current.
+        let carried = match event.lifecycle {
+            "before-tool" => crate::change_record::commit_started(event.root, session),
+            "after-tool" | "after-tool-failure" => {
+                crate::change_record::commit_made(event.root, session)
+            }
+            _ => Ok(()),
+        };
+        if carried.is_err() {
+            recorder.report("state", "STATE_UNAVAILABLE", Map::new(), hook);
+        }
     }
     let mut decision = decide(event, &settings, recorder, hook)?;
     // Fields of the project file this build does not know, said once a session starts.
