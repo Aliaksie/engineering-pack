@@ -366,6 +366,22 @@ fn hashes(files: &[Dirty]) -> Value {
     )
 }
 
+/// The commits every checkout was on when the session began, which each stop's `head` and
+/// `heads` move past: kept from the first stop on, taken before that from the record the
+/// session start (or the first commit command) wrote. None when that record named no commit.
+fn began(record: &Value) -> Option<Value> {
+    if let Some(began) = record.get("began") {
+        return Some(began.clone());
+    }
+    let mut began = Map::new();
+    for key in ["head", "heads"] {
+        if let Some(value) = record.get(key) {
+            began.insert(key.to_owned(), value.clone());
+        }
+    }
+    (!began.is_empty()).then_some(Value::Object(began))
+}
+
 /// Remember what the worktree already holds when a session starts, so the first stop reviews
 /// only what this session changes. A resumed session keeps its record.
 pub fn baseline(root: &Path, session: &str, settings: &Value) -> Result<(), Failure> {
@@ -988,6 +1004,9 @@ fn review(
         .filter(|dirty| record["files"][dirty.file.as_str()] != json!(dirty.digest))
         .collect();
     let mut next = self::record(&files, &delivered, &own, &checkouts, &heads);
+    if let Some(began) = began(&record) {
+        next["began"] = began;
+    }
     if let Some(held) = record.get("beforeApproval") {
         next["beforeApproval"] = held.clone();
     }
@@ -1250,7 +1269,6 @@ fn review(
             approval_said,
         );
         if let Some(unmet) = unmet {
-            crate::change_record::count_said(root, session, &unmet, false);
             summary.get_or_insert_with(|| json!({}))["changeRecord"] = unmet;
         }
         if !told.is_null() {

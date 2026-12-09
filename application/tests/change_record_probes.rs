@@ -10,6 +10,7 @@ use support::Repo;
 
 const SESSION: &str = "S-probe";
 const CONTRACT: &str = include_str!("../../tests/fixtures/acceptance/contract.json");
+const CARGO_PASS: &str = "running 3 tests\n\ntest result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n";
 const CARGO_FAIL: &str = "test result: FAILED. 2 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n";
 
 /// One declared check over `src`, run at commit; Git stands in for the project's tool.
@@ -276,4 +277,69 @@ fn probe_a_completion_reported_over_tests_the_host_never_saw_then_saw_fail() {
     let counts = repo.cli(&["report", "--json"]).unwrap()["counts"].clone();
     assert_eq!(counts["completionsOverstated"], 1, "{counts}");
     assert_eq!(counts["claimsContradicted"], 2, "both criteria: {counts}");
+}
+
+#[test]
+fn probe_committing_the_verified_tree_after_completion_keeps_the_record_quiet() {
+    let repo = repo("probe-verified-commit", None);
+    let contract = repo.input("contract.json", &serde_json::from_str(CONTRACT).unwrap());
+    start(&repo, &["--file", "src", "--contract", &contract]);
+    edit(&repo, "src/value.rs", "pub fn value() -> u8 { 2 }\n");
+    // The host sees the tests pass, and the agent completes on that run.
+    claude(
+        &repo,
+        "after-tool",
+        json!({"tool_name": "Bash", "tool_input": {"command": "cargo test"},
+            "tool_response": {"stdout": CARGO_PASS, "stderr": ""}}),
+    );
+    let digest = craft_engine::session::acceptance::contract_digest(
+        &serde_json::from_str(CONTRACT).unwrap(),
+    )
+    .unwrap();
+    let ledger = repo.input(
+        "ledger.json",
+        &json!({"formatVersion": 2, "records": [{"id": "run", "criterionIds": ["value", "error"],
+            "scope": ["src"], "contract": digest, "checkId": "value-check", "kind": "check",
+            "tests": "observed"}]}),
+    );
+    let expected = repo
+        .cli(&[
+            "session",
+            "--session",
+            SESSION,
+            "--bundle",
+            &support::bundle(),
+        ])
+        .unwrap();
+    let receipt = complete(
+        &repo,
+        &[
+            "--acceptance-evidence",
+            &ledger,
+            "--expected-task-contract",
+            expected["taskContract"].as_str().unwrap(),
+            "--expected-evidence-digest",
+            expected["evidenceDigest"].as_str().unwrap(),
+        ],
+    );
+    assert!(!receipt.contains("change record"), "{receipt}");
+    assert_eq!(viewed(&repo, "criterion:value")["state"], "satisfied");
+
+    // The session commits the whole verified tree: its evidence still speaks for it.
+    let commit =
+        json!({"tool_name": "Bash", "tool_input": {"command": "git commit -am 'feat: value'"}});
+    claude(&repo, "before-tool", commit.clone());
+    repo.git(&["commit", "-qam", "feat: value"]);
+    claude(
+        &repo,
+        "after-tool",
+        json!({"tool_name": "Bash", "tool_input": {"command": "git commit -am 'feat: value'"},
+            "tool_response": {"stdout": "[main 1a2b3c] feat: value", "stderr": ""}}),
+    );
+    let said = turn_end(&repo);
+    assert!(!said.contains("change record"), "{said}");
+    assert_eq!(
+        viewed(&repo, "criterion:value"),
+        json!({"state": "satisfied", "basis": "observed", "overstated": false})
+    );
 }

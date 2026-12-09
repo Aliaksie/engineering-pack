@@ -130,6 +130,31 @@ pub fn fill_evidence(
 
 /// The test status of the current tree in `session`: `{status, …}` by the run that decides
 /// it, or `None` when the session observed no test run at all.
+/// [`status`], or when no run was observed on the tree now, that of the newest tree in
+/// `sources` (the tree now first, then each one a whole-tree commit carried to it) a run was
+/// observed on.
+pub fn status_carried(
+    root: &Path,
+    session: &str,
+    repositories: Option<&Value>,
+    sources: &[Value],
+) -> Result<Option<Value>, Failure> {
+    let status = status(root, session, repositories)?;
+    if !status
+        .as_ref()
+        .is_some_and(|status| status["status"] == "not-run")
+    {
+        return Ok(status);
+    }
+    let history = read_record(&file(root, session, false)?, RUNS_BYTES)?;
+    for source in sources.iter().skip(1) {
+        if test_runs::current(&history, source).is_some() {
+            return Ok(Some(test_runs::status(&history, source)));
+        }
+    }
+    Ok(status)
+}
+
 pub fn status(
     root: &Path,
     session: &str,

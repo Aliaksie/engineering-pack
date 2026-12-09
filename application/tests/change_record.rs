@@ -143,7 +143,17 @@ fn a_completion_report_names_the_steps_still_unmet_and_says_it_overstates_them()
     let bundle = package.to_string_lossy().into_owned();
     step.extend(["--bundle", bundle.as_str()]);
     let done = craft(&repo, &step);
+    // Reporting it complete again says the same and counts no second overstated completion.
+    let again = craft(&repo, &step);
     let _ = std::fs::remove_dir_all(package.parent().unwrap());
+    assert_eq!(again.exit_code, 0, "{}", again.stderr);
+    assert!(
+        again
+            .stdout
+            .contains("reported complete while these steps are unmet"),
+        "{}",
+        again.stdout
+    );
     assert_eq!(
         done.exit_code, 0,
         "a completion is not refused: {}",
@@ -208,4 +218,26 @@ fn work_under_way_does_not_hold_the_turn_for_a_check_not_yet_run() {
     edit(&repo, "src/a.txt", "changed\n");
     let decision = turn_end(&repo);
     assert!(unmet(&decision).is_empty(), "{decision}");
+}
+
+#[test]
+fn a_change_committed_in_an_earlier_turn_stays_in_the_record() {
+    let repo = repo();
+    lifecycle(&repo, "session-start", json!({}));
+    edit(&repo, "src/a.txt", "changed\n");
+    // The session commits its change through its own shell tool, then the turn ends.
+    let commit = json!({"tool": "shell", "command": "git commit -am 'feat: change a'"});
+    lifecycle(&repo, "before-tool", commit.clone());
+    repo.git(&["commit", "-qam", "feat: change a"]);
+    lifecycle(&repo, "after-tool", commit);
+    turn_end(&repo);
+    // Later turns change nothing: the committed change still requires its check.
+    turn_end(&repo);
+    let view = craft(
+        &repo,
+        &["acceptance-view", "--view", "change", "--session", SESSION],
+    );
+    assert_eq!(view.exit_code, 0, "{}", view.stderr);
+    let record: Value = serde_json::from_str(&view.stdout).unwrap();
+    assert_eq!(record["unmet"], json!(["check:lint"]), "{record}");
 }

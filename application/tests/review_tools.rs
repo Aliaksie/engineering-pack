@@ -702,4 +702,23 @@ fn check_with_a_session_records_the_reviewed_revisions() {
         5,
         "revisions, recommendation, count and time only: {result}"
     );
+
+    // A record Craft cannot keep leaves the verdict as it is and says the review was not kept.
+    let kept = sessions[0].join("reviews.json");
+    fs::remove_file(&kept).unwrap();
+    fs::create_dir(&kept).unwrap();
+    let unkept = check(Some("review-session"));
+    assert_eq!(unkept.exit_code, 0, "{}", unkept.stderr);
+    let verdict: Value = serde_json::from_str(&unkept.stdout).unwrap();
+    assert_eq!(verdict["session"], "not-recorded", "{verdict}");
+    assert!(verdict["sessionReason"].is_string(), "{verdict}");
+    let mut verdict = verdict;
+    let fields = verdict.as_object_mut().unwrap();
+    fields.remove("session");
+    fields.remove("sessionReason");
+    assert_eq!(
+        verdict,
+        serde_json::from_str::<Value>(&plain.stdout).unwrap(),
+        "the verdict itself"
+    );
 }

@@ -487,7 +487,9 @@ pub fn step(
         _ => Vec::new(),
     };
     let mut recorded = None;
+    let mut completed_before = false;
     let updated = records::update_state(root, name, task, recorder, parent, |state| {
+        completed_before = state["taskRecord"]["goalComplete"] == true;
         recorded = Some(session::step::step(state, &input, &repository, &id, &at)?);
         Ok(())
     })?;
@@ -641,13 +643,15 @@ pub fn step(
     };
     // A completion says which steps the project requires of the change are still unmet; it
     // does not refuse them: the acceptance contract alone decides whether a task may complete.
+    // Reporting a task complete again counts no second overstated completion.
     if complete {
         let known = crate::change_record::Known::default();
-        if let Some(unmet) = crate::change_record::build(root, settings, name, known)
-            .ok()
-            .and_then(|record| crate::change_record::unmet(&record, false))
+        if let Ok(record) = crate::change_record::build(root, settings, name, known)
+            && let Some(unmet) = crate::change_record::unmet(&record, false)
         {
-            crate::change_record::count_said(root, name, &unmet, true);
+            if !completed_before {
+                crate::change_record::count_said(root, name, &record, true);
+            }
             response["changeRecord"] = unmet;
         }
     }

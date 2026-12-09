@@ -455,8 +455,8 @@ The kinds are standards (anchor checks), declared rules (`standards[].match`), m
 boundaries, commit messages, design-debt markers and weakened tests; a rule is named
 `<standard>/<rule>`, and a weakened test by its rule alone (`skipped-test`).
 The three counts after the test runs come from the [change record](ACCEPTANCE.md#change-record):
-a completion `task-step` reported while steps were unmet, and the contradicted and stale steps
-a turn's end named. `--json` gives the same sums with every count present.
+a task `task-step` first reported complete while steps were unmet, and the contradicted and
+stale steps among those a turn's end said, listed or not. `--json` gives the same sums with every count present.
 
 Every number is something a hook observed in a session; nothing is estimated, sampled or
 inferred, and no model decides any of it. Limits:

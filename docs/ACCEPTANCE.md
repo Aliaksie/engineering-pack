@@ -166,15 +166,17 @@ a `craft check` run, a review result and the user's answer to the approval quest
 `reported` beside `observed`. Craft checks that evidence exists and is current, never that a
 criterion is met.
 
-A check run counts for the content it read: staging since leaves it current, and so does a
-commit the session made that left nothing uncommitted. Test runs and acceptance evidence bind
-to the tree with its index, as [coverage](#coverage) does, so staging or committing makes them
-stale.
+A check run counts for the content it read, so staging since leaves it current. Test runs and
+acceptance evidence bind to the tree with its index, as [coverage](#coverage) does, so staging
+makes them stale. A commit the session made that left nothing uncommitted keeps all three
+current in the record: what was verified is what was committed. `task-step` and
+[coverage](#coverage) themselves still judge against the tree as it is.
 
 The record is quiet while every step is `satisfied` or `deferred`. Otherwise:
 
 - `task-step --complete` lists the unmet steps and whether the completion overstated them. It
-  does not refuse the completion: only the contract decides that.
+  does not refuse the completion: only the contract decides that. Reporting the task complete
+  again lists them again and counts no second overstated completion.
 - A turn's end names them where the host can hold the stop, once per state of the record, when
   the task was reported complete while steps are unmet or a step is `contradicted`; see
   [Stop review](ROUTING.md#stop-review). Work still under way is left to the next-step notice
@@ -182,7 +184,9 @@ The record is quiet while every step is `satisfied` or `deferred`. Otherwise:
 - `craft report` counts them; see [Across sessions](SESSION.md#across-sessions).
 
 With `--session`, the `qa`, `product` and `architecture` views carry the same record as
-`changeRecord`. Limits: a review counts only when its result was checked with `--session`; a
+`changeRecord`. Limits: a review counts only when its result was checked with `--session`
+(the result says `"session": "not-recorded"` with the reason when Craft could not keep it), and
+the newest such review answers every `review` step, whichever repository or range it covered; a
 `review` standard with `when` is required only at a stop that read its condition; the record is
 the session's, so work another session did in the same checkout is not in it.
 

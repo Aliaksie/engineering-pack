@@ -5,8 +5,8 @@
 - A change record joins what a session's change required and what happened: plan approval,
   each declared check that covers the change, each required acceptance criterion and each
   review checklist, with whether Craft observed the evidence or the agent reported it and on
-  which revision. A check run stays current in it after its files are staged, or committed by
-  the session with nothing left uncommitted. `craft acceptance-view --view change --session
+  which revision. A check run stays current in it after its files are staged, and check runs,
+  test runs and acceptance evidence stay current after the session commits the whole tree. `craft acceptance-view --view change --session
   <id>` shows it, and the other views carry it with `--session`. See
   [Change record](docs/ACCEPTANCE.md#change-record).
 - `task-step --complete` lists the steps still unmet, and a turn's end names them once when

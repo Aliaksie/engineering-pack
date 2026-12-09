@@ -47,6 +47,7 @@ pub(crate) fn commit_started(root: &Path, session: &str) -> Result<(), Failure> 
     }
     let repositories = repositories(root, session);
     let (content, _) = crate::test_runs::content(root, repositories.as_ref())?;
+    let source = crate::test_runs::source(root, repositories.as_ref())?;
     let file = carried_file(root, session, true)?;
     let Some(_lock) = state::lock(&file)? else {
         return Ok(());
@@ -56,6 +57,7 @@ pub(crate) fn commit_started(root: &Path, session: &str) -> Result<(), Failure> 
         record = json!({"formatVersion": 1, "links": []});
     }
     record["pending"] = content;
+    record["pendingSource"] = source;
     Ok(state::write(&file, &record, CARRIED_BYTES, false)?)
 }
 
@@ -81,8 +83,18 @@ pub(crate) fn commit_made(root: &Path, session: &str) -> Result<(), Failure> {
     let clean = found
         .iter()
         .all(|(_, changes)| changes.complete && changes.uncommitted.is_empty());
-    let after = if clean { after } else { Value::Null };
+    let (after, source_after) = if clean {
+        (
+            after,
+            crate::test_runs::source(root, repositories.as_ref())?,
+        )
+    } else {
+        (Value::Null, Value::Null)
+    };
+    // The content links carry check runs; the tree with its index carries test runs and
+    // acceptance evidence, which bind to it.
     let next = change_record::carried(&record, pending, &after);
+    let next = change_record::carried(&next, &record["pendingSource"], &source_after);
     Ok(state::write(&file, &next, CARRIED_BYTES, false)?)
 }
 
@@ -116,9 +128,11 @@ pub(crate) fn record_review(
     Ok(state::write(&file, &record, REVIEWS_BYTES, false)?)
 }
 
-/// The commit a checkout was on when the session began, as the stop review keeps it: `head`
-/// for the root, `heads[<repository>]` for a selected repository.
+/// The commit a checkout was on when the session began, as the stop review keeps it: under
+/// `began` once a stop ran, since each stop moves `head` on; `head` for the root,
+/// `heads[<repository>]` for a selected repository.
 fn session_start(record: &Value, path: &str) -> Option<String> {
+    let record = record.get("began").unwrap_or(record);
     let head = if path.is_empty() {
         &record["head"]
     } else {
@@ -173,6 +187,27 @@ pub(crate) struct Known {
     pub reviewed: Vec<Value>,
 }
 
+/// `state` with its acceptance evidence bound to a tree a whole-tree commit of the session
+/// carried to the current one (`sources[0]`) bound to the current one, so committing the
+/// verified tree leaves that evidence current in the record. Coverage itself is unchanged.
+fn carried_evidence(mut state: Value, sources: &[Value]) -> Value {
+    let Some((current, earlier)) = sources.split_first() else {
+        return state;
+    };
+    let records = state["taskRecord"]["acceptanceEvidence"]["records"].as_array_mut();
+    for record in records.into_iter().flatten() {
+        let binding = &mut record["binding"];
+        if binding["kind"] == "repository" && earlier.contains(&binding["identity"]) {
+            binding["identity"] = current.clone();
+        }
+    }
+    state
+}
+
+fn items(value: &Value) -> Vec<Value> {
+    value.as_array().cloned().unwrap_or_default()
+}
+
 /// The change record of `session` now. A record Craft cannot read is named in `unread`, never
 /// an error; only a tree Git cannot describe at all fails.
 pub(crate) fn build(
@@ -197,11 +232,14 @@ pub(crate) fn build(
                 Value::Null
             }
         };
-    let mut identities = change_record::identities(&content, &carried);
-    if let Some(found) = identities.as_array_mut()
-        && !source.is_null()
-    {
-        found.insert(0, source.clone());
+    // The tree with its index as it is now, then each one a whole-tree commit of the session
+    // carried here; check runs also by the content they read.
+    let sources = items(&change_record::identities(&source, &carried));
+    let mut identities = sources.clone();
+    for content in items(&change_record::identities(&content, &carried)) {
+        if !identities.contains(&content) {
+            identities.push(content);
+        }
     }
     let mut facts = json!({
         "current": {"identities": identities},
@@ -234,7 +272,7 @@ pub(crate) fn build(
             json!({"unread": true})
         });
     }
-    match crate::test_runs::status(root, session, repositories.as_ref()) {
+    match crate::test_runs::status_carried(root, session, repositories.as_ref(), &sources) {
         Ok(Some(status)) => facts["tests"] = status,
         Ok(None) => facts["tests"] = json!({"status": "not-run"}),
         Err(_) => {
@@ -248,7 +286,10 @@ pub(crate) fn build(
             .and_then(|file| read_record(&file, crate::session::STATE_BYTES));
         match state {
             Ok(state) if !state.is_null() => {
-                match session::task_acceptance(&state, &repository) {
+                match session::task_acceptance(
+                    &carried_evidence(state.clone(), &sources),
+                    &repository,
+                ) {
                     Ok(coverage) => facts["acceptance"] = coverage,
                     Err(_) => unread.push("acceptance"),
                 }
@@ -336,18 +377,24 @@ pub(crate) fn claimed(root: &Path, session: &str) -> bool {
         })
 }
 
-/// Count what a stop or a completion said of a change record in the session's delivery
-/// record, for the session summary and the value ledger; a busy or unreadable record leaves it
-/// uncounted rather than changing what was said.
-pub(crate) fn count_said(root: &Path, session: &str, said: &Value, completion: bool) {
-    let steps = said["steps"].as_array().map_or(&[][..], Vec::as_slice);
-    let of = |state: &str| steps.iter().filter(|step| step["state"] == state).count() as u64;
+/// Count a change `record` a stop or a completion said in the session's delivery record, for
+/// the session summary and the value ledger: every unmet step, listed or not. A busy or
+/// unreadable record leaves it uncounted rather than changing what was said.
+pub(crate) fn count_said(root: &Path, session: &str, record: &Value, completion: bool) {
+    let unmet = record["unmet"].as_array().map_or(&[][..], Vec::as_slice);
+    let steps = record["steps"].as_array().map_or(&[][..], Vec::as_slice);
+    let of = |state: &str| {
+        steps
+            .iter()
+            .filter(|step| step["state"] == state && unmet.contains(&step["id"]))
+            .count() as u64
+    };
     let (contradicted, stale) = if completion {
         (0, 0)
     } else {
         (of("contradicted"), of("stale"))
     };
-    let overstated = completion && said["overstated"] == true;
+    let overstated = completion && record["overstated"] == true;
     let _ = crate::hook::delivered::update(root, session, |record| {
         Some(craft_engine::session::delivered::change_record(
             record,
@@ -391,7 +438,11 @@ pub(crate) fn at_stop(
     if &record["digest"] == told {
         return (None, told.clone());
     }
-    (unmet(&record, approval_said), record["digest"].clone())
+    let said = unmet(&record, approval_said);
+    if said.is_some() {
+        count_said(root, session, &record, false);
+    }
+    (said, record["digest"].clone())
 }
 
 #[cfg(test)]

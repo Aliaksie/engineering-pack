@@ -412,12 +412,18 @@ fn evaluate(
             summary,
             |_, _| Ok(artifact::validate_review(&snapshot, &review)?),
         )?;
-        // A session's valid review joins the change record of that session.
+        // A session's valid review joins the change record of that session. The verdict stands
+        // whether or not it could be kept, and says which.
         if let Some(session) = options.get("session").filter(|s| !s.is_empty()) {
             let root = absolute(options.get("root").unwrap_or("."));
             let at = timestamp::format(crate::telemetry::now_ms());
-            crate::change_record::record_review(&root, session, &snapshot, &verdict, &at)?;
-            verdict["session"] = json!("recorded");
+            match crate::change_record::record_review(&root, session, &snapshot, &verdict, &at) {
+                Ok(()) => verdict["session"] = json!("recorded"),
+                Err(failure) => {
+                    verdict["session"] = json!("not-recorded");
+                    verdict["sessionReason"] = json!(failure.message);
+                }
+            }
         }
         verdict
     } else {
