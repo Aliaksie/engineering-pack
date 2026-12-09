@@ -442,6 +442,9 @@ By rule:
 
 Test runs that ran no test: 2
 Passing verifications refused after a failing test run: 1
+Completions reported while required steps were unmet: 1
+Reported results contradicted by what Craft observed: 0
+Required steps whose evidence was on an earlier revision: 2
 Lookups answered from the project index: 31
 Contexts restored after compaction: 1
 Commands refused by the safety policy: 0
@@ -451,7 +454,9 @@ Hook failures: 0
 The kinds are standards (anchor checks), declared rules (`standards[].match`), module
 boundaries, commit messages, design-debt markers and weakened tests; a rule is named
 `<standard>/<rule>`, and a weakened test by its rule alone (`skipped-test`).
-`--json` gives the same sums with every count present.
+The three counts after the test runs come from the [change record](ACCEPTANCE.md#change-record):
+a completion `task-step` reported while steps were unmet, and the contradicted and stale steps
+a turn's end named. `--json` gives the same sums with every count present.
 
 Every number is something a hook observed in a session; nothing is estimated, sampled or
 inferred, and no model decides any of it. Limits:
@@ -469,7 +474,7 @@ inferred, and no model decides any of it. Limits:
   with the same message is raised again.
 - A count or a kind of finding written by a later Craft version is kept in the session record
   and the ledger and left out of the report. Versions up to 0.0.11 cannot read a session
-  record or ledger that holds weakened tests or refused verifications: there the session
+  record or ledger that holds weakened tests, refused verifications or change record counts: there the session
   goes uncounted and `craft report` fails until a newer version is installed.
 
 ## What is measured
@@ -578,6 +583,9 @@ The resume is delivered once per compaction, at the first event after it that ca
       workers-<id>.json  control-<id>.json  routing-<id>.json(.generation)
       intent.json           # intent the requests established, routed files, planning evidence
       delivered.json        # what hooks delivered: bytes, answers, findings, the summary line
+      test-runs.json  check-runs.json   # observed test runs and craft check runs, with their tree
+      reviews.json          # reviews checked with review-check --session: revisions, verdict
+      carried-sources.json  # contents a whole-tree commit of the session carried forward
     telemetry/              # events.jsonl(.1), key.json, captures.json, settings.json
     intelligence/           # project.sqlite(.lock), project.sqlite.backup
     workspaces/             # guard.json, <workspace-id>/{owner.json,scratch/,evidence/}

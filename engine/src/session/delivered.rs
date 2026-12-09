@@ -6,9 +6,11 @@
 //! `{formatVersion: 1, context: {hooks, bytes, dropped}, answers: {delivered, bytes, repeated,
 //! overBudget, window: {bytes, keys}}, findings: {raised, fixed, open: {<scope>: [key]},
 //! kept: {<scope>: [key]}, kinds: {<kind>: {raised, fixed}}, rules: {<rule>: {id, raised,
-//! fixed}}}, tests: {empty, refuted}, hooks: {failed}, resumes, refused, shown?, next?}`; `Null`
-//! is no record. `tests.refuted` counts declared passing verifications refused because the
-//! test run deciding the tree failed. A field or a finding kind this version does not know is
+//! fixed}}}, tests: {empty, refuted}, hooks: {failed}, evidence: {overstated, contradicted,
+//! stale}, resumes, refused, shown?, next?}`; `Null` is no record. `tests.refuted` counts
+//! declared passing verifications refused because the test run deciding the tree failed.
+//! `evidence` counts what the change record said: completions reported while steps the
+//! project requires were unmet, and the contradicted and stale steps a turn's end named. A field or a finding kind this version does not know is
 //! kept and not counted, so a record a later version wrote still reads. `kept` holds the open findings an edit of their file left in place after the model
 //! was told them: the session's dismissed findings. A finding key is `<kind>:<rule><finding>`,
 //! eight hex digits each, so a fixed or kept finding still names its rule.
@@ -137,6 +139,7 @@ pub fn validate(record: &Value) -> Result<(), String> {
     let findings = section(record, "findings")?;
     let tests = section(record, "tests")?;
     let hooks = section(record, "hooks")?;
+    let evidence = section(record, "evidence")?;
     let counts = [
         context.get("hooks"),
         context.get("bytes"),
@@ -151,6 +154,9 @@ pub fn validate(record: &Value) -> Result<(), String> {
         tests.get("empty"),
         tests.get("refuted"),
         hooks.get("failed"),
+        evidence.get("overstated"),
+        evidence.get("contradicted"),
+        evidence.get("stale"),
         record.get("resumes"),
         record.get("refused"),
     ];
@@ -523,6 +529,26 @@ pub fn refutation(record: &Value) -> Value {
     next
 }
 
+/// The record after the change record was said: `overstated` when a completion was reported
+/// while required steps were unmet, and the contradicted and stale steps named.
+pub fn change_record(record: &Value, overstated: bool, contradicted: u64, stale: u64) -> Value {
+    let mut next = if record.is_object() {
+        record.clone()
+    } else {
+        json!({"formatVersion": 1})
+    };
+    if overstated {
+        add(&mut next["evidence"]["overstated"], 1);
+    }
+    if contradicted > 0 {
+        add(&mut next["evidence"]["contradicted"], contradicted);
+    }
+    if stale > 0 {
+        add(&mut next["evidence"]["stale"], stale);
+    }
+    next
+}
+
 /// The record after a delivery hook failed to decide: counted, so a hook that gave no answer
 /// is not mistaken for one with nothing to say. (A hook whose input it could not read does not
 /// know its session; `craft doctor` counts those.)
@@ -603,8 +629,8 @@ fn scoped_keys(record: &Value, field: &str) -> Vec<String> {
 }
 
 /// The counts the session summary shows: `{findingsRaised, findingsFixed, findingsDismissed,
-/// findingsLeftOpen, emptyTestRuns, testsRefuted, lookupsAnswered, resumes, commandsRefused,
-/// hookFailures}`.
+/// findingsLeftOpen, emptyTestRuns, testsRefuted, completionsOverstated, claimsContradicted,
+/// evidenceStale, lookupsAnswered, resumes, commandsRefused, hookFailures}`.
 /// A finding still open is dismissed when an edit of its file left it in place after the
 /// model was told it, and left open otherwise.
 pub fn counts(record: &Value) -> Value {
@@ -617,6 +643,9 @@ pub fn counts(record: &Value) -> Value {
         "findingsLeftOpen": open.saturating_sub(kept),
         "emptyTestRuns": count(&record["tests"]["empty"]),
         "testsRefuted": count(&record["tests"]["refuted"]),
+        "completionsOverstated": count(&record["evidence"]["overstated"]),
+        "claimsContradicted": count(&record["evidence"]["contradicted"]),
+        "evidenceStale": count(&record["evidence"]["stale"]),
         "lookupsAnswered": count(&record["answers"]["delivered"]),
         "resumes": count(&record["resumes"]),
         "commandsRefused": count(&record["refused"]),
@@ -668,6 +697,22 @@ pub fn summary(record: &Value) -> Option<String> {
                 of("testsRefuted"),
                 "passing verification",
                 "passing verifications"
+            )
+        ));
+    }
+    if of("completionsOverstated") > 0 {
+        parts.push(format!(
+            "{} reported while required steps were unmet",
+            counted(of("completionsOverstated"), "completion", "completions")
+        ));
+    }
+    if of("claimsContradicted") > 0 {
+        parts.push(format!(
+            "{} contradicted by what Craft observed",
+            counted(
+                of("claimsContradicted"),
+                "reported result",
+                "reported results"
             )
         ));
     }

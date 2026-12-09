@@ -487,3 +487,27 @@ fn weakened_tests_and_refused_verifications_are_said_apart_from_standards() {
             .contains("2 weakened tests flagged, 2 fixed")
     );
 }
+
+#[test]
+fn what_the_change_record_said_is_counted_and_summarized() {
+    let once = change_record(&Value::Null, true, 0, 0);
+    let next = change_record(&once, false, 2, 1);
+    validate(&next).unwrap();
+    let said = counts(&next);
+    assert_eq!(said["completionsOverstated"], 1);
+    assert_eq!(said["claimsContradicted"], 2);
+    assert_eq!(said["evidenceStale"], 1);
+    let line = summary(&next).unwrap();
+    assert!(
+        line.contains("1 completion reported while required steps were unmet"),
+        "{line}"
+    );
+    assert!(
+        line.contains("2 reported results contradicted by what Craft observed"),
+        "{line}"
+    );
+    // Nothing said leaves the record as it was; an earlier record without the section reads.
+    assert_eq!(change_record(&next, false, 0, 0), next);
+    assert_eq!(counts(&json!({"formatVersion": 1}))["evidenceStale"], 0);
+    assert!(validate(&json!({"formatVersion": 1, "evidence": {"stale": "x"}})).is_err());
+}

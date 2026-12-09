@@ -127,6 +127,65 @@ an unknown field, fails with `qa:invalid-probes at probes[<n>].<field>` and what
 Selections never add facts or change coverage. Empty dependencies mean none were supplied,
 not none exist.
 
+## Change record
+
+```sh
+craft acceptance-view --view change --session <id>
+```
+
+One record per session's change says which steps the project requires of it, what happened
+of each, and on which revision. It joins records the session already keeps and stores none
+of its own. Every step comes from the project or the user's choice; a project that declares
+none of them requires nothing:
+
+| Step | Required when | Evidence |
+|---|---|---|
+| `approval:<plan>` | The ticket was delivered plan-first | The user's approval of the plan as it stands |
+| `check:<id>` | A declared check (`modules[].checks`, `standards[].run`) covers a file the change holds | The session's newest `craft check` run of it |
+| `criterion:<id>` | The task's contract marks the criterion required | The criterion's [coverage](#coverage) and the observed test status |
+| `review:<id>` | A `review` standard's checklist covers the change | The session's newest review checked with `review-check --session` |
+
+The change's files are those committed since the session began and those uncommitted. Each
+step has a `state`:
+
+- `satisfied`: current evidence meets it. A check skipped for want of a file it takes counts.
+- `deferred`: a check of the `pr` or `ci` stage, left to it and never counted as passed.
+- `missing`: no evidence.
+- `stale`: the evidence is for another revision, a plan changed since its approval, or a
+  review of the head before uncommitted edits.
+- `failed`: current evidence failed; a review that requested changes.
+- `contradicted`: what the agent reported disagrees with what Craft observed: a declared
+  passing test the host saw fail.
+- `unknown`: Craft cannot tell: a tree it could not fingerprint, a review that needs
+  verification, a record it could not read (listed in `unread`), or a test pass the agent
+  declared on a tree where the host saw no test run.
+
+`basis` keeps what the host observed apart from what the agent reported: a test run Craft saw,
+a `craft check` run, a review result and the user's answer to the approval question are
+`observed`; declared evidence and an approval command the agent ran are `reported`, under
+`reported` beside `observed`. Craft checks that evidence exists and is current, never that a
+criterion is met.
+
+A check run counts for the content it read: staging since leaves it current, and so does a
+commit the session made that left nothing uncommitted. Test runs and acceptance evidence bind
+to the tree with its index, as [coverage](#coverage) does, so staging or committing makes them
+stale.
+
+The record is quiet while every step is `satisfied` or `deferred`. Otherwise:
+
+- `task-step --complete` lists the unmet steps and whether the completion overstated them. It
+  does not refuse the completion: only the contract decides that.
+- A turn's end names them where the host can hold the stop, once per state of the record, when
+  the task was reported complete while steps are unmet or a step is `contradicted`; see
+  [Stop review](ROUTING.md#stop-review). Work still under way is left to the next-step notice
+  and the plan approval hold.
+- `craft report` counts them; see [Across sessions](SESSION.md#across-sessions).
+
+With `--session`, the `qa`, `product` and `architecture` views carry the same record as
+`changeRecord`. Limits: a review counts only when its result was checked with `--session`; a
+`review` standard with `when` is required only at a stop that read its condition; the record is
+the session's, so work another session did in the same checkout is not in it.
+
 ## Grounded context
 
 ```sh

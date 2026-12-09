@@ -106,6 +106,8 @@ pub fn recognized(name: &str) -> bool {
             | "next-call.json"
             | "test-runs.json"
             | "check-runs.json"
+            | "carried-sources.json"
+            | "reviews.json"
             | "stop-review.json"
             | "ticket.json"
             | "issue.json"

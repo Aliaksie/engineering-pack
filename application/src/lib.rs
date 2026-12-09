@@ -4,6 +4,7 @@ use craft_engine::PROTOCOL_VERSION;
 use failure::Failure;
 use serde_json::{Value, json};
 mod actions;
+mod change_record;
 mod checkpoint;
 mod checks;
 pub mod cli;

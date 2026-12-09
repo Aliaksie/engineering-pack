@@ -1,0 +1,354 @@
+//! One evidence record per change: the steps the project requires of it, what the host
+//! observed of each, what the agent reported, and on which revision.
+//!
+//! Every step comes from the project's own declarations or the user's choice of delivery,
+//! never from a built-in ceremony: plan approval when the ticket was delivered plan-first,
+//! each declared check that covers the change, each required acceptance criterion and each
+//! review standard whose checklist applies. A project that declares none requires nothing.
+//!
+//! The record is derived from facts other records already hold and is never stored. It checks
+//! that evidence exists and is current, never that a criterion is semantically met. A step
+//! without evidence is `missing`; evidence on another revision is `stale`; evidence on a
+//! revision that cannot be told is `unknown`; a host observation that disagrees with what the
+//! agent reported is `contradicted`; a check the project runs at a later stage is `deferred`.
+//! Each step's `basis` says whether its evidence is the host's observation (`observed`) or
+//! the agent's statement (`reported`). A test pass the agent declared on a tree where the host
+//! saw no test run stays `unknown`: a statement Craft could have observed and did not.
+//!
+//! Facts, each optional:
+//! `{current: {identities: [digest]}, head, plan: {id, delivery, approval}, checks: {run, left},
+//! checkRuns: {runs}, tests: {status}, acceptance, reviews: {standards, uncommitted, results:
+//! [{headSha, recommendation, at}]}, claims: {complete}}`. `current.identities` are the
+//! digests that stand for the content now: the tree's source and content, and each content a
+//! commit of the whole tree carried forward. `approval` is the plan approval view, `checks` the check plan for the change, `checkRuns`
+//! the session's check history (`{unread: true}` when it could not be read), `tests` the
+//! observed test status of the current tree and `acceptance` the coverage of the task's
+//! contract. `unread` names the records Craft could not read; the record repeats it, so a view
+//! says what it could not tell rather than reporting a step absent.
+use serde_json::{Value, json};
+
+/// Step states, the settled ones first.
+pub const STATES: [&str; 7] = [
+    "satisfied",
+    "deferred",
+    "unknown",
+    "missing",
+    "stale",
+    "failed",
+    "contradicted",
+];
+
+/// The states that leave nothing to say: every other one is reported.
+fn settled(state: &str) -> bool {
+    matches!(state, "satisfied" | "deferred")
+}
+
+fn items(value: &Value) -> &[Value] {
+    value.as_array().map_or(&[], Vec::as_slice)
+}
+
+/// How one piece of evidence relates to the content now, by the identities it was bound to:
+/// `current` when one stands for the content now, `stale` when none does, `unknown` when
+/// neither side can be told.
+fn freshness(identities: &[&Value], current: &[Value]) -> &'static str {
+    let known: Vec<&&Value> = identities.iter().filter(|i| !i.is_null()).collect();
+    if known.is_empty() || current.is_empty() {
+        "unknown"
+    } else if known.iter().any(|identity| current.contains(identity)) {
+        "current"
+    } else {
+        "stale"
+    }
+}
+
+fn step(id: String, kind: &str, required_by: String) -> Value {
+    json!({"id": id, "kind": kind, "requiredBy": required_by, "state": "missing",
+        "basis": null, "observed": null, "reported": null, "evidence": null})
+}
+
+/// Plan approval, required when the ticket was delivered plan-first. The user's answer the
+/// host saw, or the approval command the user ran, is observed; the approval command the
+/// agent ran is its report of the user's answer.
+fn approval(plan: &Value) -> Option<Value> {
+    if plan["delivery"] != "plan" {
+        return None;
+    }
+    let id = plan["id"].as_str().unwrap_or("plan");
+    let mut entry = step(
+        format!("approval:{id}"),
+        "approval",
+        "ticket:plan-first".into(),
+    );
+    let view = &plan["approval"];
+    if view.is_null() {
+        return Some(entry);
+    }
+    let source = view["source"].as_str().unwrap_or("unknown");
+    let fact = json!({"revision": view["revision"], "source": source});
+    let basis = match source {
+        "user" | crate::ticket::HOST_OBSERVED => "observed",
+        "agent" => "reported",
+        _ => "unknown",
+    };
+    if basis != "unknown" {
+        entry[basis] = fact;
+        entry["basis"] = json!(basis);
+    }
+    entry["evidence"] = json!({"revision": view["revision"]});
+    entry["state"] = json!(if view["current"] != true {
+        "stale"
+    } else if basis == "unknown" {
+        "unknown"
+    } else {
+        "satisfied"
+    });
+    Some(entry)
+}
+
+fn origin(check: &Value) -> String {
+    let name = check["module"]
+        .as_str()
+        .or_else(|| check["standard"].as_str())
+        .unwrap_or("?");
+    let kind = if check.get("module").is_some() {
+        "module"
+    } else {
+        "standard"
+    };
+    format!("{kind}:{name}")
+}
+
+/// The newest result for check `id` in the session's history, with the run it came from.
+fn latest_result<'a>(runs: &'a Value, id: &Value) -> Option<(&'a Value, &'a Value)> {
+    items(&runs["runs"]).iter().rev().find_map(|run| {
+        ["checks", "skipped"].iter().find_map(|field| {
+            items(&run[*field])
+                .iter()
+                .find(|entry| &entry["id"] == id)
+                .map(|entry| (run, entry))
+        })
+    })
+}
+
+/// Declared checks: each one the change's stage runs, from the newest run of it in the
+/// session, unknown when that history could not be read; each one left to a later stage,
+/// deferred.
+fn checks(facts: &Value, current: &[Value]) -> Vec<Value> {
+    let unread = facts["checkRuns"]["unread"] == true;
+    let mut steps = Vec::new();
+    for check in items(&facts["checks"]["run"]) {
+        let id = check["id"].as_str().unwrap_or("?");
+        let mut entry = step(format!("check:{id}"), "check", origin(check));
+        entry["stage"] = check["stage"].clone();
+        if unread {
+            entry["state"] = json!("unknown");
+        } else if let Some((run, result)) = latest_result(&facts["checkRuns"], &check["id"]) {
+            let verdict = result["result"].as_str().unwrap_or("unknown");
+            entry["basis"] = json!("observed");
+            entry["observed"] = json!({"result": verdict, "stage": run["stage"]});
+            entry["evidence"] = json!({"identity": run["source"], "at": run["at"]});
+            // A run binds to the tree with its index and to the content alone: staging since
+            // leaves the files it checked as they were.
+            let bound = [&run["source"], &run["content"]];
+            entry["state"] = json!(match (freshness(&bound, current), verdict) {
+                ("stale", _) => "stale",
+                ("unknown", _) => "unknown",
+                // A check skipped for want of a file it takes has nothing of the change to read.
+                (_, "passed" | "skipped") => "satisfied",
+                (_, "failed") => "failed",
+                _ => "unknown",
+            });
+        }
+        steps.push(entry);
+    }
+    for check in items(&facts["checks"]["left"]) {
+        let id = check["id"].as_str().unwrap_or("?");
+        let mut entry = step(format!("check:{id}"), "check", origin(check));
+        entry["stage"] = check["stage"].clone();
+        entry["state"] = json!("deferred");
+        steps.push(entry);
+    }
+    steps
+}
+
+/// Whether an evidence record holds a test run the host observed: Craft fills `tests.source`
+/// with `observed` only from a run it saw, and refuses a record that claims it otherwise.
+/// Every other field of a record is the reporter's statement.
+fn observed_record(record: &Value) -> bool {
+    record["tests"]["source"] == "observed"
+}
+
+/// Required acceptance criteria, from the coverage of the task's contract and the observed
+/// test status of the current tree (`tests`). A criterion verified by observed evidence is
+/// satisfied; one verified by reported evidence alone is satisfied when it is a manual check or
+/// the host saw the current tree's tests pass, contradicted when it saw them fail, and unknown
+/// when it saw no run. A reported pass the coverage finds failed is contradicted.
+fn criteria(acceptance: &Value, tests: &Value) -> Vec<Value> {
+    let records = items(&acceptance["records"]);
+    let observed_tests = tests["status"].as_str().unwrap_or("not-run");
+    items(&acceptance["criteria"])
+        .iter()
+        .filter(|criterion| criterion["required"] == true)
+        .map(|criterion| {
+            let id = criterion["id"].as_str().unwrap_or("?");
+            let mut entry = step(format!("criterion:{id}"), "criterion", "contract".into());
+            let mine: Vec<&Value> = records
+                .iter()
+                .filter(|record| items(&record["criterionIds"]).contains(&criterion["id"]))
+                .collect();
+            let (seen, said): (Vec<&Value>, Vec<&Value>) =
+                mine.iter().partition(|record| observed_record(record));
+            let brief = |record: &&Value| {
+                json!({"id": record["id"], "kind": record["kind"], "execution": record["execution"],
+                    "freshness": record["freshness"]})
+            };
+            if !seen.is_empty() {
+                entry["observed"] = json!(seen.iter().map(brief).collect::<Vec<_>>());
+            }
+            if !said.is_empty() {
+                entry["reported"] = json!(said.iter().map(brief).collect::<Vec<_>>());
+            }
+            let current_pass =
+                |r: &&Value| r["freshness"] == "current" && r["execution"] == "passed";
+            let observed_pass = seen.iter().any(current_pass);
+            let claimed_pass = said.iter().any(current_pass);
+            let manual = said
+                .iter()
+                .filter(|r| current_pass(r))
+                .all(|r| r["kind"] == "manual");
+            if mine.iter().any(|r| r["freshness"] == "current") {
+                let observed = seen.iter().any(|r| r["freshness"] == "current");
+                entry["basis"] = json!(if observed { "observed" } else { "reported" });
+            }
+            if let Some(newest) = mine.iter().max_by_key(|r| r["observedAt"].as_str()) {
+                entry["evidence"] =
+                    json!({"identity": newest["binding"]["identity"], "at": newest["observedAt"]});
+            }
+            let fresh = |state: &str| mine.iter().any(|r| r["freshness"] == state);
+            entry["state"] = json!(match criterion["status"].as_str() {
+                Some("verified") if observed_pass || manual => "satisfied",
+                Some("verified") => match observed_tests {
+                    "passed" => "satisfied",
+                    "failed" => "contradicted",
+                    _ => "unknown",
+                },
+                Some("failed") if claimed_pass => "contradicted",
+                Some("failed") => "failed",
+                Some("unknown") => "unknown",
+                _ if fresh("stale") && !fresh("current") => "stale",
+                _ if fresh("unknown") => "unknown",
+                _ => "missing",
+            });
+            entry
+        })
+        .collect()
+}
+
+/// Review standards whose checklist applies, decided by the newest valid review of the session:
+/// on the current head with nothing uncommitted since, its recommendation decides (`approve`
+/// satisfied, `request-changes` failed, otherwise unknown); on an earlier head, or with
+/// changes the review never saw, stale. Craft checks the review exists for this revision,
+/// not that its findings are right.
+fn reviews(facts: &Value) -> Vec<Value> {
+    let head = &facts["head"];
+    let unreviewed = facts["reviews"]["uncommitted"] == true;
+    let results = items(&facts["reviews"]["results"]);
+    items(&facts["reviews"]["standards"])
+        .iter()
+        .map(|standard| {
+            let id = standard["id"].as_str().unwrap_or("?");
+            let mut entry = step(format!("review:{id}"), "review", format!("standard:{id}"));
+            if let Some(result) = results.iter().max_by_key(|r| r["at"].as_str()) {
+                entry["basis"] = json!("observed");
+                entry["observed"] = json!({"recommendation": result["recommendation"],
+                    "head": result["headSha"], "findings": result["findings"]});
+                entry["evidence"] = json!({"identity": result["headSha"], "at": result["at"]});
+                entry["state"] = json!(if head.is_null() || result["headSha"].is_null() {
+                    "unknown"
+                } else if &result["headSha"] != head || unreviewed {
+                    "stale"
+                } else {
+                    match result["recommendation"].as_str() {
+                        Some("approve") => "satisfied",
+                        Some("request-changes") => "failed",
+                        _ => "unknown",
+                    }
+                });
+            }
+            entry
+        })
+        .collect()
+}
+
+/// The record of one change from `facts` (see the module documentation):
+/// `{steps, unmet, quiet, overstated, unread, digest}`. `unmet` lists the ids of steps not satisfied
+/// or deferred, in step order; `quiet` is true when there are none. `overstated` is true when
+/// the agent reported the change complete while a step is unmet. `digest` names the steps and
+/// their states only, so a revision that moves without changing them repeats no report.
+pub fn record(facts: &Value) -> Value {
+    let current = items(&facts["current"]["identities"]).to_vec();
+    let mut steps: Vec<Value> = approval(&facts["plan"]).into_iter().collect();
+    steps.extend(checks(facts, &current));
+    steps.extend(criteria(&facts["acceptance"], &facts["tests"]));
+    steps.extend(reviews(facts));
+    let unmet: Vec<Value> = steps
+        .iter()
+        .filter(|entry| !settled(entry["state"].as_str().unwrap_or("unknown")))
+        .map(|entry| entry["id"].clone())
+        .collect();
+    let overstated = facts["claims"]["complete"] == true && !unmet.is_empty();
+    let states: Vec<Value> = steps
+        .iter()
+        .map(|entry| json!([entry["id"], entry["state"]]))
+        .collect();
+    json!({
+        "steps": steps,
+        "unmet": unmet,
+        "quiet": unmet.is_empty(),
+        "overstated": overstated,
+        "unread": items(&facts["unread"]),
+        "digest": crate::digest(&json!([states, overstated])),
+    })
+}
+
+/// Links a session record keeps, newest last.
+pub const LINKS: usize = 16;
+
+/// A session's carried contents with the commit that took the whole tree from content `from`
+/// to `to` added: `{formatVersion: 1, links: [{from, to}]}`, the oldest beyond [`LINKS`] dropped. A
+/// source that could not be told, or a commit that left the tree as it was, links nothing.
+pub fn carried(record: &Value, from: &Value, to: &Value) -> Value {
+    let mut links: Vec<Value> = items(&record["links"]).to_vec();
+    if !from.is_null() && !to.is_null() && from != to {
+        let link = json!({"from": from, "to": to});
+        links.retain(|kept| kept != &link);
+        links.push(link);
+    }
+    let excess = links.len().saturating_sub(LINKS);
+    links.drain(..excess);
+    json!({"formatVersion": 1, "links": links})
+}
+
+/// The contents that stand for the content now: `source` itself and, link by link, each one a
+/// whole-tree commit of the session carried to one already in the set. Empty when the tree
+/// cannot be told.
+pub fn identities(source: &Value, carried: &Value) -> Value {
+    if source.is_null() {
+        return json!([]);
+    }
+    let mut found = vec![source.clone()];
+    loop {
+        let before = found.len();
+        for link in items(&carried["links"]) {
+            if found.contains(&link["to"]) && !found.contains(&link["from"]) {
+                found.push(link["from"].clone());
+            }
+        }
+        if found.len() == before {
+            return json!(found);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

@@ -994,15 +994,71 @@ fn stop_line(summary: &Value) -> String {
             text(&waiting["next"])
         ));
     }
+    let record = &summary["changeRecord"];
+    lines.extend(change_record_lines(record));
     let count = summary["findings"].as_array().map_or(0, Vec::len)
         + summary["more"].as_u64().unwrap_or(0) as usize
         + summary["review"].as_array().map_or(0, Vec::len)
-        + usize::from(waiting.is_object());
+        + usize::from(waiting.is_object())
+        + usize::from(record.is_object());
     text::STOP.render(&[
         ("count", &count.to_string()),
         ("items", if count == 1 { "item" } else { "items" }),
         ("lines", &lines.join("\n")),
     ])
+}
+
+/// Why one unmet step of a change record is unmet, in words.
+fn unmet_reason(step: &Value) -> &'static str {
+    match (step["kind"].as_str(), step["state"].as_str()) {
+        (Some("approval"), Some("missing")) => "the plan has no recorded approval",
+        (Some("approval"), Some("stale")) => "the plan changed since it was approved",
+        (Some("review"), Some("missing")) => "no review of this change was recorded",
+        (Some("review"), Some("stale")) => "the recorded review saw an earlier revision",
+        (Some("review"), Some("failed")) => "the recorded review requested changes",
+        (_, Some("missing")) => "no run on this change",
+        (_, Some("stale")) => "it ran on an earlier revision; run it on this one",
+        (_, Some("failed")) => "it failed on the current revision",
+        (_, Some("contradicted")) => "Craft observed a result other than the one reported",
+        (_, Some("unknown")) if step["basis"] == "reported" => {
+            "reported by the agent; Craft observed nothing that confirms it"
+        }
+        _ => "Craft cannot tell whether its evidence is current",
+    }
+}
+
+/// The lines a stop or a completion says of a change record's unmet steps.
+pub(crate) fn change_record_lines(record: &Value) -> Vec<String> {
+    let Some(steps) = record["steps"].as_array() else {
+        return Vec::new();
+    };
+    let said = |value: &Value| value.as_str().unwrap_or("?").to_owned();
+    let named: Vec<String> = steps
+        .iter()
+        .map(|step| {
+            let mut name = said(&step["id"]);
+            if let Some(required) = step["requiredBy"].as_str() {
+                name = format!("{name}, required by {required}");
+            }
+            format!("{name}: {} — {}", said(&step["state"]), unmet_reason(step))
+        })
+        .collect();
+    let mut lines = vec![format!(
+        "- change record: {} of the steps the project requires {} not met: {}",
+        named.len(),
+        if named.len() == 1 { "is" } else { "are" },
+        named.join("; ")
+    )];
+    if let Some(more) = record["more"].as_u64() {
+        lines.push(format!("- {more} more unmet steps not listed"));
+    }
+    if record["overstated"] == true {
+        lines.push(
+            "- The task was reported complete while these steps are unmet: meet them or correct the report."
+                .into(),
+        );
+    }
+    lines
 }
 
 /// Whether `host` can hold a stop and continue the turn with a reason.

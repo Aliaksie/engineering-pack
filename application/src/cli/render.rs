@@ -312,6 +312,7 @@ pub(super) fn action_receipt(action: &str, result: &Value) -> String {
             } else {
                 "Task: complete (agent-declared)".into()
             });
+            lines.extend(crate::hook::change_record_lines(&result["changeRecord"]));
         }
         let next = &result["nextStep"];
         if next.is_object() {

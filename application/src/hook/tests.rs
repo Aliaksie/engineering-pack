@@ -788,3 +788,42 @@ fn an_ask_reaches_the_user_only_where_the_host_can_ask() {
         );
     }
 }
+
+/// A change record's unmet steps are one stop item: each step with why it is unmet, and an
+/// overstated completion said as such.
+#[test]
+fn a_stop_names_the_unmet_steps_of_the_change_record_as_one_item() {
+    let summary = json!({"changeRecord": {"overstated": true, "more": 2, "steps": [
+        {"id": "check:lint", "kind": "check", "state": "stale", "basis": "observed",
+            "requiredBy": "standard:lint"},
+        {"id": "criterion:ac-1", "kind": "criterion", "state": "unknown", "basis": "reported",
+            "requiredBy": "contract"},
+        {"id": "review:public-text", "kind": "review", "state": "missing", "basis": null,
+            "requiredBy": "standard:public-text"}]}});
+    let text = stop_line(&summary);
+    assert!(text.contains("1 item"), "{text}");
+    assert!(
+        text.contains("3 of the steps the project requires are not met"),
+        "{text}"
+    );
+    assert!(
+        text.contains(
+            "check:lint, required by standard:lint: stale — it ran on an earlier revision"
+        ),
+        "{text}"
+    );
+    assert!(
+        text.contains("criterion:ac-1, required by contract: unknown — reported by the agent"),
+        "{text}"
+    );
+    assert!(
+        text.contains("review:public-text, required by standard:public-text: missing — no review"),
+        "{text}"
+    );
+    assert!(text.contains("2 more unmet steps not listed"), "{text}");
+    assert!(
+        text.contains("reported complete while these steps are unmet"),
+        "{text}"
+    );
+    assert!(change_record_lines(&Value::Null).is_empty());
+}

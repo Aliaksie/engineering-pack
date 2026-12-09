@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+- A change record joins what a session's change required and what happened: plan approval,
+  each declared check that covers the change, each required acceptance criterion and each
+  review checklist, with whether Craft observed the evidence or the agent reported it and on
+  which revision. A check run stays current in it after its files are staged, or committed by
+  the session with nothing left uncommitted. `craft acceptance-view --view change --session
+  <id>` shows it, and the other views carry it with `--session`. See
+  [Change record](docs/ACCEPTANCE.md#change-record).
+- `task-step --complete` lists the steps still unmet, and a turn's end names them once when
+  the task was reported complete over them or a reported result is contradicted by what Craft
+  observed, such as a test run that fails after a declared pass.
+- `craft report` counts completions reported while required steps were unmet, contradicted
+  results and stale evidence; the session line names the first two.
+- `review-check --session <id>` keeps the reviewed revisions and recommendation for that
+  session, and the `review-change` skill passes the session when it has one.
+
 - The turn-end review flags test changes that weaken what the suite checks, with no
   configuration: a skip or focus marker added, a test or a test file removed, an assertion
   removed, commented out or replaced by a weaker one. Each names its file and line and is

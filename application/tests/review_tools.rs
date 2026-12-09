@@ -635,3 +635,71 @@ fn a_linked_review_guide_is_not_read_as_a_guide() {
     let snapshot: Value = serde_json::from_str(&fs::read_to_string(&output).unwrap()).unwrap();
     assert_eq!(snapshot["guides"], json!([]));
 }
+
+/// With `--session`, a valid review joins that session's record of reviews: revisions,
+/// recommendation and finding count only. Without it nothing is written.
+#[test]
+fn check_with_a_session_records_the_reviewed_revisions() {
+    let root = scratch().join("session-review");
+    fs::create_dir_all(&root).unwrap();
+    assert!(
+        Command::new("git")
+            .args(["init", "-q"])
+            .current_dir(&root)
+            .status()
+            .unwrap()
+            .success()
+    );
+    let case = corpus()["check"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|case| case["id"] == "valid-empty-findings-approve")
+        .unwrap()
+        .clone();
+    let snapshot = artifact_file(
+        &root,
+        "snapshot.json",
+        &case["snapshot"],
+        &case["snapshotText"],
+    );
+    let review = artifact_file(&root, "review.json", &case["review"], &case["reviewText"]);
+    let check = |session: Option<&str>| {
+        let mut argv = args(&["review-check", "--snapshot"]);
+        argv.push(snapshot.to_string_lossy().into());
+        argv.push("--review".into());
+        argv.push(review.to_string_lossy().into());
+        argv.extend(args(&["--root"]));
+        argv.push(root.to_string_lossy().into());
+        if let Some(session) = session {
+            argv.extend(args(&["--session", session]));
+        }
+        run(&argv)
+    };
+    let plain = check(None);
+    assert_eq!(plain.exit_code, 0, "{}", plain.stderr);
+    assert_eq!(plain.stdout, case["stdout"].as_str().unwrap());
+    assert!(!root.join(".craft/state/sessions").exists());
+
+    let recorded = check(Some("review-session"));
+    assert_eq!(recorded.exit_code, 0, "{}", recorded.stderr);
+    let verdict: Value = serde_json::from_str(&recorded.stdout).unwrap();
+    assert_eq!(verdict["session"], "recorded");
+    let sessions: Vec<PathBuf> = fs::read_dir(root.join(".craft/state/sessions"))
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .collect();
+    assert_eq!(sessions.len(), 1);
+    let saved: Value =
+        serde_json::from_slice(&fs::read(sessions[0].join("reviews.json")).unwrap()).unwrap();
+    let result = &saved["results"][0];
+    assert_eq!(result["headSha"], case["snapshot"]["headSha"]);
+    assert_eq!(result["baseSha"], case["snapshot"]["baseSha"]);
+    assert_eq!(result["recommendation"], "approve");
+    assert_eq!(result["findings"], 0);
+    assert_eq!(
+        result.as_object().unwrap().len(),
+        5,
+        "revisions, recommendation, count and time only: {result}"
+    );
+}

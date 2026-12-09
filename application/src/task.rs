@@ -639,6 +639,18 @@ pub fn step(
     } else {
         status.get("suggestion").cloned().unwrap_or(Value::Null)
     };
+    // A completion says which steps the project requires of the change are still unmet; it
+    // does not refuse them: the acceptance contract alone decides whether a task may complete.
+    if complete {
+        let known = crate::change_record::Known::default();
+        if let Some(unmet) = crate::change_record::build(root, settings, name, known)
+            .ok()
+            .and_then(|record| crate::change_record::unmet(&record, false))
+        {
+            crate::change_record::count_said(root, name, &unmet, true);
+            response["changeRecord"] = unmet;
+        }
+    }
     response["status"] = status;
     response["authorization"] =
         json!("Agent-declared acceptance recorded locally; no recommended action was executed.");

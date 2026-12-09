@@ -81,7 +81,7 @@ See [integrations](INTEGRATIONS.md).
 | Command | Purpose | Effects |
 |---|---|---|
 | `review-prepare` | Committed base/head → snapshot with identities, diff, the [issue](ROUTING.md#the-linked-issue) the change implements, the standards and REVIEW.md guides it answers to and the reader's finding bounds | Bounded Git reads; writes a new artifact only |
-| `review-check` | Snapshot and review result → structural verdict, with the rules each finding cites and the rules checked and not checked | Reads artifacts; does not judge findings |
+| `review-check` | Snapshot and review result → structural verdict, with the rules each finding cites and the rules checked and not checked; with `--session`, kept in that session's [change record](ACCEPTANCE.md#change-record) | Reads artifacts; does not judge findings; `--session` writes the revisions and verdict to private state |
 | `review-publication` | Checked review, current remote revisions and authorization → comment plan | Reads artifacts; never contacts a code host |
 | `review-followup` | Fetched pull request observation → next follow-up status | Reads one file; stores nothing |
 
@@ -91,7 +91,7 @@ See [review](REVIEW.md).
 
 | Command | Purpose | Effects |
 |---|---|---|
-| `acceptance-view` | QA, product or architecture view of a contract and its evidence | Read-only |
+| `acceptance-view` | QA, product or architecture view of a contract and its evidence; `--view change --session <id>` the session's [change record](ACCEPTANCE.md#change-record) | Read-only |
 
 See [acceptance contracts](ACCEPTANCE.md).
 

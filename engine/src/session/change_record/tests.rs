@@ -1,0 +1,348 @@
+use super::*;
+use crate::session::acceptance::{contract_digest, coverage};
+
+const NOW: &str = "tree-now";
+const BEFORE: &str = "tree-before";
+
+fn contract() -> Value {
+    serde_json::from_str(include_str!(
+        "../../../../tests/fixtures/acceptance/contract.json"
+    ))
+    .unwrap()
+}
+
+fn state<'a>(record: &'a Value, id: &str) -> &'a str {
+    record["steps"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|step| step["id"] == id)
+        .unwrap_or_else(|| panic!("no step {id} in {record}"))["state"]
+        .as_str()
+        .unwrap()
+}
+
+fn current() -> Value {
+    json!({"identities": [NOW]})
+}
+
+fn check(id: &str, stage: &str) -> Value {
+    json!({"id": id, "kind": "standard", "standard": id, "stage": stage})
+}
+
+fn run(source: Value, checks: Value) -> Value {
+    json!({"at": "2026-12-09T08:00:00Z", "stage": "commit", "result": "passed",
+        "source": source, "checks": checks, "skipped": [], "left": []})
+}
+
+/// The coverage of the fixture contract with `records` (format 2) on the tree `NOW`.
+fn acceptance(records: &[Value]) -> Value {
+    let evidence = json!({"formatVersion": 2, "records": records});
+    let binding = json!({"kind": "repository", "identity": NOW});
+    coverage(Some(&contract()), Some(&evidence), &binding, false).unwrap()
+}
+
+/// A record for both fixture criteria on `identity`, executed as `execution`, the test counts
+/// `observed` by the host or declared by the agent.
+fn evidence(id: &str, identity: &str, execution: &str, observed: bool) -> Value {
+    let source = if observed { "observed" } else { "declared" };
+    let failed = u64::from(execution == "failed");
+    json!({"id": id, "criterionIds": ["value", "error"], "scope": ["src"],
+        "contract": contract_digest(&contract()).unwrap(),
+        "binding": {"kind": "repository", "identity": identity}, "checkId": "value-check",
+        "kind": "check", "artifact": "cargo test", "observedAt": "2026-12-09T08:00:00Z",
+        "reporter": "test", "basis": "cargo test", "support": "verified", "execution": execution,
+        "tests": {"runner": "cargo", "executed": 3, "failed": failed, "skipped": 0, "source": source}})
+}
+
+#[test]
+fn a_project_that_declares_nothing_requires_nothing() {
+    let record = record(&json!({"current": current()}));
+    assert_eq!(record["steps"], json!([]));
+    assert_eq!(record["quiet"], true);
+    assert_eq!(record["overstated"], false);
+    // A completion report over no required step overstates nothing.
+    let claimed = super::record(&json!({"current": current(), "claims": {"complete": true}}));
+    assert_eq!(claimed["overstated"], false);
+}
+
+#[test]
+fn every_step_satisfied_on_the_current_tree_is_quiet() {
+    let facts = json!({
+        "current": current(),
+        "head": "abc",
+        "plan": {"id": "p", "delivery": "plan",
+            "approval": {"revision": 2, "source": "host-observed", "current": true}},
+        "checks": {"run": [check("fmt", "step"), check("lint", "commit")],
+            "left": [check("full", "ci")]},
+        "checkRuns": {"formatVersion": 1, "runs": [
+            run(json!(NOW), json!([{"id": "fmt", "result": "passed"}, {"id": "lint", "result": "passed"}]))]},
+        "tests": {"status": "passed"},
+        "acceptance": acceptance(&[evidence("run", NOW, "passed", true)]),
+        "reviews": {"standards": [{"id": "public-text"}],
+            "results": [{"headSha": "abc", "recommendation": "approve", "at": "2026-12-09T08:00:00Z"}]},
+        "claims": {"complete": true},
+    });
+    let record = record(&facts);
+    assert_eq!(record["quiet"], true, "{record}");
+    assert_eq!(record["overstated"], false);
+    assert_eq!(state(&record, "check:full"), "deferred");
+    assert_eq!(state(&record, "criterion:value"), "satisfied");
+    let approval = &record["steps"][0];
+    assert_eq!(approval["basis"], "observed");
+    assert_eq!(approval["reported"], Value::Null);
+}
+
+#[test]
+fn a_declared_check_that_never_ran_is_missing_and_a_completion_report_overstates() {
+    let facts = json!({
+        "current": current(),
+        "checks": {"run": [check("fmt", "step"), check("lint", "commit")], "left": []},
+        "checkRuns": {"formatVersion": 1, "runs": [run(json!(NOW), json!([{"id": "fmt", "result": "passed"}]))]},
+        "claims": {"complete": true},
+    });
+    let record = record(&facts);
+    assert_eq!(state(&record, "check:fmt"), "satisfied");
+    assert_eq!(state(&record, "check:lint"), "missing");
+    assert_eq!(record["unmet"], json!(["check:lint"]));
+    assert_eq!(record["quiet"], false);
+    assert_eq!(record["overstated"], true);
+}
+
+#[test]
+fn a_check_passed_on_an_earlier_tree_is_stale_and_a_failure_is_failed() {
+    let facts = |source: Value, result: &str| {
+        json!({"current": current(),
+            "checks": {"run": [check("lint", "commit")], "left": []},
+            "checkRuns": {"formatVersion": 1, "runs": [run(source, json!([{"id": "lint", "result": result}]))]}})
+    };
+    let stale = record(&facts(json!(BEFORE), "passed"));
+    assert_eq!(state(&stale, "check:lint"), "stale");
+    assert_eq!(stale["steps"][0]["evidence"]["identity"], BEFORE);
+    assert_eq!(stale["steps"][0]["observed"]["result"], "passed");
+    assert_eq!(
+        state(&record(&facts(json!(NOW), "failed")), "check:lint"),
+        "failed"
+    );
+    // A tree that could not be fingerprinted is unknown, never stale.
+    assert_eq!(
+        state(&record(&facts(Value::Null, "passed")), "check:lint"),
+        "unknown"
+    );
+    let untold = record(&json!({"current": {"identities": []},
+        "checks": {"run": [check("lint", "commit")], "left": []},
+        "checkRuns": {"formatVersion": 1, "runs": [run(json!(BEFORE), json!([{"id": "lint", "result": "passed"}]))]}}));
+    assert_eq!(state(&untold, "check:lint"), "unknown");
+}
+
+#[test]
+fn evidence_a_whole_tree_commit_carried_forward_stays_current() {
+    let facts = json!({"current": {"identities": [NOW, BEFORE]},
+        "checks": {"run": [check("lint", "commit")], "left": []},
+        "checkRuns": {"formatVersion": 1, "runs": [run(json!(BEFORE), json!([{"id": "lint", "result": "passed"}]))]}});
+    assert_eq!(state(&record(&facts), "check:lint"), "satisfied");
+}
+
+#[test]
+fn the_newest_result_of_a_check_decides_and_a_skipped_check_has_nothing_to_read() {
+    let runs = json!({"formatVersion": 1, "runs": [
+        run(json!(NOW), json!([{"id": "lint", "result": "failed"}])),
+        {"at": "2026-12-09T09:00:00Z", "stage": "commit", "result": "nothing-run", "source": NOW,
+            "checks": [], "skipped": [{"id": "lint", "result": "skipped"}], "left": []}]});
+    let facts = json!({"current": current(),
+        "checks": {"run": [check("lint", "commit")], "left": []}, "checkRuns": runs});
+    assert_eq!(state(&record(&facts), "check:lint"), "satisfied");
+}
+
+#[test]
+fn checks_left_to_a_later_stage_are_deferred_never_satisfied() {
+    let facts = json!({"current": current(),
+        "checks": {"run": [], "left": [check("full", "ci"), check("pr-gate", "pr")]},
+        "checkRuns": {"formatVersion": 1, "runs": [run(json!(NOW), json!([{"id": "full", "result": "passed"}]))]}});
+    let record = record(&facts);
+    assert_eq!(state(&record, "check:full"), "deferred");
+    assert_eq!(state(&record, "check:pr-gate"), "deferred");
+    assert_eq!(record["steps"][0]["observed"], Value::Null);
+    assert_eq!(record["quiet"], true);
+}
+
+#[test]
+fn plan_approval_keeps_the_agent_report_apart_from_the_user_answer() {
+    let facts = |delivery: &str, approval: Value| json!({"current": current(), "plan": {"id": "p", "delivery": delivery, "approval": approval}});
+    assert_eq!(record(&facts("direct", Value::Null))["steps"], json!([]));
+    assert_eq!(
+        state(&record(&facts("plan", Value::Null)), "approval:p"),
+        "missing"
+    );
+    let reported = record(&facts(
+        "plan",
+        json!({"revision": 1, "source": "agent", "current": true}),
+    ));
+    let step = &reported["steps"][0];
+    assert_eq!(step["state"], "satisfied");
+    assert_eq!(step["basis"], "reported");
+    assert_eq!(step["observed"], Value::Null);
+    assert_eq!(step["reported"]["source"], "agent");
+    let user = record(&facts(
+        "plan",
+        json!({"revision": 1, "source": "user", "current": true}),
+    ));
+    assert_eq!(user["steps"][0]["basis"], "observed");
+    // The plan changed after its approval.
+    let changed = facts(
+        "plan",
+        json!({"revision": 1, "source": "user", "current": false}),
+    );
+    assert_eq!(state(&record(&changed), "approval:p"), "stale");
+    let unknown = facts(
+        "plan",
+        json!({"revision": 1, "source": "unknown", "current": true}),
+    );
+    assert_eq!(state(&record(&unknown), "approval:p"), "unknown");
+}
+
+#[test]
+fn a_declared_test_pass_the_host_never_saw_is_unknown_and_one_it_saw_fail_is_contradicted() {
+    let declared = acceptance(&[evidence("said", NOW, "passed", false)]);
+    let facts = |tests: &str| {
+        json!({"current": current(), "acceptance": declared, "tests": {"status": tests},
+            "claims": {"complete": true}})
+    };
+    let unseen = record(&facts("not-run"));
+    assert_eq!(state(&unseen, "criterion:value"), "unknown");
+    assert_eq!(unseen["steps"][0]["basis"], "reported");
+    assert_eq!(unseen["steps"][0]["observed"], Value::Null);
+    assert_eq!(unseen["overstated"], true);
+    assert_eq!(
+        state(&record(&facts("failed")), "criterion:value"),
+        "contradicted"
+    );
+    // The host saw the current tree's tests pass: the report is borne out.
+    assert_eq!(
+        state(&record(&facts("passed")), "criterion:value"),
+        "satisfied"
+    );
+}
+
+#[test]
+fn a_declared_pass_beside_an_observed_failure_is_contradicted() {
+    let both = acceptance(&[
+        evidence("said", NOW, "passed", false),
+        evidence("seen", NOW, "failed", true),
+    ]);
+    let record = record(&json!({"current": current(), "acceptance": both}));
+    let step = &record["steps"][0];
+    assert_eq!(step["state"], "contradicted");
+    assert_eq!(step["observed"][0]["id"], "seen");
+    assert_eq!(step["reported"][0]["id"], "said");
+    let failed = acceptance(&[evidence("seen", NOW, "failed", true)]);
+    let alone = super::record(&json!({"current": current(), "acceptance": failed}));
+    assert_eq!(state(&alone, "criterion:value"), "failed");
+}
+
+#[test]
+fn criterion_evidence_on_an_earlier_tree_is_stale_and_none_is_missing() {
+    let old = acceptance(&[evidence("seen", BEFORE, "passed", true)]);
+    let stale = record(&json!({"current": current(), "acceptance": old}));
+    assert_eq!(state(&stale, "criterion:value"), "stale");
+    assert_eq!(stale["steps"][0]["basis"], Value::Null);
+    let none = record(&json!({"current": current(), "acceptance": acceptance(&[])}));
+    assert_eq!(state(&none, "criterion:error"), "missing");
+    // No contract: the coverage is declared and requires no criterion.
+    let declared = coverage(
+        None,
+        None,
+        &json!({"kind": "repository", "identity": NOW}),
+        false,
+    )
+    .unwrap();
+    assert_eq!(
+        record(&json!({"current": current(), "acceptance": declared}))["steps"],
+        json!([])
+    );
+}
+
+#[test]
+fn the_newest_review_of_the_current_head_decides_by_its_recommendation() {
+    let facts = |head: &str, recommendation: &str, uncommitted: bool| {
+        json!({"current": current(), "head": "new",
+            "reviews": {"standards": [{"id": "public-text"}], "uncommitted": uncommitted,
+                "results": [
+                    {"headSha": "old", "recommendation": "approve", "at": "2026-12-09T07:00:00Z"},
+                    {"headSha": head, "recommendation": recommendation, "at": "2026-12-09T08:00:00Z"}]}})
+    };
+    let state_of = |head, recommendation, uncommitted| {
+        record(&facts(head, recommendation, uncommitted))["steps"][0]["state"].clone()
+    };
+    assert_eq!(state_of("new", "approve", false), "satisfied");
+    assert_eq!(state_of("new", "request-changes", false), "failed");
+    assert_eq!(state_of("new", "needs-verification", false), "unknown");
+    // Reviewed an earlier head, or edits since that the review never saw.
+    assert_eq!(state_of("old", "approve", false), "stale");
+    assert_eq!(state_of("new", "approve", true), "stale");
+    let none =
+        record(&json!({"current": current(), "reviews": {"standards": [{"id": "public-text"}]}}));
+    assert_eq!(state(&none, "review:public-text"), "missing");
+    let step = &record(&facts("new", "approve", false))["steps"][0];
+    assert_eq!(step["basis"], "observed");
+    assert_eq!(step["evidence"]["identity"], "new");
+}
+
+#[test]
+fn the_digest_follows_step_states_not_revisions() {
+    let facts = |source: &str, identities: Value| {
+        json!({"current": {"identities": identities},
+            "checks": {"run": [check("lint", "commit")], "left": []},
+            "checkRuns": {"formatVersion": 1, "runs": [run(json!(source), json!([{"id": "lint", "result": "passed"}]))]}})
+    };
+    let first = record(&facts("a", json!(["b"])));
+    let moved = record(&facts("a", json!(["c"])));
+    assert_eq!(first["digest"], moved["digest"]);
+    let current = record(&facts("a", json!(["a"])));
+    assert_ne!(first["digest"], current["digest"]);
+}
+
+#[test]
+fn whole_tree_commits_chain_back_to_the_sources_they_carried() {
+    let one = carried(&Value::Null, &json!("a"), &json!("b"));
+    let two = carried(&one, &json!("b"), &json!("c"));
+    assert_eq!(identities(&json!("c"), &two), json!(["c", "b", "a"]));
+    // The content moved on since: nothing earlier stands for it.
+    assert_eq!(identities(&json!("d"), &two), json!(["d"]));
+    assert_eq!(identities(&Value::Null, &two), json!([]));
+    // An untold source or an unchanged tree links nothing; a repeat is kept once.
+    assert_eq!(carried(&two, &Value::Null, &json!("d")), two);
+    assert_eq!(carried(&two, &json!("c"), &json!("c")), two);
+    assert_eq!(
+        carried(&two, &json!("b"), &json!("c"))["links"]
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
+}
+
+#[test]
+fn carried_links_are_bounded_oldest_first() {
+    let mut record = Value::Null;
+    for n in 0..LINKS + 3 {
+        record = carried(
+            &record,
+            &json!(format!("s{n}")),
+            &json!(format!("s{}", n + 1)),
+        );
+    }
+    let links = record["links"].as_array().unwrap();
+    assert_eq!(links.len(), LINKS);
+    assert_eq!(links[0]["from"], "s3");
+}
+
+#[test]
+fn an_unread_check_history_leaves_checks_unknown_and_the_record_says_what_was_unread() {
+    let facts = json!({"current": current(), "unread": ["check-runs"],
+        "checks": {"run": [check("lint", "commit")], "left": []}, "checkRuns": {"unread": true}});
+    let record = record(&facts);
+    assert_eq!(state(&record, "check:lint"), "unknown");
+    assert_eq!(record["unread"], json!(["check-runs"]));
+    assert_eq!(super::record(&json!({}))["unread"], json!([]));
+}
