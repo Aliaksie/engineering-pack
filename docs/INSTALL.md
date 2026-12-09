@@ -517,6 +517,11 @@ for the project whether each host would run Craft, from files only:
 - per host, the hook runs in the retained telemetry that gave no answer: input too large,
   unreadable or not JSON, or a failure, with the last one (a problem, not blocking; a hook
   that stays silent is otherwise taken for one with nothing to say);
+- per host, whether the resume after a compaction reached the model, from the hook events
+  that recorded it: how many sessions had theirs delivered, still waiting for the next event
+  that can show it (`unknown`, with those events) or had nothing to restate, and the event
+  that delivered the last one. A host that reports no compaction to hooks is `unknown`: Craft
+  cannot prepare a resume there;
 - the configuration layers: a file that cannot be used, fields of the organization or user
   file this build does not know and left out, and a safety policy that is on while no hook of
   an installed host is known to have run in the project;

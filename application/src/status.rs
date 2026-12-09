@@ -98,6 +98,7 @@ fn observe(
         bundles,
     } = request;
     let (session_id, mut task_id) = status::identities(input, session, task)?;
+    let host_name = input["host"]["name"].as_str().map(str::to_owned);
     let mut binding_error = None;
     if !truthy(task_id.as_ref()) && truthy(session_id.as_ref()) {
         match identity(session_id.as_ref()).and_then(|s| active_task(root, Some(s))) {
@@ -407,6 +408,18 @@ fn observe(
                 result["delivered"] = delivered;
             }
             Ok(_) => {}
+            Err(_) => recorder.report("state", "STATE_UNAVAILABLE", Map::new(), operation),
+        }
+    }
+    // Whether the last compaction's resume reached the model, and by which host event.
+    if let Some(session) = session_id.as_ref().and_then(Value::as_str) {
+        match crate::hook::delivery::restore_record(root, session) {
+            Ok(record) => {
+                let view = craft_engine::session::restore::view(&record, host_name.as_deref());
+                if !view.is_null() {
+                    result["resume"] = view;
+                }
+            }
             Err(_) => recorder.report("state", "STATE_UNAVAILABLE", Map::new(), operation),
         }
     }

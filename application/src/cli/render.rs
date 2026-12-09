@@ -135,14 +135,24 @@ pub(super) fn session_view(status: &Value) -> String {
         );
     }
     let compaction = &status["hostContext"]["compaction"];
+    let resume = craft_engine::session::restore::line(&status["resume"]);
     if let Some(phase) = compaction["status"].as_str() {
+        // The resume line says whether the task came back; without one, nothing does.
+        let continuation = if resume.is_some() {
+            ""
+        } else {
+            "; verify task continuation separately"
+        };
         lines.insert(
             4,
             format!(
-                "Compaction: {phase} (observed {}; verify task continuation separately)",
+                "Compaction: {phase} (observed {}{continuation})",
                 shown(&compaction["observedAt"])
             ),
         );
+    }
+    if let Some(resume) = resume {
+        lines.push(resume);
     }
     let check = &status["lastCheck"];
     if check.is_object() {
