@@ -531,8 +531,53 @@ fn a_commit_names_the_directory_it_runs_in() {
         ("(cd /tmp/x) && git commit -m x", vec![Unknown]),
         ("git status", vec![]),
     ] {
-        assert_eq!(commit_directories(command, &env), expected, "{command}");
+        let directories: Vec<CommitDirectory> = commit_directories(command, &env)
+            .into_iter()
+            .map(|commit| commit.directory)
+            .collect();
+        assert_eq!(directories, expected, "{command}");
     }
+}
+
+#[test]
+fn a_commit_after_a_passing_craft_check_is_checked() {
+    let checked = |command: &str| -> Vec<bool> {
+        commit_directories(command, &|_| None)
+            .into_iter()
+            .map(|commit| commit.checked)
+            .collect()
+    };
+    for command in [
+        "craft check && git commit -m x",
+        "/opt/craft/support/craft check --stage commit --session S1 && git commit -m x",
+        "craft check --stage pr --json && git add -A && git commit -m x",
+        "craft check --session S1 --base main && git commit -m x",
+    ] {
+        assert_eq!(checked(command), [true], "{command}");
+    }
+    for command in [
+        // A failed check would not stop it, or the check left out what the commit takes.
+        "craft check; git commit -m x",
+        "craft check || git commit -m x",
+        "craft check | tee log && git commit -m x",
+        "craft check\ngit commit -m x",
+        "craft check --stage step && git commit -m x",
+        "craft check --file a.rs && git commit -m x",
+        "craft check --root other && git commit -m x",
+        "craft check --install-hook && git commit -m x",
+        "craft route && git commit -m x",
+        // Another directory than the one checked.
+        "craft check && cd sub && git commit -m x",
+        "craft check && git -C ../other commit -m x",
+        "craft check && (git commit -m x)",
+        "git commit -m x",
+    ] {
+        assert_eq!(checked(command), [false], "{command}");
+    }
+    assert_eq!(
+        checked("git commit -m a && craft check && git commit -m b"),
+        [false, true]
+    );
 }
 
 fn rings(standards: Value) -> Value {

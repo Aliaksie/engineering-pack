@@ -949,7 +949,16 @@ pub fn commit_checks(settings: &Value) -> Vec<Check<'_>> {
 /// data. A here-document whose delimiter never comes is read as commands after all, so text
 /// misread as one cannot hide a command.
 fn shell_segments(command: &str) -> Vec<String> {
-    let mut segments = vec![String::new()];
+    joined_segments(command)
+        .into_iter()
+        .map(|(segment, _)| segment)
+        .collect()
+}
+
+/// [`shell_segments`], each with whether it runs only after the one before it succeeded:
+/// joined to it by `&&`.
+fn joined_segments(command: &str) -> Vec<(String, bool)> {
+    let mut segments = vec![(String::new(), false)];
     // Here-document delimiters opened on the current line, and whether `<<-` strips tabs.
     let mut pending: Vec<(String, bool)> = Vec::new();
     let mut chars = command.chars().peekable();
@@ -957,7 +966,7 @@ fn shell_segments(command: &str) -> Vec<String> {
     // Open `((` arithmetic, where `<<` shifts.
     let mut arithmetic = 0usize;
     while let Some(c) = chars.next() {
-        let current = segments.last_mut().expect("one segment at least");
+        let current = &mut segments.last_mut().expect("one segment at least").0;
         if single || ansi {
             current.push(c);
             if ansi && c == '\\' {
@@ -1011,7 +1020,7 @@ fn shell_segments(command: &str) -> Vec<String> {
                 }
             }
             '\n' => {
-                segments.push(String::new());
+                segments.push((String::new(), false));
                 // The lines after it up to each delimiter are the here-documents' bodies.
                 for (delimiter, strip) in std::mem::take(&mut pending) {
                     let mut body = String::new();
@@ -1033,7 +1042,11 @@ fn shell_segments(command: &str) -> Vec<String> {
                         body.push_str(&line);
                         body.push('\n');
                         if ended {
-                            segments.extend(shell_segments(&body));
+                            segments.extend(
+                                shell_segments(&body)
+                                    .into_iter()
+                                    .map(|segment| (segment, false)),
+                            );
                             break;
                         }
                     }
@@ -1043,15 +1056,16 @@ fn shell_segments(command: &str) -> Vec<String> {
                 if chars.next_if_eq(&'(').is_some() {
                     arithmetic += 1;
                 }
-                segments.push(String::new());
+                segments.push((String::new(), false));
             }
             ')' => {
                 if arithmetic > 0 && chars.next_if_eq(&')').is_some() {
                     arithmetic -= 1;
                 }
-                segments.push(String::new());
+                segments.push((String::new(), false));
             }
-            ';' | '&' | '|' => segments.push(String::new()),
+            '&' if chars.next_if_eq(&'&').is_some() => segments.push((String::new(), true)),
+            ';' | '&' | '|' => segments.push((String::new(), false)),
             _ => current.push(c),
         }
     }
@@ -1076,27 +1090,42 @@ pub enum CommitDirectory {
     Unknown,
 }
 
-/// The directory of each `git commit` in `command`, in order. `env` resolves a variable the
-/// command does not set itself, such as a scratch directory the host names.
-pub fn commit_directories(
-    command: &str,
-    env: &dyn Fn(&str) -> Option<String>,
-) -> Vec<CommitDirectory> {
+/// One `git commit` of a shell command.
+#[derive(Debug, PartialEq)]
+pub struct Commit {
+    pub directory: CommitDirectory,
+    /// Whether it runs only after `craft check` passed at the commit stage or later, in the
+    /// same directory: `craft check --stage commit && git commit` commits checked files.
+    pub checked: bool,
+}
+
+/// Each `git commit` in `command`, in order. `env` resolves a variable the command does not
+/// set itself, such as a scratch directory the host names.
+pub fn commit_directories(command: &str, env: &dyn Fn(&str) -> Option<String>) -> Vec<Commit> {
     // The segmenter does not keep a subshell's bounds: `(cd x) && git commit` commits here.
     let grouped = command.contains('(');
     let mut directory = Some(Vec::new());
     let mut found = Vec::new();
-    for segment in shell_segments(command) {
+    let mut checked = false;
+    for (segment, joined) in joined_segments(command) {
+        checked &= joined;
         // The segment's command word, after environment assignments: `echo git commit`
         // only prints.
         let mut words = segment
             .split_whitespace()
             .skip_while(|word| word.contains('=') && !word.starts_with('-'));
         let Some(first) = words.next() else {
+            checked = false;
             continue;
         };
+        if first == "craft" || first.ends_with("/craft") || first.ends_with("/craft.exe") {
+            let args: Vec<&str> = words.collect();
+            checked = commit_check(&args);
+            continue;
+        }
         match first {
             "cd" | "pushd" | "popd" => {
+                checked = false;
                 let target = words.find(|word| !word.starts_with('-') || *word == "-");
                 let target = target
                     .filter(|_| first != "popd" && !grouped)
@@ -1127,11 +1156,16 @@ pub fn commit_directories(
                         }
                         flag if flag.starts_with('-') => {}
                         "commit" => {
-                            found.push(match (&directory, options) {
+                            let moved = options.as_ref().is_none_or(|o| !o.is_empty());
+                            let directory = match (&directory, options) {
                                 (Some(changes), Some(options)) => CommitDirectory::Changes(
                                     changes.iter().cloned().chain(options).collect(),
                                 ),
                                 _ => CommitDirectory::Unknown,
+                            };
+                            found.push(Commit {
+                                directory,
+                                checked: checked && !moved,
                             });
                             break;
                         }
@@ -1143,6 +1177,31 @@ pub fn commit_directories(
         }
     }
     found
+}
+
+/// Whether `craft` with `args` runs the declared checks of the commit stage or a later one
+/// on every changed file of the project in the current directory, and so fails when one
+/// does not pass.
+fn commit_check(args: &[&str]) -> bool {
+    if args.first() != Some(&"check") {
+        return false;
+    }
+    let mut args = args[1..].iter();
+    while let Some(arg) = args.next() {
+        match *arg {
+            "--stage" => {
+                if !matches!(args.next(), Some(&("commit" | "pr" | "ci"))) {
+                    return false;
+                }
+            }
+            "--session" | "--base" => {
+                args.next();
+            }
+            "--json" | "--verbose" | "--all" => {}
+            _ => return false,
+        }
+    }
+    true
 }
 
 /// A directory word as a path: quotes removed, `~` and `$NAME` or `${NAME}` resolved through

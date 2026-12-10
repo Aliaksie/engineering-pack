@@ -45,7 +45,9 @@
   narrower one ("do not touch the tests", "any other file") still allows it.
 - The commit gate no longer holds a commit the agent makes in another repository, such as a
   scratch clone reached with `cd` or `git -C`. A commit whose directory the command does not
-  name is still held. See [Project checks](docs/ROUTING.md#project-checks).
+  name is still held. A commit joined by `&&` after `craft check` at the commit stage or
+  later, such as `craft check --stage commit && git commit`, is no longer held either: the
+  check's own exit stops it. See [Project checks](docs/ROUTING.md#project-checks).
 - The safety policy allows a recursive delete written out strictly below the scratch
   directory a background Claude Code session gets (`$CLAUDE_JOB_DIR/tmp`), as it does below
   `$TMPDIR`, `/tmp` and `/var/tmp`. The directory itself and its job records stay refused.

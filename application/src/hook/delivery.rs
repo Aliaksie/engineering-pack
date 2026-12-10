@@ -109,14 +109,14 @@ fn repository_edit(event: &Event) -> bool {
     })
 }
 
-/// Whether `command` commits in the project's repository: below the project root or in a
+/// The commits `command` makes in the project's repository: below the project root or in a
 /// worktree of the same repository. A commit whose directory cannot be read counts as one; a
 /// commit in another repository, such as a scratch clone, does not.
-fn project_commit(event: &Event, command: &str) -> bool {
+fn project_commits(event: &Event, command: &str) -> Vec<standards::Commit> {
     let env = |name: &str| std::env::var(name).ok().filter(|value| !value.is_empty());
     standards::commit_directories(command, &env)
-        .iter()
-        .any(|directory| match directory {
+        .into_iter()
+        .filter(|commit| match &commit.directory {
             standards::CommitDirectory::Unknown => true,
             standards::CommitDirectory::Changes(changes) => {
                 let directory = changes
@@ -127,6 +127,20 @@ fn project_commit(event: &Event, command: &str) -> bool {
                 project_directory(event.root, &directory)
             }
         })
+        .collect()
+}
+
+/// Whether `command` commits in the project's repository.
+fn project_commit(event: &Event, command: &str) -> bool {
+    !project_commits(event, command).is_empty()
+}
+
+/// Whether `command` commits in the project's repository without a `craft check` that must
+/// pass first: `craft check --stage commit && git commit` holds itself.
+fn unchecked_project_commit(event: &Event, command: &str) -> bool {
+    project_commits(event, command)
+        .iter()
+        .any(|commit| !commit.checked)
 }
 
 /// Whether `directory` is the project root, below it, or a checkout of the same repository.
@@ -208,7 +222,7 @@ pub fn run(event: &Event, recorder: &mut Recorder, hook: &Operation) -> Result<V
         event.lifecycle,
         event.session.filter(|s| !s.is_empty()),
         event.command,
-    ) && project_commit(event, command)
+    ) && unchecked_project_commit(event, command)
     {
         match crate::checks::commit_gate(event.root, &settings, session) {
             Ok(Some(held)) => return Ok(held),

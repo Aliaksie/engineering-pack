@@ -184,3 +184,28 @@ fn a_commit_in_another_repository_is_not_held() {
         assert!(held, "{command}: {said}");
     }
 }
+
+#[test]
+fn a_commit_that_runs_only_after_craft_check_passes_is_not_held() {
+    let repo = Repo::new(
+        "commit-gate-chained",
+        &[(".craft/project.json", PROJECT), ("api/a.txt", "a\n")],
+    );
+    repo.write("api/a.txt", "b \n");
+    for command in [
+        "craft check --stage commit --session S1 && git commit -am x",
+        "/opt/craft/support/craft check && git add -A && git commit -m x",
+    ] {
+        let (held, said) = before(&repo, command);
+        assert!(!held, "{command}: {said}");
+    }
+    // A check whose failure would not stop the commit, or that checks less than it takes.
+    for command in [
+        "craft check --session S1; git commit -am x",
+        "craft check --stage step && git commit -am x",
+        "craft check --file api/a.txt && git commit -am x",
+    ] {
+        let (held, said) = before(&repo, command);
+        assert!(held, "{command}: {said}");
+    }
+}
