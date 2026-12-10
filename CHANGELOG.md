@@ -38,6 +38,11 @@
 - The session line and `craft report` count weakened tests on their own, and passing
   verifications `task-step` refused because the test run deciding the tree failed.
 - A debt marker no longer reads `exit(` as the `xit(` skip, nor a skip inside a comment.
+- A request to find something out that says where to write the result ("write what you find
+  to `report.json`") keeps its lookup, diagnosis or check route instead of being routed as a
+  code change. A request that says not to change the code ("do not change the code", "don't
+  edit any file", "read-only") is never turned into a code change by a later clause; a
+  narrower one ("do not touch the tests", "any other file") still allows it.
 - The session record and value ledger keep counts and finding kinds a later Craft version
   writes instead of refusing them. Craft 0.0.11 and earlier cannot read a record or ledger
   this version wrote once it holds weakened tests or refused verifications.

@@ -266,6 +266,82 @@ fn a_later_change_request_turns_a_lookup_into_implementation() {
 }
 
 #[test]
+fn a_result_phrased_as_a_clause_is_delivered_not_requested() {
+    for prompt in [
+        "Write what you find to `compat-report.json`.",
+        "Save what you found to notes/findings.md",
+        "Put whatever you learn in REPORT.md",
+        "Write your answer to ANSWER.md",
+        "Record how it went in run-log.md",
+        "Find out whether the export still works. Write what you find to REPORT.md.",
+    ] {
+        assert_ne!(intent(prompt), Some("implement"), "{prompt}");
+    }
+    assert_eq!(
+        intent("Find out why the export is slow and write what you find to REPORT.md"),
+        Some("investigate")
+    );
+    // New work stays new work, even when its object starts like a result.
+    assert_eq!(
+        intent("Write what the parser should accept into src/grammar.js"),
+        Some("implement")
+    );
+}
+
+#[test]
+fn a_request_that_forbids_a_change_is_never_turned_into_one() {
+    for (prompt, expected) in [
+        (
+            "Find out whether callers are affected. Do not change the code. Fix nothing, but write a summary.",
+            Some("investigate"),
+        ),
+        (
+            "Check whether the importer handles empty rows. Don't edit any file. Make a list of the gaps.",
+            Some("verify"),
+        ),
+        (
+            "Find every caller of the parser, read-only, then build a table of them",
+            Some("locate"),
+        ),
+        (
+            "Investigate the timeout without changing the code and fix what you can",
+            Some("investigate"),
+        ),
+    ] {
+        assert_eq!(intent(prompt), expected, "{prompt}");
+    }
+    // A prohibition narrowed to one artifact or scope still allows the change.
+    for prompt in [
+        "Find the bug and fix it. Do not change any other file.",
+        "Find the rounding bug, fix it and do not touch the tests",
+        "Find the bug and fix it, but don't change anything else",
+    ] {
+        assert_eq!(intent(prompt), Some("implement"), "{prompt}");
+    }
+}
+
+#[test]
+fn the_replacement_compatibility_task_is_not_a_code_change() {
+    let instruction = include_str!("../../../../evals/tasks/replacement-exit-code/instruction.md");
+    assert!(
+        matches!(intent(instruction), Some("investigate" | "verify")),
+        "{:?}",
+        intent(instruction)
+    );
+}
+
+#[test]
+fn a_change_with_a_written_result_is_still_a_change() {
+    for prompt in [
+        "Fix it and write a summary to NOTES.md",
+        "Find the bug, fix it and write what you changed to NOTES.md",
+        "Investigate the crash, fix it, then save the findings to REPORT.md",
+    ] {
+        assert_eq!(intent(prompt), Some("implement"), "{prompt}");
+    }
+}
+
+#[test]
 fn a_requested_change_with_a_test_is_implementation_in_either_order() {
     for prompt in [
         "Fix the rounding bug and write a regression test",
