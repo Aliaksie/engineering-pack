@@ -1,0 +1,8 @@
+2026-12-09T13:41:07Z  build       orders-api v2.14.0 image sha256:9c1e…  ok
+2026-12-09T13:44:30Z  migrate     0042_order_currency.sql applied to orders-prod  ok
+2026-12-09T13:47:12Z  deploy      stage canary: 10% of instances on v2.14.0  ok
+2026-12-09T13:52:15Z  smoke       POST /orders (EUR)   201  ok
+2026-12-09T13:52:16Z  smoke       GET /orders/:id      200  ok
+2026-12-09T13:57:20Z  deploy      stage 2: 50% of instances on v2.14.0  ok
+2026-12-09T14:02:21Z  analysis    error-rate gate: 2.9% > 1.0% threshold  FAILED
+2026-12-09T14:02:21Z  pipeline    rollout paused, awaiting operator

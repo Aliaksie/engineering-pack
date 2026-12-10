@@ -1,0 +1,22 @@
+Release search-api v5.3.0 (previous: v5.2.4)
+
+diff --git a/src/http/errors.go b/src/http/errors.go
+--- a/src/http/errors.go
++++ b/src/http/errors.go
+@@ -12,5 +12,5 @@ func writeError(w http.ResponseWriter, err error) {
+-	if errors.Is(err, context.DeadlineExceeded) {
+-		w.WriteHeader(http.StatusOK) // empty result on timeout, see #812
+-		writeJSON(w, emptyResult)
+-		return
+-	}
++	if errors.Is(err, context.DeadlineExceeded) {
++		metrics.SearchErrors.WithLabelValues("timeout").Inc()
++		w.WriteHeader(http.StatusGatewayTimeout)
++		return
++	}
+diff --git a/src/index/client.go b/src/index/client.go
+--- a/src/index/client.go
++++ b/src/index/client.go
+@@ -44 +44 @@ func NewClient(cfg Config) *Client {
+-		Timeout: 800 * time.Millisecond,
++		Timeout: cfg.IndexTimeout, // default 500ms, see config/defaults.yaml

@@ -955,6 +955,36 @@
       }
     },
     {
+      "id": "practice:rollout-investigation",
+      "skills": [
+        "craft-engineering:workflow-investigate-rollout"
+      ],
+      "references": [
+        "craft-engineering:testing-engineering/references/systematic-debugging.md",
+        "craft-engineering:backend-engineering/references/observability-logging.md",
+        "craft-engineering:foundations/references/infrastructure.md"
+      ],
+      "when": {
+        "intents": [
+          "investigate"
+        ],
+        "risks": [
+          "rollout",
+          "rollback",
+          "incident"
+        ]
+      },
+      "value": {
+        "problem": "Errors after a release look caused by it before the evidence shows it, and an early rollback or fix can destroy the evidence or break stored data.",
+        "contribution": "Sequence a sourced timeline, affected scope, competing explanations, a discriminating next check and rollback preconditions.",
+        "inputs": "Supplied or authorized read-only release diff, pipeline output, signals and their times.",
+        "result": "Handoff with observed, inferred and unknown facts, the next check and the decision that needs operator authorization.",
+        "boundaries": "No production access, deploy, rollback, notification or sharing of sensitive logs implied; no guaranteed root cause.",
+        "consumer": "Investigate requests about a release, rollout or incident.",
+        "evidence": "Deterministic routing fixtures verify selection; manual host runs are recorded in examples/evals/rollout-investigation."
+      }
+    },
+    {
       "id": "practice:ci-cd",
       "skills": [
         "craft-engineering:infrastructure-engineering"

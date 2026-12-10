@@ -63,6 +63,21 @@ test('exploration needs neither source paths nor runner and loads only its outco
   assert.equal(result.execution.mode, 'main');
 });
 
+test('a rollout investigation loads its workflow only when investigating a release', () => {
+  const skill = 'craft-engineering:workflow-investigate-rollout';
+  const debugging = 'craft-engineering:testing-engineering/references/systematic-debugging.md';
+  for (const risk of ['rollout', 'rollback', 'incident']) {
+    const result = route({ intent: 'investigate', risks: [risk] });
+    assert.ok(result.skills.includes(skill), risk);
+    assert.ok(result.references.includes(debugging), risk);
+    assert.ok(result.loading.practices.includes('practice:rollout-investigation'), risk);
+  }
+  assert.ok(!route({ intent: 'investigate' }).skills.includes(skill));
+  for (const intent of ['implement', 'plan', 'review']) {
+    assert.ok(!route({ intent, risks: ['rollout'] }).skills.includes(skill), intent);
+  }
+});
+
 test('testing-only routes never select product implementation, even with module implementation skills', () => {
   const project = { formatVersion: 1, languages: ['typescript'], frameworks: ['react'], layers: ['ui'],
     modules: [{ name: 'ui', path: 'ui', skills: ['craft-delivery:apply-change'], checks: [{ command: 'consumer-test', args: [] }] }] };

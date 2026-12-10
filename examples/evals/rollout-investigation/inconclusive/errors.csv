@@ -1,0 +1,7 @@
+# search-api errors per 15-minute window, from the dashboard "search / errors" (counts all instances; no version label)
+# The dashboard's retention starts at 2026-12-09T10:00Z, when the panel was created.
+# window_start_utc,requests,errors_5xx,search_errors{reason="timeout"}
+2026-12-09T10:00Z,51200,1210,1180
+2026-12-09T10:15Z,53900,1430,1395
+2026-12-09T10:30Z,55100,1505,1470
+2026-12-09T10:45Z,54800,1490,1455

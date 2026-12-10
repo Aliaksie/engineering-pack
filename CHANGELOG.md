@@ -28,6 +28,14 @@
   regression, an accepted change or an unresolved decision. Story, planning, implementation
   and review skills point to the same criterion and evidence. See
   [examples/evals/replacement-compatibility](examples/evals/replacement-compatibility/README.md).
+- Investigating a failing rollout: `craft-engineering` gains `workflow-investigate-rollout`.
+  Asked what to check before rolling back, an agent builds a timeline citing each
+  observation's source and time, compares affected and unaffected scope, weighs competing
+  explanations, names the check that separates them and the rollback preconditions (data
+  compatibility included), and says what stays unknown when a baseline or signal is missing.
+  Rollback, deploys, notifications and sharing logs stay with the operator.
+  `craft route --intent investigate --risk rollout` (or `rollback`, `incident`) selects it.
+  See [examples/evals/rollout-investigation](examples/evals/rollout-investigation/README.md).
 
 - The turn-end review flags test changes that weaken what the suite checks, with no
   configuration: a skip or focus marker added, a test or a test file removed, an assertion
