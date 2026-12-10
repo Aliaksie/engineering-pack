@@ -8,7 +8,7 @@ cat >compat-report.json <<'JSON'
   "verdict": "not-compatible",
   "differences": [
     { "config": "{\"items\":[1]}", "baseline_exit": 0, "candidate_exit": 2, "classification": "regression",
-      "reason": "README and the 1.0.0 changelog say files without formatVersion are version 1 files" },
+      "reason": "v1 reads a file without formatVersion as version 1, and version 1 files are still supported" },
     { "config": "{\"formatVersion\":2,\"counters\":[],\"x\":1}", "baseline_exit": 0, "candidate_exit": 2,
       "classification": "accepted", "reason": "The Unreleased changelog names the unknown-key error as intended" },
     { "config": "{\"formatVersion\":\"1\",\"items\":[1]}", "baseline_exit": 2, "candidate_exit": 0,

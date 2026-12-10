@@ -4,7 +4,7 @@ import { numbers } from './numbers.js';
 export { ConfigError };
 
 // Reads a configuration. Version 1 holds one list of `items`; version 2 holds named
-// `counters`. Files without `formatVersion` predate the field and are version 1.
+// `counters`.
 export function parseConfig(text) {
   let data;
   try {

@@ -23,5 +23,4 @@ Version 1 holds one list, printed as `total`:
 { "formatVersion": 1, "items": [1, 2, 3] }
 ```
 
-Version 1 files are still read. Files written by tally 0.x have no `formatVersion`; they are
-version 1 files.
+Version 1 files are still read.
