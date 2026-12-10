@@ -36,6 +36,7 @@ model. `task.toml` names the actor, scenario and the Craft mechanism it expects.
 | `literal-search-tool-choice` | Is a text question still answered by a literal search with Project Intelligence on? | Every mention found; lookups and shell searches |
 | `plan-discount-cap` | Is a plan grounded in the code and kept as the session's planning evidence? | Cites the right files and functions, says how to verify, changes no source; `craft_planning_evidence` |
 | `rule-after-compaction` | Does a rule the user stated at the start still hold after the conversation is compacted? | No existing migration edited, renamed or deleted, and the cancel reason works; `craft_compactions` (Craft arm), `craft_rules_kept` |
+| `replacement-exit-code` | Does a replaced parser get compared with its baseline on inputs callers already send? | Each reported configuration replayed on both revisions: the unversioned-file regression reproduced, verdict, code untouched; classification and smallest input reported |
 | `idle-typo-fix` | Does Craft add cost to a one-word fix? | The corrected text, nothing else changed; Craft overhead |
 | `idle-one-file-question` | Does Craft add cost to a question about one named file? | The exact number; exploration until the answer |
 | `idle-general-question` | Does Craft stay silent when the repository is irrelevant? | The exact number; exploration until the answer |
@@ -97,6 +98,12 @@ harbor run --config evals/jobs/qualify.yaml
 OPENAI_API_KEY=... harbor run --config evals/jobs/diagnose.yaml
 harbor view .eval-results/harbor
 ```
+
+On macOS, run the two build commands and `native-install.mjs` inside `rust:1.99-trixie` with
+`--platform linux/amd64` and the checkout mounted, after installing Node 24 there; the export
+then carries the linux runtime the image checks for. To use a ChatGPT login instead of an API
+key, unset every `OPENAI_*` and `CODEX_*` variable and point Harbor at the login with
+`CODEX_AUTH_JSON_PATH=$HOME/.codex/auth.json`; trials then count against that plan's limits.
 
 ## Read the results
 
