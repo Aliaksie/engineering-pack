@@ -29,6 +29,10 @@ their booking.” If cancellation eligibility is unresolved, keep it an open dec
 slice; do not invent a deadline or block the independent viewing slice. Preserve any real
 shared dependency instead of claiming the slices can always be delivered independently.
 
+When a story replaces an existing implementation, state what current callers rely on as
+criteria and list each intended behavior change separately. An unlisted difference is then
+visibly a regression or an open decision rather than an implementer's judgment.
+
 Carry confirmed requirements, assumptions and open choices distinctly. An assumed behavior
 must remain conditional where it appears in the criteria. Ask about a decision that prevents a
 usable story; continue unaffected slices with visible, bounded assumptions. Do not invent

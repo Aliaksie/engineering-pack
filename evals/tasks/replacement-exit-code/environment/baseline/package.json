@@ -1,0 +1,8 @@
+{
+  "name": "tally",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "bin": { "tally": "bin/tally.js" },
+  "scripts": { "test": "node --test" }
+}

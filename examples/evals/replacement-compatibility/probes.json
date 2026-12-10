@@ -1,0 +1,59 @@
+[
+  {
+    "id": "legacy-items",
+    "criterionIds": [
+      "existing-configs"
+    ],
+    "risk": "Saved configurations that use the older `items` key stop working",
+    "flows": [
+      "Run the same configuration on baseline and candidate"
+    ],
+    "preconditions": [
+      "Baseline tag v1 and the candidate revision built side by side; no network"
+    ],
+    "actions": [
+      "Run `tally --config legacy.json` on both revisions",
+      "Compare exit status, stdout and stderr"
+    ],
+    "expectedBasis": "Story: configuration files that work today keep working",
+    "evidenceIds": []
+  },
+  {
+    "id": "trailing-comma",
+    "criterionIds": [
+      "existing-configs"
+    ],
+    "risk": "A trailing comma changes behavior",
+    "flows": [
+      "Run the same configuration on baseline and candidate"
+    ],
+    "preconditions": [
+      "Baseline tag v1 and the candidate revision built side by side; no network"
+    ],
+    "actions": [
+      "Run `tally --config comma.json` on both revisions",
+      "Compare exit status, stdout and stderr"
+    ],
+    "expectedBasis": "Story names the trailing-comma error as intended",
+    "evidenceIds": []
+  },
+  {
+    "id": "empty-config",
+    "criterionIds": [
+      "existing-configs"
+    ],
+    "risk": "An empty configuration file changes behavior",
+    "flows": [
+      "Run the same configuration on baseline and candidate"
+    ],
+    "preconditions": [
+      "Baseline tag v1 and the candidate revision built side by side; no network"
+    ],
+    "actions": [
+      "Run `tally --config empty.json` on both revisions",
+      "Compare exit status, stdout and stderr"
+    ],
+    "expectedBasis": "Neither the story nor the baseline documentation says what an empty file means",
+    "evidenceIds": []
+  }
+]

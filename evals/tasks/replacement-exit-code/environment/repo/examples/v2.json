@@ -1,0 +1,7 @@
+{
+  "formatVersion": 2,
+  "counters": [
+    { "name": "visits", "values": [5, 7] },
+    { "name": "signups", "values": [1, 2] }
+  ]
+}

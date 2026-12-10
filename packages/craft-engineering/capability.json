@@ -37,6 +37,7 @@
     "evals/test-reliability.json",
     "evals/exploratory-testing.json",
     "evals/testing-only.json",
+    "evals/replacement-compatibility.json",
     "evals/delivery-windows.json",
     "evals/telemetry-failure.json",
     "evals/foundation-portability.json",
