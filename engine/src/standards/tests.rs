@@ -505,6 +505,16 @@ fn a_commit_names_the_directory_it_runs_in() {
             "cd \"/tmp/clone\" && git commit",
             vec![changes(&["/tmp/clone"])],
         ),
+        (
+            "cd \"C:\\Users\\me\\clone\" && git commit",
+            vec![changes(&["C:\\Users\\me\\clone"])],
+        ),
+        (
+            "cd C:/Users/me/clone && git commit",
+            vec![changes(&["C:/Users/me/clone"])],
+        ),
+        // Unquoted, Bash reads `C:\Users` as `C:Users`.
+        ("cd C:\\Users\\me && git commit", vec![Unknown]),
         // A variable the host names resolves; one the command sets or nobody names does not.
         (
             "cd $SCRATCH/tmp/repo && git commit -m x",

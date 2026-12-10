@@ -160,17 +160,19 @@ fn a_commit_in_another_repository_is_not_held() {
     );
     let other = Repo::new("commit-gate-other", &[("a.txt", "a\n")]);
     repo.write("api/a.txt", "b \n");
-    let elsewhere = other.path().to_string();
+    // As a Bash command names it: unquoted with forward slashes, or quoted as it is.
+    let native = other.path().to_string();
+    let elsewhere = native.replace('\\', "/");
     for command in [
         format!("cd {elsewhere} && git add -A && git commit -m x"),
         format!("git -C {elsewhere} commit -am x"),
-        format!("cd \"{elsewhere}\" && git commit -m x"),
+        format!("cd \"{native}\" && git commit -m x"),
     ] {
         let (held, said) = before(&repo, &command);
         assert!(!held, "{command}: {said}");
     }
     // The project's own commits are held wherever they start from.
-    let project = repo.path().to_string();
+    let project = repo.path().replace('\\', "/");
     for command in [
         "git commit -am x".to_string(),
         "cd api && git commit -am x".to_string(),

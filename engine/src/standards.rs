@@ -1212,6 +1212,7 @@ fn literal_directory(
     env: &dyn Fn(&str) -> Option<String>,
 ) -> Option<String> {
     let single = word.starts_with('\'');
+    let quoted = word.starts_with(['\'', '"']);
     let word = match word.as_bytes() {
         [quote @ (b'"' | b'\''), .., last] if quote == last && word.len() > 1 => {
             &word[1..word.len() - 1]
@@ -1223,7 +1224,12 @@ fn literal_directory(
     if single && word.contains(['$', '~']) {
         return None;
     }
-    if word.is_empty() || word == "-" || word.contains(['`', '*', '?', '[', '\\', '\'', '"']) {
+    // Unquoted, a backslash escapes the next character; quoted, it is part of a Windows path.
+    if word.is_empty()
+        || word == "-"
+        || word.contains(['`', '*', '?', '[', '\'', '"'])
+        || (!quoted && word.contains('\\'))
+    {
         return None;
     }
     let lookup = |name: &str| {
