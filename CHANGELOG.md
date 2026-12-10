@@ -46,6 +46,9 @@
 - The commit gate no longer holds a commit the agent makes in another repository, such as a
   scratch clone reached with `cd` or `git -C`. A commit whose directory the command does not
   name is still held. See [Project checks](docs/ROUTING.md#project-checks).
+- The safety policy allows a recursive delete written out strictly below the scratch
+  directory a background Claude Code session gets (`$CLAUDE_JOB_DIR/tmp`), as it does below
+  `$TMPDIR`, `/tmp` and `/var/tmp`. The directory itself and its job records stay refused.
 - The session record and value ledger keep counts and finding kinds a later Craft version
   writes instead of refusing them. Craft 0.0.11 and earlier cannot read a record or ledger
   this version wrote once it holds weakened tests or refused verifications.

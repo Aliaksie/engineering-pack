@@ -618,3 +618,82 @@ fn the_project_sets_outcomes_and_rules_of_its_own() {
     assert!(reset.starts_with("deny "), "{reset}");
     assert!(reset.contains("discard-changes"), "{reset}");
 }
+
+/// The hook run as its own process with `CLAUDE_JOB_DIR` set: whether it refused `command`.
+fn refused_in_job(host: &str, cwd: &str, job: &std::path::Path, command: &str) -> bool {
+    use std::io::Write;
+    let payload = json!({"session_id": "S1", "cwd": cwd, "hook_event_name": "PreToolUse",
+        "tool_name": "Bash", "tool_input": {"command": command}});
+    let mut child = std::process::Command::new(env!("CARGO_BIN_EXE_craft"))
+        .args([
+            "hook",
+            host,
+            "before-tool",
+            "--package",
+            "craft-delivery",
+            "--handler",
+            "deliver",
+        ])
+        .env("CLAUDE_JOB_DIR", job)
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .expect("craft runs");
+    child
+        .stdin
+        .take()
+        .expect("stdin")
+        .write_all(payload.to_string().as_bytes())
+        .expect("payload written");
+    let output = child.wait_with_output().expect("craft exits");
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    match output.status.code() {
+        Some(2) => true,
+        Some(0) => stdout.contains(r#""deny""#),
+        code => panic!("exit {code:?}: {}", String::from_utf8_lossy(&output.stderr)),
+    }
+}
+
+#[test]
+fn a_recursive_delete_inside_the_hosts_own_scratch_directory_is_allowed() {
+    let repo = Repo::new(
+        "safety-job-scratch",
+        &[(".craft/project.json", ON), ("src/a.txt", "a\n")],
+    );
+    // Outside the system temporary directories, as a background session's job directory is.
+    let job = std::path::Path::new(env!("CARGO_TARGET_TMPDIR"))
+        .join(format!("safety-job-{}", std::process::id()));
+    std::fs::create_dir_all(job.join("tmp/clone")).expect("job scratch");
+    let job_text = job.display().to_string();
+    let delete = |target: &str| format!("rm -rf {job_text}/{target}");
+
+    assert!(!refused_in_job(
+        "claude",
+        repo.path(),
+        &job,
+        &delete("tmp/clone")
+    ));
+    // Never the scratch directory itself, nor the job's own records beside it.
+    assert!(refused_in_job("claude", repo.path(), &job, &delete("tmp")));
+    assert!(refused_in_job(
+        "claude",
+        repo.path(),
+        &job,
+        &delete("state.json")
+    ));
+    assert!(refused_in_job(
+        "claude",
+        repo.path(),
+        &job,
+        &format!("rm -rf {job_text}")
+    ));
+    // A host that names no scratch directory gets no such exception.
+    assert!(refused_in_job(
+        "codex",
+        repo.path(),
+        &job,
+        &delete("tmp/clone")
+    ));
+    std::fs::remove_dir_all(&job).ok();
+}

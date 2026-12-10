@@ -12,6 +12,11 @@
     },
     "contextBytes": 9000,
     "projectDirectory": "CLAUDE_PROJECT_DIR",
+    "scratchDirectory": {
+      "variable": "CLAUDE_JOB_DIR",
+      "path": "tmp",
+      "evidence": "observed"
+    },
     "failure": {
       "default": "open",
       "closed": {

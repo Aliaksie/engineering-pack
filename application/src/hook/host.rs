@@ -241,7 +241,8 @@ pub fn run(input: &Value) -> Result<Value, String> {
             && let Some(command) = facts.command.as_str()
             && let Ok(settings) = project::hook_loaded(&mut recorder, &hook, &root)
         {
-            let decision = crate::hook::safety::decision(&settings, &root, &cwd, command);
+            let decision =
+                crate::hook::safety::decision(&settings, facts.host, &root, &cwd, command);
             refused = (decision["decision"] == "deny").then_some(decision);
         } else if facts.lifecycle == "before-tool"
             && let Some(secret) = facts

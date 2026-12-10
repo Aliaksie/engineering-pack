@@ -106,6 +106,23 @@ fn project_directory(host: &str) -> Option<String> {
         .filter(|directory| std::path::Path::new(directory).is_absolute())
 }
 
+/// The scratch directory `host` gives a session for temporary files, where it names one to
+/// its hooks in the environment: a background Claude Code session's `$CLAUDE_JOB_DIR/tmp`.
+pub(crate) fn scratch_directory(host: &str) -> Option<String> {
+    let table: Value = serde_json::from_str(HOSTS).expect("embedded host hook table");
+    let entry = &table[host]["scratchDirectory"];
+    let base = std::env::var(entry["variable"].as_str()?).ok()?;
+    let base = std::path::Path::new(&base);
+    if !base.is_absolute() {
+        return None;
+    }
+    let directory = match entry["path"].as_str() {
+        Some(path) => base.join(path),
+        None => base.to_path_buf(),
+    };
+    Some(directory.to_string_lossy().into_owned())
+}
+
 /// The host's own tool for a planning `responsibility` (`question`, `approval`, `tasks`) when
 /// the planning table makes the host's path the active one; otherwise Craft's own path is.
 pub(crate) fn host_path(host: &str, responsibility: &str) -> Option<String> {

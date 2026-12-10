@@ -160,7 +160,7 @@ pub fn run(event: &Event, recorder: &mut Recorder, hook: &Operation) -> Result<V
         let secret = crate::hook::safety::secret(&settings, event.secret, event.named);
         let refused = match (event.command, secret) {
             (Some(command), _) if !command.is_empty() => {
-                crate::hook::safety::decision(&settings, event.root, event.cwd, command)
+                crate::hook::safety::decision(&settings, event.host, event.root, event.cwd, command)
             }
             (_, Some(secret)) => {
                 crate::hook::safety::read_decision(&settings, event.cwd, event.edit, secret)
