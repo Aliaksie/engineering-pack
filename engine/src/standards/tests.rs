@@ -476,6 +476,65 @@ fn shell_commands_that_commit_are_recognized() {
     }
 }
 
+#[test]
+fn a_commit_names_the_directory_it_runs_in() {
+    use CommitDirectory::{Changes, Unknown};
+    let env = |name: &str| match name {
+        "SCRATCH" => Some("/scratch/job".to_string()),
+        "HOME" => Some("/home/me".to_string()),
+        _ => None,
+    };
+    let changes = |parts: &[&str]| Changes(parts.iter().map(|p| p.to_string()).collect());
+    for (command, expected) in [
+        ("git commit -m x", vec![changes(&[])]),
+        (
+            "cd /tmp/clone && git commit -m x",
+            vec![changes(&["/tmp/clone"])],
+        ),
+        (
+            "cd sub && cd ../other && git commit -m x",
+            vec![changes(&["sub", "../other"])],
+        ),
+        (
+            "git -C /tmp/clone commit -m x",
+            vec![changes(&["/tmp/clone"])],
+        ),
+        ("cd /a && git -C b commit -m x", vec![changes(&["/a", "b"])]),
+        ("pushd \"/tmp/my clone\" && git commit", vec![Unknown]),
+        (
+            "cd \"/tmp/clone\" && git commit",
+            vec![changes(&["/tmp/clone"])],
+        ),
+        // A variable the host names resolves; one the command sets or nobody names does not.
+        (
+            "cd $SCRATCH/tmp/repo && git commit -m x",
+            vec![changes(&["/scratch/job/tmp/repo"])],
+        ),
+        (
+            "cd \"${SCRATCH}/repo\" && git commit -m x",
+            vec![changes(&["/scratch/job/repo"])],
+        ),
+        (
+            "cd ~/repo && git commit -m x",
+            vec![changes(&["/home/me/repo"])],
+        ),
+        (
+            "SCRATCH=/elsewhere; cd $SCRATCH && git commit -m x",
+            vec![Unknown],
+        ),
+        ("cd $UNSET && git commit -m x", vec![Unknown]),
+        ("cd '$SCRATCH' && git commit -m x", vec![Unknown]),
+        ("cd - && git commit -m x", vec![Unknown]),
+        ("cd /tmp/x && popd && git commit -m x", vec![Unknown]),
+        ("cd $(mktemp -d) && git commit -m x", vec![Unknown]),
+        // A subshell may undo its directory change.
+        ("(cd /tmp/x) && git commit -m x", vec![Unknown]),
+        ("git status", vec![]),
+    ] {
+        assert_eq!(commit_directories(command, &env), expected, "{command}");
+    }
+}
+
 fn rings(standards: Value) -> Value {
     json!({
         "modules": [

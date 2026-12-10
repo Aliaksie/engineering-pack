@@ -43,6 +43,9 @@
   code change. A request that says not to change the code ("do not change the code", "don't
   edit any file", "read-only") is never turned into a code change by a later clause; a
   narrower one ("do not touch the tests", "any other file") still allows it.
+- The commit gate no longer holds a commit the agent makes in another repository, such as a
+  scratch clone reached with `cd` or `git -C`. A commit whose directory the command does not
+  name is still held. See [Project checks](docs/ROUTING.md#project-checks).
 - The session record and value ledger keep counts and finding kinds a later Craft version
   writes instead of refusing them. Craft 0.0.11 and earlier cannot read a record or ledger
   this version wrote once it holds weakened tests or refused verifications.
