@@ -1,0 +1,119 @@
+{
+  "formatVersion": 1,
+  "intent": "Replace the configuration parser of the tally CLI without breaking existing callers",
+  "exclusions": [
+    "Fixes to the candidate while verifying",
+    "Callers outside the saved configurations"
+  ],
+  "context": {
+    "formatVersion": 1,
+    "scope": [
+      "cli"
+    ],
+    "sources": [
+      {
+        "id": "story",
+        "kind": "request",
+        "reference": "Story: configuration files that work today keep working; trailing commas become an error",
+        "identity": "parser-story-v1",
+        "observedAt": "2026-12-10T00:00:00Z",
+        "scope": [
+          "cli"
+        ],
+        "provenance": "declared",
+        "status": "accepted"
+      },
+      {
+        "id": "baseline",
+        "kind": "code",
+        "reference": "Baseline revision v1 of the tally CLI",
+        "identity": "tally-v1",
+        "observedAt": "2026-12-10T00:00:00Z",
+        "scope": [
+          "cli"
+        ],
+        "provenance": "observed",
+        "status": "accepted"
+      }
+    ],
+    "constraints": [],
+    "checks": [
+      {
+        "id": "legacy-items",
+        "description": "Run a saved config that uses the older `items` key on both revisions",
+        "sourceIds": [
+          "story",
+          "baseline"
+        ],
+        "scope": [
+          "cli"
+        ]
+      },
+      {
+        "id": "trailing-comma",
+        "description": "Run a config with a trailing comma on both revisions",
+        "sourceIds": [
+          "story",
+          "baseline"
+        ],
+        "scope": [
+          "cli"
+        ]
+      },
+      {
+        "id": "empty-config",
+        "description": "Run an empty config file on both revisions",
+        "sourceIds": [
+          "story",
+          "baseline"
+        ],
+        "scope": [
+          "cli"
+        ]
+      }
+    ],
+    "questions": [
+      "Which callers still send configuration files older than the saved set is unknown"
+    ],
+    "coverage": "unknown"
+  },
+  "criteria": [
+    {
+      "id": "existing-configs",
+      "description": "A configuration accepted by the baseline gives the same exit status and output on the candidate, unless a decision accepts the difference",
+      "required": true,
+      "scope": [
+        "cli"
+      ],
+      "sourceIds": [
+        "story",
+        "baseline"
+      ],
+      "checkIds": [
+        "legacy-items",
+        "trailing-comma",
+        "empty-config"
+      ],
+      "evidenceKind": "check"
+    }
+  ],
+  "decisions": [
+    {
+      "id": "trailing-comma",
+      "description": "Accepted: a trailing comma now exits 2 instead of being ignored; the story names it as intended because the baseline silently dropped the next key",
+      "blocking": false,
+      "resolved": true
+    },
+    {
+      "id": "empty-config",
+      "description": "Unresolved: an empty file exits 0 with no output on the baseline and 1 on the candidate; the owner of the configuration format decides",
+      "blocking": true,
+      "resolved": false
+    }
+  ],
+  "derivation": {
+    "reporter": "Example author",
+    "method": "declared",
+    "observedAt": "2026-12-10T00:00:00Z"
+  }
+}

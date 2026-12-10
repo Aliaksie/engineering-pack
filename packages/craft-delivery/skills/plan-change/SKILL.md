@@ -44,6 +44,9 @@ Write only the detail needed for execution:
   renderer escaping or provider failures; reuse current selections rather than loading every
   discipline. Carry the approach and useful checkpoint boundary into delivery.
 - Identify assumptions, blockers and the decision needed to remove each blocker.
+- When a change replaces an implementation and claims compatibility, name the baseline
+  revision and the caller-visible surface to compare (`craft-engineering:testing-engineering`,
+  when installed, covers the comparison).
 
 When parallel work is worthwhile and authorized, separate independent assignments by outcome
 and owned paths, name their dependencies and integration owner, and choose isolated workspaces

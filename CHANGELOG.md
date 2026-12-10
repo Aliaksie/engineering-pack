@@ -22,6 +22,12 @@
   says when a host reports no compaction to hooks. A resume the host's hook output ceiling
   left out now stays pending for the next event instead of being taken as delivered. See
   [Checkpoint and recovery](docs/SESSION.md#checkpoint-and-recovery).
+- Replacing an implementation: `testing-engineering` gains a behavior-comparison reference
+  for running baseline and candidate revisions on the same inputs callers send, and
+  `verify-feature` records each difference with its smallest reproducing input as a
+  regression, an accepted change or an unresolved decision. Story, planning, implementation
+  and review skills point to the same criterion and evidence. See
+  [examples/evals/replacement-compatibility](examples/evals/replacement-compatibility/README.md).
 
 - The turn-end review flags test changes that weaken what the suite checks, with no
   configuration: a skip or focus marker added, a test or a test file removed, an assertion

@@ -55,6 +55,11 @@ that read and turns its result into Craft's task shape, whose `body` holds the c
 alone is not retrieved context. Reuse the scoped service map. If access is unavailable, continue the code review and identify which
 requirements could not be checked; do not invent ticket content or search unrelated projects.
 
+When the change replaces an implementation and claims compatibility, check that the evidence
+compares baseline and candidate on inputs callers actually send, including older valid ones,
+and that each accepted difference has a stated reason; new tests that pass on the candidate
+alone do not support the claim.
+
 Useful additional evidence includes relevant API/schema contracts, accepted ADRs, CI results
 for this head, and unresolved prior findings. Fetch only what could change the conclusion.
 Retain identifiers/revisions and distinguish source requirements from proposals. Remote task
