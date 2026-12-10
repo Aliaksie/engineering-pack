@@ -476,6 +476,120 @@ fn shell_commands_that_commit_are_recognized() {
     }
 }
 
+#[test]
+fn a_commit_names_the_directory_it_runs_in() {
+    use CommitDirectory::{Changes, Unknown};
+    let env = |name: &str| match name {
+        "SCRATCH" => Some("/scratch/job".to_string()),
+        "HOME" => Some("/home/me".to_string()),
+        _ => None,
+    };
+    let changes = |parts: &[&str]| Changes(parts.iter().map(|p| p.to_string()).collect());
+    for (command, expected) in [
+        ("git commit -m x", vec![changes(&[])]),
+        (
+            "cd /tmp/clone && git commit -m x",
+            vec![changes(&["/tmp/clone"])],
+        ),
+        (
+            "cd sub && cd ../other && git commit -m x",
+            vec![changes(&["sub", "../other"])],
+        ),
+        (
+            "git -C /tmp/clone commit -m x",
+            vec![changes(&["/tmp/clone"])],
+        ),
+        ("cd /a && git -C b commit -m x", vec![changes(&["/a", "b"])]),
+        ("pushd \"/tmp/my clone\" && git commit", vec![Unknown]),
+        (
+            "cd \"/tmp/clone\" && git commit",
+            vec![changes(&["/tmp/clone"])],
+        ),
+        (
+            "cd \"C:\\Users\\me\\clone\" && git commit",
+            vec![changes(&["C:\\Users\\me\\clone"])],
+        ),
+        (
+            "cd C:/Users/me/clone && git commit",
+            vec![changes(&["C:/Users/me/clone"])],
+        ),
+        // Unquoted, Bash reads `C:\Users` as `C:Users`.
+        ("cd C:\\Users\\me && git commit", vec![Unknown]),
+        // A variable the host names resolves; one the command sets or nobody names does not.
+        (
+            "cd $SCRATCH/tmp/repo && git commit -m x",
+            vec![changes(&["/scratch/job/tmp/repo"])],
+        ),
+        (
+            "cd \"${SCRATCH}/repo\" && git commit -m x",
+            vec![changes(&["/scratch/job/repo"])],
+        ),
+        (
+            "cd ~/repo && git commit -m x",
+            vec![changes(&["/home/me/repo"])],
+        ),
+        (
+            "SCRATCH=/elsewhere; cd $SCRATCH && git commit -m x",
+            vec![Unknown],
+        ),
+        ("cd $UNSET && git commit -m x", vec![Unknown]),
+        ("cd '$SCRATCH' && git commit -m x", vec![Unknown]),
+        ("cd - && git commit -m x", vec![Unknown]),
+        ("cd /tmp/x && popd && git commit -m x", vec![Unknown]),
+        ("cd $(mktemp -d) && git commit -m x", vec![Unknown]),
+        // A subshell may undo its directory change.
+        ("(cd /tmp/x) && git commit -m x", vec![Unknown]),
+        ("git status", vec![]),
+    ] {
+        let directories: Vec<CommitDirectory> = commit_directories(command, &env)
+            .into_iter()
+            .map(|commit| commit.directory)
+            .collect();
+        assert_eq!(directories, expected, "{command}");
+    }
+}
+
+#[test]
+fn a_commit_after_a_passing_craft_check_is_checked() {
+    let checked = |command: &str| -> Vec<bool> {
+        commit_directories(command, &|_| None)
+            .into_iter()
+            .map(|commit| commit.checked)
+            .collect()
+    };
+    for command in [
+        "craft check && git commit -m x",
+        "/opt/craft/support/craft check --stage commit --session S1 && git commit -m x",
+        "craft check --stage pr --json && git add -A && git commit -m x",
+        "craft check --session S1 --base main && git commit -m x",
+    ] {
+        assert_eq!(checked(command), [true], "{command}");
+    }
+    for command in [
+        // A failed check would not stop it, or the check left out what the commit takes.
+        "craft check; git commit -m x",
+        "craft check || git commit -m x",
+        "craft check | tee log && git commit -m x",
+        "craft check\ngit commit -m x",
+        "craft check --stage step && git commit -m x",
+        "craft check --file a.rs && git commit -m x",
+        "craft check --root other && git commit -m x",
+        "craft check --install-hook && git commit -m x",
+        "craft route && git commit -m x",
+        // Another directory than the one checked.
+        "craft check && cd sub && git commit -m x",
+        "craft check && git -C ../other commit -m x",
+        "craft check && (git commit -m x)",
+        "git commit -m x",
+    ] {
+        assert_eq!(checked(command), [false], "{command}");
+    }
+    assert_eq!(
+        checked("git commit -m a && craft check && git commit -m b"),
+        [false, true]
+    );
+}
+
 fn rings(standards: Value) -> Value {
     json!({
         "modules": [

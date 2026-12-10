@@ -447,7 +447,13 @@ on these files failed. A file changed after the passing run holds the next commi
 Staging alone does not: once nothing is unstaged or untracked, the commit takes the working
 tree the run checked, so a run with the same `content` counts. A partly staged tree still
 needs a run on it. A command counts as a commit when one of its simple commands is `git
-commit`; text in quotes or a here-document only names it. The hook only reads the changed
+commit`; text in quotes or a here-document only names it. A commit runs in the project's
+repository unless an earlier `cd` or `pushd`, or its `git -C`, names another one: a scratch
+clone's commit is not held. A directory the text does not name, such as an unset variable,
+`cd -` or a change inside a subshell, counts as the project's. A commit that runs only after
+`craft check` passes, joined to it by `&&` in the same directory, such as `craft check
+--stage commit && git commit`, is not held: the check's exit stops it. A check of an earlier
+stage, of named files only (`--file`) or of another root does not count. The hook only reads the changed
 files, the session's check runs and the tree and content digests; it starts no command. It
 needs a session id and a host whose hook can refuse a command (Claude Code, Codex, Cursor,
 Copilot CLI, Gemini CLI). Commits made outside the agent are not seen.

@@ -151,3 +151,63 @@ fn a_commit_that_leaves_checked_content_out_waits_for_a_run_on_what_it_takes() {
     repo.write("api/c.txt", "c\n");
     assert!(before(&repo, "git commit -m x").0);
 }
+
+#[test]
+fn a_commit_in_another_repository_is_not_held() {
+    let repo = Repo::new(
+        "commit-gate-elsewhere",
+        &[(".craft/project.json", PROJECT), ("api/a.txt", "a\n")],
+    );
+    let other = Repo::new("commit-gate-other", &[("a.txt", "a\n")]);
+    repo.write("api/a.txt", "b \n");
+    // As a Bash command names it: unquoted with forward slashes, or quoted as it is.
+    let native = other.path().to_string();
+    let elsewhere = native.replace('\\', "/");
+    for command in [
+        format!("cd {elsewhere} && git add -A && git commit -m x"),
+        format!("git -C {elsewhere} commit -am x"),
+        format!("cd \"{native}\" && git commit -m x"),
+    ] {
+        let (held, said) = before(&repo, &command);
+        assert!(!held, "{command}: {said}");
+    }
+    // The project's own commits are held wherever they start from.
+    let project = repo.path().replace('\\', "/");
+    for command in [
+        "git commit -am x".to_string(),
+        "cd api && git commit -am x".to_string(),
+        format!("cd {elsewhere} && git -C {project} commit -am x"),
+        format!("cd {elsewhere} && cd {project}/api && git commit -am x"),
+        // A directory the text does not name could be the project's.
+        "cd $CRAFT_TEST_UNSET_DIRECTORY && git commit -am x".to_string(),
+        format!("(cd {elsewhere}) && git commit -am x"),
+    ] {
+        let (held, said) = before(&repo, &command);
+        assert!(held, "{command}: {said}");
+    }
+}
+
+#[test]
+fn a_commit_that_runs_only_after_craft_check_passes_is_not_held() {
+    let repo = Repo::new(
+        "commit-gate-chained",
+        &[(".craft/project.json", PROJECT), ("api/a.txt", "a\n")],
+    );
+    repo.write("api/a.txt", "b \n");
+    for command in [
+        "craft check --stage commit --session S1 && git commit -am x",
+        "/opt/craft/support/craft check && git add -A && git commit -m x",
+    ] {
+        let (held, said) = before(&repo, command);
+        assert!(!held, "{command}: {said}");
+    }
+    // A check whose failure would not stop the commit, or that checks less than it takes.
+    for command in [
+        "craft check --session S1; git commit -am x",
+        "craft check --stage step && git commit -am x",
+        "craft check --file api/a.txt && git commit -am x",
+    ] {
+        let (held, said) = before(&repo, command);
+        assert!(held, "{command}: {said}");
+    }
+}

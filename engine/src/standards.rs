@@ -949,7 +949,16 @@ pub fn commit_checks(settings: &Value) -> Vec<Check<'_>> {
 /// data. A here-document whose delimiter never comes is read as commands after all, so text
 /// misread as one cannot hide a command.
 fn shell_segments(command: &str) -> Vec<String> {
-    let mut segments = vec![String::new()];
+    joined_segments(command)
+        .into_iter()
+        .map(|(segment, _)| segment)
+        .collect()
+}
+
+/// [`shell_segments`], each with whether it runs only after the one before it succeeded:
+/// joined to it by `&&`.
+fn joined_segments(command: &str) -> Vec<(String, bool)> {
+    let mut segments = vec![(String::new(), false)];
     // Here-document delimiters opened on the current line, and whether `<<-` strips tabs.
     let mut pending: Vec<(String, bool)> = Vec::new();
     let mut chars = command.chars().peekable();
@@ -957,7 +966,7 @@ fn shell_segments(command: &str) -> Vec<String> {
     // Open `((` arithmetic, where `<<` shifts.
     let mut arithmetic = 0usize;
     while let Some(c) = chars.next() {
-        let current = segments.last_mut().expect("one segment at least");
+        let current = &mut segments.last_mut().expect("one segment at least").0;
         if single || ansi {
             current.push(c);
             if ansi && c == '\\' {
@@ -1011,7 +1020,7 @@ fn shell_segments(command: &str) -> Vec<String> {
                 }
             }
             '\n' => {
-                segments.push(String::new());
+                segments.push((String::new(), false));
                 // The lines after it up to each delimiter are the here-documents' bodies.
                 for (delimiter, strip) in std::mem::take(&mut pending) {
                     let mut body = String::new();
@@ -1033,7 +1042,11 @@ fn shell_segments(command: &str) -> Vec<String> {
                         body.push_str(&line);
                         body.push('\n');
                         if ended {
-                            segments.extend(shell_segments(&body));
+                            segments.extend(
+                                shell_segments(&body)
+                                    .into_iter()
+                                    .map(|segment| (segment, false)),
+                            );
                             break;
                         }
                     }
@@ -1043,15 +1056,16 @@ fn shell_segments(command: &str) -> Vec<String> {
                 if chars.next_if_eq(&'(').is_some() {
                     arithmetic += 1;
                 }
-                segments.push(String::new());
+                segments.push((String::new(), false));
             }
             ')' => {
                 if arithmetic > 0 && chars.next_if_eq(&')').is_some() {
                     arithmetic -= 1;
                 }
-                segments.push(String::new());
+                segments.push((String::new(), false));
             }
-            ';' | '&' | '|' => segments.push(String::new()),
+            '&' if chars.next_if_eq(&'&').is_some() => segments.push((String::new(), true)),
+            ';' | '&' | '|' => segments.push((String::new(), false)),
             _ => current.push(c),
         }
     }
@@ -1062,29 +1076,200 @@ fn shell_segments(command: &str) -> Vec<String> {
 /// global options (`-C <dir>`, `-c <key=value>`, flags) then `commit`. Text in quotes or in a
 /// here-document only names it.
 pub fn commits(command: &str) -> bool {
-    shell_segments(command).iter().any(|segment| {
+    !commit_directories(command, &|_| None).is_empty()
+}
+
+/// Where one `git commit` of a shell command runs, relative to the command's own directory.
+#[derive(Debug, PartialEq)]
+pub enum CommitDirectory {
+    /// The directory changes before it, in order (`cd`, `pushd`, `git -C`): an absolute one
+    /// replaces the directory before it. None: the command's own directory.
+    Changes(Vec<String>),
+    /// A change of directory that cannot be read from the text: a variable `env` does not
+    /// name or the command sets, `cd -`, `popd`, or a subshell that may undo it.
+    Unknown,
+}
+
+/// One `git commit` of a shell command.
+#[derive(Debug, PartialEq)]
+pub struct Commit {
+    pub directory: CommitDirectory,
+    /// Whether it runs only after `craft check` passed at the commit stage or later, in the
+    /// same directory: `craft check --stage commit && git commit` commits checked files.
+    pub checked: bool,
+}
+
+/// Each `git commit` in `command`, in order. `env` resolves a variable the command does not
+/// set itself, such as a scratch directory the host names.
+pub fn commit_directories(command: &str, env: &dyn Fn(&str) -> Option<String>) -> Vec<Commit> {
+    // The segmenter does not keep a subshell's bounds: `(cd x) && git commit` commits here.
+    let grouped = command.contains('(');
+    let mut directory = Some(Vec::new());
+    let mut found = Vec::new();
+    let mut checked = false;
+    for (segment, joined) in joined_segments(command) {
+        checked &= joined;
         // The segment's command word, after environment assignments: `echo git commit`
         // only prints.
         let mut words = segment
             .split_whitespace()
             .skip_while(|word| word.contains('=') && !word.starts_with('-'));
-        if !words
-            .next()
-            .is_some_and(|word| word == "git" || word.ends_with("/git"))
-        {
-            return false;
+        let Some(first) = words.next() else {
+            checked = false;
+            continue;
+        };
+        if first == "craft" || first.ends_with("/craft") || first.ends_with("/craft.exe") {
+            let args: Vec<&str> = words.collect();
+            checked = commit_check(&args);
+            continue;
         }
-        while let Some(next) = words.next() {
-            match next {
-                "-C" | "-c" | "--git-dir" | "--work-tree" => {
-                    words.next();
-                }
-                flag if flag.starts_with('-') => {}
-                verb => return verb == "commit",
+        match first {
+            "cd" | "pushd" | "popd" => {
+                checked = false;
+                let target = words.find(|word| !word.starts_with('-') || *word == "-");
+                let target = target
+                    .filter(|_| first != "popd" && !grouped)
+                    .and_then(|word| literal_directory(word, command, env));
+                directory = match (directory, target) {
+                    (Some(mut changes), Some(target)) => {
+                        changes.push(target);
+                        Some(changes)
+                    }
+                    _ => None,
+                };
             }
+            _ if first == "git" || first.ends_with("/git") => {
+                let mut options = Some(Vec::new());
+                while let Some(next) = words.next() {
+                    match next {
+                        "-C" => {
+                            let target = words
+                                .next()
+                                .and_then(|word| literal_directory(word, command, env));
+                            options = options.zip(target).map(|(mut changes, target)| {
+                                changes.push(target);
+                                changes
+                            });
+                        }
+                        "-c" | "--git-dir" | "--work-tree" => {
+                            words.next();
+                        }
+                        flag if flag.starts_with('-') => {}
+                        "commit" => {
+                            let moved = options.as_ref().is_none_or(|o| !o.is_empty());
+                            let directory = match (&directory, options) {
+                                (Some(changes), Some(options)) => CommitDirectory::Changes(
+                                    changes.iter().cloned().chain(options).collect(),
+                                ),
+                                _ => CommitDirectory::Unknown,
+                            };
+                            found.push(Commit {
+                                directory,
+                                checked: checked && !moved,
+                            });
+                            break;
+                        }
+                        _ => break,
+                    }
+                }
+            }
+            _ => {}
         }
-        false
-    })
+    }
+    found
+}
+
+/// Whether `craft` with `args` runs the declared checks of the commit stage or a later one
+/// on every changed file of the project in the current directory, and so fails when one
+/// does not pass.
+fn commit_check(args: &[&str]) -> bool {
+    if args.first() != Some(&"check") {
+        return false;
+    }
+    let mut args = args[1..].iter();
+    while let Some(arg) = args.next() {
+        match *arg {
+            "--stage" => {
+                if !matches!(args.next(), Some(&("commit" | "pr" | "ci"))) {
+                    return false;
+                }
+            }
+            "--session" | "--base" => {
+                args.next();
+            }
+            "--json" | "--verbose" | "--all" => {}
+            _ => return false,
+        }
+    }
+    true
+}
+
+/// A directory word as a path: quotes removed, `~` and `$NAME` or `${NAME}` resolved through
+/// `env` unless `command` sets that name. Anything else that expands, or `-`, reads as None.
+fn literal_directory(
+    word: &str,
+    command: &str,
+    env: &dyn Fn(&str) -> Option<String>,
+) -> Option<String> {
+    let single = word.starts_with('\'');
+    let quoted = word.starts_with(['\'', '"']);
+    let word = match word.as_bytes() {
+        [quote @ (b'"' | b'\''), .., last] if quote == last && word.len() > 1 => {
+            &word[1..word.len() - 1]
+        }
+        [b'"' | b'\'', ..] => return None,
+        _ => word,
+    };
+    // In single quotes `$` and `~` are literal; such a path is rare enough to stay unread.
+    if single && word.contains(['$', '~']) {
+        return None;
+    }
+    // Unquoted, a backslash escapes the next character; quoted, it is part of a Windows path.
+    if word.is_empty()
+        || word == "-"
+        || word.contains(['`', '*', '?', '[', '\'', '"'])
+        || (!quoted && word.contains('\\'))
+    {
+        return None;
+    }
+    let lookup = |name: &str| {
+        let set = command
+            .match_indices(&format!("{name}="))
+            .any(|(at, _)| at == 0 || !command.as_bytes()[at - 1].is_ascii_alphanumeric());
+        (!set).then(|| env(name)).flatten()
+    };
+    let mut out = String::new();
+    let mut rest = word;
+    if let Some(after) = rest.strip_prefix('~') {
+        if !(after.is_empty() || after.starts_with('/')) {
+            return None;
+        }
+        out.push_str(&lookup("HOME")?);
+        rest = after;
+    }
+    while let Some(at) = rest.find('$') {
+        out.push_str(&rest[..at]);
+        let after = &rest[at + 1..];
+        let (name, next) = match after.strip_prefix('{') {
+            Some(inner) => {
+                let end = inner.find('}')?;
+                (&inner[..end], &inner[end + 1..])
+            }
+            None => {
+                let end = after
+                    .find(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
+                    .unwrap_or(after.len());
+                (&after[..end], &after[end..])
+            }
+        };
+        if name.is_empty() || !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
+            return None;
+        }
+        out.push_str(&lookup(name)?);
+        rest = next;
+    }
+    out.push_str(rest);
+    Some(out)
 }
 
 /// The result of running `checks` over `text`: only failing standards, each with findings.

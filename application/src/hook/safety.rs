@@ -6,14 +6,29 @@ use craft_platform::files;
 use serde_json::Value;
 use std::path::Path;
 
-/// `allow`, or `deny` with the rule and the reason, for `command` run from `cwd`.
-pub(crate) fn decision(settings: &Value, root: &Path, cwd: &Path, command: &str) -> Value {
+/// `allow`, or `deny` with the rule and the reason, for `command` run from `cwd` in a session
+/// of `host`, whose own scratch directory counts as temporary.
+pub(crate) fn decision(
+    settings: &Value,
+    host: &str,
+    root: &Path,
+    cwd: &Path,
+    command: &str,
+) -> Value {
     if !craft_engine::safety::enabled(settings) {
         return serde_json::json!({"decision": "allow"});
     }
     let roots = files::spellings(root);
     let cwd = files::spellings(cwd).swap_remove(0);
-    let temp = files::temporary_directories();
+    let mut temp = files::temporary_directories();
+    if let Some(scratch) = crate::hook::scratch_directory(host) {
+        for spelling in files::spellings(Path::new(&scratch)) {
+            let spelling = spelling.trim_end_matches('/').to_string();
+            if !spelling.is_empty() && !temp.contains(&spelling) {
+                temp.push(spelling);
+            }
+        }
+    }
     let place = Place {
         roots: &roots,
         cwd: &cwd,

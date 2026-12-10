@@ -92,7 +92,7 @@ built-in rule's outcome, adds the project's own or turns the policy off with `"e
 
 | Rule | Forbids, unless it says it asks |
 |---|---|
-| `delete-outside-project` | `rm -r`, `find -delete` or `find -exec rm -r` whose target is outside the project root, under `~`, an unexpanded variable or substitution, or read from input as with `xargs rm -r`; a target strictly below a temporary directory (`$TMPDIR`, `/tmp`, `/var/tmp`) passes when written out, and the refusal of a variable target, such as `"$SCRATCH/clone"`, names it and says so |
+| `delete-outside-project` | `rm -r`, `find -delete` or `find -exec rm -r` whose target is outside the project root, under `~`, an unexpanded variable or substitution, or read from input as with `xargs rm -r`; a target strictly below a temporary directory (`$TMPDIR`, `/tmp`, `/var/tmp`, or the scratch directory the host names to its hooks, such as `$CLAUDE_JOB_DIR/tmp` in a background Claude Code session) passes when written out, and the refusal of a variable target, such as `"$SCRATCH/clone"`, names it and says so |
 | `delete-project-root` | `rm -r` of the project root, of everything in it (`*`, `.`) or of its `.git`; `find` from the project root deleting with no name, path, time or size test |
 | `force-push` | Asks: `git push` with `--force`, `-f`, `--mirror` or a `+refspec`; `--force-with-lease` passes |
 | `delete-remote-branch` | Asks: `git push` with `--delete`, `-d`, `--prune` or an empty source (`:branch`) |

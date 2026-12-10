@@ -109,6 +109,63 @@ fn repository_edit(event: &Event) -> bool {
     })
 }
 
+/// The commits `command` makes in the project's repository: below the project root or in a
+/// worktree of the same repository. A commit whose directory cannot be read counts as one; a
+/// commit in another repository, such as a scratch clone, does not.
+fn project_commits(event: &Event, command: &str) -> Vec<standards::Commit> {
+    let env = |name: &str| std::env::var(name).ok().filter(|value| !value.is_empty());
+    standards::commit_directories(command, &env)
+        .into_iter()
+        .filter(|commit| match &commit.directory {
+            standards::CommitDirectory::Unknown => true,
+            standards::CommitDirectory::Changes(changes) => {
+                let directory = changes
+                    .iter()
+                    .fold(event.cwd.to_path_buf(), |directory, change| {
+                        directory.join(change)
+                    });
+                project_directory(event.root, &directory)
+            }
+        })
+        .collect()
+}
+
+/// Whether `command` commits in the project's repository.
+fn project_commit(event: &Event, command: &str) -> bool {
+    !project_commits(event, command).is_empty()
+}
+
+/// Whether `command` commits in the project's repository without a `craft check` that must
+/// pass first: `craft check --stage commit && git commit` holds itself.
+fn unchecked_project_commit(event: &Event, command: &str) -> bool {
+    project_commits(event, command)
+        .iter()
+        .any(|commit| !commit.checked)
+}
+
+/// Whether `directory` is the project root, below it, or a checkout of the same repository.
+fn project_directory(root: &Path, directory: &Path) -> bool {
+    if project_file(root, directory, Some(".")).is_some() {
+        return true;
+    }
+    let (Ok(root), Ok(directory)) = (
+        state::canonical_root(root),
+        std::fs::canonicalize(directory),
+    ) else {
+        // A directory that does not exist yet commits nowhere; an unreadable root holds.
+        return state::canonical_root(root).is_err();
+    };
+    if directory.starts_with(&root) {
+        return true;
+    }
+    let home = |dir: &Path| state::main_checkout(dir).unwrap_or_else(|| dir.to_path_buf());
+    let checkout = directory
+        .ancestors()
+        .find(|dir| dir.join(".git").exists())
+        .and_then(|dir| state::canonical_root(dir).ok());
+    checkout.is_some_and(|dir| dir == root || home(&dir) == home(&root))
+}
+
 /// The hook decision `{decision, context?, warning?}` for one delivery event.
 pub fn run(event: &Event, recorder: &mut Recorder, hook: &Operation) -> Result<Value, Failure> {
     let (settings, ignored) = project::hook_loaded_known(recorder, hook, event.root)?;
@@ -117,7 +174,7 @@ pub fn run(event: &Event, recorder: &mut Recorder, hook: &Operation) -> Result<V
         let secret = crate::hook::safety::secret(&settings, event.secret, event.named);
         let refused = match (event.command, secret) {
             (Some(command), _) if !command.is_empty() => {
-                crate::hook::safety::decision(&settings, event.root, event.cwd, command)
+                crate::hook::safety::decision(&settings, event.host, event.root, event.cwd, command)
             }
             (_, Some(secret)) => {
                 crate::hook::safety::read_decision(&settings, event.cwd, event.edit, secret)
@@ -165,7 +222,7 @@ pub fn run(event: &Event, recorder: &mut Recorder, hook: &Operation) -> Result<V
         event.lifecycle,
         event.session.filter(|s| !s.is_empty()),
         event.command,
-    ) && standards::commits(command)
+    ) && unchecked_project_commit(event, command)
     {
         match crate::checks::commit_gate(event.root, &settings, session) {
             Ok(Some(held)) => return Ok(held),
@@ -206,7 +263,7 @@ pub fn run(event: &Event, recorder: &mut Recorder, hook: &Operation) -> Result<V
     // A commit the session's own command makes is its change at the stop; one another session
     // or the user makes in the same checkout is not.
     if let (Some(session), Some(command)) = (event.session.filter(|s| !s.is_empty()), event.command)
-        && standards::commits(command)
+        && project_commit(event, command)
     {
         let recorded = match event.lifecycle {
             "before-tool" => {
@@ -1409,7 +1466,12 @@ fn standard_findings(
         }));
     }
     let checks = standards::commit_checks(settings);
-    if event.edit || checks.is_empty() || !event.command.is_some_and(standards::commits) {
+    if event.edit
+        || checks.is_empty()
+        || !event
+            .command
+            .is_some_and(|command| project_commit(event, command))
+    {
         return (found, checked);
     }
     // A failed commit leaves an older HEAD; only a commit made just now is the one written.

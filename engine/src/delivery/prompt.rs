@@ -478,13 +478,106 @@ fn output_instruction(words: &[String]) -> bool {
     else {
         return false;
     };
+    let object = &words[1.min(to)..to];
+    let named = object.iter().any(|w| is(w, RESULTS))
+        && object.iter().all(|w| is(w, RESULTS) || is(w, DETERMINERS));
     words.first().is_some_and(|w| is(w, OUTPUTS))
-        && to > 1
-        && words[1..to].iter().any(|w| is(w, RESULTS))
-        && words[1..to]
-            .iter()
-            .all(|w| is(w, RESULTS) || is(w, DETERMINERS))
+        && (named || result_clause(object))
         && words[to..].iter().any(|w| w == FILE)
+}
+
+/// Words that open a clause naming the result: "what you find", "how it went".
+const RESULT_CLAUSES: &[&str] = &[
+    "what",
+    "whatever",
+    "how",
+    "which",
+    "whichever",
+    "everything",
+    "anything",
+];
+/// Who did the work the result clause names.
+const RESULT_SUBJECTS: &[&str] = &["you", "we", "i", "it", "they"];
+
+/// "What you find", "whatever you learn", "how it went": the request's result phrased as a
+/// short clause rather than a noun.
+fn result_clause(object: &[String]) -> bool {
+    matches!(object, [opener, who, rest @ ..]
+        if RESULT_CLAUSES.contains(&opener.as_str())
+            && RESULT_SUBJECTS.contains(&who.as_str())
+            && rest.len() <= 3)
+}
+
+/// Verbs a no-change prohibition forbids: "do not change", "without editing".
+const CHANGE_VERBS: &[&str] = &[
+    "change",
+    "changing",
+    "edit",
+    "editing",
+    "modify",
+    "modifying",
+    "touch",
+    "touching",
+    "alter",
+    "altering",
+    "make",
+    "making",
+    "write",
+    "writing",
+    "commit",
+    "committing",
+];
+/// What a no-change prohibition covers: the code as a whole, never one artifact.
+const CHANGE_TARGETS: &[&str] = &[
+    "code",
+    "file",
+    "files",
+    "anything",
+    "source",
+    "sources",
+    "codebase",
+    "repository",
+    "repo",
+    "change",
+    "changes",
+    "implementation",
+];
+/// Words that narrow a prohibition to a scope: "any other file", "anything else".
+const SCOPES: &[&str] = &["other", "else", "outside", "except", "but", "besides"];
+
+/// "Do not change the code", "don't edit any file", "read-only": the request forbids a code
+/// change. "Do not touch the tests" or "do not change any other file" only bound one.
+fn forbids_change(words: &[String]) -> bool {
+    let words = skip_openers(words);
+    let read_only = words
+        .windows(2)
+        .any(|pair| pair[0] == "read" && pair[1] == "only");
+    if read_only && (starts(words, &["read", "only"]) || lead(words).is_none()) {
+        return true;
+    }
+    const PROHIBITIONS: &[&[&str]] = &[
+        &["do", "not"],
+        &["don", "t"],
+        &["dont"],
+        &["never"],
+        &["without"],
+    ];
+    // "Investigate the timeout without changing the code": the prohibition may follow the
+    // request it bounds.
+    (0..words.len()).any(|at| {
+        PROHIBITIONS
+            .iter()
+            .filter(|phrase| starts(&words[at..], phrase))
+            .any(|phrase| {
+                let rest = &words[at + phrase.len()..];
+                rest.first()
+                    .is_some_and(|w| CHANGE_VERBS.contains(&w.as_str()))
+                    && rest[1..]
+                        .iter()
+                        .any(|w| CHANGE_TARGETS.contains(&w.as_str()))
+                    && !rest.iter().any(|w| SCOPES.contains(&w.as_str()))
+            })
+    })
 }
 
 /// Who else a clause can be about: "a teammate wants to change…", "the team asked…".
@@ -857,8 +950,14 @@ fn question(prompt: &str) -> &str {
 }
 
 fn requested(prompt: &str) -> Option<Request> {
+    let clauses = clauses(prompt);
+    // "Find out whether users are affected. Do not change the code. Write …": a request that
+    // forbids a change keeps its lookup, diagnosis or check.
+    let unchanged = clauses
+        .iter()
+        .any(|clause| parts(clause).any(forbids_change));
     let mut found: Option<Request> = None;
-    for clause in clauses(prompt) {
+    for clause in clauses {
         for (index, part) in parts(&clause).enumerate() {
             // A later sub-clause counts only when it leads with a request of its own.
             let Some(intent) = lead(part) else {
@@ -878,7 +977,7 @@ fn requested(prompt: &str) -> Option<Request> {
                 Some(Request {
                     intent: "locate" | "investigate" | "verify",
                     ..
-                }) if intent == "implement" => {
+                }) if intent == "implement" && !unchanged => {
                     return Some(Request { intent, artifact });
                 }
                 // "Should we split orders out? Write an ADR": the same intent names its artifact.
