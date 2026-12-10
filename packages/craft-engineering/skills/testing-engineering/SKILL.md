@@ -1,6 +1,6 @@
 ---
 name: testing-engineering
-description: Choose verification, compare a replacement with its baseline, or investigate failures and unexpected behavior from evidence.
+description: Choose verification or investigate failures and unexpected behavior from evidence.
 ---
 
 # Testing Engineering

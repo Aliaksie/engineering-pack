@@ -24,13 +24,9 @@ is optional context and must identify the revision it contributes.
   do not load unrelated implementation guidance. Check that the test distinguishes the
   accepted behavior from a plausible defect, then run the affected verification.
 
-When the claim is that a replacement keeps caller-visible behavior, compare baseline and
-candidate revisions on the same inputs (`craft-engineering:testing-engineering`, reference
-behavior-comparison). Older valid inputs and failure paths come first; passing new tests do
-not establish the claim. For each difference, record the smallest reproducing input, the
-first observable difference and its class: a regression is failed evidence for the criterion,
-an accepted change needs a decision with its reason, and an unresolved difference stays an
-open decision that blocks the claim.
+For a replacement claimed compatible, compare baseline and candidate on the same inputs
+(testing-engineering behavior-comparison); record each difference's smallest input as a
+regression, an accepted change with its reason, or an open decision.
 
 Keep product-code fixes outside this testing-only scope. A discovered defect becomes an
 evidence-backed finding with reproduction and impact. If product changes are separately

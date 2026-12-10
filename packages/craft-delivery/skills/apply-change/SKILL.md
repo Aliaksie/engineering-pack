@@ -40,8 +40,7 @@ already explain mechanics and contracts; add prose only for a reader need they d
 checks; add a regression when it demonstrates a meaningful failure or contract. Test-first
 work is useful when it clarifies behavior, not a required artifact for every edit. Choose
 failure, permission, compatibility or concurrency cases when those risks actually change.
-When replacing an implementation, run the baseline and the new code on the same inputs and
-reproduce any difference with its smallest input before deciding whether to fix or accept it.
+When replacing an implementation, reproduce each difference from the baseline first.
 Use each check's real arguments and working directory, preserve its exit status and separate
 pre-existing failures from regressions.
 Size checks to the boundary: focused checks for the changed behavior while working and
