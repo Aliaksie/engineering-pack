@@ -1,0 +1,5 @@
+2026-12-09T09:58:40Z  build       search-api v5.3.0  ok
+2026-12-09T10:03:02Z  deploy      all regions: 100% of instances on v5.3.0 (single stage)  ok
+2026-12-09T10:05:30Z  smoke       GET /search?q=chair     200  ok
+2026-12-09T10:05:31Z  smoke       GET /search?q=*         504  FAILED (index-cluster eu-2 slow)
+2026-12-09T10:05:31Z  pipeline    marked unstable; deployment kept

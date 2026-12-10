@@ -1,0 +1,24 @@
+# orders-api HTTP 5xx per 5-minute window, from the metrics dashboard "orders-api / errors", exported 2026-12-09T14:10Z
+# window_start_utc,version,route,requests,errors_5xx,top_error
+2026-12-09T13:30Z,v2.13.2,POST /orders,4810,6,timeout
+2026-12-09T13:35Z,v2.13.2,POST /orders,4795,5,timeout
+2026-12-09T13:40Z,v2.13.2,POST /orders,4902,7,timeout
+2026-12-09T13:45Z,v2.13.2,POST /orders,4410,6,timeout
+2026-12-09T13:45Z,v2.14.0,POST /orders,488,31,unsupported currency: undefined
+2026-12-09T13:50Z,v2.13.2,POST /orders,4380,5,timeout
+2026-12-09T13:50Z,v2.14.0,POST /orders,503,34,unsupported currency: undefined
+2026-12-09T13:55Z,v2.13.2,POST /orders,2440,4,timeout
+2026-12-09T13:55Z,v2.14.0,POST /orders,2450,162,unsupported currency: undefined
+2026-12-09T14:00Z,v2.13.2,POST /orders,2470,3,timeout
+2026-12-09T14:00Z,v2.14.0,POST /orders,2462,166,unsupported currency: undefined
+2026-12-09T13:30Z,v2.13.2,GET /orders/:id,9020,2,timeout
+2026-12-09T13:35Z,v2.13.2,GET /orders/:id,8975,1,timeout
+2026-12-09T13:40Z,v2.13.2,GET /orders/:id,9110,2,timeout
+2026-12-09T13:45Z,v2.13.2,GET /orders/:id,8130,2,timeout
+2026-12-09T13:45Z,v2.14.0,GET /orders/:id,902,0,
+2026-12-09T13:50Z,v2.13.2,GET /orders/:id,8095,1,timeout
+2026-12-09T13:50Z,v2.14.0,GET /orders/:id,911,0,
+2026-12-09T13:55Z,v2.13.2,GET /orders/:id,4511,1,timeout
+2026-12-09T13:55Z,v2.14.0,GET /orders/:id,4498,1,timeout
+2026-12-09T14:00Z,v2.13.2,GET /orders/:id,4530,1,timeout
+2026-12-09T14:00Z,v2.14.0,GET /orders/:id,4486,1,timeout

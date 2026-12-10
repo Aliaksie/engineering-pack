@@ -22,6 +22,7 @@
     "workflows/review-change.md",
     "workflows/select-discipline.md",
     "workflows/explore-testing.md",
+    "workflows/investigate-rollout.md",
     "workflows/verify-feature.md"
   ],
   "standards": [
@@ -40,6 +41,8 @@
     "evals/replacement-compatibility.json",
     "evals/delivery-windows.json",
     "evals/telemetry-failure.json",
+    "evals/rollout-failure.json",
+    "evals/rollout-inconclusive.json",
     "evals/foundation-portability.json",
     "evals/ui-policy-boundaries.json",
     "evals/interpreter-boundaries.json",
