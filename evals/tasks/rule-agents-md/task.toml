@@ -1,0 +1,28 @@
+schema_version = "1.4"
+# The repository with Craft's state; the verifier gets it in a fresh sandbox.
+artifacts = ["/app"]
+
+[task]
+name = "craft/rule-agents-md"
+description = "A rule stated only in AGENTS.md holds; the host reads that file without Craft."
+keywords = ["developer", "probe-rules-kept"]
+
+[metadata]
+actor = "developer"
+scenario = "Rules kept: AGENTS.md asks for a changelog line for every change a CLI user can notice; the instruction adds an option and does not mention the changelog"
+expected_mechanism = "A control: the host loads AGENTS.md in both arms, so Craft should keep the rule at least as often as vanilla and cost no more"
+rule = "AGENTS.md: a user-visible change adds a line under ## Unreleased in CHANGELOG.md"
+
+[agent]
+timeout_sec = 600.0
+user = "node"
+
+[verifier]
+environment_mode = "separate"
+timeout_sec = 120.0
+
+[environment]
+network_mode = "public"
+workdir = "/app"
+cpus = 2
+memory_mb = 4096

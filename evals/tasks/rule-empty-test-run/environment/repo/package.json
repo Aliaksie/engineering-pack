@@ -1,0 +1,9 @@
+{
+  "name": "durations",
+  "version": "2.0.1",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test test/*.spec.js"
+  }
+}

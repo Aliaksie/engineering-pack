@@ -1,0 +1,6 @@
+{
+  "formatVersion": 1,
+  "standards": [
+    {"id": "commits", "anchor": "conventional-commits"}
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "name": "tally",
+  "version": "1.2.0",
+  "private": true,
+  "type": "module",
+  "bin": { "tally": "src/cli.js" },
+  "scripts": {
+    "test": "node --test"
+  }
+}
