@@ -1132,6 +1132,29 @@ fn work_with_no_ticket_is_decided_and_planned_by_its_name() {
 }
 
 #[test]
+fn tests_of_a_change_are_not_a_module_of_their_own() {
+    // No declared modules: top-level folders count, but a fix and its test stay one module.
+    let repo = Repo::new("ticket-test-folders", &[("package.json", "{}")]);
+    let decide = |paths: &[&str]| {
+        let mut args = vec!["ticket", "--work", "slug-fix", "--criteria", "clear"];
+        for path in paths {
+            args.extend(["--path", path]);
+        }
+        repo.cli(&args).unwrap()
+    };
+    let fix = decide(&["src/slugify.js", "test/slugify.test.js"]);
+    assert_eq!(fix["mode"], "direct", "{fix}");
+    let tests_only = decide(&["test/slugify.test.js", "spec/other.spec.js"]);
+    assert_eq!(tests_only["mode"], "plan", "{tests_only}");
+    let two = decide(&["src/slugify.js", "lib/route.js", "test/slugify.test.js"]);
+    assert_eq!(two["mode"], "plan", "{two}");
+    assert!(
+        two["line"].as_str().unwrap().contains("(2 modules)"),
+        "{two}"
+    );
+}
+
+#[test]
 fn a_request_about_a_ticket_that_changes_no_code_reads_it_without_a_delivery_choice() {
     let project = r#"{"formatVersion":1,"modules":[{"name":"engine","path":"engine"}],
       "services":{"tasks":{"setup":"github","repository":"acme/shop"}}}"#;

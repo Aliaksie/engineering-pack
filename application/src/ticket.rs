@@ -3,7 +3,7 @@
 //! which the session keeps so the turn that finishes a planned change ends with a review offer.
 use crate::failure::Failure;
 use crate::session::read_record;
-use craft_engine::{routing, ticket};
+use craft_engine::{routing, standards, ticket};
 use craft_platform::state;
 use serde_json::{Value, json};
 use std::path::Path;
@@ -274,9 +274,20 @@ pub(crate) fn linked_issue(root: &Path, session: &str) -> Option<Value> {
 }
 
 /// The modules `paths` fall under. Where the project declares none, each top-level folder
-/// counts as one; a file at the root belongs to none.
+/// counts as one; a file at the root belongs to none. Tests of the change go with the code
+/// they test: a test folder such as `test/` beside `src/` is not a second module, unless the
+/// change touches tests only.
 fn modules(settings: &Value, paths: &[String]) -> Result<Vec<String>, Failure> {
-    let files: Vec<Value> = paths.iter().map(|path| json!(path)).collect();
+    let code: Vec<&String> = paths
+        .iter()
+        .filter(|path| !standards::change::test_file(path))
+        .collect();
+    let selected: Vec<&String> = if code.is_empty() {
+        paths.iter().collect()
+    } else {
+        code
+    };
+    let files: Vec<Value> = selected.iter().map(|path| json!(path)).collect();
     let scope = routing::scope(settings, &files)?;
     let mut names: Vec<String> = if routing::modules(settings).is_empty() {
         scope
