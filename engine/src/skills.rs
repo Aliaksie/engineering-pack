@@ -36,6 +36,17 @@ pub fn folders(host: &str) -> Vec<&'static str> {
     strings(&hosts()[host]["listing"]["projectSkills"]).collect()
 }
 
+/// The user skill folders `host` documents, as `~/`-relative paths; empty where none is
+/// recorded.
+pub fn user_folders(host: &str) -> Vec<&'static str> {
+    strings(&hosts()[host]["listing"]["discovery"]["userSkills"]).collect()
+}
+
+/// Whether `host` lists package skills under their plugin's namespace (`package:skill`).
+pub fn plugin_names(host: &str) -> bool {
+    hosts()[host]["listing"]["names"] == "plugin"
+}
+
 /// Every project skill folder some host reads.
 fn known_folders() -> Vec<&'static str> {
     let mut all: Vec<&str> = Vec::new();

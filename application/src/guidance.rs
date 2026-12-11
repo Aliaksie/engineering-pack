@@ -1,8 +1,10 @@
 //! Guidance selection as observed use-case steps: the route plan and its measured context.
 use crate::failure::Failure;
 use crate::telemetry::{Operation, Recorder};
+use craft_engine::routing::explain;
 use craft_engine::{context, routing};
 use serde_json::{Map, Value, json};
+use std::path::{Path, PathBuf};
 
 /// The route with its `routing.completed` operation and `guidance.selected` observations.
 pub(crate) fn route(
@@ -75,4 +77,86 @@ pub(crate) fn report(
     };
     recorder.complete(operation, attributes, failure);
     result
+}
+
+/// How large a SKILL.md copy is read to name and compare it.
+const COPY_BYTES: usize = 256 * 1024;
+
+/// The skill folders `host` reads, each with its scope: the project's, then the user's.
+fn skill_folders(root: &Path, host: &str) -> Vec<(PathBuf, String, &'static str)> {
+    let mut folders: Vec<(PathBuf, String, &'static str)> = craft_engine::skills::folders(host)
+        .into_iter()
+        .map(|folder| (root.join(folder), folder.to_string(), "project"))
+        .collect();
+    let home = std::env::home_dir();
+    for folder in craft_engine::skills::user_folders(host) {
+        if let (Some(home), Some(rest)) = (&home, folder.strip_prefix("~/")) {
+            folders.push((home.join(rest), folder.to_string(), "user"));
+        }
+    }
+    folders
+}
+
+/// The route's explanation: where each standard, safety entry and skill came from, with the
+/// skill copies `host` reads under their names and, from `bundles`, the installed package
+/// skills they are compared with. Only SKILL.md files are read; nothing is run or installed.
+pub(crate) fn explained(
+    settings: &Value,
+    plan: &Value,
+    root: &Path,
+    host: &str,
+    history: &Map<String, Value>,
+    bundles: &[String],
+) -> Value {
+    let named = explain::named(plan);
+    let named: Vec<&str> = named.iter().filter_map(Value::as_str).collect();
+    let mut names: Vec<String> = Vec::new();
+    for skill in &named {
+        for name in explain::folder_names(skill, host) {
+            if !names.contains(&name) {
+                names.push(name);
+            }
+        }
+    }
+    let mut copies = Vec::new();
+    for (folder, shown, scope) in skill_folders(root, host) {
+        for name in &names {
+            let Some(bytes) = craft_platform::documents::skill_copy(&folder, name, COPY_BYTES)
+            else {
+                continue;
+            };
+            copies.push(explain::Copy {
+                path: format!("{shown}/{name}"),
+                scope,
+                name: craft_engine::skills::front_matter_name(&String::from_utf8_lossy(&bytes)),
+                digest: Some(craft_engine::hash(&bytes)),
+            });
+        }
+    }
+    let requests: Vec<context::Request> = named
+        .iter()
+        .filter(|skill| !craft_engine::skills::consumer(skill))
+        .map(|skill| context::Request {
+            target: skill.to_string(),
+            selected_by: "explain".into(),
+        })
+        .collect();
+    let mut packaged = Map::new();
+    if !bundles.is_empty()
+        && !requests.is_empty()
+        && let Ok((entries, _)) = craft_platform::guidance::measure(bundles, &requests)
+    {
+        for entry in entries {
+            if let (Some(target), Some(digest)) = (entry["target"].as_str(), entry.get("sha256")) {
+                packaged.insert(target.to_string(), digest.clone());
+            }
+        }
+    }
+    let facts = explain::Facts {
+        host,
+        history,
+        copies: &copies,
+        packaged: &packaged,
+    };
+    explain::explain(settings, plan, &facts)
 }

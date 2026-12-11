@@ -770,3 +770,160 @@ fn writing_the_pin_never_follows_a_link_the_repository_committed() {
     assert!(stderr.contains("may not be a symlink"), "{stderr}");
     assert_eq!(fs::read_to_string(&outside).unwrap(), "outside\n");
 }
+
+fn skill_file(name: &str, body: &str) -> String {
+    format!("---\nname: {name}\ndescription: {name} for the team\n---\n{body}\n")
+}
+
+fn skill_row<'a>(route: &'a Value, id: &str) -> &'a Value {
+    route["explanation"]["skills"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["skill"] == id)
+        .unwrap_or_else(|| panic!("no {id} in {route:#}"))
+}
+
+#[test]
+fn a_route_explains_where_each_rule_and_skill_came_from() {
+    let machine = Machine::new("explain", ORGANIZATION, Some(USER));
+    let declared = r#"{"formatVersion": 1,
+      "standards": [{"id": "licenses", "disabled": true}],
+      "skills": {
+        "declared": [{"name": "team-review", "path": ".claude/skills/team-review",
+                      "replaces": ["craft-review:review-change"]}],
+        "disables": ["craft-engineering:testing-engineering"]}}"#;
+    let team = skill_file("team-review", "Our review.");
+    let edited = skill_file("review-change", "A locally edited copy.");
+    let repo = Repo::new(
+        "layers-explain",
+        &[
+            (".craft/project.json", declared),
+            (".claude/skills/team-review/SKILL.md", &team),
+            (".claude/skills/review-change/SKILL.md", &edited),
+            ("src/a.txt", "a\n"),
+        ],
+    );
+    // The same skill installed for the user, which Claude Code runs over the project's.
+    let user = machine.dir.join("home/.claude/skills/team-review");
+    fs::create_dir_all(&user).unwrap();
+    fs::write(user.join("SKILL.md"), skill_file("team-review", "My own.")).unwrap();
+    let bundle = support::bundle();
+    let args = [
+        "route",
+        "--prompt",
+        "review the billing change",
+        "--file",
+        "src/a.txt",
+        "--host",
+        "claude",
+        "--explain",
+        "--bundle",
+        &bundle,
+    ];
+    let route = machine.json(&repo, &args);
+    assert_eq!(route["intent"], "review");
+    let standards = route["explanation"]["standards"].as_array().unwrap();
+    let standard = |id: &str| standards.iter().find(|row| row["id"] == id).unwrap();
+    assert_eq!(standard("commits")["layer"], "organization");
+    assert_eq!(
+        standard("licenses"),
+        &json!({"id": "licenses", "status": "disabled", "layer": "project",
+                "overrides": [{"origin": "organization"}]})
+    );
+    let safety = route["explanation"]["safety"].as_array().unwrap();
+    assert!(
+        safety
+            .iter()
+            .any(|row| row["field"] == "safety.deny[infra-destroy]"
+                && row["layer"] == "organization"),
+        "{safety:?}"
+    );
+
+    let displaced = skill_row(&route, "craft-review:review-change");
+    assert_eq!(displaced["status"], "replaced");
+    assert_eq!(displaced["replacedBy"], "project:team-review");
+    assert_eq!(
+        displaced["copies"],
+        json!([{"path": ".claude/skills/review-change", "scope": "project",
+                "name": "review-change", "content": "differs-from-installed-package"}])
+    );
+    let own = skill_row(&route, "project:team-review");
+    assert_eq!(own["status"], "routed");
+    let scopes: Vec<&str> = own["copies"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|copy| copy["scope"].as_str().unwrap())
+        .collect();
+    assert_eq!(scopes, ["project", "user"]);
+    assert_eq!(own["host"]["sameName"]["rule"], "user-wins");
+    let disabled = skill_row(&route, "craft-engineering:testing-engineering");
+    assert_eq!(
+        (&disabled["status"], &disabled["layer"]),
+        (&json!("disabled"), &json!("project"))
+    );
+
+    // The same answer as text for a person.
+    let mut argv = vec!["route", "--root", repo.path()];
+    argv.extend(&args[1..]);
+    let output = machine.craft(&argv, "");
+    let text = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(
+        text.contains("craft-review:review-change: replaced by project:team-review"),
+        "{text}"
+    );
+    assert!(
+        text.contains("host: claude runs the user copy ~/.claude/skills/team-review"),
+        "{text}"
+    );
+
+    // Removing the declaration routes the package skill again; the project's copy stays a
+    // second skill beside the plugin's.
+    repo.write(".craft/project.json", r#"{"formatVersion": 1}"#);
+    let route = machine.json(&repo, &args);
+    let restored = skill_row(&route, "craft-review:review-change");
+    assert_eq!(restored["status"], "routed");
+    assert!(
+        restored["upgrade"]
+            .as_str()
+            .unwrap()
+            .contains("listed beside it"),
+        "{restored}"
+    );
+}
+
+#[test]
+fn a_route_takes_an_intent_or_a_prompt_and_explain_only_where_it_applies() {
+    let machine = Machine::new("explain-options", ORGANIZATION, None);
+    let repo = Repo::new("layers-explain-options", &[("src/a.txt", "a\n")]);
+    let refused = |args: &[&str], said: &str| {
+        let mut argv = vec![args[0], "--root", repo.path()];
+        argv.extend(&args[1..]);
+        let output = machine.craft(&argv, "");
+        assert_eq!(output.status.code(), Some(2), "{args:?}");
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(stderr.contains(said), "{args:?}: {stderr}");
+    };
+    refused(
+        &["route", "--intent", "review", "--prompt", "review it"],
+        "not both",
+    );
+    refused(
+        &["route", "--prompt", "thanks"],
+        "asks for nothing Craft routes",
+    );
+    refused(
+        &["lookup", "--explain"],
+        "--explain is supported by config and route",
+    );
+    refused(
+        &["config", "--prompt", "review it"],
+        "--prompt is supported by route",
+    );
+}

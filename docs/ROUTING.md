@@ -596,6 +596,66 @@ inject or hide them, it only decides what a route names.
   path and what it replaces, each unavailable one with the reason, and each disabled
   package skill. Telemetry records package skill names only.
 
+### Where guidance came from
+
+`craft route --explain` adds where each item of the route came from. `--prompt "<text>"`
+routes request text the way the prompt hook reads it, instead of naming `--intent`:
+
+```sh
+craft route --prompt "review the billing change" --file billing/invoice.ts --host claude --explain
+```
+
+```text
+intent review (from the prompt)
+standards:
+  commits (check) from the organization layer; every change
+  api-review (review) from the project layer over organization; scope {"paths":["billing/"]}
+  licenses: disabled by the project layer over organization
+skills:
+  craft-review:review-change: replaced by project:team-review
+    why: skills.declared team-review replaces it
+    to change: remove the declaration from skills.declared to route the package skill again
+    copy: .claude/skills/review-change (project, differs from installed package)
+    upgrade: the host's plugin installer replaces it inside the plugin; copies in skill folders stay as they are and are listed beside it
+  project:team-review: routed, listed as team-review
+    why: skills.declared team-review replaces craft-review:review-change
+    copy: .claude/skills/team-review (project)
+    copy: ~/.claude/skills/team-review (user)
+    host: claude runs the user copy ~/.claude/skills/team-review; the project copy is not used under this name
+    upgrade: the project owns it; a package upgrade does not touch it
+host rules for claude: documented (https://code.claude.com/docs/en/skills)
+```
+
+- Standards and safety entries name the layer that set them (`bundled`, `detected`,
+  `organization`, `user`, `project`) and the layers they hid, as `craft config --explain`
+  does, with the scope that selected them. A standard no layer declares is one of Craft's
+  defaults for the kind of work (`craft-default`). A standard a layer disabled is listed
+  with that layer.
+- Each skill the route names, replaced, disabled or could not use has a status (`routed`,
+  `replaced`, `disabled`, `unavailable`, `not-installed`), why, and what to change: remove
+  the `skills.declared` entry to get the package skill back, remove it from `skills.disables`
+  in the layer that set it, or declare a project skill with `replaces` to select another
+  one. A replacement the host cannot read keeps the package skill and gives the reason.
+- Copies are the `SKILL.md` files under the skill's name in the project skill folders the
+  host reads and in its user skill folders: `~/.claude/skills` for Claude Code and
+  `~/.agents/skills` for Codex. A third-party `SKILL.md` you reviewed and placed there is
+  listed like any other copy. Craft reads only these files, to name and hash them.
+- Where a host documents a rule, the explanation applies it. Claude Code runs a personal
+  skill over a project skill of the same name, and a skill named like one of its built-in
+  commands or bundled skills replaces it, while the built-in's aliases still run. Codex lists
+  every skill of the same name. Codex documents no rule for a skill named like its system
+  skills (`skill-creator`, `skill-installer`), so that resolution is unknown. Every other host
+  has no recorded rule, and its resolution is unknown.
+- A copy of a package skill is compared with the installed package. Craft finds the package
+  beside the running launcher, or at `--bundle`. The comparison is the same, differs, or
+  not compared when no installed package was found. On a host with plugin names, upgrading
+  replaces the skill inside the plugin and leaves copies in skill folders as a second skill.
+  On a host that reads a merged overlay, merging the upgraded overlay replaces the project
+  copy and any local edits in it.
+- The route is Craft's prediction from declarations. A host-owned install stays under its
+  installer. The explanation installs nothing, runs nothing and grants no permission. It
+  claims no activation the host has not shown.
+
 ## Intents with special scope
 
 - `verify` selects testing-only work. `--verification-mode manual|automation|test-code`

@@ -509,6 +509,39 @@ pub(crate) fn loaded_with_entries(
     )
 }
 
+/// `loaded_with_entries` with every value each field took, in merge order, as
+/// `craft config --explain` reads it: for a route that explains where its guidance came from.
+pub(crate) fn loaded_with_history(
+    recorder: &mut Recorder,
+    parent: &Operation,
+    root: &Path,
+    preferences: Option<&Path>,
+) -> Result<(Value, Value, Map<String, Value>), Failure> {
+    let sources = Sources {
+        preferences,
+        ..Sources::default()
+    };
+    observe(
+        recorder,
+        "project.loaded",
+        parent,
+        "CONFIG_INVALID",
+        Map::new(),
+        |_, _| {
+            let (mut resolved, _) = resolve(root, sources, &json!({}), true, Detect::Conventions)?;
+            let history = match resolved["history"].take() {
+                Value::Object(history) => history,
+                _ => Map::new(),
+            };
+            Ok((
+                resolved["settings"].take(),
+                resolved["entries"].take(),
+                history,
+            ))
+        },
+    )
+}
+
 /// `settings` for a host hook. Hooks load them on every event, so a success is recorded as
 /// `project.loaded` only when the session has not yet recorded these effective settings;
 /// a failure is always recorded and makes the next success record again.
