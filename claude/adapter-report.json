@@ -1,11 +1,11 @@
 {
   "formatVersion": 1,
-  "version": "0.0.11",
+  "version": "0.0.12",
   "adapter": "claude",
   "packages": [
     {
       "package": "craft-artifacts",
-      "version": "0.0.11",
+      "version": "0.0.12",
       "adapter": "claude",
       "sourceManifest": "source-capability.json",
       "skills": [
@@ -203,7 +203,7 @@
     },
     {
       "package": "craft-delivery",
-      "version": "0.0.11",
+      "version": "0.0.12",
       "adapter": "claude",
       "sourceManifest": "source-capability.json",
       "skills": [
@@ -555,7 +555,7 @@
     },
     {
       "package": "craft-engineering",
-      "version": "0.0.11",
+      "version": "0.0.12",
       "adapter": "claude",
       "sourceManifest": "source-capability.json",
       "skills": [
@@ -574,6 +574,7 @@
         "workflow-review-change",
         "workflow-select-discipline",
         "workflow-explore-testing",
+        "workflow-investigate-rollout",
         "workflow-verify-feature"
       ],
       "workflows": "exported-as-skills",
@@ -890,7 +891,7 @@
     },
     {
       "package": "craft-review",
-      "version": "0.0.11",
+      "version": "0.0.12",
       "adapter": "claude",
       "sourceManifest": "source-capability.json",
       "skills": [
@@ -1222,7 +1223,7 @@
     },
     {
       "package": "craft-stories",
-      "version": "0.0.11",
+      "version": "0.0.12",
       "adapter": "claude",
       "sourceManifest": "source-capability.json",
       "skills": [

@@ -354,7 +354,7 @@ anything ran. Execution belongs to the host or to an integration driving the
 When a turn ends, the user reads one line on what Craft did in the session so far:
 
 ```text
-Craft this session: 4 standards findings raised, 2 fixed · 1 test run that ran no test caught · 3 lookups answered from the project index · 1 context restored after compaction
+Craft this session: 4 standards findings raised, 2 fixed, 1 left in place after an edit · 2 weakened tests flagged, 1 fixed · 1 test run that ran no test caught · 1 passing verification refused after a failing test run · 3 lookups answered from the project index · 1 context restored after compaction
 ```
 
 Hook runs that gave no answer are named too: `1 hook failure` when the runtime could not
@@ -368,6 +368,13 @@ host's own message to the user (`systemMessage`), not context for the model, on 
 Codex and Gemini CLI; Cursor and Copilot have no such message at the end of a turn, so there
 the line is in `craft session` only. Codex shows it in its interactive interface; `codex exec`
 prints no hook message, so a non-interactive run reads the line from `craft session` too. `routing.sessionSummary: false` shows none.
+
+A standards finding counts as raised once, when a check first finds it, and as fixed when a
+later check of its file or commit no longer finds it. One still open at the end of a turn is
+either *left in place after an edit*, when the model was told it and a later edit of the same
+file kept it, or *left open*, when no edit touched it since. A check the turn-end review runs is
+not an edit, so it never makes a finding left in place. `craft session --json` gives these as
+`findingsRaised`, `findingsFixed`, `findingsDismissed` and `findingsLeftOpen`.
 
 The same message names one next step when Craft holds a fact that calls for it, and only then:
 
@@ -395,7 +402,9 @@ false` turns it off; `routing.projectChecks: false` leaves checks out of it.
 |---|---|
 | Standards findings raised | A check of a written file, a commit message or the stop review reports a finding the session was not yet told for that file |
 | Fixed | The same kind of check runs on that file again and no longer finds it |
+| Weakened tests flagged | The turn-end review found a test change that weakens what the suite checks (see [stop review](ROUTING.md#stop-review)); said apart from standards findings, and fixed when a later review of the file no longer finds it |
 | Test runs that ran no test | The model was told a test command executed no test |
+| Passing verifications refused | `task-step` refused to record a passed verification because the test run that decides the current tree failed or ran no test |
 | Lookups answered | A prompt or search got its answer from Project Intelligence in the hook |
 | Contexts restored after compaction | A task or checkpoint was restated after the host compacted the context. What a session start restates is not counted: a session the host starts again keeps its transcript |
 
@@ -409,6 +418,64 @@ After a `craft check --session <id>`, `craft session` also shows that run in a `
 line: its result and stage, how many checks ran, passed, were skipped and were left to a
 later stage, and whether the tree is still the one the checks ran on (`lastCheck` in
 `--json`; `current` is `null` when the tree cannot be fingerprinted).
+
+## Across sessions
+
+Each turn end also writes the session's counts into the repository's value ledger, on every
+host, whether or not the host shows the line and whatever `routing.sessionSummary` says. It
+reads the session's `delivered.json`, so it needs `routing.sessionRecords` as the line does.
+`craft report` sums them over a period, the last 7 days unless `--since 30d` or
+`--since 2026-12-01` says otherwise:
+
+```text
+Craft in this project since 2026-12-01: 5 sessions (2026-12-02 to 2026-12-08)
+
+Findings: 12 raised, 8 fixed, 1 left in place after an edit, 3 left open
+  standards: 7 raised, 5 fixed, 2 left open
+  declared rules: 4 raised, 3 fixed, 1 left in place after an edit
+  commit messages: 1 raised, 0 fixed, 1 left open
+  weakened tests: 2 raised, 1 fixed, 1 left open
+
+By rule:
+  commits/conventional-commits: 1 raised, 0 fixed, 1 left open
+  …
+
+Test runs that ran no test: 2
+Passing verifications refused after a failing test run: 1
+Completions reported while required steps were unmet: 1
+Reported results contradicted by what Craft observed: 0
+Required steps whose evidence was on an earlier revision: 2
+Lookups answered from the project index: 31
+Contexts restored after compaction: 1
+Commands refused by the safety policy: 0
+Hook failures: 0
+```
+
+The kinds are standards (anchor checks), declared rules (`standards[].match`), module
+boundaries, commit messages, design-debt markers and weakened tests; a rule is named
+`<standard>/<rule>`, and a weakened test by its rule alone (`skipped-test`).
+The three counts after the test runs come from the [change record](ACCEPTANCE.md#change-record):
+a task `task-step` first reported complete while steps were unmet, and the contradicted and
+stale steps among those a turn's end said, listed or not. `--json` gives the same sums with every count present.
+
+Every number is something a hook observed in a session; nothing is estimated, sampled or
+inferred, and no model decides any of it. Limits:
+
+- A session's counts reach the ledger at a turn end. What happened after the last turn end of
+  a session (a host that stopped, a crash) is not in the ledger.
+- A session record remembers open findings in its 64 most recently checked files, 32 each, and
+  names 64 rules; findings past those count in the totals and their kind only. A ledger entry
+  names the 32 rules with the most findings.
+- The ledger keeps sessions written in the last 90 days, at most 256 of them and 1 MiB. It
+  holds counts and rule names only: no path, file content, prompt or session id (a session is
+  a one-way identity). It lives in the private state directory beside the repository's plans
+  and is shared by its worktrees; it is never exported.
+- A finding is identified by its standard, rule and message, so one fixed and introduced again
+  with the same message is raised again.
+- A count or a kind of finding written by a later Craft version is kept in the session record
+  and the ledger and left out of the report. Versions up to 0.0.11 cannot read a session
+  record or ledger that holds weakened tests, refused verifications or change record counts: there the session
+  goes uncounted and `craft report` fails until a newer version is installed.
 
 ## What is measured
 
@@ -490,14 +557,24 @@ an earlier session; no authorization implied, recheck evidence when source chang
 It stays within 4096 bytes; steps, then the oldest decisions, give way first. A session
 without a bound task keeps the session line and checkpoint recovery as before.
 
-The resume is delivered once per compaction, at the first event after it that can show context:
+The resume is prepared when the host says it is about to compact, and delivered once, at the
+first event after it that can show context:
 
 | Host | After compaction |
 |---|---|
 | Claude Code, Codex | SessionStart `compact` |
-| Gemini CLI | Next prompt |
+| OpenCode | `session.compaction.ended` |
+| Copilot CLI, Gemini CLI | Next prompt |
 | Cursor | Next tool result (prompts cannot carry context) |
-| Copilot | None; a new session adopts the task and gets the resume from `task-adopt` |
+| Antigravity | None: it reports no compaction to hooks; a new session adopts the task and gets the resume from `task-adopt` |
+
+A resume the host's hook output ceiling leaves out stays pending for the next such event.
+`craft session --session <id>` says what became of the last one, in a `Resume after
+compaction:` line (`resume` in `--json`): delivered, with the host event and time; prepared and
+not delivered yet, with the events it waits for and how often the ceiling left it out; nothing
+to restate (no bound task, kept rule or scope standard); or, on a host that reports no
+compaction, that none can be prepared. `craft doctor` gives the same per host over the
+sessions its telemetry recorded ([checking an installation](INSTALL.md#checking-an-installation)).
 
 ## State storage
 
@@ -511,16 +588,20 @@ The resume is delivered once per compaction, at the first event after it that ca
       checkpoint.json
       task.json             # active task binding
       activity-<id>.json    # per-task activity, lookups, attempts and decisions
-      restore.json          # resume pending after compaction
+      restore.json          # last compaction's resume: prepared, delivered by which event
       next-call.json        # context a tool hook found, held for the next model call (Antigravity)
       workers-<id>.json  control-<id>.json  routing-<id>.json(.generation)
       intent.json           # intent the requests established, routed files, planning evidence
       delivered.json        # what hooks delivered: bytes, answers, findings, the summary line
+      test-runs.json  check-runs.json   # observed test runs and craft check runs, with their tree
+      reviews.json          # reviews checked with review-check --session: revisions, verdict
+      carried-sources.json  # contents a whole-tree commit of the session carried forward
     telemetry/              # events.jsonl(.1), key.json, captures.json, settings.json
     intelligence/           # project.sqlite(.lock), project.sqlite.backup
     workspaces/             # guard.json, <workspace-id>/{owner.json,scratch/,evidence/}
     notices/                # conventions.json: the proposals a session start last named
                             # practice.json: recent commit subjects of the commit checked out
+    ledger.json             # what each session counted, for craft report (main checkout's)
 ```
 
 Session IDs are hashes of the host session; raw names never become paths. Each root, whether

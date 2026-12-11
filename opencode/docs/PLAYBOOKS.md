@@ -25,7 +25,9 @@ in official documentation when the change needs it.
 - Risk tags pick shared practices independently of stack: `debugging`, `regression`,
   `flaky-test`, `test-data`, `concurrency`, `idempotency`, `observability`, `audit-trail`,
   `service-boundary`, `performance`, `cache`, `distributed-system`, `consistency`,
-  `infrastructure`, `deployment`, `rollout`, `ci-cd`, `pipeline`. Affected `.github/workflows`
+  `infrastructure`, `deployment`, `rollout`, `rollback`, `incident`, `ci-cd`, `pipeline`.
+  With the `investigate` intent, `rollout`, `rollback` or `incident` also selects the
+  rollout investigation workflow. Affected `.github/workflows`
   paths or the `github-actions` risk add the GitHub Actions reference; a GitHub remote alone
   does not.
 - Story authoring loads no implementation or provider guidance; `locate` loads only the

@@ -37,6 +37,7 @@ so a reader can inspect it. Citation counts are not a quality measure.
 - [testing-strategy](references/testing-strategy.md): Claims, boundaries and acceptance evidence.
 - [test-data-and-flakiness](references/test-data-and-flakiness.md): Isolation, realistic fixtures and nondeterminism.
 - [systematic-debugging](references/systematic-debugging.md): Competing causes and discriminating observations.
+- [behavior-comparison](references/behavior-comparison.md): Caller-visible behavior of a replacement against its baseline.
 
 For structured task evidence, keep the supplied criterion/check IDs, expected basis,
 checked source or build, reporter and artifact reference together. Verify artifact

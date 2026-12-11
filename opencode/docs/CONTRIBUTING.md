@@ -50,6 +50,35 @@ recognises the test commands a session runs and records what their output says.
   [eval cases](EVALUATION.md#package-scenarios) with recorded responses.
 - `npm run validate:claude` runs the official Claude validator when Claude Code is installed.
 
+## Dependencies
+
+A new external crate is acceptable only when all of these hold:
+
+- It is maintained: no RustSec advisory marks it unmaintained (`cargo-deny` fails on one).
+- Its license is on the allowlist in `.github/deny.toml`, and it comes from crates.io.
+- It builds with the declared `rust-version` and needs no toolchain beyond the C compiler the
+  workspace already uses, and no network access at build time.
+- Something in std or an existing dependency does not already cover the need.
+- On the hook path (`craft`), the pull request states the release executable's size before
+  and after (`npm run build:native`; `native-bundle.json` lists the bytes).
+
+Declare it in the using module's `externalDependencies` in `architecture.json`, and once in
+`[workspace.dependencies]` with an exact pin (`"=x.y.z"`); crates take it with
+`name.workspace = true`. The architecture check (A4) rejects any other form. Exact pins make
+each version change, a patch included, a reviewed line in `Cargo.toml`, not only in
+`Cargo.lock`; `Cargo.lock` is committed and every cargo call is `--locked`. Dependabot rewrites
+the pin and `Cargo.lock` together, so its updates need no manual edit. An update that needs a
+newer Rust raises `rust-version` in the same pull request, on purpose.
+
+Remove a crate when no module uses it any more, when std or another dependency takes over its
+job, or when it is reported unmaintained or vulnerable with no fixed release; drop it from the
+module's `externalDependencies` and `[workspace.dependencies]` together.
+
+Each native bundle carries `sbom.cdx.json`, a CycloneDX 1.6 bill of materials of every crate the
+executables are built from for that target, plus the data `craft` embeds. A release publishes
+it per target as `engineering-pack-<version>-native-<target>.cdx.json`, in `SHA256SUMS` and
+under the release's artifact attestation.
+
 ## CI
 
 The **CI** workflow runs on pushes, pull requests and manual dispatch:
@@ -59,7 +88,7 @@ The **CI** workflow runs on pushes, pull requests and manual dispatch:
 | Fast gate / Sources and tooling | Source and guidance validation, script lint, exports and architecture |
 | Fast gate / Workflows | actionlint 1.7.12 and ShellCheck, including rejection of invalid workflows |
 | Fast gate / Rust format | `cargo fmt` |
-| Fast gate / Minimum Rust (1.90) | Workspace and test-target compilation on the supported minimum |
+| Fast gate / Minimum Rust | Workspace and test-target compilation with the toolchain named by `rust-version` in `Cargo.toml` |
 | Fast gate / Dependencies | RustSec advisories, dependency licenses and sources with `cargo-deny` |
 | Linux test runtime | One executable shared by the Linux Node compatibility jobs |
 | Check (linux, Node 22/24/26) | Tooling/export compatibility and the full CLI test suite |

@@ -1,11 +1,11 @@
 {
   "formatVersion": 1,
-  "version": "0.0.11",
+  "version": "0.0.12",
   "adapter": "jetbrains",
   "packages": [
     {
       "package": "craft-artifacts",
-      "version": "0.0.11",
+      "version": "0.0.12",
       "adapter": "jetbrains",
       "sourceManifest": "source-capability.json",
       "skills": [
@@ -190,7 +190,7 @@
     },
     {
       "package": "craft-delivery",
-      "version": "0.0.11",
+      "version": "0.0.12",
       "adapter": "jetbrains",
       "sourceManifest": "source-capability.json",
       "skills": [
@@ -460,7 +460,7 @@
     },
     {
       "package": "craft-engineering",
-      "version": "0.0.11",
+      "version": "0.0.12",
       "adapter": "jetbrains",
       "sourceManifest": "source-capability.json",
       "skills": [
@@ -479,6 +479,7 @@
         "craft-engineering-workflow-review-change",
         "craft-engineering-workflow-select-discipline",
         "craft-engineering-workflow-explore-testing",
+        "craft-engineering-workflow-investigate-rollout",
         "craft-engineering-workflow-verify-feature"
       ],
       "workflows": "exported-as-skills",
@@ -724,7 +725,7 @@
     },
     {
       "package": "craft-review",
-      "version": "0.0.11",
+      "version": "0.0.12",
       "adapter": "jetbrains",
       "sourceManifest": "source-capability.json",
       "skills": [
@@ -979,7 +980,7 @@
     },
     {
       "package": "craft-stories",
-      "version": "0.0.11",
+      "version": "0.0.12",
       "adapter": "jetbrains",
       "sourceManifest": "source-capability.json",
       "skills": [

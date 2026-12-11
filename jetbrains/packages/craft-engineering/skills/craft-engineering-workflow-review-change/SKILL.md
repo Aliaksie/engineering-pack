@@ -14,6 +14,7 @@ foundations, language, security, testing and application references only where t
 Trace a suspected problem to reachable behavior and explain its consequence; distinguish a required
 fix from a preference.
 
-Check relevant verification evidence and its limits. Report actionable findings with locations,
-triggering conditions and practical impact. Avoid claiming complete safety from an empty finding list
+Check relevant verification evidence and its limits. For a compatibility claim, check that baseline
+and candidate ran on the same inputs callers send, and that each accepted difference names its
+reason. Report actionable findings with locations, triggering conditions and practical impact. Avoid claiming complete safety from an empty finding list
 or inventing runtime evidence that was not observed.

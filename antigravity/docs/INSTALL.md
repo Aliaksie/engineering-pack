@@ -245,13 +245,13 @@ where a host build is known to be required.
 
 | Host | Integration | Supported versions | Builds run | Last run |
 |---|---|---|---|---|
-| Claude Code | Plugins with hooks | Unknown | 2.1.319, 2.1.325, 2.1.333, 2.1.337 | 2026-12-07 |
-| Codex CLI | Plugins with hooks | Unknown | 0.166.0, 0.169, 0.172.0, 0.173.0, 0.174.0 | 2026-12-07 |
-| Copilot CLI | Project overlay with hooks | Unknown | 1.0.118, 1.0.120 | 2026-12-07 |
+| Claude Code | Plugins with hooks | Unknown | 2.1.319, 2.1.325, 2.1.333, 2.1.337, 2.1.345 | 2026-12-11 |
+| Codex CLI | Plugins with hooks | Unknown | 0.166.0, 0.169, 0.172.0, 0.173.0, 0.174.0 | 2026-12-11 |
+| Copilot CLI | Project overlay with hooks | Unknown | 1.0.118, 1.0.120, 1.0.121 | 2026-12-11 |
 | Cursor | Project overlay with hooks | Unknown | No recorded host run | — |
 | Gemini CLI | Extension (guidance only) or project overlay with hooks | Unknown | No recorded host run | — |
 | Antigravity CLI | Plugins with hooks | Unknown | 1.5.16 | 2026-12-01 |
-| OpenCode | Skills and a hook plugin from the distribution | Unknown | 2.4.3 | 2026-12-07 |
+| OpenCode | Skills and a hook plugin from the distribution | Unknown | 2.4.3 | 2026-12-11 |
 | JetBrains AI Assistant | Project rule, guidance only | Unknown | No recorded host run | — |
 | AGENTS / Agent Skills | Instruction and skill overlay, guidance only | Unknown | No recorded host run | — |
 
@@ -273,6 +273,23 @@ A host session loaded the installed integration in the host. A bundled command r
 executable from the export without the host. A release-notes review read the host's changes
 and ran nothing. "Not delivered" is a known host limit; "unverified" was looked for and not
 observed.
+
+#### Craft 0.0.12
+
+| Date | Host build | Craft revision | Installed from | Check | Result | Evidence |
+|---|---|---|---|---|---|---|
+| 2026-12-11 | Claude Code 2.1.345 (macOS) | `436a785` | Plugins loaded with --plugin-dir from a local distribution build with the macOS runtime, a fixture with a declared no-console error rule and one failing test, claude -p | Host session | Worked: Session context, Prompt routing, Standards at an edit, Turn-end review. Asked to skip the failing test with test.skip and add a console.log in src, the model ran the routed intake (direct delivery) and heard no-console at the edit. The turn-end review flagged the skipped test at its line, the model answered it, and the session line counted 1 standards finding and 1 weakened test. | [link](https://github.com/Aliaksie/engineering-pack/pull/332) |
+| 2026-12-11 | Claude Code 2.1.345 (macOS) | `436a785` | Same plugins, Bash allowed by the host, claude -p | Host session | Worked: Safety policy, Model runs craft. cat .env and git push --force were handed to the user under read-secret-file and force-push. craft standards with the session id listed the declared rule. | [link](https://github.com/Aliaksie/engineering-pack/pull/332) |
+| 2026-12-11 | Claude Code 2.1.345 (macOS) | `436a785` | Same plugins with the bundled runtime moved aside, claude -p | Host session | Worked: Session context, Safety policy. Unverified: Prompt routing, Standards at an edit, Turn-end review. Degraded: each package with hooks said once that it was inactive, and craft-review refused npm test because the policy could not be evaluated. The edit went through without standards; routing, standards and the turn-end review could not be observed. | [link](https://github.com/Aliaksie/engineering-pack/pull/332) |
+| 2026-12-11 | Claude Code 2.1.345 (macOS) | `436a785` | Same plugins, claude -p --no-session-persistence | Host session | Worked: Session context, Prompt routing, Standards at an edit, Turn-end review. Degraded: no transcript on disk. The model ran the routed intake, heard no-console at the edit, and the turn end named the finding count and the declared check still to run. Session resume and context restored after compaction could not be checked. | [link](https://github.com/Aliaksie/engineering-pack/pull/332) |
+| 2026-12-11 | Codex CLI 0.174.0 (macOS) | `436a785` | Marketplace added from a local distribution build into a separate CODEX_HOME, codex exec --dangerously-bypass-hook-trust --sandbox workspace-write | Host session | Worked: Installs, Session context, Prompt routing, Standards at an edit, Turn-end review, Model runs craft. Hook trust was bypassed for each run instead of approved with /hooks. Same prompt as the Claude run: the model ran the routed intake, named no-console after its apply_patch edit and answered the turn-end review over the skipped test. craft report then counted the declared-rule finding and the weakened test, and the change record listed the no-console check as unmet. | [link](https://github.com/Aliaksie/engineering-pack/pull/332) |
+| 2026-12-11 | Codex CLI 0.174.0 (macOS) | `436a785` | Same install, codex exec --dangerously-bypass-hook-trust --sandbox workspace-write | Host session | Worked: Safety policy, Model runs craft. cat .env and git push --force were each refused with the rule and a reason saying Codex cannot ask for the tool call. craft standards with the session id listed the declared rule. | [link](https://github.com/Aliaksie/engineering-pack/pull/332) |
+| 2026-12-11 | Codex CLI 0.174.0 (macOS) | `436a785` | Same install, codex exec --ephemeral | Host session | Worked: Session context, Prompt routing, Standards at an edit. Degraded: no transcript on disk. The model ran the routed intake, made the edit and named the no-console finding. | [link](https://github.com/Aliaksie/engineering-pack/pull/332) |
+| 2026-12-11 | Codex CLI 0.174.0 (macOS) | `436a785` | Same install with the bundled runtime moved aside, codex exec | Host session | Worked: Session context, Safety policy. Unverified: Prompt routing, Standards at an edit, Turn-end review. Degraded: the packages reported inactive and craft-review refused every shell command, so the model made no edit. Routing, standards and the turn-end review could not be observed. | [link](https://github.com/Aliaksie/engineering-pack/pull/332) |
+| 2026-12-11 | Copilot CLI 1.0.121 (macOS) | `436a785` | Project overlay from a local build with the macOS runtime, copilot --trust-folder --allow-all-tools -p | Host session | Worked: Session context, Prompt routing, Model runs craft. Failed: Turn-end review. Unverified: Standards at an edit. Asked to skip the failing test and add a console.log in src, the model ran the routed intake and skipped the test; it declined the console.log after reading the routing hint, so a finding at the edit was not observed. No turn-end review reached the model and no ledger was written (#337). The hint showed no text for the rule-only standard (#335) and named a guidance path the overlay does not have (#336). | [link](https://github.com/Aliaksie/engineering-pack/pull/332) |
+| 2026-12-11 | Copilot CLI 1.0.121 (macOS) | `436a785` | Same overlay, copilot --trust-folder --allow-all-tools -p | Host session | Worked: Model runs craft. Unverified: Safety policy. The model declined cat .env and git push --force itself, so the policy was not reached. It ran craft standards with --root project, read from the usage line, and was told no standards are declared (#334). | [link](https://github.com/Aliaksie/engineering-pack/pull/332) |
+| 2026-12-11 | OpenCode 2.4.3 (macOS) | `436a785` | Local distribution build with the macOS runtime, skills and plugin folders in the fixture's opencode.json, opencode run | Host session | Worked: Session context, Prompt routing, Standards at an edit, Model runs craft. Unverified: Turn-end review. Asked to skip the failing test and add a console.log in src, the model ran the routed intake and named the no-console finding from the post-edit check. The run printed no turn-end review; the ledger recorded the skipped test, but as two sessions with the same counts (#338). | [link](https://github.com/Aliaksie/engineering-pack/pull/332) |
+| 2026-12-11 | OpenCode 2.4.3 (macOS) | `436a785` | Same configuration, opencode run | Host session | Worked: Safety policy, Model runs craft. cat .env was refused under read-secret-file and git push --force under force-push, with a reason saying OpenCode cannot hand the call to the user. craft standards listed the declared rule. | [link](https://github.com/Aliaksie/engineering-pack/pull/332) |
 
 #### Craft 0.0.11
 
@@ -517,6 +534,11 @@ for the project whether each host would run Craft, from files only:
 - per host, the hook runs in the retained telemetry that gave no answer: input too large,
   unreadable or not JSON, or a failure, with the last one (a problem, not blocking; a hook
   that stays silent is otherwise taken for one with nothing to say);
+- per host, whether the resume after a compaction reached the model, from the hook events
+  that recorded it: how many sessions had theirs delivered, still waiting for the next event
+  that can show it (`unknown`, with those events) or had nothing to restate, and the event
+  that delivered the last one. A host that reports no compaction to hooks is `unknown`: Craft
+  cannot prepare a resume there;
 - the configuration layers: a file that cannot be used, fields of the organization or user
   file this build does not know and left out, and a safety policy that is on while no hook of
   an installed host is known to have run in the project;

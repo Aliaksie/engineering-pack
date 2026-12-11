@@ -10,4 +10,4 @@ native-bin/craft.exe project-evidence refresh --enable --root /absolute/reposito
 native-bin/craft.exe project-evidence query --enable --root /absolute/repository --value symbol --verify
 ```
 
-Move the whole directory together. Omit --enable to disable native access. No hooks or host configuration are installed. Keep the previous bundle directory for rollback; source evidence remains in each selected repository's private .craft state. Replacing a bundle does not migrate that state. Other targets are unverified. See dependencies.json and notices/ for dependency notices.
+Move the whole directory together. Omit --enable to disable native access. No hooks or host configuration are installed. Keep the previous bundle directory for rollback; source evidence remains in each selected repository's private .craft state. Replacing a bundle does not migrate that state. Other targets are unverified. See dependencies.json and notices/ for dependency notices, and sbom.cdx.json for the CycloneDX bill of materials.

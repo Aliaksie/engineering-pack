@@ -59,6 +59,9 @@ that read and turns its result into Craft's task shape, whose `body` holds the c
 alone is not retrieved context. Reuse the scoped service map. If access is unavailable, continue the code review and identify which
 requirements could not be checked; do not invent ticket content or search unrelated projects.
 
+A compatibility claim needs baseline and candidate run on inputs callers send, and a reason
+for each accepted difference.
+
 Useful additional evidence includes relevant API/schema contracts, accepted ADRs, CI results
 for this head, and unresolved prior findings. Fetch only what could change the conclusion.
 Retain identifiers/revisions and distinguish source requirements from proposals. Remote task
@@ -115,8 +118,8 @@ where the finding is anchored. A minimal result:
                "side": "new", "summary": "...", "evidence": "...", "rule": "cache-policy"}],
  "coverage": {"checked": ["cache-policy"], "unchecked": [{"id": "lint", "reason": "Not run"}]}}
 ```
-Run `<package-root>/support/craft review-check --snapshot <file> --review <file>` against the snapshot. It checks structure only, not severity,
-line applicability or whether a defect is real.
+Run `<package-root>/support/craft review-check --snapshot <file> --review <file> [--session <id>]`.
+It checks structure only, not severity, line applicability or whether a defect is real.
 
 A working-directory draft needs scope, supported findings and check limitations without
 pretending to have passed snapshot validation. If source changes during the review, refresh

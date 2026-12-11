@@ -6,7 +6,7 @@
       "platform": "win32",
       "arch": "x64",
       "executable": "craft-artifacts.exe",
-      "sha256": "a70d699bd0549f57899bc75a52a4e421a733737f7fbb1a3617dc7585bfc2c615"
+      "sha256": "67d7b2714c1ef5038459a00aed88285d7eeb1cf7c2b0b2683e10f64bec1f729c"
     }
   ]
 }

@@ -20,6 +20,10 @@ Language, framework, runtime and cloud remain independent selections.
 and an application; a repository, automated runner and tracker are optional. Unavailable
 execution produces proposed probes rather than invented pass results.
 
+`workflow-investigate-rollout` takes errors or failing checks after a release, with the
+evidence at hand, to a sourced timeline, competing explanations, the next check that
+separates them and the rollback preconditions; the rollback decision stays with the operator.
+
 The consumer's accepted policy takes precedence over generic advice. Source documents and
 generated host bundles are different artifacts; builds do not install tools, activate
 connections or establish that a host has executed a workflow successfully.

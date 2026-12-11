@@ -1502,7 +1502,12 @@
         "debtMarkers": {
           "type": "boolean",
           "default": false,
-          "description": "Report debt markers a change adds against HEAD in the stop summary: TODO/FIXME comments, lint or type-check suppressions, skipped tests, removed assertions."
+          "description": "Report debt markers a change adds against HEAD in the stop summary: TODO/FIXME comments and lint or type-check suppressions; skipped tests and removed assertions too while `testHonesty` is false."
+        },
+        "testHonesty": {
+          "type": "boolean",
+          "default": true,
+          "description": "Report test changes that weaken what a suite checks in the stop summary: a skip or focus marker added, a test or test file removed, an assertion removed, commented out or replaced by a weaker one. Read against HEAD in test files and Rust `#[cfg(test)]` code. Set false to report none."
         },
         "testRuns": {
           "type": "boolean",

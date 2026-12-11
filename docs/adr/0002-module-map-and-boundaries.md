@@ -86,7 +86,7 @@ embedded with `include_str!` and is never read from disk at run time.
 | A1 | Every tracked or new untracked top-level path is declared (module or `rootFiles`) |
 | A2 | Files match the module's `allow` shapes |
 | A3 | Kinds come from the closed list above; responsibilities are one sentence; this table equals `architecture.json` |
-| A4 | Cargo workspace members are exactly the `rust-crate` modules; path dependencies follow `dependsOn`; external crates are declared; workspace lints and `unsafe_code = "forbid"` apply |
+| A4 | Cargo workspace members are exactly the `rust-crate` modules; path dependencies follow `dependsOn`; external crates are declared and come from `[workspace.dependencies]` with exact `=` pins ([dependency policy](../CONTRIBUTING.md#dependencies)); workspace lints and `unsafe_code = "forbid"` apply |
 | A5 | `craft-engine` production code uses no filesystem, process, network, environment or ambient clock |
 | A6 | Cross-module JavaScript imports follow `dependsOn` and target declared entry points; unused entry points are removed |
 | A7 | Runtime JavaScript is reachable from a build-time consumer; unreachable code is deleted |

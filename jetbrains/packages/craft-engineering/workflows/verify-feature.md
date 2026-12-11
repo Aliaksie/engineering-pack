@@ -24,6 +24,10 @@ is optional context and must identify the revision it contributes.
   do not load unrelated implementation guidance. Check that the test distinguishes the
   accepted behavior from a plausible defect, then run the affected verification.
 
+For a replacement claimed compatible, compare baseline and candidate on the same inputs
+(testing-engineering behavior-comparison); record each difference's smallest input as a
+regression, an accepted change with its reason, or an open decision.
+
 Keep product-code fixes outside this testing-only scope. A discovered defect becomes an
 evidence-backed finding with reproduction and impact. If product changes are separately
 authorized, make that expanded boundary explicit before using the coding delivery flow.
