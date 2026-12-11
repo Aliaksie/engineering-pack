@@ -799,19 +799,28 @@ fn decide(
                 let bundle = std::fs::canonicalize(bundle).ok()?;
                 craft_platform::host_install::packages(event.host, root, &bundle, package)
             });
+            let risks: Vec<String> = plan.risks.iter().map(|risk| risk.to_string()).collect();
             let request = routing::Request {
                 packages: packages.as_deref(),
                 intent: Some(intent),
                 files: &files,
-                risks: &[],
+                risks: &risks,
                 host: event.host,
                 delegate: false,
                 task: None,
                 verification_mode: None,
                 artifact: plan.artifact,
             };
+            let steps = plan.steps;
             let mut plan = crate::guidance::route(settings, &request, recorder, hook)?;
             plan["taskIdentity"] = task_identity;
+            // A prompt that names a skill chose its guidance; no step of another competes.
+            if !steps && let Some(plan) = plan.as_object_mut() {
+                plan.remove("steps");
+            }
+            if plan.get("steps").is_some() {
+                crate::guidance::locate_steps(&mut plan, &crate::guidance::hook_package_roots());
+            }
             // This hook's own executable is the runtime the lookup runs.
             let runtime = std::env::current_exe().ok();
             let runtime = runtime.as_deref().and_then(Path::to_str);
@@ -1994,6 +2003,22 @@ fn reuse_hint(
     };
     let previous = read_hint(&file)?;
     let generation = read_hint(&generation_file(&file))?;
+    // A step the session holds is not sent again; a hint left with nothing new stays unsent.
+    let before = decision["context"].clone();
+    let steps = delivery::unsent_steps(
+        &previous,
+        generation["key"].as_str(),
+        &mut decision["context"],
+    );
+    if decision["context"] != before
+        && !delivery::informative(&delivery::shown(&decision["context"]))
+    {
+        decision
+            .as_object_mut()
+            .expect("decision object")
+            .remove("context");
+        return Ok(());
+    }
     let key = delivery::hint_key(generation["key"].as_str(), settings, &decision["context"]);
     let now = now_ms();
     let reused = delivery::hint_valid(&previous, &key, now as f64);
@@ -2012,7 +2037,11 @@ fn reuse_hint(
         return Ok(());
     }
     // Eligible hints are delivered: the host supports context and the decision carries it.
-    let hint = json!({"formatVersion": 1, "key": key, "emittedAt": now});
+    let mut hint = json!({"formatVersion": 1, "key": key, "emittedAt": now});
+    if !steps.is_empty() {
+        hint["steps"] = json!(steps);
+        hint["generation"] = generation["key"].clone();
+    }
     Ok(state::write(&file, &hint, HINT_BYTES, false)?)
 }
 

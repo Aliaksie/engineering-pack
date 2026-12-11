@@ -235,6 +235,7 @@
         "craft-engineering:workflow-verify-feature"
       ],
       "references": [],
+      "step": "Name the claim and the revision it is checked on, run only the checks that exercise it, and report each as passed, failed, not-run or not-available; a defect you find is a finding, not a fix.",
       "when": {
         "intents": [
           "verify"
@@ -775,6 +776,7 @@
       "references": [
         "craft-engineering:testing-engineering/references/systematic-debugging.md"
       ],
+      "step": "Before changing code, name two plausible causes and pick one observation that tells them apart (a focused test, a log point at the boundary, a smaller input); investigating alone does not authorize a fix.",
       "when": {
         "risks": [
           "debugging",
@@ -797,6 +799,7 @@
       "references": [
         "craft-engineering:testing-engineering/references/test-data-and-flakiness.md"
       ],
+      "step": "Keep the first failure with its seed, order and environment, then compare order, parallelism, time and cleanup between a failing and a passing run; a passing rerun does not erase the failure.",
       "when": {
         "risks": [
           "flaky-test",
@@ -810,6 +813,29 @@
         "result": "Reproducible evidence, scoped cleanup and an explicit coverage or reliability gap.",
         "boundaries": "No unscoped cleanup, automatic deletion or concealed retry failures.",
         "consumer": "Investigate, implement and verify workflows with a test reliability risk.",
+        "evidence": "Paired model task outcomes remain pending; deterministic fixtures verify selection only."
+      }
+    },
+    {
+      "id": "practice:replacement",
+      "skills": [],
+      "references": [
+        "craft-engineering:testing-engineering/references/behavior-comparison.md"
+      ],
+      "step": "Run the baseline revision and the replacement on the same caller inputs (older formats and defaults, boundary and rejected input) and compare exit status, output and errors; record each difference with its smallest input as a regression, an accepted change or unresolved.",
+      "when": {
+        "risks": [
+          "replacement",
+          "compatibility"
+        ]
+      },
+      "value": {
+        "problem": "A replaced implementation can pass its own tests while changing what existing callers observe.",
+        "contribution": "Compare baseline and candidate on the inputs callers send and classify each difference.",
+        "inputs": "Baseline and candidate revisions, caller-visible surface and representative caller inputs.",
+        "result": "Differences with their smallest input, each a regression, an accepted change or an open decision.",
+        "boundaries": "No product change unless requested; live dependencies are recorded once and replayed.",
+        "consumer": "Investigate, verify and review workflows for a replaced or rewritten implementation.",
         "evidence": "Paired model task outcomes remain pending; deterministic fixtures verify selection only."
       }
     },

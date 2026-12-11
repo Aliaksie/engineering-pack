@@ -126,6 +126,45 @@ impl Measure<'_> {
         Ok(location)
     }
 
+    /// The bundle root and root-relative path of a `package:skill[/references/…]` target, or
+    /// why its package cannot be chosen. The file itself may still be absent.
+    fn resolve(
+        &mut self,
+        text: &str,
+    ) -> Result<std::result::Result<(usize, String), &'static str>> {
+        let (package, name, reference) =
+            target(text).ok_or_else(|| invalid(format!("invalid context target: {text}")))?;
+        let (root, prefix, generated) = match self.package(package)? {
+            Location::Found {
+                root,
+                prefix,
+                generated,
+            } => (root, prefix, generated),
+            Location::Absent => return Ok(Err("package not present in supplied bundle roots")),
+            Location::Ambiguous => {
+                return Ok(Err(
+                    "package present in multiple supplied roots; select one installation",
+                ));
+            }
+        };
+        let tail = reference.unwrap_or("/SKILL.md");
+        let plain = format!("skills/{name}{tail}");
+        let relative = if generated {
+            let namespaced = format!("skills/{package}-{name}{tail}");
+            if local_file(&self.roots[root], &format!("{prefix}{namespaced}"))?.is_some() {
+                namespaced
+            } else {
+                plain
+            }
+        } else {
+            match name.strip_prefix("workflow-") {
+                Some(workflow) if reference.is_none() => format!("workflows/{workflow}.md"),
+                _ => plain,
+            }
+        };
+        Ok(Ok((root, format!("{prefix}{relative}"))))
+    }
+
     fn record(
         &mut self,
         root: usize,
@@ -166,6 +205,31 @@ impl Measure<'_> {
     }
 }
 
+/// The file a `package:skill/references/…` target names in the installed bundle `roots`, when
+/// it is there: what a hint gives a model to open in one read. Nothing is read but package
+/// manifests; an absent, ambiguous or unsafe target is `None`.
+pub fn locate(roots: &[PathBuf], text: &str) -> Option<PathBuf> {
+    let mut physical: Vec<PathBuf> = Vec::new();
+    for root in roots.iter().take(MAX_ROOTS) {
+        let root = crate::state::physical(root).ok()?;
+        if private_path(&root.to_string_lossy().replace('\\', "/")) {
+            return None;
+        }
+        if !physical.contains(&root) {
+            physical.push(root);
+        }
+    }
+    let roots = physical;
+    let mut measure = Measure {
+        roots: &roots,
+        packages: HashMap::new(),
+        entries: Vec::new(),
+        missing: Vec::new(),
+    };
+    let (root, relative) = measure.resolve(text).ok()?.ok()?;
+    local_file(&roots[root], &relative).ok().flatten()
+}
+
 /// Measured guidance entries and missing targets for `requests`, from 1 to 16 bundle roots.
 pub fn measure(roots: &[String], requests: &[Request]) -> Result<(Vec<Value>, Vec<Value>)> {
     if roots.is_empty()
@@ -196,44 +260,14 @@ pub fn measure(roots: &[String], requests: &[Request]) -> Result<(Vec<Value>, Ve
         missing: Vec::new(),
     };
     for request in requests {
-        let (package, name, reference) = target(&request.target)
-            .ok_or_else(|| invalid(format!("invalid context target: {}", request.target)))?;
-        let (root, prefix, generated) = match measure.package(package)? {
-            Location::Found {
-                root,
-                prefix,
-                generated,
-            } => (root, prefix, generated),
-            Location::Absent => {
-                measure.missing.push(json!({ "target": request.target, "reason": "package not present in supplied bundle roots" }));
-                continue;
+        match measure.resolve(&request.target)? {
+            Ok((root, relative)) => {
+                measure.record(root, &relative, &request.target, &request.selected_by)?
             }
-            Location::Ambiguous => {
-                measure.missing.push(json!({ "target": request.target, "reason": "package present in multiple supplied roots; select one installation" }));
-                continue;
-            }
-        };
-        let tail = reference.unwrap_or("/SKILL.md");
-        let plain = format!("skills/{name}{tail}");
-        let relative = if generated {
-            let namespaced = format!("skills/{package}-{name}{tail}");
-            if local_file(&physical[root], &format!("{prefix}{namespaced}"))?.is_some() {
-                namespaced
-            } else {
-                plain
-            }
-        } else {
-            match name.strip_prefix("workflow-") {
-                Some(workflow) if reference.is_none() => format!("workflows/{workflow}.md"),
-                _ => plain,
-            }
-        };
-        measure.record(
-            root,
-            &format!("{prefix}{relative}"),
-            &request.target,
-            &request.selected_by,
-        )?;
+            Err(reason) => measure
+                .missing
+                .push(json!({ "target": request.target, "reason": reason })),
+        }
     }
     let entries = measure
         .entries
@@ -326,6 +360,35 @@ mod tests {
             entries[0]["selectedBy"],
             json!(["practice:x", "practice:y"])
         );
+    }
+
+    #[test]
+    fn a_reference_is_located_where_the_installed_package_keeps_it() {
+        let bundle = Bundle::new(&[
+            PACKAGE,
+            ("packages/p/skills/a/references/r.md", "r"),
+            ("packages/q/source-capability.json", r#"{"name":"q"}"#),
+            ("packages/q/skills/q-b/references/s.md", "s"),
+        ]);
+        let roots: Vec<PathBuf> = bundle.root().iter().map(PathBuf::from).collect();
+        let found = |target: &str| {
+            locate(&roots, target).map(|path| {
+                let path = path.to_string_lossy().replace('\\', "/");
+                path.rsplit_once("/packages/").unwrap().1.to_string()
+            })
+        };
+        assert_eq!(
+            found("p:a/references/r.md").as_deref(),
+            Some("p/skills/a/references/r.md")
+        );
+        // A generated package keeps its skills under namespaced folders.
+        assert_eq!(
+            found("q:b/references/s.md").as_deref(),
+            Some("q/skills/q-b/references/s.md")
+        );
+        assert_eq!(found("p:a/references/missing.md"), None);
+        assert_eq!(found("other:a/references/r.md"), None);
+        assert_eq!(found("not a target"), None);
     }
 
     #[test]

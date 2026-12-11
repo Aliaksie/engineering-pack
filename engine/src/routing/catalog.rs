@@ -40,17 +40,21 @@ pub const VALUE_FIELDS: [&str; 7] = [
     "consumer",
     "evidence",
 ];
-const ENTRY_FIELDS: [&str; 9] = [
+const ENTRY_FIELDS: [&str; 10] = [
     "id",
     "skills",
     "fallbackSkills",
     "references",
+    "step",
     "when",
     "value",
     "unavailable",
     "documentationQuestion",
     "contextOnly",
 ];
+
+/// The longest step an entry may carry: a hint states it in one line.
+pub const STEP_BYTES: usize = 320;
 
 /// The validated embedded catalog.
 pub fn catalog() -> Result<&'static Value> {
@@ -263,6 +267,19 @@ fn entry(entry: &Value, catalog: &Value, ids: &mut HashSet<String>) -> Result {
     for field in ["unavailable", "documentationQuestion"] {
         if let Some(value) = map.get(field) {
             text(value, &format!("{id} {field}"))?;
+        }
+    }
+    if let Some(step) = map.get("step") {
+        let step = text(step, &format!("{id} step"))?;
+        if step.len() > STEP_BYTES || step.chars().any(char::is_control) {
+            return Err(format!(
+                "{id} step must be one line of at most {STEP_BYTES} bytes"
+            ));
+        }
+        if skills.is_empty() && references.is_empty() {
+            return Err(format!(
+                "{id} step needs the skill or reference it comes from"
+            ));
         }
     }
     let context_only = map.get("contextOnly");

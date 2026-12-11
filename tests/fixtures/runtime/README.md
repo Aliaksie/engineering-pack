@@ -113,6 +113,9 @@ implement workflow selects `craft-delivery:workflow-deliver-change` instead of t
 workflow keeps a skill carries `next`, that skill or the project skill that replaced it, after
 `execution`, for the hint to name as the request's one step; the routes in the twenty
 `session-contracts.json` plans and the two `cli-contracts.json` route cases carry it too.
+Correction: a catalog entry may carry a one-line `step`; the six verify routes carry the
+verify workflow's step in their `workflow:verify` selection and as `steps` before
+`operations`, as do the routes of the three verify plans in `session-contracts.json`.
 
 `locate-contracts.json` freezes 66 bounded literal search cases at `b27ec99` and
 `discovery-contracts.json` freezes 92 discovery planning, reuse and result cases at `266b8d1`,

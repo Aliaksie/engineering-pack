@@ -991,5 +991,129 @@ fn requested(prompt: &str) -> Option<Request> {
     found
 }
 
+/// Words that name a risk of the work, which selects guidance deeper than the intent's: a
+/// failure to diagnose, a flaky test, a replaced implementation whose callers must keep
+/// working. Only the words a request uses for the work count; a missing risk costs a step,
+/// a wrong one a misleading step, so each list stays narrow.
+const RISKS: &[(&str, &[&str])] = &[
+    (
+        "debugging",
+        &[
+            "bug",
+            "bugs",
+            "buggy",
+            "wrong",
+            "incorrect",
+            "fails",
+            "failed",
+            "failing",
+            "failure",
+            "failures",
+            "broke",
+            "broken",
+            "crash",
+            "crashes",
+            "crashed",
+            "crashing",
+        ],
+    ),
+    ("regression", &["regression", "regressions", "regressed"]),
+    (
+        "flaky-test",
+        &[
+            "flaky",
+            "flakes",
+            "flakiness",
+            "intermittent",
+            "intermittently",
+        ],
+    ),
+    (
+        "replacement",
+        &[
+            "replaced",
+            "replacement",
+            "replacing",
+            "rewrote",
+            "rewritten",
+            "reimplemented",
+            "reimplementation",
+        ],
+    ),
+    (
+        "compatibility",
+        &[
+            "compatible",
+            "compatibility",
+            "incompatible",
+            "incompatibility",
+        ],
+    ),
+];
+
+/// The risks a request with `intent` names, in [`RISKS`] order. A review keeps its own
+/// workflow for a failure it reads about, so diagnosis risks do not route a review.
+pub(super) fn risks(prompt: &str, intent: &str) -> Vec<&'static str> {
+    let clauses = clauses(&own(prompt));
+    let words: Vec<&String> = clauses.iter().flatten().collect();
+    let failure = clauses.iter().any(|clause| names_failure(clause));
+    RISKS
+        .iter()
+        .filter(|(risk, named)| {
+            (words.iter().any(|w| named.contains(&w.as_str())) || (*risk == "debugging" && failure))
+                && !(intent == "review" && matches!(*risk, "debugging" | "regression"))
+        })
+        .map(|(risk, _)| *risk)
+        .collect()
+}
+
+/// Whether the request names one of `skills` (`package:skill` or `project:name`) itself:
+/// by its full name, invoked as `/name` or `$name` in any of the spellings hosts list it by,
+/// or as "the <name> skill". The user chose the guidance; a step of another would compete.
+pub(super) fn names_skill(prompt: &str, skills: &[String]) -> bool {
+    let own = own(prompt);
+    let tokens: Vec<&str> = own
+        .split(js_space)
+        .map(|token| {
+            token.trim_matches(|c: char| {
+                matches!(
+                    c,
+                    '"' | '\''
+                        | '`'
+                        | '('
+                        | ')'
+                        | '['
+                        | ']'
+                        | '{'
+                        | '}'
+                        | '<'
+                        | '>'
+                        | '.'
+                        | ','
+                        | ';'
+                        | ':'
+                        | '!'
+                        | '?'
+                )
+            })
+        })
+        .filter(|token| !token.is_empty())
+        .collect();
+    tokens.iter().enumerate().any(|(at, token)| {
+        let bare = token.trim_start_matches(['/', '$']);
+        let invoked = bare.len() < token.len();
+        let skill_word = tokens.get(at + 1).is_some_and(|next| key(next) == "skill");
+        skills.iter().any(|skill| {
+            let Some((package, name)) = skill.split_once(':') else {
+                return false;
+            };
+            let project = package == crate::skills::SOURCE;
+            bare == *skill && !project
+                || (invoked || skill_word)
+                    && (bare == name || !project && bare == format!("{package}-{name}"))
+        })
+    })
+}
+
 #[cfg(test)]
 mod tests;

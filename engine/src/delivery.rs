@@ -34,6 +34,11 @@ pub struct Plan {
     pub intent: Option<&'static str>,
     /// What a prompt asks to produce when it decides the workflow: `spec-audit`, `adr`.
     pub artifact: Option<&'static str>,
+    /// The risks a prompt's request names, which select guidance deeper than its intent.
+    pub risks: Vec<&'static str>,
+    /// Whether the hint may carry the steps of its guidance: not when the prompt names a skill
+    /// itself, since the user chose that guidance.
+    pub steps: bool,
     /// The intent this event establishes for the session: a prompt's request, or the
     /// `implement` an edit routes when no request established one.
     pub establish: Option<&'static str>,
@@ -130,9 +135,18 @@ pub fn plan(facts: &Facts, settings: &Value) -> Plan {
     let services = settings["services"]
         .as_object()
         .is_some_and(|s| !s.is_empty());
+    let risks = match (facts.prompt, intent) {
+        (Some(prompt), Some(intent)) if edited.is_none() => prompt::risks(prompt, intent),
+        _ => Vec::new(),
+    };
+    let steps = facts
+        .prompt
+        .is_none_or(|prompt| !names_skill(prompt, settings));
     Plan {
         intent,
         artifact,
+        risks,
+        steps,
         establish,
         invalidate_hint: facts.session
             && settings["routing"]["dedupeHints"] == true
@@ -148,6 +162,32 @@ pub fn plan(facts: &Facts, settings: &Value) -> Plan {
         identify_session: checkpoint && (facts.started || facts.context_restored),
         mark_restore: checkpoint && facts.context_changing,
     }
+}
+
+/// The risks a prompt names for a request with `intent`, as the prompt hook reads them.
+pub fn prompt_risks(prompt: &str, intent: &str) -> Vec<&'static str> {
+    prompt::risks(prompt, intent)
+}
+
+/// Whether a prompt names a skill itself, choosing its guidance: its route carries no step.
+pub fn names_skill(prompt: &str, settings: &Value) -> bool {
+    prompt::names_skill(prompt, &known_skills(settings))
+}
+
+/// The skills a prompt can name itself: the catalog's and the project's declared ones.
+fn known_skills(settings: &Value) -> Vec<String> {
+    let mut known: Vec<String> = crate::routing::catalog::catalog()
+        .map(crate::routing::catalog::skills)
+        .unwrap_or_default()
+        .into_iter()
+        .map(str::to_string)
+        .collect();
+    let declared = settings["skills"]["declared"].as_array();
+    known.extend(declared.into_iter().flatten().filter_map(|skill| {
+        let name = skill["name"].as_str()?;
+        Some(format!("{}:{name}", crate::skills::SOURCE))
+    }));
+    known
 }
 
 /// What the user wrote in a prompt: text the host relays into it on its own (a background
@@ -255,25 +295,85 @@ pub fn failure(enforcement: bool, message: &str) -> Value {
 /// How long an emitted routing hint suppresses an identical one.
 pub const HINT_TTL_MS: i64 = 15 * 60 * 1000;
 
-/// A routing hint record `{formatVersion: 1, key, emittedAt}`; `Null` is no record.
+/// How many delivered steps a hint record remembers; an older one may be sent again.
+pub const HINT_STEPS: usize = 16;
+
+/// A routing hint record `{formatVersion: 1, key, emittedAt, steps?, generation?}`; `Null` is
+/// no record. `steps` lists the catalog entries whose step the session was shown under the
+/// invalidation `generation` (null before any).
 pub fn validate_hint(state: &Value) -> Result<(), String> {
     if state.is_null() {
         return Ok(());
     }
-    let key = match state.get("key") {
-        Some(Value::Null) => true,
+    let hex = |field: &str| match state.get(field) {
+        None | Some(Value::Null) => true,
         Some(Value::String(key)) => lower_hex(key, 64),
         _ => false,
     };
-    if state["formatVersion"] != 1 || !key || !state["emittedAt"].is_number() {
+    let key = state.get("key").is_some() && hex("key");
+    let steps = state.get("steps").is_none_or(|steps| {
+        steps.as_array().is_some_and(|ids| {
+            ids.len() <= HINT_STEPS
+                && ids.iter().all(|id| {
+                    id.as_str()
+                        .is_some_and(|id| !id.is_empty() && id.len() <= 64)
+                })
+        })
+    });
+    if state["formatVersion"] != 1
+        || !key
+        || !hex("generation")
+        || !steps
+        || !state["emittedAt"].is_number()
+    {
         return Err("invalid routing hint state".into());
     }
     Ok(())
 }
 
+/// Leaves out of a routing `context` the steps the session was already shown under the same
+/// `generation`, per the `previous` hint record, and returns the step ids the record keeps once
+/// this hint is sent. A compaction or a new session starts a new generation, so a step comes
+/// back after the context that held it is gone; a different step is always sent.
+pub fn unsent_steps(previous: &Value, generation: Option<&str>, context: &mut Value) -> Vec<Value> {
+    let mut shown: Vec<Value> = if previous["generation"].as_str() == generation {
+        previous["steps"].as_array().cloned().unwrap_or_default()
+    } else {
+        Vec::new()
+    };
+    let data = &mut context["data"];
+    let mut held = Vec::new();
+    if let Some(steps) = data.get_mut("steps").and_then(Value::as_array_mut) {
+        steps.retain(|step| {
+            let fresh = !shown.contains(&step["id"]);
+            if !fresh && step["reference"].is_string() {
+                held.push(step["reference"].clone());
+            }
+            fresh
+        });
+        for step in steps.iter() {
+            if step["id"].is_string() {
+                shown.push(step["id"].clone());
+            }
+        }
+        if steps.is_empty()
+            && let Some(data) = data.as_object_mut()
+        {
+            data.remove("steps");
+        }
+    }
+    // The reference came with the step the session holds.
+    if let Some(references) = data.get_mut("references").and_then(Value::as_array_mut) {
+        references.retain(|reference| !held.contains(reference));
+    }
+    let excess = shown.len().saturating_sub(HINT_STEPS);
+    shown.drain(..excess);
+    shown
+}
+
 /// The part of a routing context a host is shown: what the model can act on. That is the
-/// project's own skills (its workflow skill as the next step), the standards, references and
-/// answers, but not the package's skill names, which models did not open even as the one
+/// project's own skills (its workflow skill as the next step), the steps of the selected
+/// guidance, the standards, references and answers, but not the package's skill names, which models did not open even as the one
 /// next step, nor the default `main` execution. The task identity shows only once a task is
 /// bound (the session line already names the session). Other contexts are shown whole.
 pub fn shown(context: &Value) -> Value {
@@ -294,6 +394,7 @@ pub fn shown(context: &Value) -> Value {
         "skills",
         "answer",
         "lookup",
+        "steps",
         "references",
         "modules",
         "standards",
@@ -341,8 +442,9 @@ pub fn informative(hint: &Value) -> bool {
         .is_some_and(|data| data.keys().any(|key| key != "intent"))
 }
 
-/// A shown hint as lines to act on: the next step and any answer, the project's skills, each
-/// standard with what keeps it, then references and the structured rest. `skill` names a skill the way
+/// A shown hint as lines to act on: the next step and any answer, the steps of the selected
+/// guidance, the project's skills, each standard with what keeps it, then references and the
+/// structured rest. `skill` names a skill the way
 /// the host loads it.
 pub fn hint_lines(hint: &Value, skill: &dyn Fn(&str) -> String) -> String {
     let data = &hint["data"];
@@ -360,12 +462,26 @@ pub fn hint_lines(hint: &Value, skill: &dyn Fn(&str) -> String) -> String {
             lines.push(format!("{key}: {value}"));
         }
     }
+    // A step is the part of its guidance the work needs now; its reference follows, by the
+    // path the host can open where one was found.
+    let steps = data["steps"].as_array().map_or(&[][..], Vec::as_slice);
+    for step in steps {
+        if let Some(text) = step["step"].as_str() {
+            let mut line = format!("step: {}", one_line(text));
+            if let Some(read) = step["path"].as_str().or(step["reference"].as_str()) {
+                line.push_str(&format!(" (read {})", one_line(read)));
+            }
+            lines.push(line);
+        }
+    }
+    let stepped = |name: &&str| steps.iter().any(|step| step["reference"] == *name);
     let names = |field: &str| -> Vec<String> {
         data[field]
             .as_array()
             .map_or(&[][..], Vec::as_slice)
             .iter()
             .filter_map(Value::as_str)
+            .filter(|name| field != "references" || !stepped(name))
             .map(|name| {
                 one_line(&if field == "skills" {
                     skill(name)

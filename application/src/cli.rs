@@ -767,8 +767,8 @@ fn route(options: &Options, recorder: &mut Recorder, parent: &Operation) -> Resu
             project::loaded_with_entries(recorder, parent, &root(options), preferences)?;
         (settings, entries, Map::new())
     };
-    let risks = strings(options, "risk");
-    // `--prompt` routes the request text as the prompt hook reads it.
+    let mut risks = strings(options, "risk");
+    // `--prompt` routes the request text as the prompt hook reads it, with the risks it names.
     let prompt = options.get("prompt");
     let asked = match (prompt, options.get("intent")) {
         (Some(_), Some(_)) => return Err("route takes --intent or --prompt, not both".into()),
@@ -778,6 +778,13 @@ fn route(options: &Options, recorder: &mut Recorder, parent: &Operation) -> Resu
         ),
         (None, _) => None,
     };
+    if let (Some(text), Some((intent, _))) = (prompt, asked) {
+        for risk in craft_engine::delivery::prompt_risks(text, intent) {
+            if !risks.iter().any(|known| known == risk) {
+                risks.push(risk.to_string());
+            }
+        }
+    }
     let request = routing::Request {
         task: task.as_deref(),
         ..route_request(options, files(options), &risks)
@@ -793,7 +800,18 @@ fn route(options: &Options, recorder: &mut Recorder, parent: &Operation) -> Resu
     let mut plan = crate::guidance::route(&settings, &request, recorder, parent)?;
     if let Some(text) = prompt {
         plan["prompt"] = json!(text);
+        // A prompt that names a skill chose its guidance, as at the prompt hook.
+        if craft_engine::delivery::names_skill(text, &settings)
+            && let Some(plan) = plan.as_object_mut()
+        {
+            plan.remove("steps");
+        }
     }
+    let bundles: Vec<PathBuf> = installed_bundles(options)
+        .iter()
+        .map(PathBuf::from)
+        .collect();
+    crate::guidance::locate_steps(&mut plan, &bundles);
     if explain {
         plan["explanation"] = crate::guidance::explained(
             &settings,

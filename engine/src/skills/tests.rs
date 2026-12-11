@@ -433,3 +433,20 @@ fn the_next_step_follows_the_workflow_skill_the_project_and_host_leave() {
     .unwrap();
     assert!(plan.get("next").is_none(), "not installed: {plan}");
 }
+
+#[test]
+fn a_replaced_workflow_takes_its_step_with_it() {
+    let verify = "craft-engineering:workflow-verify-feature";
+    let plain = settings(json!({}), None).unwrap();
+    let steps = &routed(&plain, "verify", &[], "claude")["steps"];
+    assert_eq!(steps[0]["id"], "workflow:verify", "{steps}");
+    let skills = json!({"declared": [{"name": "team-verify", "path": ".claude/skills/team-verify", "replaces": [verify]}]});
+    let text = "---\nname: team-verify\ndescription: Our verification.\n---\nBody\n";
+    let replaced = settings(skills, Some(text)).unwrap();
+    let plan = routed(&replaced, "verify", &[], "claude");
+    assert_eq!(plan["next"], "project:team-verify");
+    assert!(
+        plan.get("steps").is_none(),
+        "the project's skill decides the step"
+    );
+}

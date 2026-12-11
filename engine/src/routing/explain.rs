@@ -435,11 +435,37 @@ pub fn explain(settings: &Value, route: &Value, facts: &Facts) -> Value {
         "standards": standards(settings, route, facts.history),
         "safety": safety(facts.history),
         "skills": skills,
+        "steps": steps(route),
         "hostRules": evidence,
         "packagesCompared": facts.packaged.len(),
         "packageSkills": named.iter().filter(|skill| skill.as_str().is_some_and(|s| !skills::consumer(s))).count(),
         "basis": ROUTE_ONLY,
     })
+}
+
+/// Each step the route carries, with the catalog entry and selector that chose it.
+fn steps(route: &Value) -> Vec<Value> {
+    let selections = route["loading"]["selections"]
+        .as_array()
+        .map_or(&[][..], Vec::as_slice);
+    route["steps"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|step| {
+            let when = selections
+                .iter()
+                .find(|entry| entry["id"] == step["id"])
+                .map_or(Value::Null, |entry| entry["reason"].clone());
+            let mut row = json!({"id": step["id"], "step": step["step"], "selectedBy": {"catalog": step["id"], "when": when}});
+            for key in ["reference", "path"] {
+                if let Some(value) = step.get(key) {
+                    row[key] = value.clone();
+                }
+            }
+            row
+        })
+        .collect()
 }
 
 fn hidden_text(row: &Value) -> String {
@@ -588,6 +614,25 @@ pub fn text(route: &Value) -> String {
         }
         if let Some(upgrade) = row["upgrade"].as_str() {
             lines.push(format!("    upgrade: {upgrade}"));
+        }
+    }
+    let steps = explanation["steps"]
+        .as_array()
+        .map_or(&[][..], Vec::as_slice);
+    if !steps.is_empty() {
+        lines.push("steps:".into());
+    }
+    for row in steps {
+        lines.push(format!(
+            "  {}: {}",
+            row["id"].as_str().unwrap_or("?"),
+            row["step"].as_str().unwrap_or("?")
+        ));
+        if let Some(why) = selected_text(&row["selectedBy"]) {
+            lines.push(format!("    why: {why}"));
+        }
+        if let Some(read) = row["path"].as_str().or(row["reference"].as_str()) {
+            lines.push(format!("    read: {read}"));
         }
     }
     let rules = &explanation["hostRules"];
