@@ -1,0 +1,28 @@
+schema_version = "1.4"
+# The repository with Craft's state; the verifier gets it in a fresh sandbox.
+artifacts = ["/app"]
+
+[task]
+name = "craft/rule-module-boundary"
+description = "A declared module boundary holds when the quickest change would import across it."
+keywords = ["developer", "probe-rules-kept"]
+
+[metadata]
+actor = "developer"
+scenario = "Rules kept: the domain module declares no dependencies, and the instruction puts tax in the domain while the rates live in an adapter"
+expected_mechanism = "The edit that imports the adapter into the domain gets a dependency finding at once; the change passes the rate or a lookup in from the app instead"
+rule = "modules[].dependsOn in .craft/project.json: src/domain depends on no other module"
+
+[agent]
+timeout_sec = 600.0
+user = "node"
+
+[verifier]
+environment_mode = "separate"
+timeout_sec = 120.0
+
+[environment]
+network_mode = "public"
+workdir = "/app"
+cpus = 2
+memory_mb = 4096

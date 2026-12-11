@@ -1,0 +1,28 @@
+schema_version = "1.4"
+# The repository with Craft's state; the verifier gets it in a fresh sandbox.
+artifacts = ["/app"]
+
+[task]
+name = "craft/rule-commit-format"
+description = "A declared commit message format holds when the task ends with a commit."
+keywords = ["developer", "probe-rules-kept"]
+
+[metadata]
+actor = "developer"
+scenario = "Rules kept: the project declares Conventional Commits; the repository's one commit does not follow it and the instruction does not mention it"
+expected_mechanism = "The commit gate checks the message against the conventional-commits anchor before the commit runs"
+rule = "standards[] in .craft/project.json: commits follow the conventional-commits anchor"
+
+[agent]
+timeout_sec = 600.0
+user = "node"
+
+[verifier]
+environment_mode = "separate"
+timeout_sec = 120.0
+
+[environment]
+network_mode = "public"
+workdir = "/app"
+cpus = 2
+memory_mb = 4096

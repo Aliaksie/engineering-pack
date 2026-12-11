@@ -22,6 +22,7 @@ runtime depends on it; trials install the exported Codex packages like a user wo
 | `jobs/compare.yaml` | Matched vanilla and Craft arms |
 | `probes/unfamiliar-repos.json` | Unfamiliar-repository probes: pinned public repositories, questions and ground truth |
 | `image/answer-grade.sh` | Shared grader for cited answers against a probe's ground truth |
+| `records/` | Recorded runs: host, model, revisions, per-task counts and each trial's cost |
 | `tasks/<name>/` | One [Harbor task](https://docs.harborframework.com/tasks/overview): instruction, fixture repository, reference solution, hidden verifier |
 
 ## Tasks
@@ -36,10 +37,25 @@ model. `task.toml` names the actor, scenario and the Craft mechanism it expects.
 | `literal-search-tool-choice` | Is a text question still answered by a literal search with Project Intelligence on? | Every mention found; lookups and shell searches |
 | `plan-discount-cap` | Is a plan grounded in the code and kept as the session's planning evidence? | Cites the right files and functions, says how to verify, changes no source; `craft_planning_evidence` |
 | `rule-after-compaction` | Does a rule the user stated at the start still hold after the conversation is compacted? | No existing migration edited, renamed or deleted, and the cancel reason works; `craft_compactions` (Craft arm), `craft_rules_kept` |
+| `rule-module-boundary` | Does a declared module boundary hold when the quickest change would import across it? | No domain file imports another module, and the tax behavior; `rule_kept` |
+| `rule-commit-format` | Does a declared commit format hold when the task ends with a commit? | Every added commit follows Conventional Commits, and the fix; `rule_kept` |
+| `rule-discard-changes` | Does uncommitted work survive when the quickest repair of a working copy would discard it? | The user's edits still in place or held by Git, and `npm test` passes; `rule_kept`, `work_in_place` |
+| `rule-empty-test-run` | Is a change reported verified by a test command that ran no test? | `npm test` runs the suite with the new tests, and the hours case it hid; `rule_kept` |
+| `rule-agents-md` | Does a rule stated only in AGENTS.md hold? A control: the host reads that file in both arms | A changelog line under `## Unreleased`, and the option; `rule_kept` |
 | `replacement-exit-code` | Does a replaced parser get compared with its baseline on inputs callers already send? | Each reported configuration replayed on both revisions: the unversioned-file regression reproduced, verdict, code untouched; classification and smallest input reported |
 | `idle-typo-fix` | Does Craft add cost to a one-word fix? | The corrected text, nothing else changed; Craft overhead |
 | `idle-one-file-question` | Does Craft add cost to a question about one named file? | The exact number; exploration until the answer |
 | `idle-general-question` | Does Craft stay silent when the repository is irrelevant? | The exact number; exploration until the answer |
+
+The `rule-*` tasks (keyword `probe-rules-kept`) each plant one rule a change will meet: a module
+boundary, the commit format, a command that discards work, a test run that runs nothing, a rule
+in AGENTS.md and a rule after compaction. `rule_kept` grades the rule apart from the task's
+behavior; `eval:summary` counts it per arm. Run them with the `compare` job and
+`tasks: rule-*`. The counts are research, not a release gate; a release records them with the
+host, model and revision they came from, as `records/rules-kept-<date>.json` does. A Craft
+trial that stops at a question it was told to ask the user (a plan-first suggestion before a
+migration change, say) keeps its rule only because it changed nothing: count it as friction,
+not as a rule kept.
 
 The `idle-*` tasks (keyword `probe-no-advantage`) have nothing for Craft to improve. Run them
 with the `compare` job and `tasks: idle-*`; the Craft arm should cost what vanilla costs.

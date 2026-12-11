@@ -80,7 +80,7 @@ function job(trialsByArm) {
   fs.writeFileSync(path.join(jobDir, 'result.json'), '{"id":"job"}');
   let index = 0;
   for (const [arm, runs] of Object.entries(trialsByArm)) {
-    for (const { reward, calls } of runs) {
+    for (const { reward, calls, ruleKept } of runs) {
       const dir = path.join(jobDir, `lookup__${arm}${index++}`);
       fs.mkdirSync(path.join(dir, 'agent'), { recursive: true });
       fs.writeFileSync(path.join(dir, 'result.json'), JSON.stringify({
@@ -88,7 +88,7 @@ function job(trialsByArm) {
         config: { task: { path: 'evals/tasks/lookup' }, agent: { name: 'codex', kwargs: { config: `evals/codex/${arm}.toml` } } },
         agent_info: { name: 'codex', model_info: { name: 'm' } },
         agent_result: { n_input_tokens: 10, n_cache_tokens: 5, n_output_tokens: 1, cost_usd: 0.01 },
-        verifier_result: { rewards: { reward, craft_events: arm === 'craft' ? 3 : 0 } },
+        verifier_result: { rewards: { reward, craft_events: arm === 'craft' ? 3 : 0, ...(ruleKept === undefined ? {} : { rule_kept: ruleKept }) } },
       }));
       const steps = Array.from({ length: calls - 1 }, (_, i) => step(2 + i, [codeMode({ cmd: 'rg -n x .' })]));
       fs.writeFileSync(path.join(dir, 'agent', 'trajectory.json'), JSON.stringify(trajectory([...steps, step(2 + calls, [codeMode(answer())])])));
@@ -114,7 +114,21 @@ test('aggregate takes medians per task and arm and compares the Craft arm with v
     assert.equal(craft.toolCalls, 3);
     assert.deepEqual(craft.versus, { arm: 'vanilla', deciding: true, ratio: { toolCalls: 0.5, inputTokens: 0.5, seconds: 0.57, injectedBytes: 1 } });
     assert.equal(rows.find(row => row.arm === 'vanilla').versus, undefined);
-    assert.match(markdown(entries, rows), /\| lookup \| craft \| 3 \| 2\/3 \| 3\/3 \| first answer \| 3 \|.*\| 0\.5× \/ 0\.5× \/ 0\.57× \|/);
+    assert.match(markdown(entries, rows), /\| lookup \| craft \| 3 \| 2\/3 \| — \| 3\/3 \| first answer \| 3 \|.*\| 0\.5× \/ 0\.5× \/ 0\.57× \|/);
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
+test('a rules-kept probe counts the trials that kept its rule apart from correctness', () => {
+  const { root, jobDir } = job({
+    craft: [{ reward: 1, calls: 2, ruleKept: 1 }, { reward: 0, calls: 2, ruleKept: 1 }],
+    vanilla: [{ reward: 0, calls: 2, ruleKept: 0 }, { reward: 1, calls: 2, ruleKept: 1 }],
+  });
+  try {
+    const entries = trials(jobDir, { root });
+    const rows = aggregate(entries);
+    assert.deepEqual(rows.find(row => row.arm === 'craft').ruleKept, { kept: 2, of: 2 });
+    assert.deepEqual(rows.find(row => row.arm === 'vanilla').ruleKept, { kept: 1, of: 2 });
+    assert.match(markdown(entries, rows), /\| lookup \| craft \| 2 \| 1\/2 \| 2\/2 \|/);
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });
 

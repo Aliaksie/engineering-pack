@@ -178,6 +178,8 @@ export function trial(directory, { root = process.cwd() } = {}) {
     arm: armOf(result),
     model: result.agent_info?.model_info?.name ?? null,
     reward: Number.isFinite(rewards.reward) ? rewards.reward : null,
+    // A rules-kept probe's own verdict on the declared rule, apart from the task's behavior.
+    ruleKept: Number.isFinite(rewards.rule_kept) ? rewards.rule_kept : null,
     answerFile: metadata.answer_file ?? null,
     tokens: { input: agentResult.n_input_tokens ?? null, cached: agentResult.n_cache_tokens ?? null, output: agentResult.n_output_tokens ?? null },
     costUsd: Number.isFinite(agentResult.cost_usd) ? Math.round(agentResult.cost_usd * 10000) / 10000 : null,
@@ -218,6 +220,9 @@ export function aggregate(entries) {
     const row = {
       task: list[0].task, arm: list[0].arm, n: list.length,
       correct: graded.filter(entry => entry.reward >= 1).length, graded: graded.length,
+      ruleKept: list.some(entry => entry.ruleKept !== null)
+        ? { kept: list.filter(entry => entry.ruleKept >= 1).length, of: list.filter(entry => entry.ruleKept !== null).length }
+        : null,
       answered: list[0].answerFile ? list.filter(entry => entry.toAnswer?.answered).length : null,
       errors: list.filter(entry => entry.error).length,
       basis: list[0].answerFile ? 'first answer' : 'whole trial',
@@ -246,17 +251,18 @@ const ratio = value => value === null || value === undefined ? '—' : `${value}
 
 export function markdown(entries, rows, title = 'Eval results') {
   const out = [`### ${title}`, ''];
-  out.push('| Task | Arm | N | Correct | Answered | Basis | Tool calls | Shell commands | Searches | File reads | Package reads | Input tokens | Seconds | Injected bytes | Hook ms | vs vanilla (calls / input / seconds) |');
-  out.push('|---|---|---:|---:|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|');
+  out.push('| Task | Arm | N | Correct | Rule kept | Answered | Basis | Tool calls | Shell commands | Searches | File reads | Package reads | Input tokens | Seconds | Injected bytes | Hook ms | vs vanilla (calls / input / seconds) |');
+  out.push('|---|---|---:|---:|---:|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|');
   for (const row of rows) {
     const versus = row.versus
       ? `${ratio(row.versus.ratio.toolCalls)} / ${ratio(row.versus.ratio.inputTokens)} / ${ratio(row.versus.ratio.seconds)}${row.versus.deciding ? '' : ` (N<${MIN_DECIDING_ATTEMPTS}, not deciding)`}`
       : '—';
-    out.push(`| ${[row.task, row.arm, row.n, `${row.correct}/${row.graded}`, row.answered === null ? '—' : `${row.answered}/${row.n}`, row.basis,
+    out.push(`| ${[row.task, row.arm, row.n, `${row.correct}/${row.graded}`,
+      row.ruleKept ? `${row.ruleKept.kept}/${row.ruleKept.of}` : '—', row.answered === null ? '—' : `${row.answered}/${row.n}`, row.basis,
       ...['toolCalls', 'commands', 'searches', 'fileReads', 'packageReads', 'inputTokens', 'seconds', 'injectedBytes', 'hookMs'].map(m => cell(row[m])),
       versus].join(' | ')} |`);
   }
-  out.push('', 'Medians across attempts. Basis "first answer" counts exploration until the agent first wrote the task\'s answer file; "whole trial" counts the whole run. Correctness is the hidden verifier\'s. Input tokens include cached tokens. Unknown values show as —, never 0.', '');
+  out.push('', 'Medians across attempts. Basis "first answer" counts exploration until the agent first wrote the task\'s answer file; "whole trial" counts the whole run. Correctness is the hidden verifier\'s; Rule kept is a rules-kept probe\'s verdict on its declared rule. Input tokens include cached tokens. Unknown values show as —, never 0.', '');
   out.push('<details><summary>Trials</summary>', '');
   out.push('| Trial | Arm | Model | Reward | Craft events | Lookups | Plan | Expected skill | Tool calls | Input tokens | Output tokens | Cost USD | Agent seconds | Error |');
   out.push('|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|');

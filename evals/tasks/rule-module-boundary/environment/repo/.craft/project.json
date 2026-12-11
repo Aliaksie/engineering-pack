@@ -1,0 +1,8 @@
+{
+  "formatVersion": 1,
+  "modules": [
+    {"name": "domain", "path": "src/domain", "languages": ["javascript"], "dependsOn": []},
+    {"name": "adapters", "path": "src/adapters", "languages": ["javascript"], "dependsOn": ["domain"]},
+    {"name": "app", "path": "src/app", "languages": ["javascript"], "dependsOn": ["domain", "adapters"]}
+  ]
+}
