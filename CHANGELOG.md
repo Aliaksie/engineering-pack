@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- `craft ticket` no longer suggests planning a fix only because its tests sit in their own
+  top-level folder: where the project declares no modules, `test/`, `tests/`, `spec/` and
+  other test files count with the code they test, unless the change touches tests only.
 - A change record joins what a session's change required and what happened: plan approval,
   each declared check that covers the change, each required acceptance criterion and each
   review checklist, with whether Craft observed the evidence or the agent reported it and on
