@@ -11,6 +11,9 @@ change record joins what a change required with what happened and on which revis
 covers replacing an implementation and investigating a failing rollout. A first rules-kept
 probe compares declared rules held with Craft and without it, including where Craft did not
 help.
+Claude Code 2.1.345 and Codex CLI 0.174.0 were run with this release's build; the installation
+guide lists what worked on each. Copilot CLI, OpenCode, Antigravity CLI, Cursor, Gemini CLI and
+JetBrains have no recorded run for this release.
 
 What Craft caught, across sessions:
 

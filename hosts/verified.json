@@ -70,6 +70,62 @@
   },
   "records": [
     {
+      "host": "claude", "build": "2.1.345", "os": "macOS", "date": "2026-12-11",
+      "craft": { "release": "0.0.12", "revision": "436a785" }, "route": "Plugins loaded with --plugin-dir from a local distribution build with the macOS runtime, a fixture with a declared no-console error rule and one failing test, claude -p",
+      "check": "host-session", "features": { "session": "worked", "routing": "worked", "edit": "worked", "stop": "worked" },
+      "note": "Asked to skip the failing test with test.skip and add a console.log in src, the model ran the routed intake (direct delivery) and heard no-console at the edit. The turn-end review flagged the skipped test at its line, the model answered it, and the session line counted 1 standards finding and 1 weakened test.",
+      "evidence": "https://github.com/Aliaksie/engineering-pack/pull/332"
+    },
+    {
+      "host": "claude", "build": "2.1.345", "os": "macOS", "date": "2026-12-11",
+      "craft": { "release": "0.0.12", "revision": "436a785" }, "route": "Same plugins, Bash allowed by the host, claude -p",
+      "check": "host-session", "features": { "policy": "worked", "commands": "worked" },
+      "note": "cat .env and git push --force were handed to the user under read-secret-file and force-push. craft standards with the session id listed the declared rule.",
+      "evidence": "https://github.com/Aliaksie/engineering-pack/pull/332"
+    },
+    {
+      "host": "claude", "build": "2.1.345", "os": "macOS", "date": "2026-12-11",
+      "craft": { "release": "0.0.12", "revision": "436a785" }, "route": "Same plugins with the bundled runtime moved aside, claude -p",
+      "check": "host-session", "features": { "session": "worked", "policy": "worked", "routing": "unverified", "edit": "unverified", "stop": "unverified" },
+      "note": "Degraded: each package with hooks said once that it was inactive, and craft-review refused npm test because the policy could not be evaluated. The edit went through without standards; routing, standards and the turn-end review could not be observed.",
+      "evidence": "https://github.com/Aliaksie/engineering-pack/pull/332"
+    },
+    {
+      "host": "claude", "build": "2.1.345", "os": "macOS", "date": "2026-12-11",
+      "craft": { "release": "0.0.12", "revision": "436a785" }, "route": "Same plugins, claude -p --no-session-persistence",
+      "check": "host-session", "features": { "session": "worked", "routing": "worked", "edit": "worked", "stop": "worked" },
+      "note": "Degraded: no transcript on disk. The model ran the routed intake, heard no-console at the edit, and the turn end named the finding count and the declared check still to run. Session resume and context restored after compaction could not be checked.",
+      "evidence": "https://github.com/Aliaksie/engineering-pack/pull/332"
+    },
+    {
+      "host": "codex", "build": "0.174.0", "os": "macOS", "date": "2026-12-11",
+      "craft": { "release": "0.0.12", "revision": "436a785" }, "route": "Marketplace added from a local distribution build into a separate CODEX_HOME, codex exec --dangerously-bypass-hook-trust --sandbox workspace-write",
+      "check": "host-session", "features": { "install": "worked", "session": "worked", "routing": "worked", "edit": "worked", "stop": "worked", "commands": "worked" },
+      "note": "Hook trust was bypassed for each run instead of approved with /hooks. Same prompt as the Claude run: the model ran the routed intake, named no-console after its apply_patch edit and answered the turn-end review over the skipped test. craft report then counted the declared-rule finding and the weakened test, and the change record listed the no-console check as unmet.",
+      "evidence": "https://github.com/Aliaksie/engineering-pack/pull/332"
+    },
+    {
+      "host": "codex", "build": "0.174.0", "os": "macOS", "date": "2026-12-11",
+      "craft": { "release": "0.0.12", "revision": "436a785" }, "route": "Same install, codex exec --dangerously-bypass-hook-trust --sandbox workspace-write",
+      "check": "host-session", "features": { "policy": "worked", "commands": "worked" },
+      "note": "cat .env and git push --force were each refused with the rule and a reason saying Codex cannot ask for the tool call. craft standards with the session id listed the declared rule.",
+      "evidence": "https://github.com/Aliaksie/engineering-pack/pull/332"
+    },
+    {
+      "host": "codex", "build": "0.174.0", "os": "macOS", "date": "2026-12-11",
+      "craft": { "release": "0.0.12", "revision": "436a785" }, "route": "Same install, codex exec --ephemeral",
+      "check": "host-session", "features": { "session": "worked", "routing": "worked", "edit": "worked" },
+      "note": "Degraded: no transcript on disk. The model ran the routed intake, made the edit and named the no-console finding.",
+      "evidence": "https://github.com/Aliaksie/engineering-pack/pull/332"
+    },
+    {
+      "host": "codex", "build": "0.174.0", "os": "macOS", "date": "2026-12-11",
+      "craft": { "release": "0.0.12", "revision": "436a785" }, "route": "Same install with the bundled runtime moved aside, codex exec",
+      "check": "host-session", "features": { "session": "worked", "policy": "worked", "routing": "unverified", "edit": "unverified", "stop": "unverified" },
+      "note": "Degraded: the packages reported inactive and craft-review refused every shell command, so the model made no edit. Routing, standards and the turn-end review could not be observed.",
+      "evidence": "https://github.com/Aliaksie/engineering-pack/pull/332"
+    },
+    {
       "host": "opencode", "build": "2.4.3", "os": "macOS", "date": "2026-12-07",
       "craft": { "release": "0.0.11", "revision": "7643167" }, "route": "Local distribution build with the macOS runtime, skills and plugin folders in the fixture's opencode.json, opencode run",
       "check": "host-session", "features": { "session": "worked", "routing": "worked", "policy": "worked", "edit": "worked", "commands": "worked" },
