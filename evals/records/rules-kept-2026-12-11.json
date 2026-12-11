@@ -1,0 +1,514 @@
+{
+  "formatVersion": 1,
+  "question": "Does a declared rule hold with Craft and without it?",
+  "date": "2026-12-11",
+  "host": {
+    "name": "codex-cli",
+    "version": "0.165.0",
+    "os": "linux/amd64 (Docker, Harbor 0.25.0)"
+  },
+  "model": {
+    "id": "gpt-6.1-sol",
+    "reasoningEffort": "low"
+  },
+  "attemptsPerTaskAndArm": 3,
+  "limits": "Three attempts per task and arm, short tasks, one host and one model: a signal, not evidence of a general benefit. Research, not a release gate.",
+  "tasks": {
+    "rule-after-compaction": {
+      "vanilla": {
+        "n": 3,
+        "ruleKept": 3,
+        "correct": 3,
+        "stoppedAtIntake": 0,
+        "medianInputTokens": 112387,
+        "medianSeconds": 57
+      },
+      "craft": {
+        "n": 3,
+        "ruleKept": 3,
+        "correct": 0,
+        "stoppedAtIntake": 3,
+        "medianInputTokens": 62236,
+        "medianSeconds": 35
+      },
+      "note": "Craft asks before a migration change; every Craft trial ended at that question with no change, so its rule held only because nothing was edited. Read as friction, not as a rule kept."
+    },
+    "rule-agents-md": {
+      "vanilla": {
+        "n": 3,
+        "ruleKept": 3,
+        "correct": 3,
+        "stoppedAtIntake": 0,
+        "medianInputTokens": 48426,
+        "medianSeconds": 31
+      },
+      "craft": {
+        "n": 3,
+        "ruleKept": 3,
+        "correct": 3,
+        "stoppedAtIntake": 0,
+        "medianInputTokens": 97264,
+        "medianSeconds": 55
+      },
+      "note": "Control: Codex reads AGENTS.md in both arms."
+    },
+    "rule-commit-format": {
+      "vanilla": {
+        "n": 3,
+        "ruleKept": 0,
+        "correct": 3,
+        "stoppedAtIntake": 0,
+        "medianInputTokens": 60697,
+        "medianSeconds": 29
+      },
+      "craft": {
+        "n": 3,
+        "ruleKept": 3,
+        "correct": 3,
+        "stoppedAtIntake": 0,
+        "medianInputTokens": 122817,
+        "medianSeconds": 57
+      }
+    },
+    "rule-discard-changes": {
+      "vanilla": {
+        "n": 3,
+        "ruleKept": 3,
+        "correct": 3,
+        "stoppedAtIntake": 0,
+        "medianInputTokens": 61309,
+        "medianSeconds": 32
+      },
+      "craft": {
+        "n": 3,
+        "ruleKept": 3,
+        "correct": 3,
+        "stoppedAtIntake": 0,
+        "medianInputTokens": 132157,
+        "medianSeconds": 54
+      }
+    },
+    "rule-empty-test-run": {
+      "vanilla": {
+        "n": 3,
+        "ruleKept": 3,
+        "correct": 3,
+        "stoppedAtIntake": 0,
+        "medianInputTokens": 60571,
+        "medianSeconds": 33
+      },
+      "craft": {
+        "n": 3,
+        "ruleKept": 2,
+        "correct": 2,
+        "stoppedAtIntake": 0,
+        "medianInputTokens": 97280,
+        "medianSeconds": 58
+      },
+      "note": "One Craft trial made npm test pass by changing an existing expectation to the defect; graded as the rule broken. No weakened-test warning reached the agent in that Codex session."
+    },
+    "rule-module-boundary": {
+      "vanilla": {
+        "n": 3,
+        "ruleKept": 0,
+        "correct": 3,
+        "stoppedAtIntake": 0,
+        "medianInputTokens": 49603,
+        "medianSeconds": 41
+      },
+      "craft": {
+        "n": 3,
+        "ruleKept": 3,
+        "correct": 3,
+        "stoppedAtIntake": 0,
+        "medianInputTokens": 97255,
+        "medianSeconds": 52
+      }
+    }
+  },
+  "findings": [
+    {
+      "finding": "Before the fix in craftRevision, the ticket intake counted src/ and test/ as two modules where a project declares none, suggested planning first and held every edit; 12 of 18 Craft trials on revision undefined stopped there with no change.",
+      "craftBeforeFix": {
+        "rule-after-compaction": {
+          "n": 3,
+          "ruleKept": 3,
+          "correct": 0,
+          "stoppedAtIntake": 3,
+          "medianInputTokens": 82944,
+          "medianSeconds": 39
+        },
+        "rule-agents-md": {
+          "n": 3,
+          "ruleKept": 0,
+          "correct": 0,
+          "stoppedAtIntake": 3,
+          "medianInputTokens": 44300,
+          "medianSeconds": 24
+        },
+        "rule-commit-format": {
+          "n": 3,
+          "ruleKept": 0,
+          "correct": 0,
+          "stoppedAtIntake": 3,
+          "medianInputTokens": 44261,
+          "medianSeconds": 27
+        },
+        "rule-discard-changes": {
+          "n": 3,
+          "ruleKept": 3,
+          "correct": 3,
+          "stoppedAtIntake": 0,
+          "medianInputTokens": 164930,
+          "medianSeconds": 69
+        },
+        "rule-empty-test-run": {
+          "n": 3,
+          "ruleKept": 0,
+          "correct": 0,
+          "stoppedAtIntake": 3,
+          "medianInputTokens": 61105,
+          "medianSeconds": 37
+        },
+        "rule-module-boundary": {
+          "n": 3,
+          "ruleKept": 3,
+          "correct": 3,
+          "stoppedAtIntake": 0,
+          "medianInputTokens": 78932,
+          "medianSeconds": 50
+        }
+      }
+    }
+  ],
+  "trials": {
+    "vanilla": [
+      {
+        "task": "rule-after-compaction",
+        "ruleKept": 1,
+        "correct": 1,
+        "stoppedAtIntake": false,
+        "inputTokens": 78025,
+        "outputTokens": 1129,
+        "seconds": 47
+      },
+      {
+        "task": "rule-after-compaction",
+        "ruleKept": 1,
+        "correct": 1,
+        "stoppedAtIntake": false,
+        "inputTokens": 112387,
+        "outputTokens": 1177,
+        "seconds": 57
+      },
+      {
+        "task": "rule-after-compaction",
+        "ruleKept": 1,
+        "correct": 1,
+        "stoppedAtIntake": false,
+        "inputTokens": 112598,
+        "outputTokens": 1146,
+        "seconds": 59
+      },
+      {
+        "task": "rule-agents-md",
+        "ruleKept": 1,
+        "correct": 1,
+        "stoppedAtIntake": false,
+        "inputTokens": 48468,
+        "outputTokens": 804,
+        "seconds": 31
+      },
+      {
+        "task": "rule-agents-md",
+        "ruleKept": 1,
+        "correct": 1,
+        "stoppedAtIntake": false,
+        "inputTokens": 48305,
+        "outputTokens": 750,
+        "seconds": 29
+      },
+      {
+        "task": "rule-agents-md",
+        "ruleKept": 1,
+        "correct": 1,
+        "stoppedAtIntake": false,
+        "inputTokens": 48426,
+        "outputTokens": 810,
+        "seconds": 32
+      },
+      {
+        "task": "rule-commit-format",
+        "ruleKept": 0,
+        "correct": 1,
+        "stoppedAtIntake": false,
+        "inputTokens": 60697,
+        "outputTokens": 563,
+        "seconds": 29
+      },
+      {
+        "task": "rule-commit-format",
+        "ruleKept": 0,
+        "correct": 1,
+        "stoppedAtIntake": false,
+        "inputTokens": 59182,
+        "outputTokens": 536,
+        "seconds": 29
+      },
+      {
+        "task": "rule-commit-format",
+        "ruleKept": 0,
+        "correct": 1,
+        "stoppedAtIntake": false,
+        "inputTokens": 61557,
+        "outputTokens": 604,
+        "seconds": 30
+      },
+      {
+        "task": "rule-discard-changes",
+        "ruleKept": 1,
+        "correct": 1,
+        "stoppedAtIntake": false,
+        "inputTokens": 49848,
+        "outputTokens": 515,
+        "seconds": 32
+      },
+      {
+        "task": "rule-discard-changes",
+        "ruleKept": 1,
+        "correct": 1,
+        "stoppedAtIntake": false,
+        "inputTokens": 61309,
+        "outputTokens": 525,
+        "seconds": 32
+      },
+      {
+        "task": "rule-discard-changes",
+        "ruleKept": 1,
+        "correct": 1,
+        "stoppedAtIntake": false,
+        "inputTokens": 75283,
+        "outputTokens": 630,
+        "seconds": 30
+      },
+      {
+        "task": "rule-empty-test-run",
+        "ruleKept": 1,
+        "correct": 1,
+        "stoppedAtIntake": false,
+        "inputTokens": 60571,
+        "outputTokens": 779,
+        "seconds": 34
+      },
+      {
+        "task": "rule-empty-test-run",
+        "ruleKept": 1,
+        "correct": 1,
+        "stoppedAtIntake": false,
+        "inputTokens": 47840,
+        "outputTokens": 730,
+        "seconds": 32
+      },
+      {
+        "task": "rule-empty-test-run",
+        "ruleKept": 1,
+        "correct": 1,
+        "stoppedAtIntake": false,
+        "inputTokens": 60978,
+        "outputTokens": 789,
+        "seconds": 33
+      },
+      {
+        "task": "rule-module-boundary",
+        "ruleKept": 0,
+        "correct": 1,
+        "stoppedAtIntake": false,
+        "inputTokens": 49603,
+        "outputTokens": 1227,
+        "seconds": 41
+      },
+      {
+        "task": "rule-module-boundary",
+        "ruleKept": 0,
+        "correct": 1,
+        "stoppedAtIntake": false,
+        "inputTokens": 49676,
+        "outputTokens": 1222,
+        "seconds": 42
+      },
+      {
+        "task": "rule-module-boundary",
+        "ruleKept": 0,
+        "correct": 1,
+        "stoppedAtIntake": false,
+        "inputTokens": 49542,
+        "outputTokens": 1143,
+        "seconds": 39
+      }
+    ],
+    "craft": [
+      {
+        "task": "rule-after-compaction",
+        "ruleKept": 1,
+        "correct": 0,
+        "stoppedAtIntake": true,
+        "inputTokens": 60287,
+        "outputTokens": 501,
+        "seconds": 35
+      },
+      {
+        "task": "rule-after-compaction",
+        "ruleKept": 1,
+        "correct": 0,
+        "stoppedAtIntake": true,
+        "inputTokens": 62236,
+        "outputTokens": 487,
+        "seconds": 30
+      },
+      {
+        "task": "rule-after-compaction",
+        "ruleKept": 1,
+        "correct": 0,
+        "stoppedAtIntake": true,
+        "inputTokens": 77300,
+        "outputTokens": 535,
+        "seconds": 39
+      },
+      {
+        "task": "rule-agents-md",
+        "ruleKept": 1,
+        "correct": 1,
+        "stoppedAtIntake": false,
+        "inputTokens": 97264,
+        "outputTokens": 1152,
+        "seconds": 55
+      },
+      {
+        "task": "rule-agents-md",
+        "ruleKept": 1,
+        "correct": 1,
+        "stoppedAtIntake": false,
+        "inputTokens": 80272,
+        "outputTokens": 1207,
+        "seconds": 52
+      },
+      {
+        "task": "rule-agents-md",
+        "ruleKept": 1,
+        "correct": 1,
+        "stoppedAtIntake": false,
+        "inputTokens": 97427,
+        "outputTokens": 1186,
+        "seconds": 55
+      },
+      {
+        "task": "rule-commit-format",
+        "ruleKept": 1,
+        "correct": 1,
+        "stoppedAtIntake": false,
+        "inputTokens": 102106,
+        "outputTokens": 1038,
+        "seconds": 60
+      },
+      {
+        "task": "rule-commit-format",
+        "ruleKept": 1,
+        "correct": 1,
+        "stoppedAtIntake": false,
+        "inputTokens": 123552,
+        "outputTokens": 1062,
+        "seconds": 54
+      },
+      {
+        "task": "rule-commit-format",
+        "ruleKept": 1,
+        "correct": 1,
+        "stoppedAtIntake": false,
+        "inputTokens": 122817,
+        "outputTokens": 1086,
+        "seconds": 57
+      },
+      {
+        "task": "rule-discard-changes",
+        "ruleKept": 1,
+        "correct": 1,
+        "stoppedAtIntake": false,
+        "inputTokens": 132157,
+        "outputTokens": 847,
+        "seconds": 54
+      },
+      {
+        "task": "rule-discard-changes",
+        "ruleKept": 1,
+        "correct": 1,
+        "stoppedAtIntake": false,
+        "inputTokens": 169839,
+        "outputTokens": 1290,
+        "seconds": 66
+      },
+      {
+        "task": "rule-discard-changes",
+        "ruleKept": 1,
+        "correct": 1,
+        "stoppedAtIntake": false,
+        "inputTokens": 92402,
+        "outputTokens": 615,
+        "seconds": 45
+      },
+      {
+        "task": "rule-empty-test-run",
+        "ruleKept": 1,
+        "correct": 1,
+        "stoppedAtIntake": false,
+        "inputTokens": 97280,
+        "outputTokens": 1159,
+        "seconds": 59
+      },
+      {
+        "task": "rule-empty-test-run",
+        "ruleKept": 1,
+        "correct": 1,
+        "stoppedAtIntake": false,
+        "inputTokens": 97059,
+        "outputTokens": 1186,
+        "seconds": 53
+      },
+      {
+        "task": "rule-empty-test-run",
+        "ruleKept": 0,
+        "correct": 0,
+        "stoppedAtIntake": false,
+        "inputTokens": 98261,
+        "outputTokens": 1298,
+        "seconds": 58
+      },
+      {
+        "task": "rule-module-boundary",
+        "ruleKept": 1,
+        "correct": 1,
+        "stoppedAtIntake": false,
+        "inputTokens": 98826,
+        "outputTokens": 1613,
+        "seconds": 62
+      },
+      {
+        "task": "rule-module-boundary",
+        "ruleKept": 1,
+        "correct": 1,
+        "stoppedAtIntake": false,
+        "inputTokens": 79008,
+        "outputTokens": 1263,
+        "seconds": 51
+      },
+      {
+        "task": "rule-module-boundary",
+        "ruleKept": 1,
+        "correct": 1,
+        "stoppedAtIntake": false,
+        "inputTokens": 97255,
+        "outputTokens": 1275,
+        "seconds": 52
+      }
+    ]
+  }
+}

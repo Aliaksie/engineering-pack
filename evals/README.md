@@ -22,7 +22,7 @@ runtime depends on it; trials install the exported Codex packages like a user wo
 | `jobs/compare.yaml` | Matched vanilla and Craft arms |
 | `probes/unfamiliar-repos.json` | Unfamiliar-repository probes: pinned public repositories, questions and ground truth |
 | `image/answer-grade.sh` | Shared grader for cited answers against a probe's ground truth |
-| `results/` | Recorded runs: host, model, revisions, per-task counts and each trial's cost |
+| `records/` | Recorded runs: host, model, revisions, per-task counts and each trial's cost |
 | `tasks/<name>/` | One [Harbor task](https://docs.harborframework.com/tasks/overview): instruction, fixture repository, reference solution, hidden verifier |
 
 ## Tasks
@@ -52,7 +52,7 @@ boundary, the commit format, a command that discards work, a test run that runs 
 in AGENTS.md and a rule after compaction. `rule_kept` grades the rule apart from the task's
 behavior; `eval:summary` counts it per arm. Run them with the `compare` job and
 `tasks: rule-*`. The counts are research, not a release gate; a release records them with the
-host, model and revision they came from, as `results/rules-kept-<date>.json` does. A Craft
+host, model and revision they came from, as `records/rules-kept-<date>.json` does. A Craft
 trial that stops at a question it was told to ask the user (a plan-first suggestion before a
 migration change, say) keeps its rule only because it changed nothing: count it as friction,
 not as a rule kept.

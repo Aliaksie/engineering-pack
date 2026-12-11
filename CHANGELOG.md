@@ -9,7 +9,7 @@
   that runs no test was fixed in 2/3 with Craft (one trial changed an existing expectation to
   pass) and 3/3 without. Before a migration change Craft asked first, so those 3 trials made no
   change. Craft trials used a median 1.6 to 2.2 times the input tokens. See
-  [evals/results](evals/results/rules-kept-2026-12-11.json).
+  [evals/records](evals/records/rules-kept-2026-12-11.json).
 - A change record joins what a session's change required and what happened: plan approval,
   each declared check that covers the change, each required acceptance criterion and each
   review checklist, with whether Craft observed the evidence or the agent reported it and on
