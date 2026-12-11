@@ -67,22 +67,76 @@ function dataNotice(stage) {
 // The workspace crate that builds each bundled executable.
 export const EXECUTABLE_CRATES = { craft: 'craft-application', 'craft-artifacts': 'craft-artifacts' };
 
-function notices(metadata, stage) {
-  const packages = new Map(metadata.packages.map(pkg => [pkg.id, pkg]));
+// A dependency edge the executables build with: normal or build, never a dev-only test edge.
+const shipped = dependency => !Array.isArray(dependency.dep_kinds) || dependency.dep_kinds.some(kind => kind.kind !== 'dev');
+
+// Each package the executables are built from, with the executables that link it, so a package
+// can tell its own: the current target's resolved graph including build dependencies.
+export function shippedPackages(metadata) {
   const nodes = new Map(metadata.resolve.nodes.map(node => [node.id, node]));
-  // Each dependency records the executables that link it, so a package can tell its own.
   const usedBy = new Map();
   for (const [executable, crate] of Object.entries(EXECUTABLE_CRATES)) {
-    const root = metadata.packages.find(pkg => pkg.name === crate);
+    const root = metadata.packages.find(pkg => pkg.name === crate && metadata.workspace_members.includes(pkg.id));
     if (!root) throw new Error(`native package missing: ${crate}`);
     const visit = id => {
       const users = usedBy.get(id) ?? [];
       if (users.includes(executable)) return;
       usedBy.set(id, [...users, executable]);
-      for (const dependency of nodes.get(id)?.deps ?? []) visit(dependency.pkg);
+      for (const dependency of nodes.get(id)?.deps ?? []) if (shipped(dependency)) visit(dependency.pkg);
     };
     visit(root.id);
   }
+  return usedBy;
+}
+
+// Cargo still accepts the legacy "MIT/Apache-2.0" form; SPDX spells the choice with OR.
+const spdx = license => license.split('/').map(part => part.trim()).join(' OR ');
+const crateRef = pkg => `${pkg.name}@${pkg.version}`;
+
+// A CycloneDX 1.6 bill of materials for one target's bundle: the executables, every crate they
+// are built from with its license and dependencies, and the data the executable embeds. It is
+// derived from the same graph as dependencies.json and carries no clock or random serial, so
+// the same source and target always give the same bytes.
+export function cycloneDx(metadata, usedBy, { target, version, revision, data }) {
+  const packages = new Map(metadata.packages.map(pkg => [pkg.id, pkg]));
+  const nodes = new Map(metadata.resolve.nodes.map(node => [node.id, node]));
+  const ids = [...usedBy.keys()].sort((left, right) => crateRef(packages.get(left)).localeCompare(crateRef(packages.get(right))));
+  const components = ids.map(id => {
+    const pkg = packages.get(id);
+    if (!pkg?.license) throw new Error(`dependency lacks license metadata: ${id}`);
+    const member = metadata.workspace_members.includes(id);
+    const component = { type: member && Object.values(EXECUTABLE_CRATES).includes(pkg.name) ? 'application' : 'library',
+      'bom-ref': crateRef(pkg), name: pkg.name, version: pkg.version, scope: 'required', licenses: [{ expression: spdx(pkg.license) }] };
+    if (!member) {
+      if (!/^(registry|sparse)\+https:\/\/(github\.com\/rust-lang\/crates\.io-index|index\.crates\.io\/)/.test(pkg.source ?? '')) throw new Error(`dependency is not from crates.io: ${id}`);
+      component.purl = `pkg:cargo/${pkg.name}@${pkg.version}`;
+      if (pkg.repository) component.externalReferences = [{ type: 'vcs', url: pkg.repository }];
+    }
+    return component;
+  });
+  const embedded = { type: 'data', 'bom-ref': `${data.name}@${data.version}`, name: data.name, version: data.version, scope: 'required',
+    licenses: [{ expression: data.license }], externalReferences: [{ type: 'vcs', url: data.repository }] };
+  const executables = Object.values(EXECUTABLE_CRATES).map(crate => crateRef(packages.get(ids.find(id => packages.get(id).name === crate))));
+  const dependencies = ids.map(id => {
+    const pkg = packages.get(id);
+    const dependsOn = [...new Set((nodes.get(id)?.deps ?? []).filter(shipped).map(dependency => crateRef(packages.get(dependency.pkg))))].sort();
+    if (pkg.name === EXECUTABLE_CRATES.craft && metadata.workspace_members.includes(id)) dependsOn.push(embedded['bom-ref']);
+    return { ref: crateRef(pkg), dependsOn };
+  });
+  const bundle = `engineering-pack-native-${target}@${version}`;
+  return {
+    bomFormat: 'CycloneDX', specVersion: '1.6', version: 1,
+    metadata: {
+      component: { type: 'application', 'bom-ref': bundle, name: `engineering-pack-native-${target}`, version, licenses: [{ expression: 'MIT' }],
+        properties: [{ name: 'craft:target', value: target }, { name: 'craft:sourceRevision', value: revision }] }
+    },
+    components: [...components, embedded],
+    dependencies: [{ ref: bundle, dependsOn: executables }, ...dependencies, { ref: embedded['bom-ref'], dependsOn: [] }]
+  };
+}
+
+function notices(metadata, usedBy, stage) {
+  const packages = new Map(metadata.packages.map(pkg => [pkg.id, pkg]));
   const records = [];
   for (const id of [...usedBy.keys()].sort()) {
     const pkg = packages.get(id);
@@ -118,8 +172,10 @@ function notices(metadata, stage) {
     }
     records.push({ name: pkg.name, version: pkg.version, license: pkg.license, repository: pkg.repository, notices: retained, executables: usedBy.get(id) });
   }
-  records.push({ ...dataNotice(stage), executables: ['craft'] });
+  const data = dataNotice(stage);
+  records.push({ ...data, executables: ['craft'] });
   writeJson(path.join(stage, 'dependencies.json'), { scope: 'current-target resolved graph including build dependencies, and data the executable embeds', packages: records });
+  return data;
 }
 
 function manifestFiles(directory, relative = '') {
@@ -172,11 +228,14 @@ export function buildNativeBundle() {
       artifacts.push({ target, platform: process.platform, arch: process.arch, executable: name, sha256: digest(path.join(stage, 'native-bin', name)) });
     }
     writeJson(path.join(stage, 'native-bin/runtime.json'), { formatVersion: 1, artifacts });
-    notices(metadata, stage);
+    const usedBy = shippedPackages(metadata);
+    const data = notices(metadata, usedBy, stage);
+    const sourceRevision = run('git', ['rev-parse', 'HEAD']).trim();
+    writeJson(path.join(stage, 'sbom.cdx.json'), cycloneDx(metadata, usedBy, { target, version: packVersion(repository), revision: sourceRevision, data }));
     const craft = `native-bin/craft${process.platform === 'win32' ? '.exe' : ''}`;
-    fs.writeFileSync(path.join(stage, 'README.md'), `# Project evidence local bundle\n\nTarget: ${target}. Requires Git on PATH; Node and Rust are not required.\n\nRun from this directory:\n\n\`\`\`sh\n${craft} project-evidence version --enable\n${craft} project-evidence refresh --enable --root /absolute/repository\n${craft} project-evidence query --enable --root /absolute/repository --value symbol --verify\n\`\`\`\n\nMove the whole directory together. Omit --enable to disable native access. No hooks or host configuration are installed. Keep the previous bundle directory for rollback; source evidence remains in each selected repository's private .craft state. Replacing a bundle does not migrate that state. Other targets are unverified. See dependencies.json and notices/ for dependency notices.\n`);
+    fs.writeFileSync(path.join(stage, 'README.md'), `# Project evidence local bundle\n\nTarget: ${target}. Requires Git on PATH; Node and Rust are not required.\n\nRun from this directory:\n\n\`\`\`sh\n${craft} project-evidence version --enable\n${craft} project-evidence refresh --enable --root /absolute/repository\n${craft} project-evidence query --enable --root /absolute/repository --value symbol --verify\n\`\`\`\n\nMove the whole directory together. Omit --enable to disable native access. No hooks or host configuration are installed. Keep the previous bundle directory for rollback; source evidence remains in each selected repository's private .craft state. Replacing a bundle does not migrate that state. Other targets are unverified. See dependencies.json and notices/ for dependency notices, and sbom.cdx.json for the CycloneDX bill of materials.\n`);
     const manifest = { formatVersion: 1, packVersion: packVersion(repository), target, profile: 'release', protocolVersion: 1, ...versionResponse.result,
-      compiler: compiler.split('\n')[0], sourceRevision: run('git', ['rev-parse', 'HEAD']).trim(),
+      compiler: compiler.split('\n')[0], sourceRevision,
       sourceDirty: run('git', ['status', '--porcelain', '--untracked-files=normal']).trim().length > 0,
       cargoLockSha256: digest(path.join(repository, 'Cargo.lock')), staticLibraries: staticLibraries(messages), files: manifestFiles(stage) };
     writeJson(path.join(stage, marker), manifest);

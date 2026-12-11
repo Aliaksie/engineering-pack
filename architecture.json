@@ -1,6 +1,7 @@
 {
   "formatVersion": 1,
   "decision": "docs/adr/0002-module-map-and-boundaries.md",
+  "dependencyPolicy": "docs/CONTRIBUTING.md#dependencies",
   "rootFiles": [".gitattributes", ".gitignore", "AGENTS.md", "CHANGELOG.md", "Cargo.lock", "Cargo.toml", "LICENSE", "README.md", "architecture.json", "package-lock.json", "package.json"],
   "modules": {
     "engine": {

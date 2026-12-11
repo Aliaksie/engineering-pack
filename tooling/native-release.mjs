@@ -9,6 +9,8 @@ export const nativeTargets = JSON.parse(fs.readFileSync(new URL('./native/target
 export const releaseTargets = nativeTargets.map(entry => entry.target);
 // Every target bundle carries each executable a package can bundle.
 const EXECUTABLES = ['craft', 'craft-artifacts'];
+// The CycloneDX bill of materials each bundle carries, published beside its archive.
+const SBOM = 'sbom.cdx.json';
 const hash = file => createHash('sha256').update(fs.readFileSync(file)).digest('hex');
 function files(root, relative = '') {
   return fs.readdirSync(path.join(root, relative), { withFileTypes: true }).flatMap(entry => {
@@ -57,10 +59,13 @@ export function assembleNativeRelease(options) {
       || libraries.some(library => typeof library?.package !== 'string' || !Number.isSafeInteger(library.bytes) || library.bytes < 0)) {
       throw new Error(`missing native size attribution: ${target}`);
     }
+    if (!manifest.files.some(file => file.path === SBOM)) throw new Error(`missing bill of materials: ${target}`);
   }
   fs.mkdirSync(output, { recursive: true });
   const assets = bundles.map(({ root, target, executable, executables, manifest }) => {
     const name = `engineering-pack-${version}-native-${target}.tar.gz`;
+    const sbom = `engineering-pack-${version}-native-${target}.cdx.json`;
+    fs.copyFileSync(path.join(root, SBOM), path.join(output, sbom));
     const destination = path.join(output, name);
     // Let Node open native paths; tar receives no drive prefixes or Windows separators.
     const archive = fs.openSync(destination, 'w');
@@ -72,6 +77,7 @@ export function assembleNativeRelease(options) {
     const binary = manifest.files.find(file => file.path === executable);
     const artifacts = manifest.files.find(file => file.path === executables['craft-artifacts']);
     return { target, archive: name, sha256: hash(destination), binaryVersion: manifest.binaryVersion,
+      sbom, sbomSha256: hash(path.join(output, sbom)),
       binarySha256: binary.sha256, executableBytes: binary.bytes, staticLibraries: manifest.staticLibraries,
       artifacts: { sha256: artifacts.sha256, executableBytes: artifacts.bytes } };
   });

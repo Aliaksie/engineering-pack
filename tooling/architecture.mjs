@@ -44,10 +44,26 @@ function cargo(text) {
     const header = line.match(/^\[([^\]]+)\]$/);
     if (header) { section = header[1]; continue; }
     if (!/(^|\.)(dependencies|dev-dependencies|build-dependencies)$/.test(section)) continue;
-    const entry = line.match(/^([A-Za-z0-9_-]+)(?:\.workspace)?\s*=\s*(.*)$/);
-    if (entry) dependencies.push({ name: entry[1], path: entry[2].match(/path\s*=\s*"([^"]+)"/)?.[1] });
+    const entry = line.match(/^([A-Za-z0-9_-]+)(\.workspace)?\s*=\s*(.*)$/);
+    if (entry) dependencies.push({ name: entry[1], path: entry[3].match(/path\s*=\s*"([^"]+)"/)?.[1],
+      workspace: Boolean(entry[2]) || /(^|[{,]\s*)workspace\s*=\s*true\b/.test(entry[3]) });
   }
   return { name: text.match(/^\s*name\s*=\s*"([^"]+)"/m)?.[1], dependencies, lints: /\[lints\]\s*\nworkspace\s*=\s*true/.test(text) };
+}
+
+// The external crates the workspace declares once, with the version requirement of each.
+function workspaceDependencies(text) {
+  const dependencies = [];
+  let section = '';
+  for (const raw of text.split('\n')) {
+    const line = raw.replace(/#.*/, '').trim();
+    const header = line.match(/^\[([^\]]+)\]$/);
+    if (header) { section = header[1]; continue; }
+    if (section !== 'workspace.dependencies') continue;
+    const entry = line.match(/^([A-Za-z0-9_-]+)\s*=\s*(.*)$/);
+    if (entry) dependencies.push({ name: entry[1], version: (entry[2].match(/^"([^"]*)"/) ?? entry[2].match(/\bversion\s*=\s*"([^"]*)"/))?.[1] });
+  }
+  return dependencies;
 }
 
 function adrModules(text) {
@@ -110,6 +126,12 @@ export function checkArchitecture(root) {
   const members = [...(workspace.match(/members\s*=\s*\[([^\]]*)\]/)?.[1] ?? '').matchAll(/"([^"]+)"/g)].map(match => match[1]).sort();
   if (list(members) !== list(crates.map(([name]) => name))) fail('A4', 'Cargo.toml', `workspace members [${list(members)}] must equal rust-crate modules [${list(crates.map(([name]) => name))}]`);
   if (crates.length && !/unsafe_code\s*=\s*"forbid"/.test(workspace)) fail('A4', 'Cargo.toml', 'workspace must forbid unsafe code');
+  const policy = manifest.dependencyPolicy?.split('#')[0];
+  if (crates.length && (!policy || !fs.existsSync(path.join(root, policy)))) fail('A4', 'architecture.json', 'dependencyPolicy must name the document that states when a crate may be added');
+  // Each external crate is pinned once, exactly, so a version change is a reviewed manifest line.
+  for (const dependency of workspaceDependencies(workspace)) {
+    if (!/^=\d+\.\d+\.\d+$/.test(dependency.version ?? '')) fail('A4', 'Cargo.toml', `workspace dependency ${dependency.name} must be an exact pin "=x.y.z", not "${dependency.version ?? ''}"`);
+  }
   for (const [name, module] of crates) {
     const file = path.join(root, name, 'Cargo.toml');
     if (!fs.existsSync(file)) { fail('A4', `${name}/Cargo.toml`, 'crate manifest is missing'); continue; }
@@ -120,7 +142,10 @@ export function checkArchitecture(root) {
       if (dependency.path) {
         const target = path.posix.normalize(path.posix.join(name, dependency.path));
         if (!module.dependsOn.includes(target)) fail('A4', `${name}/Cargo.toml`, `path dependency on ${target}/ is not in dependsOn`);
-      } else if (!module.externalDependencies?.includes(dependency.name)) fail('A4', `${name}/Cargo.toml`, `external dependency ${dependency.name} is not declared in externalDependencies`);
+      } else {
+        if (!module.externalDependencies?.includes(dependency.name)) fail('A4', `${name}/Cargo.toml`, `external dependency ${dependency.name} is not declared in externalDependencies`);
+        if (!dependency.workspace) fail('A4', `${name}/Cargo.toml`, `external dependency ${dependency.name} must come from [workspace.dependencies] with workspace = true`);
+      }
     }
   }
 
