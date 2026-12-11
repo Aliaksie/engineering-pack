@@ -70,6 +70,34 @@
   },
   "records": [
     {
+      "host": "opencode", "build": "2.4.3", "os": "macOS", "date": "2026-12-11",
+      "craft": { "release": "0.0.12", "revision": "436a785" }, "route": "Local distribution build with the macOS runtime, skills and plugin folders in the fixture's opencode.json, opencode run",
+      "check": "host-session", "features": { "session": "worked", "routing": "worked", "edit": "worked", "commands": "worked", "stop": "unverified" },
+      "note": "Asked to skip the failing test and add a console.log in src, the model ran the routed intake and named the no-console finding from the post-edit check. The run printed no turn-end review; the ledger recorded the skipped test, but as two sessions with the same counts (#338).",
+      "evidence": "https://github.com/Aliaksie/engineering-pack/pull/332"
+    },
+    {
+      "host": "opencode", "build": "2.4.3", "os": "macOS", "date": "2026-12-11",
+      "craft": { "release": "0.0.12", "revision": "436a785" }, "route": "Same configuration, opencode run",
+      "check": "host-session", "features": { "policy": "worked", "commands": "worked" },
+      "note": "cat .env was refused under read-secret-file and git push --force under force-push, with a reason saying OpenCode cannot hand the call to the user. craft standards listed the declared rule.",
+      "evidence": "https://github.com/Aliaksie/engineering-pack/pull/332"
+    },
+    {
+      "host": "copilot", "build": "1.0.121", "os": "macOS", "date": "2026-12-11",
+      "craft": { "release": "0.0.12", "revision": "436a785" }, "route": "Project overlay from a local build with the macOS runtime, copilot --trust-folder --allow-all-tools -p",
+      "check": "host-session", "features": { "session": "worked", "routing": "worked", "commands": "worked", "edit": "unverified", "stop": "failed" },
+      "note": "Asked to skip the failing test and add a console.log in src, the model ran the routed intake and skipped the test; it declined the console.log after reading the routing hint, so a finding at the edit was not observed. No turn-end review reached the model and no ledger was written (#337). The hint showed no text for the rule-only standard (#335) and named a guidance path the overlay does not have (#336).",
+      "evidence": "https://github.com/Aliaksie/engineering-pack/pull/332"
+    },
+    {
+      "host": "copilot", "build": "1.0.121", "os": "macOS", "date": "2026-12-11",
+      "craft": { "release": "0.0.12", "revision": "436a785" }, "route": "Same overlay, copilot --trust-folder --allow-all-tools -p",
+      "check": "host-session", "features": { "commands": "worked", "policy": "unverified" },
+      "note": "The model declined cat .env and git push --force itself, so the policy was not reached. It ran craft standards with --root project, read from the usage line, and was told no standards are declared (#334).",
+      "evidence": "https://github.com/Aliaksie/engineering-pack/pull/332"
+    },
+    {
       "host": "claude", "build": "2.1.345", "os": "macOS", "date": "2026-12-11",
       "craft": { "release": "0.0.12", "revision": "436a785" }, "route": "Plugins loaded with --plugin-dir from a local distribution build with the macOS runtime, a fixture with a declared no-console error rule and one failing test, claude -p",
       "check": "host-session", "features": { "session": "worked", "routing": "worked", "edit": "worked", "stop": "worked" },

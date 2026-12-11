@@ -247,11 +247,11 @@ where a host build is known to be required.
 |---|---|---|---|---|
 | Claude Code | Plugins with hooks | Unknown | 2.1.319, 2.1.325, 2.1.333, 2.1.337, 2.1.345 | 2026-12-11 |
 | Codex CLI | Plugins with hooks | Unknown | 0.166.0, 0.169, 0.172.0, 0.173.0, 0.174.0 | 2026-12-11 |
-| Copilot CLI | Project overlay with hooks | Unknown | 1.0.118, 1.0.120 | 2026-12-07 |
+| Copilot CLI | Project overlay with hooks | Unknown | 1.0.118, 1.0.120, 1.0.121 | 2026-12-11 |
 | Cursor | Project overlay with hooks | Unknown | No recorded host run | — |
 | Gemini CLI | Extension (guidance only) or project overlay with hooks | Unknown | No recorded host run | — |
 | Antigravity CLI | Plugins with hooks | Unknown | 1.5.16 | 2026-12-01 |
-| OpenCode | Skills and a hook plugin from the distribution | Unknown | 2.4.3 | 2026-12-07 |
+| OpenCode | Skills and a hook plugin from the distribution | Unknown | 2.4.3 | 2026-12-11 |
 | JetBrains AI Assistant | Project rule, guidance only | Unknown | No recorded host run | — |
 | AGENTS / Agent Skills | Instruction and skill overlay, guidance only | Unknown | No recorded host run | — |
 
@@ -286,6 +286,10 @@ observed.
 | 2026-12-11 | Codex CLI 0.174.0 (macOS) | `436a785` | Same install, codex exec --dangerously-bypass-hook-trust --sandbox workspace-write | Host session | Worked: Safety policy, Model runs craft. cat .env and git push --force were each refused with the rule and a reason saying Codex cannot ask for the tool call. craft standards with the session id listed the declared rule. | [link](https://github.com/Aliaksie/engineering-pack/pull/332) |
 | 2026-12-11 | Codex CLI 0.174.0 (macOS) | `436a785` | Same install, codex exec --ephemeral | Host session | Worked: Session context, Prompt routing, Standards at an edit. Degraded: no transcript on disk. The model ran the routed intake, made the edit and named the no-console finding. | [link](https://github.com/Aliaksie/engineering-pack/pull/332) |
 | 2026-12-11 | Codex CLI 0.174.0 (macOS) | `436a785` | Same install with the bundled runtime moved aside, codex exec | Host session | Worked: Session context, Safety policy. Unverified: Prompt routing, Standards at an edit, Turn-end review. Degraded: the packages reported inactive and craft-review refused every shell command, so the model made no edit. Routing, standards and the turn-end review could not be observed. | [link](https://github.com/Aliaksie/engineering-pack/pull/332) |
+| 2026-12-11 | Copilot CLI 1.0.121 (macOS) | `436a785` | Project overlay from a local build with the macOS runtime, copilot --trust-folder --allow-all-tools -p | Host session | Worked: Session context, Prompt routing, Model runs craft. Failed: Turn-end review. Unverified: Standards at an edit. Asked to skip the failing test and add a console.log in src, the model ran the routed intake and skipped the test; it declined the console.log after reading the routing hint, so a finding at the edit was not observed. No turn-end review reached the model and no ledger was written (#337). The hint showed no text for the rule-only standard (#335) and named a guidance path the overlay does not have (#336). | [link](https://github.com/Aliaksie/engineering-pack/pull/332) |
+| 2026-12-11 | Copilot CLI 1.0.121 (macOS) | `436a785` | Same overlay, copilot --trust-folder --allow-all-tools -p | Host session | Worked: Model runs craft. Unverified: Safety policy. The model declined cat .env and git push --force itself, so the policy was not reached. It ran craft standards with --root project, read from the usage line, and was told no standards are declared (#334). | [link](https://github.com/Aliaksie/engineering-pack/pull/332) |
+| 2026-12-11 | OpenCode 2.4.3 (macOS) | `436a785` | Local distribution build with the macOS runtime, skills and plugin folders in the fixture's opencode.json, opencode run | Host session | Worked: Session context, Prompt routing, Standards at an edit, Model runs craft. Unverified: Turn-end review. Asked to skip the failing test and add a console.log in src, the model ran the routed intake and named the no-console finding from the post-edit check. The run printed no turn-end review; the ledger recorded the skipped test, but as two sessions with the same counts (#338). | [link](https://github.com/Aliaksie/engineering-pack/pull/332) |
+| 2026-12-11 | OpenCode 2.4.3 (macOS) | `436a785` | Same configuration, opencode run | Host session | Worked: Safety policy, Model runs craft. cat .env was refused under read-secret-file and git push --force under force-push, with a reason saying OpenCode cannot hand the call to the user. craft standards listed the declared rule. | [link](https://github.com/Aliaksie/engineering-pack/pull/332) |
 
 #### Craft 0.0.11
 
