@@ -1,0 +1,41 @@
+{
+  "name": "craft-capabilities",
+  "owner": {
+    "name": "craft-capabilities contributors"
+  },
+  "metadata": {
+    "description": "Portable AI capability packages for engineering, delivery and agent development."
+  },
+  "plugins": [
+    {
+      "name": "craft-artifacts",
+      "source": "./plugins/craft-artifacts",
+      "version": "0.0.12",
+      "description": "Build and revise editable engineering artifacts from project-owned specifications: PowerPoint decks with charts, tables and diagrams."
+    },
+    {
+      "name": "craft-delivery",
+      "source": "./plugins/craft-delivery",
+      "version": "0.0.12",
+      "description": "Project-grounded planning, implementation, review and repository context."
+    },
+    {
+      "name": "craft-engineering",
+      "source": "./plugins/craft-engineering",
+      "version": "0.0.12",
+      "description": "Engineering discipline across languages, UI, backend and agent systems, with selective provider guidance."
+    },
+    {
+      "name": "craft-review",
+      "source": "./plugins/craft-review",
+      "version": "0.0.12",
+      "description": "Headless, revision-bound review for local diffs, GitHub PRs and GitLab MRs."
+    },
+    {
+      "name": "craft-stories",
+      "source": "./plugins/craft-stories",
+      "version": "0.0.12",
+      "description": "Code grounding, specification audits and local user-story drafts."
+    }
+  ]
+}

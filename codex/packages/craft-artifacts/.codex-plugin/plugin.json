@@ -1,0 +1,8 @@
+{
+  "name": "craft-artifacts",
+  "version": "0.0.12",
+  "description": "Build and revise editable engineering artifacts from project-owned specifications: PowerPoint decks with charts, tables and diagrams.",
+  "author": {
+    "name": "craft-capabilities contributors"
+  }
+}

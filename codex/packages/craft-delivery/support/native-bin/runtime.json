@@ -1,0 +1,44 @@
+{
+  "formatVersion": 1,
+  "packVersion": "0.0.12",
+  "sourceRevision": "1509c3b9f269d901232d865ee5fdd849271f95bc",
+  "cargoLockSha256": "84502ef55ec4d42c9b8477b0f7f34ee0ac6b9a3be2b8c7c39d79625c69346229",
+  "artifacts": [
+    {
+      "target": "x86_64-unknown-linux-gnu",
+      "platform": "linux",
+      "arch": "x64",
+      "executable": "x86_64-unknown-linux-gnu/native-bin/craft",
+      "sha256": "f2c357f31df5d4a97b243df89e0c92e9068a21b233475a121293a5f0781372f1",
+      "binaryVersion": "0.0.12",
+      "sourceDirty": false
+    },
+    {
+      "target": "aarch64-unknown-linux-gnu",
+      "platform": "linux",
+      "arch": "arm64",
+      "executable": "aarch64-unknown-linux-gnu/native-bin/craft",
+      "sha256": "e1d9dc0311b813ba8dfd2d7ad6bb0317aa18fb517b87ac435356642b3978c325",
+      "binaryVersion": "0.0.12",
+      "sourceDirty": false
+    },
+    {
+      "target": "aarch64-apple-darwin",
+      "platform": "darwin",
+      "arch": "arm64",
+      "executable": "aarch64-apple-darwin/native-bin/craft",
+      "sha256": "ba8b64693786e4a12e1806ea1081c4756536b4fabe29a7beaeb32a36fd5f38f2",
+      "binaryVersion": "0.0.12",
+      "sourceDirty": false
+    },
+    {
+      "target": "x86_64-pc-windows-msvc",
+      "platform": "win32",
+      "arch": "x64",
+      "executable": "x86_64-pc-windows-msvc/native-bin/craft.exe",
+      "sha256": "b2232c5c498e67897beee2e6db5dfe31ff393517ad0f9401a2a90b8eb847e499",
+      "binaryVersion": "0.0.12",
+      "sourceDirty": false
+    }
+  ]
+}

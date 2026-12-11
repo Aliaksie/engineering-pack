@@ -1,0 +1,156 @@
+# ADR 0002: Module map and deterministic boundary rules
+
+Status: Accepted — 2026-10-24
+
+## Context
+
+[ADR 0001](0001-rust-core-runtime.md) makes Rust the owner of the runtime. Without a declared
+map, nothing stops a new top-level folder, a new cross-module import or new runtime JavaScript
+from appearing; shape tests protect individual paths but not the map as a whole.
+
+## Decision
+
+The repository has one declared module map. `architecture.json` is its machine form; the table
+below is the accepted decision. `npm run architecture` (part of `npm run check`) fails when they
+disagree or when the tree breaks a rule.
+
+The runtime is five Rust crates: `engine` ← `platform` ← `application`, with `application`
+also using `engine`, and `artifacts`, which uses `engine`, `platform` and the independent `pptx`.
+`application` builds the `craft` executable that every package runs; `artifacts` builds the
+`craft-artifacts` executable that only the optional `craft-artifacts` package ships. No runtime JavaScript ships: `hosts/` holds the host tables that the build
+reads and `craft` embeds, and package hook declarations name a native handler in the manifest. Build tooling,
+content, schemas, docs, tests and examples sit around the crates.
+
+## Module map
+
+| Module | Kind | Depends on | Shipped | Responsibility |
+|---|---|---|---|---|
+| `engine/` | rust-crate | — | yes | Pure decisions, contracts, identities and transitions; the routing and anchor catalogs |
+| `platform/` | rust-crate | engine | yes | Filesystem, state, locks, Git, processes, search, SQLite, HTTP, syntax providers |
+| `pptx/` | rust-crate | — | yes | Editable PowerPoint files from a neutral slide model |
+| `application/` | rust-crate | engine, platform | yes | Use cases, CLI, host-neutral lifecycle handling, `craft` executable |
+| `artifacts/` | rust-crate | engine, platform, pptx | yes | Engineering artifacts from project specifications, decks and diagrams, `craft-artifacts` executable |
+| `hosts/` | host-adapter | — | no | Host hook mapping, session, feature and planning capability tables read by the build and embedded in `craft` |
+| `packages/` | content | — | yes | Capability guidance and hook declarations |
+| `tooling/` | build-tooling | * | no | Build, export, release, validation, benchmarks, eval drivers |
+| `schemas/` | schema | — | yes | Published authoring schemas |
+| `docs/` | docs | — | yes | Maintained documentation |
+| `tests/` | tests | * | no | Repository behavior, replay and architecture tests |
+| `examples/` | examples | * | no | Consumer skeletons and eval fixtures |
+| `evals/` | eval-suite | * | no | Model-backed engineering eval tasks, trial image and Harbor job configurations |
+| `.github/` | ci-config | * | no | CI workflows and benchmark harnesses |
+| `.craft/` | project-config | — | no | The repository's Craft project declaration and editable presentation sources |
+
+`*` means build-time code that may read anything; no shipped module may depend on it.
+
+`evals/` (added 2026-10-30) holds eval data rather than tooling: Harbor task directories, a trial
+image and job configurations. It is its own module because it differs from `examples/` in
+toolchain (Docker and Harbor, a pinned external Python tool that no other module uses) and
+because its jobs run live model sessions, which `examples/` excludes. It consumes the built
+exports, so the runtime never depends on it.
+
+`.craft/` (added 2026-11-13) holds this repository's own Craft project declaration, the same
+`project.json` a consumer writes. It is its own kind because it is neither code nor tooling:
+`craft` reads it as consumer data while the repository is worked on, nothing builds or ships
+it, and it depends on no module. The repository tracks `project.json` and editable presentation sources and their evidence records in `decks/`.
+Session state and generated presentation output stay ignored.
+
+`pptx/` (added 2026-12-05) writes PresentationML from a model of slides, text, tables,
+charts, shapes and connectors. It is a crate of its own because it is generic and replaceable:
+it knows nothing of decks, evidence, hosts or policy and depends on no Craft crate, so a
+maintained library can take its place without changing the deck contract. `artifacts` owns
+the deck specification, validation, layout choices and output policy.
+
+`artifacts/` (added 2026-12-07) holds decks and diagrams and builds their own executable,
+`craft-artifacts`. It is a crate of its own because its dependencies (`zip`,
+`rust_xlsxwriter`, `csv`, `layout-rs`) serve nothing else, and `craft`, which every package
+installs and every hook starts, should not carry them. It reuses `platform` for bounded reads and
+staged publishing and `engine` for digests; only the code it calls is linked.
+[ADR 0003](0003-presentation-rendering.md) records why it exists and what it delegates.
+
+`engine/anchors/` (added 2026-11-06) holds the anchor data `craft` embeds: `catalog.json`,
+generated by `tooling/anchors-import.mjs` from a pinned commit of the Apache-2.0 Semantic
+Anchors catalog with its `LICENSE` and `NOTICE`, and `overlay.json`, Craft's own tiers, checks
+and defaults. It is third-party data, not code; it stays inside the crate that embeds it so
+that one source serves every export, and the native bundle carries its notice.
+
+`engine/text/` and `application/text/` (added 2026-11-15) hold authored text `craft` embeds:
+the model-facing templates of the crate that renders them, and in `application/text/help.json`
+the command help. They are text, not code; each stays in the crate whose code fills it, is
+embedded with `include_str!` and is never read from disk at run time.
+
+## Rules
+
+| ID | Rule |
+|---|---|
+| A1 | Every tracked or new untracked top-level path is declared (module or `rootFiles`) |
+| A2 | Files match the module's `allow` shapes |
+| A3 | Kinds come from the closed list above; responsibilities are one sentence; this table equals `architecture.json` |
+| A4 | Cargo workspace members are exactly the `rust-crate` modules; path dependencies follow `dependsOn`; external crates are declared and come from `[workspace.dependencies]` with exact `=` pins ([dependency policy](../CONTRIBUTING.md#dependencies)); workspace lints and `unsafe_code = "forbid"` apply |
+| A5 | `craft-engine` production code uses no filesystem, process, network, environment or ambient clock |
+| A6 | Cross-module JavaScript imports follow `dependsOn` and target declared entry points; unused entry points are removed |
+| A7 | Runtime JavaScript is reachable from a build-time consumer; unreachable code is deleted |
+| A8 | JavaScript outside build-time modules exists only in host adapters, and host adapters import no other module |
+| A9 | Rust modules are named for their domain: no `utils`, `common`, `helpers`, `misc`, `shared`, `core`; no empty modules |
+| A10 | Each host adapter file stays within the module's line limit |
+| A11 | Exports contain no module declared as not shipped |
+
+No module gains JavaScript to move behavior out of Rust; new runtime behavior belongs in `craft`.
+
+How the runtime crates and host entry points interact is described in
+[the architecture](../ARCHITECTURE.md#interaction).
+
+The checker reads only the working tree, Git's file list and the manifest. It needs no network
+or toolchain beyond Node and Git. Each rule has a negative fixture in
+`tests/architecture-rules.test.mjs`.
+
+## Rust module layout
+
+Inside a crate, layout follows these conventions; review keeps them, no check does:
+
+- A module with children is `name.rs` beside a `name/` folder, never `name/mod.rs`.
+- A long unit-test module is `tests.rs` in the folder of the module it tests.
+- Sibling modules go under a parent named for their domain when they are one kind (the
+  language providers) or the parts of one concept the parent presents (hook handling), and a
+  module that only serves one other module is its child. A use case is not a child of the
+  command dispatcher that calls it. Modules are not grouped by technical layer, and a module
+  used from many unrelated places stays at the crate root.
+
+## Adding a top-level module
+
+Add one only if all of these hold:
+
+1. It owns a responsibility no existing module owns, stated in one sentence.
+2. It differs from every existing module in toolchain or language, shipping unit, or position in
+   the dependency graph.
+3. It cannot be a submodule of an existing module without breaking a rule above.
+
+A new Rust crate must also name the concrete reason a module inside an existing crate cannot
+serve: a dependency rule the crate boundary enforces, build time, dependencies the other crates
+should not carry, or reuse outside the runtime (ADR 0001: crates only for useful boundaries).
+
+Steps: amend this ADR's table and rationale, add the `architecture.json` entry, add a negative
+fixture if the change introduces a rule, and pass `npm run architecture`. Removing a module is
+the same change in reverse.
+
+## Executables
+
+Packages share one executable, `craft`, built by `application`. A package ships an executable
+of its own only when both hold:
+
+1. Its native code needs heavy dependencies that no other package uses.
+2. It plays no part in hooks, sessions or the shared `.craft` state, so a second executable
+   cannot disagree with `craft` about state formats after an upgrade.
+
+Its crate then owns the executable, and the package carries only that executable and its
+launcher. Today only `craft-artifacts` meets both. There is no required core package: each
+package installs alone and carries the executables it runs.
+
+## Consequences
+
+Structure changes become explicit, reviewed edits to two files instead of side effects. Shipped
+modules carry no JavaScript, and host adapters stay within a per-file line limit, so build-time
+tables cannot grow into runtime logic. A new shipped file type needs a manifest update, which is
+intended friction.
+
+The deck skill ships CSV example data alongside its deck specification so users can build and inspect the chart locally.
