@@ -10,7 +10,7 @@ const adrRow = (name, kind, deps, shipped) => `| \`${name}/\` | ${kind} | ${deps
 function baseline() {
   return {
     'architecture.json': {
-      formatVersion: 1, decision: 'docs/adr/0002.md', rootFiles: ['.gitignore', 'Cargo.toml', 'architecture.json'],
+      formatVersion: 1, decision: 'docs/adr/0002.md', dependencyPolicy: 'docs/adr/0002.md#dependencies', rootFiles: ['.gitignore', 'Cargo.toml', 'architecture.json'],
       modules: {
         engine: { kind: 'rust-crate', crate: 'craft-engine', responsibility: 'Pure decisions.', allow: ['Cargo.toml', 'src/**/*.rs'], dependsOn: [], externalDependencies: ['serde'], shipped: true },
         application: { kind: 'rust-crate', crate: 'craft-application', responsibility: 'Use cases.', allow: ['Cargo.toml', 'src/**/*.rs'], dependsOn: ['engine'], shipped: true },
@@ -22,7 +22,7 @@ function baseline() {
       }
     },
     '.gitignore': 'dist/\n',
-    'Cargo.toml': '[workspace]\nmembers = ["engine", "application"]\n\n[workspace.lints.rust]\nunsafe_code = "forbid"\n',
+    'Cargo.toml': '[workspace]\nmembers = ["engine", "application"]\n\n[workspace.dependencies]\nserde = { version = "=1.0.0", features = ["derive"] }\n\n[workspace.lints.rust]\nunsafe_code = "forbid"\n',
     'engine/Cargo.toml': '[package]\nname = "craft-engine"\n\n[dependencies]\nserde.workspace = true\n\n[lints]\nworkspace = true\n',
     'engine/src/lib.rs': 'pub fn decide() -> u8 {\n    1\n}\n',
     'application/Cargo.toml': '[package]\nname = "craft-application"\n\n[dependencies]\ncraft-engine = { path = "../engine" }\n\n[lints]\nworkspace = true\n',
@@ -93,6 +93,10 @@ const violations = {
   A4: [
     ['engine depends on application', files => { files['engine/Cargo.toml'] = files['engine/Cargo.toml'].replace('serde.workspace = true', 'serde.workspace = true\ncraft-application = { path = "../application" }'); }],
     ['undeclared external crate', files => { files['engine/Cargo.toml'] = files['engine/Cargo.toml'].replace('serde.workspace = true', 'serde.workspace = true\ntokio = "1"'); }],
+    ['workspace dependency with a caret requirement', files => { files['Cargo.toml'] = files['Cargo.toml'].replace('"=1.0.0"', '"1.0"'); }],
+    ['workspace dependency with a partial exact pin', files => { files['Cargo.toml'] = files['Cargo.toml'].replace('"=1.0.0"', '"=1.0"'); }],
+    ['declared external crate versioned in the crate', files => { files['engine/Cargo.toml'] = files['engine/Cargo.toml'].replace('serde.workspace = true', 'serde = "=1.0.0"'); }],
+    ['no dependency policy', files => { delete files['architecture.json'].dependencyPolicy; }],
     ['workspace member is not a declared crate', files => { files['Cargo.toml'] = files['Cargo.toml'].replace('"application"]', '"application", "extra"]'); }],
     ['unsafe code allowed', files => { files['Cargo.toml'] = files['Cargo.toml'].replace('unsafe_code = "forbid"', ''); }]
   ],

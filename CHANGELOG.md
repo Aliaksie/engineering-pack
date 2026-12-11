@@ -74,6 +74,10 @@
   --json` gives `findingsDismissed` and `findingsLeftOpen`.
 - A finding's identity now carries its rule. In a session that was already running when
   Craft was upgraded, findings it had been told once are told once more.
+- Each native bundle carries `sbom.cdx.json`, a CycloneDX 1.6 bill of materials of the crates
+  its executables are built from, and a release publishes it per target as
+  `engineering-pack-<version>-native-<target>.cdx.json`, checksummed and attested with the
+  other assets.
 
 ## 0.0.11
 

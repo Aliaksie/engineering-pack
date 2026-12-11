@@ -5,6 +5,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
+import { cycloneDx, shippedPackages } from '../tooling/native-bundle.mjs';
 
 const artifact = process.env.CRAFT_PROJECT_EVIDENCE_BUNDLE;
 
@@ -47,7 +48,14 @@ test('native bundle works after relocation with checked notices and no Node runt
   const sqliteNotice = sqlite.notices.find(notice => path.posix.basename(notice) === 'SQLite-NOTICE');
   assert.ok(sqliteNotice, 'bundled SQLite source notice is declared');
   assert.match(fs.readFileSync(path.join(bundle, sqliteNotice), 'utf8'), /disclaims copyright/);
-  assert.deepEqual(fs.readdirSync(bundle).sort(), ['LICENSE', 'README.md', 'dependencies.json', 'native-bin', 'native-bundle.json', 'notices']);
+  const bom = JSON.parse(fs.readFileSync(path.join(bundle, 'sbom.cdx.json'), 'utf8'));
+  assert.equal(bom.specVersion, '1.6');
+  assert.equal(bom.metadata.component.version, manifest.packVersion);
+  assert.deepEqual(bom.metadata.component.properties, [{ name: 'craft:target', value: manifest.target }, { name: 'craft:sourceRevision', value: manifest.sourceRevision }]);
+  // The bill of materials names the same third-party packages as the notices.
+  assert.deepEqual(bom.components.filter(component => component.purl || component.type === 'data').map(component => component.name).sort(),
+    dependencies.packages.map(pkg => pkg.name).sort());
+  assert.deepEqual(fs.readdirSync(bundle).sort(), ['LICENSE', 'README.md', 'dependencies.json', 'native-bin', 'native-bundle.json', 'notices', 'sbom.cdx.json']);
   const root = path.join(temporary, 'selected');
   fs.mkdirSync(root);
   execFileSync('git', ['init', '--quiet', root]);
@@ -70,4 +78,52 @@ test('native bundle works after relocation with checked notices and no Node runt
   assert.equal(run('status', [], false).enabled, false);
   assert.equal(fs.readFileSync(path.join(root, 'source.js'), 'utf8'), sourceBefore);
   assert.deepEqual(fs.readdirSync(path.join(root, '.craft'), { recursive: true }).sort(), stateBefore);
+});
+
+// A small resolved graph: two executables, a shared library, a build dependency, a dev-only
+// test crate and a legacy slash license.
+function metadata() {
+  const registry = 'registry+https://github.com/rust-lang/crates.io-index';
+  const pkg = (name, version, license, source = registry) => ({ id: `${name} ${version}`, name, version, license, source, repository: `https://example.test/${name}` });
+  const dep = (id, kind = null) => ({ pkg: id, dep_kinds: [{ kind, target: null }] });
+  return {
+    packages: [pkg('craft-application', '1.0.0', 'MIT', null), pkg('craft-artifacts', '1.0.0', 'MIT', null), pkg('craft-engine', '1.0.0', 'MIT', null),
+      pkg('serde', '1.0.0', 'MIT OR Apache-2.0'), pkg('cc', '1.2.0', 'MIT/Apache-2.0'), pkg('tempfile', '3.0.0', 'MIT')],
+    workspace_members: ['craft-application 1.0.0', 'craft-artifacts 1.0.0', 'craft-engine 1.0.0'],
+    resolve: { nodes: [
+      { id: 'craft-application 1.0.0', deps: [dep('craft-engine 1.0.0'), dep('tempfile 3.0.0', 'dev')] },
+      { id: 'craft-artifacts 1.0.0', deps: [dep('craft-engine 1.0.0')] },
+      { id: 'craft-engine 1.0.0', deps: [dep('serde 1.0.0'), dep('cc 1.2.0', 'build')] },
+      { id: 'serde 1.0.0', deps: [] }, { id: 'cc 1.2.0', deps: [] }, { id: 'tempfile 3.0.0', deps: [] }] }
+  };
+}
+const data = { name: 'semantic-anchors', version: 'c0ffee', license: 'Apache-2.0', repository: 'https://example.test/anchors' };
+
+test('the bill of materials lists what the executables are built from, not test-only crates', () => {
+  const graph = metadata();
+  const bom = cycloneDx(graph, shippedPackages(graph), { target: 'x86_64-unknown-linux-gnu', version: '0.0.9', revision: 'a'.repeat(40), data });
+  assert.equal(bom.bomFormat, 'CycloneDX');
+  assert.equal(bom.metadata.component.name, 'engineering-pack-native-x86_64-unknown-linux-gnu');
+  assert.deepEqual(bom.components.map(component => component['bom-ref']),
+    ['cc@1.2.0', 'craft-application@1.0.0', 'craft-artifacts@1.0.0', 'craft-engine@1.0.0', 'serde@1.0.0', 'semantic-anchors@c0ffee']);
+  const component = name => bom.components.find(entry => entry.name === name);
+  assert.equal(component('cc').licenses[0].expression, 'MIT OR Apache-2.0');
+  assert.equal(component('serde').purl, 'pkg:cargo/serde@1.0.0');
+  assert.equal(component('craft-engine').purl, undefined);
+  assert.equal(component('craft-application').type, 'application');
+  assert.equal(component('semantic-anchors').type, 'data');
+  const edges = Object.fromEntries(bom.dependencies.map(entry => [entry.ref, entry.dependsOn]));
+  assert.deepEqual(edges[bom.metadata.component['bom-ref']], ['craft-application@1.0.0', 'craft-artifacts@1.0.0']);
+  assert.deepEqual(edges['craft-application@1.0.0'], ['craft-engine@1.0.0', 'semantic-anchors@c0ffee']);
+  assert.deepEqual(edges['craft-engine@1.0.0'], ['cc@1.2.0', 'serde@1.0.0']);
+  const refs = new Set([bom.metadata.component['bom-ref'], ...bom.components.map(entry => entry['bom-ref'])]);
+  for (const entry of bom.dependencies) for (const ref of [entry.ref, ...entry.dependsOn]) assert.ok(refs.has(ref), ref);
+  // The same graph gives the same bytes: no timestamp or random serial number.
+  assert.equal(JSON.stringify(cycloneDx(graph, shippedPackages(graph), { target: 'x86_64-unknown-linux-gnu', version: '0.0.9', revision: 'a'.repeat(40), data })), JSON.stringify(bom));
+});
+
+test('the bill of materials refuses a crate from outside crates.io', () => {
+  const graph = metadata();
+  graph.packages.find(pkg => pkg.name === 'serde').source = 'git+https://example.test/serde#abc';
+  assert.throws(() => cycloneDx(graph, shippedPackages(graph), { target: 't', version: '0.0.9', revision: 'a'.repeat(40), data }), /not from crates\.io/);
 });

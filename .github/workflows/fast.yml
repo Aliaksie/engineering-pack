@@ -54,17 +54,20 @@ jobs:
         run: cargo fmt --all -- --check
 
   minimum-rust:
-    name: Minimum Rust (1.90)
+    name: Minimum Rust
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    env:
-      RUSTUP_TOOLCHAIN: '1.90.0'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # The toolchain is the workspace's declared `rust-version`, so raising it moves this check.
       - name: Install minimum Rust
-        run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+        run: |
+          version=$(sed -n 's/^rust-version = "\([0-9.]*\)"$/\1/p' Cargo.toml)
+          if [[ -z "$version" ]]; then echo "::error file=Cargo.toml::no rust-version in the workspace manifest"; exit 1; fi
+          rustup toolchain install "$version" --profile minimal
+          echo "RUSTUP_TOOLCHAIN=$version" >> "$GITHUB_ENV"
       - name: Check workspace
         run: cargo check --workspace --all-targets --locked
 

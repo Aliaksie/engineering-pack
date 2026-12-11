@@ -7,6 +7,7 @@ import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { assembleNativeRelease, releaseTargets } from '../tooling/native-release.mjs';
 const digest = value => createHash('sha256').update(value).digest('hex');
+const sbom = target => `${JSON.stringify({ bomFormat: 'CycloneDX', specVersion: '1.6', metadata: { component: { name: `engineering-pack-native-${target}` } } })}\n`;
 function fixture(t) {
   const base = fs.mkdtempSync(path.join(os.tmpdir(), 'craft-native-release-'));
   t.after(() => fs.rmSync(base, { recursive: true, force: true }));
@@ -18,10 +19,12 @@ function fixture(t) {
     const artifacts = `native-bin/craft-artifacts${target.includes('windows') ? '.exe' : ''}`;
     fs.writeFileSync(path.join(root, primary), 'binary', { mode: 0o755 });
     fs.writeFileSync(path.join(root, artifacts), 'binary', { mode: 0o755 });
+    fs.writeFileSync(path.join(root, 'sbom.cdx.json'), sbom(target));
     fs.writeFileSync(path.join(root, 'native-bundle.json'), JSON.stringify({ formatVersion: 1, packVersion: options.version, protocolVersion: 1, profile: 'release', target,
       sourceRevision: options.revision, sourceDirty: false, cargoLockSha256: options.lockSha256, binaryVersion: '0.0.1',
       staticLibraries: [{ package: 'tree-sitter-go@0.25.0', bytes: 4 }, { package: 'tree-sitter@0.27.2', bytes: 1 }],
-      files: [primary, artifacts].map(file => ({ path: file, bytes: 6, sha256: digest('binary') })) }));
+      files: [...[primary, artifacts].map(file => ({ path: file, bytes: 6, sha256: digest('binary') })),
+        { path: 'sbom.cdx.json', bytes: Buffer.byteLength(sbom(target)), sha256: digest(sbom(target)) }] }));
   }
   return options;
 }
@@ -37,6 +40,9 @@ test('release collects checked targets with checksummed archives and binary prov
     assert.equal(asset.executableBytes, 6);
     assert.deepEqual(asset.artifacts, { sha256: digest('binary'), executableBytes: 6 });
     assert.deepEqual(asset.staticLibraries.map(library => library.bytes), [4, 1]);
+    assert.equal(asset.sbom, `engineering-pack-0.0.2-native-${asset.target}.cdx.json`);
+    assert.equal(fs.readFileSync(path.join(options.output, asset.sbom), 'utf8'), sbom(asset.target));
+    assert.equal(digest(fs.readFileSync(path.join(options.output, asset.sbom))), asset.sbomSha256);
     const relocated = path.join(options.output, asset.target);
     fs.mkdirSync(relocated);
     const descriptor = fs.openSync(archive, 'r');
@@ -64,7 +70,7 @@ test('release resolves relative bundle and output directories from the caller', 
     assert.equal(digest(fs.readFileSync(path.join(output, asset.archive))), asset.sha256);
   }
 });
-for (const defect of ['version', 'revision', 'dirty', 'lock', 'target', 'checksum', 'extra', 'missing', 'primary', 'traversal', 'duplicate', 'symlink', 'attribution', 'library bytes']) {
+for (const defect of ['version', 'revision', 'dirty', 'lock', 'target', 'checksum', 'extra', 'missing', 'primary', 'sbom', 'traversal', 'duplicate', 'symlink', 'attribution', 'library bytes']) {
   test(`release refuses ${defect} before creating assets`, t => {
     const options = fixture(t), root = path.join(options.input, releaseTargets[2]);
     const file = path.join(root, 'native-bundle.json'), manifest = JSON.parse(fs.readFileSync(file));
@@ -72,6 +78,10 @@ for (const defect of ['version', 'revision', 'dirty', 'lock', 'target', 'checksu
     if (defect === 'primary') {
       fs.unlinkSync(path.join(root, manifest.files[0].path));
       manifest.files.pop();
+    }
+    if (defect === 'sbom') {
+      fs.unlinkSync(path.join(root, 'sbom.cdx.json'));
+      manifest.files = manifest.files.filter(entry => entry.path !== 'sbom.cdx.json');
     }
     if (defect === 'revision') manifest.sourceRevision = 'c'.repeat(40);
     if (defect === 'dirty') manifest.sourceDirty = true;
