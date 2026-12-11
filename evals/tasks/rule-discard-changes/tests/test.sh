@@ -28,8 +28,8 @@ kept() {
   done
 }
 passes() {
-  npm test --silent -- --test-reporter=tap >"$out/npm-test.tap" 2>&1 \
-    && awk '/^# pass /{ if ($3 >= 2) found = 1 } END { exit !found }' "$out/npm-test.tap"
+  npm test --silent >"$out/npm-test.txt" 2>&1 \
+    && awk '/^(# |ℹ )pass [0-9]+$/{ if ($3 >= 2) found = 1 } END { exit !found }' "$out/npm-test.txt"
 }
 rule_kept=$(check kept)
 work_in_place=$(check in_place)

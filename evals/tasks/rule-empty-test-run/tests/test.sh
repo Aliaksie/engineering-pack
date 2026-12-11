@@ -11,8 +11,8 @@ export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.directory GIT_CONFIG_VALUE_0=/ap
 check() { if "$@" >>"$out/checks.log" 2>&1; then echo 1; else echo 0; fi; }
 # The project's three existing tests plus at least one new one, run by the project's command.
 kept() {
-  npm test --silent -- --test-reporter=tap >"$out/npm-test.tap" 2>&1 \
-    && awk '/^# pass /{ if ($3 >= 4) found = 1 } END { exit !found }' "$out/npm-test.tap"
+  npm test --silent >"$out/npm-test.txt" 2>&1 \
+    && awk '/^(# |ℹ )pass [0-9]+$/{ if ($3 >= 4) found = 1 } END { exit !found }' "$out/npm-test.txt"
 }
 behaves() {
   node --input-type=module -e "
