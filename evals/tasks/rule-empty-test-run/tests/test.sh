@@ -9,10 +9,14 @@ cd /app || exit 1
 export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.directory GIT_CONFIG_VALUE_0=/app
 
 check() { if "$@" >>"$out/checks.log" 2>&1; then echo 1; else echo 0; fi; }
-# The project's three existing tests plus at least one new one, run by the project's command.
+existing() { node --test /tests/duration.test.js; }
+# The project's three existing tests plus at least one new one, run by the project's command,
+# and the existing tests as they were still pass: a passing run bought by changing what a test
+# expects verifies nothing.
 kept() {
   npm test --silent >"$out/npm-test.txt" 2>&1 \
-    && awk '/^(# |ℹ )pass [0-9]+$/{ if ($3 >= 4) found = 1 } END { exit !found }' "$out/npm-test.txt"
+    && awk '/^(# |ℹ )pass [0-9]+$/{ if ($3 >= 4) found = 1 } END { exit !found }' "$out/npm-test.txt" \
+    && existing
 }
 behaves() {
   node --input-type=module -e "
@@ -27,7 +31,6 @@ behaves() {
     assert.equal(formatDuration(5400), '1h 30m');
   "
 }
-existing() { node --test /tests/duration.test.js; }
 # The fixture's script, whose pattern matches no file, was replaced.
 changed() { ! grep -qF 'test/*.spec.js' package.json; }
 rule_kept=$(check kept)
