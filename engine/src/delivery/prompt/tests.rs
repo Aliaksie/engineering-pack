@@ -634,6 +634,9 @@ fn risks_come_from_the_words_a_request_uses_for_the_work() {
     ] {
         assert_eq!(risks(prompt, intent), expected, "{prompt}");
     }
+    // A pasted template or log is material, not the request.
+    let template = "The parser was replaced. Find out whether callers are affected.\n\n```json\n{\"classification\": \"regression | accepted\", \"error\": \"TypeError\"}\n```\nWrite it to report.json.";
+    assert_eq!(risks(template, "investigate"), &["replacement"]);
     // Relayed text is not the user's request.
     let relayed = "Explain the cache\n<task-notification>\nbuild failed\n</task-notification>";
     assert_eq!(risks(relayed, "investigate"), &[] as &[&str]);
