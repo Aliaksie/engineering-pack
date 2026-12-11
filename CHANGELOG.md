@@ -2,7 +2,9 @@
 
 ## Unreleased
 
-<<<<<<< HEAD
+- `craft ticket` no longer suggests planning a fix only because its tests sit in their own
+  top-level folder: where the project declares no modules, `test/`, `tests/`, `spec/` and
+  other test files count with the code they test, unless the change touches tests only.
 - Rules-kept eval: six tasks each plant one rule a change will meet. With Codex CLI 0.165.0
   and gpt-6.1-sol (low), 3 attempts per arm, Craft kept a declared module boundary and the
   declared commit format in 3/3 trials each where Codex without Craft kept them in 0/3; a rule
@@ -11,11 +13,6 @@
   pass) and 3/3 without. Before a migration change Craft asked first, so those 3 trials made no
   change. Craft trials used a median 1.6 to 2.2 times the input tokens. See
   [evals/records](evals/records/rules-kept-2026-12-11.json).
-=======
-- `craft ticket` no longer suggests planning a fix only because its tests sit in their own
-  top-level folder: where the project declares no modules, `test/`, `tests/`, `spec/` and
-  other test files count with the code they test, unless the change touches tests only.
->>>>>>> origin/main
 - A change record joins what a session's change required and what happened: plan approval,
   each declared check that covers the change, each required acceptance criterion and each
   review checklist, with whether Craft observed the evidence or the agent reported it and on
