@@ -138,7 +138,13 @@ const COMMANDS: &[Command] = &[
     Command::run("plan-integrate", plan_integrate).receipt(|_, value| integrate_receipt(value)),
     Command::run("settings", settings),
     Command::run("config", config).receipt(|_, value| craft_engine::layers::text(value)),
-    Command::run("route", route),
+    Command::run("route", route).receipt(|_, value| {
+        if value.get("explanation").is_some() {
+            craft_engine::routing::explain::text(value)
+        } else {
+            render(value)
+        }
+    }),
     Command::run("ticket", ticket).receipt(|_, value| ticket_receipt(value)),
     Command::run("standards", standards),
     Command::run("anchors", anchors),
@@ -753,14 +759,51 @@ fn ticket_lines<'a>(value: &'a Value, text: impl Fn(&str) -> &'a str) -> String 
 fn route(options: &Options, recorder: &mut Recorder, parent: &Operation) -> Result<Value, Failure> {
     let task = advisory_task(options, recorder, parent);
     let preferences = options.get("preferences").map(Path::new);
-    let (settings, entries) =
-        project::loaded_with_entries(recorder, parent, &root(options), preferences)?;
+    let explain = options.values.contains_key("explain");
+    let (settings, entries, history) = if explain {
+        project::loaded_with_history(recorder, parent, &root(options), preferences)?
+    } else {
+        let (settings, entries) =
+            project::loaded_with_entries(recorder, parent, &root(options), preferences)?;
+        (settings, entries, Map::new())
+    };
     let risks = strings(options, "risk");
+    // `--prompt` routes the request text as the prompt hook reads it.
+    let prompt = options.get("prompt");
+    let asked = match (prompt, options.get("intent")) {
+        (Some(_), Some(_)) => return Err("route takes --intent or --prompt, not both".into()),
+        (Some(text), None) => Some(
+            craft_engine::delivery::prompt_intent(text)
+                .ok_or("the prompt asks for nothing Craft routes; name the work with --intent")?,
+        ),
+        (None, _) => None,
+    };
     let request = routing::Request {
         task: task.as_deref(),
         ..route_request(options, files(options), &risks)
     };
+    let request = match asked {
+        Some((intent, artifact)) => routing::Request {
+            intent: Some(intent),
+            artifact: request.artifact.or(artifact),
+            ..request
+        },
+        None => request,
+    };
     let mut plan = crate::guidance::route(&settings, &request, recorder, parent)?;
+    if let Some(text) = prompt {
+        plan["prompt"] = json!(text);
+    }
+    if explain {
+        plan["explanation"] = crate::guidance::explained(
+            &settings,
+            &plan,
+            &root(options),
+            request.host,
+            &history,
+            &installed_bundles(options),
+        );
+    }
     // A standard a project does not declare itself names the layer it came from.
     let standards = plan.get_mut("standards").and_then(Value::as_array_mut);
     for standard in standards.into_iter().flatten() {

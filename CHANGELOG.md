@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- `craft route --explain` says where each standard, safety entry and skill in a route came
+  from: the layer that set it and what it hid, why the route selected it, which project skill
+  replaced a package skill or which layer disabled one and how to change that, and copies of
+  the skill in the project and user skill folders the host reads. For Claude Code and Codex it
+  gives what the host documents for skills of the same name or named like its built-ins;
+  elsewhere it says the host's resolution is unknown. It compares each copy with the installed
+  package and says what an upgrade does to it. `craft route --prompt <text>` reads the intent
+  from request text as the prompt hook does.
+
 ## 0.0.12
 
 This release shows what Craft caught and whether it held. `craft report` adds up a

@@ -6,6 +6,7 @@ use crate::{models, services};
 use serde_json::{Map, Value, json};
 
 pub mod catalog;
+pub mod explain;
 mod loading;
 
 type Result<T> = std::result::Result<T, String>;

@@ -120,6 +120,7 @@ const OPTIONS: &[&str] = &[
     "drop",
     "list",
     "since",
+    "prompt",
 ];
 const FLAGS: &[&str] = &[
     "apply",
@@ -259,12 +260,16 @@ pub(super) fn parse(action: &str, args: &[String]) -> Result<Options, Failure> {
     {
         return Err(format!("--{name} is supported by ticket").into());
     }
-    if let Some(name) = ["explain", "field", "sync"]
-        .iter()
-        .find(|name| present(name))
+    if present("explain") && !["config", "route"].contains(&action) {
+        return Err("--explain is supported by config and route".into());
+    }
+    if let Some(name) = ["field", "sync"].iter().find(|name| present(name))
         && action != "config"
     {
         return Err(format!("--{name} is supported by config").into());
+    }
+    if present("prompt") && action != "route" {
+        return Err("--prompt is supported by route".into());
     }
     if present("organization") && !["config", "settings"].contains(&action) {
         return Err("--organization is supported by config and settings".into());

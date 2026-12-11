@@ -118,6 +118,13 @@ pub fn anchor_catalog(root: &Path, relative: &str) -> Result<Value, DocumentErro
     }
 }
 
+/// The SKILL.md of the skill folder `name` in a skill folder a host reads, when it is a
+/// regular file of at most `max_bytes`; `None` when absent, larger or not a regular file.
+/// Read only to name and compare the copy: nothing in it is run.
+pub fn skill_copy(folder: &Path, name: &str, max_bytes: usize) -> Option<Vec<u8>> {
+    crate::files::read_bounded(&folder.join(name).join("SKILL.md"), max_bytes).ok()
+}
+
 /// The first `max_bytes` of a declared SKILL.md at `relative`, a validated project-relative
 /// path, or `None` when it is missing, not a regular file or resolves outside `root`.
 /// Symlinked skill folders inside the project are followed, as hosts follow them.

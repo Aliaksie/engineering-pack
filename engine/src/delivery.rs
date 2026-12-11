@@ -77,6 +77,12 @@ pub fn session_records(settings: &Value) -> bool {
     settings["routing"]["sessionRecords"] != false
 }
 
+/// The intent and artifact the prompt hook reads from a prompt's text, for a person asking
+/// which guidance a request would get; `None` when the text asks for nothing it routes.
+pub fn prompt_intent(prompt: &str) -> Option<(&'static str, Option<&'static str>)> {
+    prompt::request(prompt).map(|request| (request.intent, request.artifact))
+}
+
 /// A prompt's request establishes the session's intent even where the host cannot show its
 /// hint. An edit is a side effect of that intent, routed once per file: under the story,
 /// exploration or planning work that writes it when the project declares standards, so the
