@@ -112,7 +112,7 @@ dependencies = [
 
 [[package]]
 name = "craft-application"
-version = "0.0.11"
+version = "0.0.12"
 dependencies = [
  "craft-engine",
  "craft-platform",
@@ -121,7 +121,7 @@ dependencies = [
 
 [[package]]
 name = "craft-artifacts"
-version = "0.0.11"
+version = "0.0.12"
 dependencies = [
  "craft-engine",
  "craft-platform",
@@ -134,7 +134,7 @@ dependencies = [
 
 [[package]]
 name = "craft-engine"
-version = "0.0.11"
+version = "0.0.12"
 dependencies = [
  "regex",
  "serde",
@@ -144,7 +144,7 @@ dependencies = [
 
 [[package]]
 name = "craft-platform"
-version = "0.0.11"
+version = "0.0.12"
 dependencies = [
  "craft-engine",
  "getrandom 0.4.3",
@@ -170,7 +170,7 @@ dependencies = [
 
 [[package]]
 name = "craft-pptx"
-version = "0.0.11"
+version = "0.0.12"
 dependencies = [
  "rust_xlsxwriter",
  "zip",

@@ -3,7 +3,7 @@ members = ["engine", "platform", "pptx", "application", "artifacts"]
 resolver = "3"
 
 [workspace.package]
-version = "0.0.11"
+version = "0.0.12"
 edition = "2024"
 rust-version = "1.90"
 license = "MIT"

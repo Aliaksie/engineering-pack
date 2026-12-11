@@ -1,18 +1,50 @@
 # Changelog
 
-## Unreleased
+## 0.0.12
 
-- `craft ticket` no longer suggests planning a fix only because its tests sit in their own
-  top-level folder: where the project declares no modules, `test/`, `tests/`, `spec/` and
-  other test files count with the code they test, unless the change touches tests only.
-- Rules-kept eval: six tasks each plant one rule a change will meet. With Codex CLI 0.165.0
-  and gpt-6.1-sol (low), 3 attempts per arm, Craft kept a declared module boundary and the
-  declared commit format in 3/3 trials each where Codex without Craft kept them in 0/3; a rule
-  in AGENTS.md and not discarding uncommitted work held in 3/3 in both arms; a test command
-  that runs no test was fixed in 2/3 with Craft (one trial changed an existing expectation to
-  pass) and 3/3 without. Before a migration change Craft asked first, so those 3 trials made no
-  change. Craft trials used a median 1.6 to 2.2 times the input tokens. See
-  [evals/records](evals/records/rules-kept-2026-12-11.json).
+This release shows what Craft caught and whether it held. `craft report` adds up a
+repository's sessions: standards findings raised, fixed and left in place, empty test runs,
+refused commands, contexts restored, and completions reported while required steps were unmet.
+The turn-end review flags tests skipped, removed or weakened to pass, with no configuration. A
+change record joins what a change required with what happened and on which revision, and
+`craft session` says whether the resume after compaction reached the model. New guidance
+covers replacing an implementation and investigating a failing rollout. A first rules-kept
+probe compares declared rules held with Craft and without it, including where Craft did not
+help.
+
+What Craft caught, across sessions:
+
+- `craft report` shows what Craft counted in this repository's sessions over a period
+  (`--since 7d`, `30d` or a date): standards findings raised, fixed, left in place after an
+  edit and left open, per kind and per rule, with empty test runs, lookups answered, contexts
+  restored, commands refused and hook failures. Each turn end writes the session's counts to a
+  private per-repository ledger kept for 90 days. See
+  [Across sessions](docs/SESSION.md#across-sessions).
+- The turn-end session line names findings an edit left in place
+  (`4 standards findings raised, 2 fixed, 1 left in place after an edit`), and `craft session
+  --json` gives `findingsDismissed` and `findingsLeftOpen`.
+- `craft report` counts completions reported while required steps were unmet, contradicted
+  results and stale evidence; the session line names the first two.
+- A finding's identity now carries its rule. In a session that was already running when
+  Craft was upgraded, findings it had been told once are told once more.
+- The session record and value ledger keep counts and finding kinds a later Craft version
+  writes instead of refusing them. Craft 0.0.11 and earlier cannot read a record or ledger
+  this version wrote once it holds weakened tests or refused verifications.
+
+Tests skipped or edited to pass:
+
+- The turn-end review flags test changes that weaken what the suite checks, with no
+  configuration: a skip or focus marker added, a test or a test file removed, an assertion
+  removed, commented out or replaced by a weaker one. Each names its file and line and is
+  read only in test code against the review's base. `routing.testHonesty: false` turns it
+  off. With `routing.debtMarkers: true`, skipped tests and removed assertions are now
+  reported there instead of as debt markers. See [Stop review](docs/ROUTING.md#stop-review).
+- The session line and `craft report` count weakened tests on their own, and passing
+  verifications `task-step` refused because the test run deciding the tree failed.
+- A debt marker no longer reads `exit(` as the `xit(` skip, nor a skip inside a comment.
+
+What a change required and what happened:
+
 - A change record joins what a session's change required and what happened: plan approval,
   each declared check that covers the change, each required acceptance criterion and each
   review checklist, with whether Craft observed the evidence or the agent reported it and on
@@ -23,16 +55,20 @@
 - `task-step --complete` lists the steps still unmet, and a turn's end names them once when
   the task was reported complete over them or a reported result is contradicted by what Craft
   observed, such as a test run that fails after a declared pass.
-- `craft report` counts completions reported while required steps were unmet, contradicted
-  results and stale evidence; the session line names the first two.
 - `review-check --session <id>` keeps the reviewed revisions and recommendation for that
   session, and the `review-change` skill passes the session when it has one.
+
+Sessions:
+
 - `craft session` says whether the resume after the last compaction reached the model: the
   host event that delivered it and when, the events it still waits for, or that there was
   nothing to restate. `craft doctor` gives the same per host over the recorded sessions, and
   says when a host reports no compaction to hooks. A resume the host's hook output ceiling
   left out now stays pending for the next event instead of being taken as delivered. See
   [Checkpoint and recovery](docs/SESSION.md#checkpoint-and-recovery).
+
+Guidance:
+
 - Replacing an implementation: `testing-engineering` gains a behavior-comparison reference
   for running baseline and candidate revisions on the same inputs callers send, and
   `verify-feature` records each difference with its smallest reproducing input as a
@@ -48,15 +84,11 @@
   `craft route --intent investigate --risk rollout` (or `rollback`, `incident`) selects it.
   See [examples/evals/rollout-investigation](examples/evals/rollout-investigation/README.md).
 
-- The turn-end review flags test changes that weaken what the suite checks, with no
-  configuration: a skip or focus marker added, a test or a test file removed, an assertion
-  removed, commented out or replaced by a weaker one. Each names its file and line and is
-  read only in test code against the review's base. `routing.testHonesty: false` turns it
-  off. With `routing.debtMarkers: true`, skipped tests and removed assertions are now
-  reported there instead of as debt markers. See [Stop review](docs/ROUTING.md#stop-review).
-- The session line and `craft report` count weakened tests on their own, and passing
-  verifications `task-step` refused because the test run deciding the tree failed.
-- A debt marker no longer reads `exit(` as the `xit(` skip, nor a skip inside a comment.
+Routing, policy and commits:
+
+- `craft ticket` no longer suggests planning a fix only because its tests sit in their own
+  top-level folder: where the project declares no modules, `test/`, `tests/`, `spec/` and
+  other test files count with the code they test, unless the change touches tests only.
 - A request to find something out that says where to write the result ("write what you find
   to `report.json`") keeps its lookup, diagnosis or check route instead of being routed as a
   code change. A request that says not to change the code ("do not change the code", "don't
@@ -70,25 +102,24 @@
 - The safety policy allows a recursive delete written out strictly below the scratch
   directory a background Claude Code session gets (`$CLAUDE_JOB_DIR/tmp`), as it does below
   `$TMPDIR`, `/tmp` and `/var/tmp`. The directory itself and its job records stay refused.
-- The session record and value ledger keep counts and finding kinds a later Craft version
-  writes instead of refusing them. Craft 0.0.11 and earlier cannot read a record or ledger
-  this version wrote once it holds weakened tests or refused verifications.
 
-- `craft report` shows what Craft counted in this repository's sessions over a period
-  (`--since 7d`, `30d` or a date): standards findings raised, fixed, left in place after an
-  edit and left open, per kind and per rule, with empty test runs, lookups answered, contexts
-  restored, commands refused and hook failures. Each turn end writes the session's counts to a
-  private per-repository ledger kept for 90 days. See
-  [Across sessions](docs/SESSION.md#across-sessions).
-- The turn-end session line names findings an edit left in place
-  (`4 standards findings raised, 2 fixed, 1 left in place after an edit`), and `craft session
-  --json` gives `findingsDismissed` and `findingsLeftOpen`.
-- A finding's identity now carries its rule. In a session that was already running when
-  Craft was upgraded, findings it had been told once are told once more.
+Supply chain:
+
 - Each native bundle carries `sbom.cdx.json`, a CycloneDX 1.6 bill of materials of the crates
   its executables are built from, and a release publishes it per target as
   `engineering-pack-<version>-native-<target>.cdx.json`, checksummed and attested with the
   other assets.
+
+Research:
+
+- Rules-kept eval: six tasks each plant one rule a change will meet. With Codex CLI 0.165.0
+  and gpt-6.1-sol (low), 3 attempts per arm, Craft kept a declared module boundary and the
+  declared commit format in 3/3 trials each where Codex without Craft kept them in 0/3; a rule
+  in AGENTS.md and not discarding uncommitted work held in 3/3 in both arms; a test command
+  that runs no test was fixed in 2/3 with Craft (one trial changed an existing expectation to
+  pass) and 3/3 without. Before a migration change Craft asked first, so those 3 trials made no
+  change. Craft trials used a median 1.6 to 2.2 times the input tokens. See
+  [evals/records](evals/records/rules-kept-2026-12-11.json).
 
 ## 0.0.11
 
