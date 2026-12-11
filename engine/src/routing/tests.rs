@@ -423,3 +423,64 @@ fn routes_and_their_hints_carry_the_standards_their_work_falls_under() {
         "no declarations, no field"
     );
 }
+
+#[test]
+fn a_step_travels_with_the_guidance_it_comes_from() {
+    let project = settings(&json!({"formatVersion": 1})).unwrap();
+    let request = |packages: Option<&[String]>| {
+        route(
+            &project,
+            &Request {
+                intent: Some("investigate"),
+                files: &[],
+                risks: &["debugging".to_string()],
+                host: "claude",
+                delegate: false,
+                task: None,
+                verification_mode: None,
+                artifact: None,
+                packages,
+            },
+        )
+        .unwrap()
+    };
+    let debugging = "craft-engineering:testing-engineering/references/systematic-debugging.md";
+    let installed = request(None);
+    assert_eq!(installed["steps"][0]["id"], "practice:debugging");
+    assert_eq!(installed["steps"][0]["reference"], debugging);
+    // Without the package that holds its reference, the step is not offered.
+    let delivery = ["craft-delivery".to_string()];
+    let missing = request(Some(&delivery));
+    assert!(missing.get("steps").is_none(), "{missing}");
+    // An intent with no risk named carries no practice step.
+    let plain =
+        run_route(&json!({"project": {"formatVersion": 1}, "options": {"intent": "investigate"}}))
+            .unwrap();
+    assert!(plain.get("steps").is_none());
+}
+
+#[test]
+fn a_catalog_step_is_one_bounded_line_from_guidance_it_names() {
+    let original = catalog::catalog().unwrap();
+    let index = catalog::entries(original)
+        .position(|entry| entry["id"] == "practice:debugging")
+        .unwrap();
+    for step in [
+        json!(""),
+        json!(7),
+        json!("two\nlines"),
+        json!("x".repeat(catalog::STEP_BYTES + 1)),
+    ] {
+        let mut catalog = original.clone();
+        catalog["entries"][index]["step"] = step.clone();
+        assert!(catalog::validate(&catalog).is_err(), "{step}");
+    }
+    let mut catalog = original.clone();
+    let entry = &mut catalog["entries"][index];
+    entry["references"] = json!([]);
+    entry["contextOnly"] = json!(true);
+    assert!(
+        catalog::validate(&catalog).is_err(),
+        "a step needs the guidance it comes from"
+    );
+}

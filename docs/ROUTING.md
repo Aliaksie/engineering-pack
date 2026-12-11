@@ -40,7 +40,7 @@ them. Declare stack evidence per module in mixed repositories. Nothing is inferr
 what is declared: TypeScript does not imply Node, Java does not imply Spring.
 
 Risk tags (`--risk timeout`, `concurrency`, `flaky-test`, …) select deeper guidance; they do
-not claim a defect exists.
+not claim a defect exists. `--prompt` adds the risks the request's words name.
 
 ## Project standards
 
@@ -745,6 +745,20 @@ names `next: open <skill>` only when the route's `next` is the project's own ski
 replaces the intent's workflow; a package's workflow skill stays in `craft route`, and an edit
 hint never has a next step, since the edit is already the work. A hook answer and its `lookup` come next, ahead
 of anything the configuration can lengthen: a hint over the host's limit is cut from its end.
+Then each `step:` of the selected guidance: one concrete action a catalog entry carries, with the
+file to read for the rest, by its path in the installed package where the hook finds one. The
+prompt's own words name the risks that select it: a failure to investigate ("fails", "wrong", an
+exception) gets the check that tells two causes apart, a flaky test the comparison of a failing
+and a passing run, a replaced or rewritten implementation ("replaced", "still compatible") the
+comparison of baseline and candidate on the inputs callers send, and a verification request
+the verification step. A request that only asks to explain gets none, and a review is not
+routed by the failure it reads about. A prompt that names a skill itself (`/testing-engineering`,
+`craft-engineering:testing-engineering`, "the testing-engineering skill") chose its guidance and
+gets no step. A step leaves with its guidance: not offered when its package is not installed or
+the project's own skill replaced the one it belongs to. A step the session was shown is not
+sent again, nor its reference, until a compaction or a new session; a hint left with nothing new
+is not sent. Where hooks show no context, `craft route --prompt "<request>"` gives the same
+steps, and `--explain` says which entry and selector chose each.
 The project's own skills for the scope follow.
 Each standard is one line with what keeps it: a `run` standard's command and the
 `craft check --stage` that runs it, the anchor a `check` standard is checked against, a

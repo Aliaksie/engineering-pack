@@ -10,6 +10,14 @@
   elsewhere it says the host's resolution is unknown. It compares each copy with the installed
   package and says what an upgrade does to it. `craft route --prompt <text>` reads the intent
   from request text as the prompt hook does.
+- Prompt hints carry a `step:` line: the concrete action of the guidance the request needs,
+  with the file to read for the rest by its installed path. Investigating a failure gets the
+  check that tells two causes apart, a flaky test the comparison of failing and passing runs,
+  a replaced implementation the baseline-against-candidate comparison, and a verification
+  request the verification step; a request to explain gets none. A step is sent once per
+  session until a compaction, and not when the prompt names a skill itself or the project's
+  own skill replaced the guidance it comes from. `craft route --prompt` shows the same steps,
+  and `--explain` says which catalog entry chose each.
 
 ## 0.0.12
 

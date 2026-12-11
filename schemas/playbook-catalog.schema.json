@@ -275,6 +275,12 @@
         },
         "contextOnly": {
           "type": "boolean"
+        },
+        "step": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 320,
+          "pattern": "^[^\\n\\r\\t]*\\S[^\\n\\r\\t]*$"
         }
       },
       "anyOf": [

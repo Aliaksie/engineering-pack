@@ -588,3 +588,80 @@ fn other_wordings_of_a_known_request_name_the_same_intent() {
         Some("adr")
     );
 }
+
+#[test]
+fn risks_come_from_the_words_a_request_uses_for_the_work() {
+    use super::risks;
+    for (prompt, intent, expected) in [
+        (
+            "Investigate why the rounding test fails",
+            "investigate",
+            &["debugging"][..],
+        ),
+        (
+            "Why does checkout throw a NullPointerException?",
+            "investigate",
+            &["debugging"],
+        ),
+        (
+            "Explain how rounding works in src/round.js",
+            "investigate",
+            &[],
+        ),
+        (
+            "Check whether the flaky upload test is fixed",
+            "verify",
+            &["flaky-test"],
+        ),
+        (
+            "The parser was replaced. Find out whether existing callers are affected.",
+            "investigate",
+            &["replacement"],
+        ),
+        (
+            "Is the new client still compatible with v1?",
+            "investigate",
+            &["compatibility"],
+        ),
+        (
+            "Verify the fix for the regression in totals",
+            "verify",
+            &["regression"],
+        ),
+        // A review keeps its own workflow for a failure it reads about.
+        ("Review the change that fixes the crash", "review", &[]),
+        ("Review the rewritten parser", "review", &["replacement"]),
+    ] {
+        assert_eq!(risks(prompt, intent), expected, "{prompt}");
+    }
+    // Relayed text is not the user's request.
+    let relayed = "Explain the cache\n<task-notification>\nbuild failed\n</task-notification>";
+    assert_eq!(risks(relayed, "investigate"), &[] as &[&str]);
+}
+
+#[test]
+fn a_request_that_names_a_skill_chooses_its_guidance() {
+    use super::names_skill;
+    let skills = [
+        "craft-engineering:testing-engineering".to_string(),
+        "project:team-review".to_string(),
+    ];
+    for prompt in [
+        "Investigate the failure with /craft-engineering:testing-engineering",
+        "use craft-engineering:testing-engineering for this",
+        "$craft-engineering-testing-engineering why does it fail?",
+        "/testing-engineering: why does the build fail",
+        "Apply the testing-engineering skill to the failing test",
+        "Run /team-review on it",
+    ] {
+        assert!(names_skill(prompt, &skills), "{prompt}");
+    }
+    for prompt in [
+        "Investigate why the testing engineering docs are wrong",
+        "Review team-review.md",
+        "project:team-review",
+        "Fix the failing test",
+    ] {
+        assert!(!names_skill(prompt, &skills), "{prompt}");
+    }
+}

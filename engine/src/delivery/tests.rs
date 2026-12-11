@@ -490,3 +490,53 @@ fn a_hint_with_only_its_intent_is_not_sent() {
         json!({"decision": "allow"})
     );
 }
+
+#[test]
+fn a_step_the_session_holds_is_not_sent_again_until_its_context_changes() {
+    let debugging = "p:testing/references/debugging.md";
+    let context = || {
+        json!({"kind": "routing", "data": {"intent": "investigate",
+            "steps": [{"id": "practice:debugging", "step": "Tell two causes apart.", "reference": debugging}],
+            "references": [debugging, "p:foundations/references/js.md"]}})
+    };
+    let mut first = context();
+    let kept = unsent_steps(&Value::Null, None, &mut first);
+    assert_eq!(first, context(), "nothing shown yet");
+    assert_eq!(kept, [json!("practice:debugging")]);
+    let record =
+        json!({"formatVersion": 1, "key": null, "emittedAt": 1, "steps": kept, "generation": null});
+    assert_eq!(validate_hint(&record), Ok(()));
+    let mut again = context();
+    unsent_steps(&record, None, &mut again);
+    assert!(again["data"].get("steps").is_none(), "{again}");
+    assert_eq!(
+        again["data"]["references"],
+        json!(["p:foundations/references/js.md"]),
+        "its reference came with it"
+    );
+    let generation = "a".repeat(64);
+    let mut compacted = context();
+    unsent_steps(&record, Some(&generation), &mut compacted);
+    assert_eq!(compacted, context(), "a new generation sends it again");
+    for invalid in [
+        json!({"formatVersion": 1, "key": null, "emittedAt": 1, "steps": "x"}),
+        json!({"formatVersion": 1, "key": null, "emittedAt": 1, "steps": [""]}),
+        json!({"formatVersion": 1, "key": null, "emittedAt": 1, "generation": "x"}),
+        json!({"formatVersion": 1, "emittedAt": 1}),
+    ] {
+        assert!(validate_hint(&invalid).is_err(), "{invalid}");
+    }
+}
+
+#[test]
+fn a_step_reads_as_one_line_with_the_file_to_open() {
+    let hint = json!({"kind": "routing", "data": {"intent": "investigate",
+        "steps": [{"id": "practice:debugging", "step": "Tell two\ncauses apart.",
+            "reference": "p:t/references/d.md", "path": "/install/p/skills/t/references/d.md"}],
+        "references": ["p:t/references/d.md", "p:f/references/js.md"]}});
+    let lines = hint_lines(&shown(&hint), &|name| name.to_string());
+    assert_eq!(
+        lines,
+        "intent: investigate\nstep: Tell two causes apart. (read /install/p/skills/t/references/d.md)\nread: p:f/references/js.md"
+    );
+}

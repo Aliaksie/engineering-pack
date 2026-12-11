@@ -290,6 +290,31 @@ pub fn scope(settings: &Value, files: &[Value]) -> Result<Scope> {
     })
 }
 
+/// The concrete steps of the selected guidance, each with the entry it comes from and the
+/// reference that explains it. A step travels with its guidance: when the reference left the
+/// route (its package is not installed) or the skill was replaced by the project's own, the
+/// step leaves too, so a consumer's guidance is never contradicted by a package's step.
+fn steps(selections: &[Value], skills: &[Value], references: &[Value]) -> Vec<Value> {
+    selections
+        .iter()
+        .filter_map(|entry| {
+            let step = entry["step"].as_str()?;
+            let mut item = json!({"id": entry["id"], "step": step});
+            match list(entry, "references").first() {
+                Some(reference) if references.contains(reference) => {
+                    item["reference"] = reference.clone();
+                }
+                Some(_) => return None,
+                None if list(entry, "skills")
+                    .first()
+                    .is_some_and(|skill| skills.contains(skill)) => {}
+                None => return None,
+            }
+            Some(item)
+        })
+        .collect()
+}
+
 /// The routing plan for one request: guidance to load, execution, checks and operations.
 pub fn route(settings: &Value, request: &Request) -> Result<Value> {
     let catalog = catalog::catalog()?;
@@ -482,6 +507,7 @@ pub fn route(settings: &Value, request: &Request) -> Result<Value> {
             })
             .map(|source| source["skill"].clone())
     });
+    let steps = steps(selections, &skills, &references);
     let mut plan = json!({
         "intent": intent,
         "capability": capability(intent, request.risks),
@@ -529,6 +555,10 @@ pub fn route(settings: &Value, request: &Request) -> Result<Value> {
     // Only projects that declare standards see the field; others keep the route they had.
     if !standards.is_empty() {
         map.insert("standards".into(), Value::Array(standards));
+    }
+    // Likewise, only a route whose guidance carries a step names it.
+    if !steps.is_empty() {
+        map.insert("steps".into(), Value::Array(steps));
     }
     // Likewise, only a route that a skill declaration changed says where its skills came from.
     if !skill_sources.is_empty() {

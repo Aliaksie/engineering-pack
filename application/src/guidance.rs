@@ -45,6 +45,34 @@ pub(crate) fn route(
     Ok(result?)
 }
 
+/// Each step of `plan` with the path of its reference in the installed package `roots`, so a
+/// model opens it in one read. A layout with no such file keeps the logical reference.
+pub(crate) fn locate_steps(plan: &mut Value, roots: &[PathBuf]) {
+    let Some(steps) = plan.get_mut("steps").and_then(Value::as_array_mut) else {
+        return;
+    };
+    if roots.is_empty() {
+        return;
+    }
+    for step in steps {
+        let path = step["reference"]
+            .as_str()
+            .and_then(|reference| craft_platform::guidance::locate(roots, reference));
+        if let Some(path) = path {
+            step["path"] = json!(path.to_string_lossy());
+        }
+    }
+}
+
+/// The roots of the packages installed beside the bundle whose hook runs, if any.
+pub(crate) fn hook_package_roots() -> Vec<PathBuf> {
+    std::env::var_os(crate::PACKAGE_ROOT)
+        .filter(|root| !root.is_empty())
+        .and_then(|root| std::fs::canonicalize(root).ok())
+        .and_then(|root| craft_platform::host_install::package_roots(&root))
+        .unwrap_or_default()
+}
+
 /// Selected guidance files for `plan` in the verified `bundles`, observed as `context.observed`.
 pub(crate) fn report(
     plan: &Value,

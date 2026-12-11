@@ -5777,6 +5777,7 @@
                   "craft-engineering:workflow-verify-feature"
                 ],
                 "references": [],
+                "step": "Name the claim and the revision it is checked on, run only the checks that exercise it, and report each as passed, failed, not-run or not-available; a defect you find is a finding, not a fix.",
                 "when": {
                   "intents": [
                     "verify"
@@ -5856,6 +5857,12 @@
           "modules": [],
           "affectedDependents": [],
           "checks": [],
+          "steps": [
+            {
+              "id": "workflow:verify",
+              "step": "Name the claim and the revision it is checked on, run only the checks that exercise it, and report each as passed, failed, not-run or not-available; a defect you find is a finding, not a fix."
+            }
+          ],
           "operations": [],
           "missing": [],
           "reasons": [
@@ -6077,6 +6084,7 @@
                   "craft-engineering:workflow-verify-feature"
                 ],
                 "references": [],
+                "step": "Name the claim and the revision it is checked on, run only the checks that exercise it, and report each as passed, failed, not-run or not-available; a defect you find is a finding, not a fix.",
                 "when": {
                   "intents": [
                     "verify"
@@ -6550,6 +6558,12 @@
                 "--all"
               ],
               "execution": "not-run"
+            }
+          ],
+          "steps": [
+            {
+              "id": "workflow:verify",
+              "step": "Name the claim and the revision it is checked on, run only the checks that exercise it, and report each as passed, failed, not-run or not-available; a defect you find is a finding, not a fix."
             }
           ],
           "operations": [],
@@ -23195,6 +23209,7 @@
                   "craft-engineering:workflow-verify-feature"
                 ],
                 "references": [],
+                "step": "Name the claim and the revision it is checked on, run only the checks that exercise it, and report each as passed, failed, not-run or not-available; a defect you find is a finding, not a fix.",
                 "when": {
                   "intents": [
                     "verify"
@@ -23460,6 +23475,12 @@
                 "--all"
               ],
               "execution": "not-run"
+            }
+          ],
+          "steps": [
+            {
+              "id": "workflow:verify",
+              "step": "Name the claim and the revision it is checked on, run only the checks that exercise it, and report each as passed, failed, not-run or not-available; a defect you find is a finding, not a fix."
             }
           ],
           "operations": [],
@@ -29250,6 +29271,7 @@
                   "craft-engineering:workflow-verify-feature"
                 ],
                 "references": [],
+                "step": "Name the claim and the revision it is checked on, run only the checks that exercise it, and report each as passed, failed, not-run or not-available; a defect you find is a finding, not a fix.",
                 "when": {
                   "intents": [
                     "verify"
@@ -29319,6 +29341,12 @@
             "e2e"
           ],
           "checks": [],
+          "steps": [
+            {
+              "id": "workflow:verify",
+              "step": "Name the claim and the revision it is checked on, run only the checks that exercise it, and report each as passed, failed, not-run or not-available; a defect you find is a finding, not a fix."
+            }
+          ],
           "operations": [],
           "missing": [],
           "reasons": [
@@ -29531,6 +29559,7 @@
                   "craft-engineering:workflow-verify-feature"
                 ],
                 "references": [],
+                "step": "Name the claim and the revision it is checked on, run only the checks that exercise it, and report each as passed, failed, not-run or not-available; a defect you find is a finding, not a fix.",
                 "when": {
                   "intents": [
                     "verify"
@@ -29791,6 +29820,12 @@
             "e2e"
           ],
           "checks": [],
+          "steps": [
+            {
+              "id": "workflow:verify",
+              "step": "Name the claim and the revision it is checked on, run only the checks that exercise it, and report each as passed, failed, not-run or not-available; a defect you find is a finding, not a fix."
+            }
+          ],
           "operations": [],
           "missing": [],
           "reasons": [
@@ -30091,6 +30126,7 @@
                   "craft-engineering:workflow-verify-feature"
                 ],
                 "references": [],
+                "step": "Name the claim and the revision it is checked on, run only the checks that exercise it, and report each as passed, failed, not-run or not-available; a defect you find is a finding, not a fix.",
                 "when": {
                   "intents": [
                     "verify"
@@ -30351,6 +30387,12 @@
             "e2e"
           ],
           "checks": [],
+          "steps": [
+            {
+              "id": "workflow:verify",
+              "step": "Name the claim and the revision it is checked on, run only the checks that exercise it, and report each as passed, failed, not-run or not-available; a defect you find is a finding, not a fix."
+            }
+          ],
           "operations": [],
           "missing": [],
           "reasons": [
