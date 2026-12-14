@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- `craft baseline` adopts a team baseline (rules, standards, safety entries and skills) from a
+  folder or a Git repository at a pinned revision and digest, as a layer between the
+  organization and the user layer that each project still overrides. `--update` and
+  `--remove` show what changes before `--apply` writes it, all at once or not at all. Skills
+  are copied to `.agents/skills` and `.claude/skills` without overwriting the project's own or
+  edited copies, and `craft route --explain` names the team as their owner. Hooks and commands
+  read only the committed copy and refuse it whole when it does not match its digest. A team
+  baseline cannot allow commands or grant tool permissions, and carried scripts never run.
 - `craft route --explain` says where each standard, safety entry and skill in a route came
   from: the layer that set it and what it hid, why the route selected it, which project skill
   replaced a package skill or which layer disabled one and how to change that, and copies of

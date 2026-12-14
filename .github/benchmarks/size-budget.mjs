@@ -3,9 +3,9 @@
 // fails the job's benchmark checks; the change that needs the room raises the line here.
 export const TOLERANCE = 0.02;
 export const BUDGET = {
-  'aarch64-apple-darwin': 28_902_496,
+  'aarch64-apple-darwin': 29_481_104,
   'aarch64-unknown-linux-gnu': 29_602_160,
-  'x86_64-pc-windows-msvc': 30_053_888,
+  'x86_64-pc-windows-msvc': 30_770_688,
   'x86_64-unknown-linux-gnu': 31_496_688
 };
 // The same for `craft-artifacts`, which only the craft-artifacts package ships.

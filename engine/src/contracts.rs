@@ -152,9 +152,10 @@ fn boolean(value: Option<&Value>, message: &str) -> Result {
 }
 
 /// Every field a project file may hold.
-pub(crate) const PROJECT_FIELDS: [&str; 21] = [
+pub(crate) const PROJECT_FIELDS: [&str; 22] = [
     "$schema",
     "formatVersion",
+    "baseline",
     "languages",
     "layers",
     "runtimes",
@@ -185,6 +186,7 @@ pub fn validate_project(project: &Value) -> Result {
     if let Some(workspace) = map.get("workspace") {
         validate_settings(workspace, &default_settings()["workspace"], "workspace")?;
     }
+    crate::layers::team::pin(project)?;
     if safe_integer(map.get("formatVersion").unwrap_or(&Value::Null)) != Some(1) {
         return Err("unsupported project formatVersion".into());
     }
@@ -971,7 +973,7 @@ pub fn effective_settings_with(
 }
 
 /// Effective settings over the baseline `layers`, earliest first, beneath the project:
-/// bundled < organization < user < project < task overrides. Each layer and the project are
+/// bundled < organization < team < user < project < task overrides. Each layer and the project are
 /// validated alone, then the merged result as a whole. `entries` names the layer of every
 /// entry of an id-merged list once a baseline layer supplies one; with `explain`, `history`
 /// holds each value a field took, in merge order.

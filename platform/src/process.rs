@@ -552,8 +552,31 @@ pub fn run_bounded(
     timeout: Duration,
     keep: usize,
 ) -> Ran {
+    supervise(program, start(program, args, dir), timeout, keep)
+}
+
+/// Git with `args` in `dir` as [`run_bounded`] runs a command: no prompt for credentials and
+/// no standard input, at most `timeout` long, keeping the last `keep` bytes of its output so
+/// a failure can say what Git said.
+pub fn git_bounded(dir: &Path, args: &[&str], timeout: Duration, keep: usize) -> Ran {
+    let mut command = git_command(dir);
+    command
+        .args(args)
+        .env("GCM_INTERACTIVE", "never")
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    supervise("git", spawn(&mut command), timeout, keep)
+}
+
+/// Wait for a started command within `timeout`, keeping the end of its output.
+fn supervise(
+    program: &str,
+    started: std::io::Result<Child>,
+    timeout: Duration,
+    keep: usize,
+) -> Ran {
     let begun = Instant::now();
-    let mut child = match start(program, args, dir) {
+    let mut child = match started {
         Ok(child) => child,
         Err(error) => {
             return Ran {
