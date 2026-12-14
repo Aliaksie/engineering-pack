@@ -322,7 +322,7 @@ fn url(repo: &Repo) -> String {
     let path = repo.path();
     let path = path
         .strip_prefix(r"\\?\")
-        .unwrap_or(&path)
+        .unwrap_or(path)
         .replace('\\', "/");
     match path.starts_with('/') {
         true => format!("file://{path}"),
