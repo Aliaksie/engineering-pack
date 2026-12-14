@@ -818,8 +818,8 @@ fn decide(
             if !steps && let Some(plan) = plan.as_object_mut() {
                 plan.remove("steps");
             }
-            if plan.get("steps").is_some() {
-                crate::guidance::locate_steps(&mut plan, &crate::guidance::hook_package_roots());
+            if plan.get("steps").is_some() || plan.get("references").is_some() {
+                crate::guidance::locate_guidance(&mut plan, &crate::guidance::hook_package_roots());
             }
             // This hook's own executable is the runtime the lookup runs.
             let runtime = std::env::current_exe().ok();

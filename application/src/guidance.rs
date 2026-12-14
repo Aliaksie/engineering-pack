@@ -45,22 +45,32 @@ pub(crate) fn route(
     Ok(result?)
 }
 
-/// Each step of `plan` with the path of its reference in the installed package `roots`, so a
-/// model opens it in one read. A layout with no such file keeps the logical reference.
-pub(crate) fn locate_steps(plan: &mut Value, roots: &[PathBuf]) {
-    let Some(steps) = plan.get_mut("steps").and_then(Value::as_array_mut) else {
-        return;
-    };
+/// Each step of `plan` with the path of its reference in the installed package `roots`, and
+/// `paths` from each of its references to its file, so a model opens one in one read whatever
+/// layout the host installed. A reference with no such file keeps its logical name.
+pub(crate) fn locate_guidance(plan: &mut Value, roots: &[PathBuf]) {
     if roots.is_empty() {
         return;
     }
-    for step in steps {
-        let path = step["reference"]
-            .as_str()
-            .and_then(|reference| craft_platform::guidance::locate(roots, reference));
-        if let Some(path) = path {
-            step["path"] = json!(path.to_string_lossy());
+    let locate = |reference: &str| {
+        craft_platform::guidance::locate(roots, reference).map(|path| json!(path.to_string_lossy()))
+    };
+    if let Some(steps) = plan.get_mut("steps").and_then(Value::as_array_mut) {
+        for step in steps {
+            if let Some(path) = step["reference"].as_str().and_then(locate) {
+                step["path"] = path;
+            }
         }
+    }
+    let paths: Map<String, Value> = plan["references"]
+        .as_array()
+        .map_or(&[][..], Vec::as_slice)
+        .iter()
+        .filter_map(Value::as_str)
+        .filter_map(|reference| Some((reference.to_string(), locate(reference)?)))
+        .collect();
+    if !paths.is_empty() {
+        plan["paths"] = Value::Object(paths);
     }
 }
 

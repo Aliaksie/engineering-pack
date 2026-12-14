@@ -812,7 +812,7 @@ fn route(options: &Options, recorder: &mut Recorder, parent: &Operation) -> Resu
         .iter()
         .map(PathBuf::from)
         .collect();
-    crate::guidance::locate_steps(&mut plan, &bundles);
+    crate::guidance::locate_guidance(&mut plan, &bundles);
     if explain {
         plan["explanation"] = crate::guidance::explained(
             &settings,

@@ -411,6 +411,21 @@ pub fn shown(context: &Value) -> Value {
             hint.insert(key.into(), value);
         }
     }
+    // The installed file of each reference still shown; the rest stays out of the hint.
+    if let (Some(references), Some(paths)) = (hint.get("references"), data["paths"].as_object()) {
+        let paths: serde_json::Map<String, Value> = paths
+            .iter()
+            .filter(|(reference, _)| {
+                references
+                    .as_array()
+                    .is_some_and(|list| list.iter().any(|r| r == *reference))
+            })
+            .map(|(reference, path)| (reference.clone(), path.clone()))
+            .collect();
+        if !paths.is_empty() {
+            hint.insert("paths".into(), Value::Object(paths));
+        }
+    }
     if crate::values::truthy(&data["taskIdentity"]["task"]) {
         hint.insert("taskIdentity".into(), data["taskIdentity"].clone());
     }
@@ -483,10 +498,10 @@ pub fn hint_lines(hint: &Value, skill: &dyn Fn(&str) -> String) -> String {
             .filter_map(Value::as_str)
             .filter(|name| field != "references" || !stepped(name))
             .map(|name| {
-                one_line(&if field == "skills" {
-                    skill(name)
-                } else {
-                    name.to_string()
+                one_line(&match field {
+                    "skills" => skill(name),
+                    // A reference by the file the host can open, where one was found.
+                    _ => data["paths"][name].as_str().unwrap_or(name).to_string(),
                 })
             })
             .collect()
@@ -549,7 +564,12 @@ const STAGES: [(&str, &str); 4] = [
 /// it, the anchor its check holds the work to, or the checklist a review keeps.
 fn standard_lines(standard: &Value) -> Vec<String> {
     let id = one_line(standard["id"].as_str().unwrap_or_default());
-    let summary = match (standard["summary"].as_str(), standard["file"].as_str()) {
+    // A rule declared with `match` has no summary of its own: its message is what it says.
+    let text = standard["summary"]
+        .as_str()
+        .or_else(|| standard["message"].as_str())
+        .filter(|text| !text.trim().is_empty());
+    let summary = match (text, standard["file"].as_str()) {
         (Some(summary), Some(file)) => format!("{summary} (see {file})"),
         (Some(summary), None) => summary.to_string(),
         (None, Some(file)) => format!("see {file}"),
@@ -579,10 +599,21 @@ fn standard_lines(standard: &Value) -> Vec<String> {
         ));
     } else if let Some(anchor) = standard["anchor"].as_str().filter(|_| level == "check") {
         head.push_str(&format!(": {summary} (checked: {})", one_line(anchor)));
-    } else if level == "review" {
-        head.push_str(&format!(" (review): {summary}"));
     } else {
-        head.push_str(&format!(": {summary}"));
+        let mut marks = Vec::new();
+        if level == "review" {
+            marks.push("review".to_string());
+        }
+        if let Some(severity) = standard["severity"].as_str() {
+            marks.push(one_line(severity));
+        }
+        if !marks.is_empty() {
+            head.push_str(&format!(" ({})", marks.join(", ")));
+        }
+        // A standard with no text shows its id alone, not an empty item after a colon.
+        if !summary.is_empty() {
+            head.push_str(&format!(": {summary}"));
+        }
     }
     let mut lines = vec![head];
     for item in standard["checklist"]
