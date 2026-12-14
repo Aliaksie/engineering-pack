@@ -123,6 +123,7 @@ const OPTIONS: &[&str] = &[
     "prompt",
     "source",
     "revision",
+    "digest",
     "update",
     "remove",
 ];
@@ -274,7 +275,7 @@ pub(super) fn parse(action: &str, args: &[String]) -> Result<Options, Failure> {
     {
         return Err(format!("--{name} is supported by config").into());
     }
-    if let Some(name) = ["source", "revision", "update", "remove"]
+    if let Some(name) = ["source", "revision", "digest", "update", "remove"]
         .iter()
         .find(|name| present(name))
         && action != "baseline"

@@ -179,3 +179,75 @@ fn a_pin_that_cannot_be_written_puts_the_old_content_back() {
     uninstall(&project.0, || Ok(())).unwrap();
     assert!(kept(&project.0).unwrap().is_none());
 }
+
+/// A tree Git itself would never write: entries named `..`, so the listing climbs out of
+/// `skills/` (`skills/foo/../../../PWNED`).
+#[test]
+fn a_git_source_whose_paths_climb_out_is_refused_before_anything_is_written() {
+    let source = dir("git-climb");
+    git(&source.0, &["init", "-q"]);
+    let hash = |args: &[&str], input: &[u8]| {
+        use std::io::Write;
+        let mut child = Command::new("git")
+            .args(args)
+            .current_dir(&source.0)
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        child.stdin.take().unwrap().write_all(input).unwrap();
+        let output = child.wait_with_output().unwrap();
+        assert!(output.status.success(), "{args:?}");
+        String::from_utf8(output.stdout).unwrap().trim().to_string()
+    };
+    let blob = hash(&["hash-object", "-w", "--stdin"], b"pwned\n");
+    let raw = |hex: &str| {
+        (0..hex.len())
+            .step_by(2)
+            .map(|i| u8::from_str_radix(&hex[i..i + 2], 16).unwrap())
+            .collect::<Vec<u8>>()
+    };
+    let tree = |name: &str, mode: &str, object: &str| {
+        let mut entry = format!("{mode} {name}\0").into_bytes();
+        entry.extend(raw(object));
+        hash(
+            &["hash-object", "-t", "tree", "-w", "--literally", "--stdin"],
+            &entry,
+        )
+    };
+    let mut object = tree("PWNED", "100644", &blob);
+    for _ in 0..3 {
+        object = tree("..", "40000", &object);
+    }
+    let object = tree("foo", "40000", &object);
+    let root = tree("skills", "40000", &object);
+    let commit = git(&source.0, &["commit-tree", &root, "-m", "climb"]);
+    git(&source.0, &["update-ref", "refs/heads/main", &commit]);
+    git(&source.0, &["symbolic-ref", "HEAD", "refs/heads/main"]);
+
+    let error = fetch(&url(&source.0), None).unwrap_err();
+    assert!(
+        error.contains("is not a plain path inside the baseline"),
+        "{error}"
+    );
+
+    // Writing such content is refused too, whatever produced it.
+    let project = dir("climb-project");
+    let climbing: Content = vec![("skills/foo/../../../PWNED".into(), b"pwned\n".to_vec())];
+    assert!(install(&project.0, &climbing, || Ok(())).is_err());
+    assert!(place_skill(&project.0, ".agents/skills/foo", Some(&climbing)).is_err());
+    assert!(place_skill(&project.0, ".agents/skills/../../x", None).is_err());
+    assert!(place_skill(&project.0, "src", None).is_err());
+    assert!(
+        !project.0.join("PWNED").exists() && !project.0.parent().unwrap().join("PWNED").exists()
+    );
+}
+
+#[test]
+fn files_an_operating_system_drops_in_a_folder_are_not_content() {
+    let project = dir("metadata");
+    let content: Content = vec![("layer.json".into(), b"{}".to_vec())];
+    install(&project.0, &content, || Ok(())).unwrap();
+    fs::write(project.0.join(".craft/baseline/.DS_Store"), "x").unwrap();
+    assert_eq!(kept(&project.0).unwrap().unwrap(), content);
+}

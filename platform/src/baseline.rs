@@ -42,7 +42,7 @@ fn walk(folder: &Path, select: fn(&str) -> bool) -> Result<Content, String> {
                 return Err("team baseline content holds a name that is not UTF-8".into());
             };
             let path = format!("{prefix}{name}");
-            if !select(&path) {
+            if team::METADATA.contains(&name) || !select(&path) {
                 continue;
             }
             let kind = entry
@@ -217,6 +217,11 @@ pub fn fetch(source: &str, revision: Option<&str>) -> Result<(String, Content), 
             (_, Some("blob")) => {}
             _ => return Err("unexpected Git listing".into()),
         }
+        if !team::contained(path) {
+            return Err(format!(
+                "team baseline content {path:?} is not a plain path inside the baseline"
+            ));
+        }
         if !team::selected(path) || files.len() == team::MAX_FILES {
             return Err(bounds());
         }
@@ -249,6 +254,7 @@ pub fn install(
             return Err(format!("{} may not be a symlink", candidate.display()));
         }
     }
+    team::paths(content)?;
     fs::create_dir_all(parent)
         .map_err(|error| format!("{} cannot be created: {error}", parent.display()))?;
     let pid = std::process::id();
@@ -336,6 +342,19 @@ pub fn skill_folder(root: &Path, relative: &str) -> Result<Option<Content>, Stri
 /// Put the skill folder `files` at `relative` in the project in one rename, replacing what
 /// is there; `None` removes the folder.
 pub fn place_skill(root: &Path, relative: &str, files: Option<&Content>) -> Result<(), String> {
+    if !team::contained(relative)
+        || !team::COPIES.iter().any(|copies| {
+            relative
+                .strip_prefix(copies)
+                .and_then(|rest| rest.strip_prefix('/'))
+                .is_some_and(|name| !name.contains('/'))
+        })
+    {
+        return Err(format!("{relative:?} is not a team skill copy"));
+    }
+    if let Some(files) = files {
+        team::paths(files)?;
+    }
     let folder = root.join(relative);
     let parent = folder
         .parent()

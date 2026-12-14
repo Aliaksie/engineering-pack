@@ -10,6 +10,8 @@ use std::path::Path;
 pub struct Request<'a> {
     pub source: Option<&'a str>,
     pub revision: Option<&'a str>,
+    /// The digest the content must have, as another project's pin states it.
+    pub digest: Option<&'a str>,
     pub update: bool,
     pub remove: bool,
     pub apply: bool,
@@ -89,8 +91,13 @@ pub fn run(root: &Path, request: Request) -> Result<Value, Failure> {
     if chosen.iter().filter(|chosen| **chosen).count() > 1 {
         return Err("baseline takes one of --source, --update and --remove".into());
     }
-    if request.revision.is_some() && request.source.is_none() && !request.update {
-        return Err("--revision goes with --source or --update".into());
+    for (name, given) in [
+        ("revision", request.revision.is_some()),
+        ("digest", request.digest.is_some()),
+    ] {
+        if given && request.source.is_none() && !request.update {
+            return Err(format!("--{name} goes with --source or --update").into());
+        }
     }
     let project = project(root)?;
     let previous = pinned(&project)?;
@@ -115,6 +122,14 @@ pub fn run(root: &Path, request: Request) -> Result<Value, Failure> {
     let (commit, content) = acquire(root, &source, request.revision)?;
     review::check(&content).map_err(|error| format!("team baseline from {source}: {error}"))?;
     let digest = team::digest(&content);
+    if let Some(expected) = request.digest
+        && expected != digest
+    {
+        return Err(format!(
+            "the content of {source} hashes to {digest}, not the expected {expected}; nothing was written"
+        )
+        .into());
+    }
     let state = previous["digest"].as_str().map(|digest| kept(root, digest));
     let before = state.as_ref().and_then(|(_, content)| content.as_ref());
     let changes = review::review(before, &content)?;

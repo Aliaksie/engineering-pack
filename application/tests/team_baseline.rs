@@ -945,3 +945,35 @@ fn two_projects_share_one_pin_with_their_own_overrides() {
         "project"
     );
 }
+
+#[test]
+fn a_second_project_can_require_the_digest_the_first_one_pinned() {
+    let home = Home::new("digest");
+    let team = source("team-digest-source", LAYER);
+    let first = Repo::new("team-digest-first", &[("src/a.txt", "a\n")]);
+    let pinned =
+        home.json(&first, &["baseline", "--source", &url(&team), "--apply"])["baseline"]["digest"]
+            .as_str()
+            .unwrap()
+            .to_string();
+    team.write("layer.json", "{}");
+    team.git(&["commit", "-qam", "moved on"]);
+    let second = Repo::new("team-digest-second", &[("src/a.txt", "a\n")]);
+    let before = snapshot(&second);
+    let error = home.failure(
+        &second,
+        &[
+            "baseline",
+            "--source",
+            &url(&team),
+            "--digest",
+            &pinned,
+            "--apply",
+        ],
+    );
+    assert!(
+        error.contains("not the expected") && error.contains("nothing was written"),
+        "{error}"
+    );
+    assert_eq!(snapshot(&second), before);
+}

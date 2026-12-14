@@ -110,6 +110,58 @@ pub fn selected(path: &str) -> bool {
     path == LAYER_FILE || path == SKILLS || path.starts_with(&format!("{SKILLS}/"))
 }
 
+/// Names an operating system drops into folders; never part of the content.
+pub const METADATA: [&str; 3] = [".DS_Store", "Thumbs.db", "desktop.ini"];
+
+/// Names Windows reserves in any folder, with or without an extension.
+const RESERVED: [&str; 4] = ["con", "prn", "aux", "nul"];
+
+/// Whether `path` stays inside the folder it is written to on every platform: `/`-separated
+/// names, none empty, `.`, `..` or `.git`, none holding `\`, `:` or a control character, none
+/// ending in a dot or a space, and none a name Windows reserves.
+pub fn contained(path: &str) -> bool {
+    !path.is_empty()
+        && path.len() <= 1024
+        && path.split('/').all(|name| {
+            let lower = name.to_ascii_lowercase();
+            let stem = lower.split('.').next().unwrap_or_default();
+            let device = stem.len() == 4
+                && (stem.starts_with("com") || stem.starts_with("lpt"))
+                && stem.as_bytes()[3].is_ascii_digit();
+            !name.is_empty()
+                && name != "."
+                && name != ".."
+                && lower != ".git"
+                && !name.ends_with(['.', ' '])
+                && !name
+                    .chars()
+                    .any(|c| c == '\\' || c == ':' || c.is_control())
+                && !RESERVED.contains(&stem)
+                && !device
+        })
+}
+
+/// Refuse content with a path that would leave its folder, or two paths that name the same
+/// file on a case-insensitive file system.
+pub fn paths(content: &Content) -> Result {
+    let mut seen: Vec<String> = Vec::new();
+    for (path, _) in content {
+        if !contained(path) {
+            return Err(format!(
+                "team baseline content {path:?} is not a plain path inside the baseline"
+            ));
+        }
+        let folded = path.to_lowercase();
+        if seen.contains(&folded) {
+            return Err(format!(
+                "team baseline content {path} differs from another file only by case"
+            ));
+        }
+        seen.push(folded);
+    }
+    Ok(())
+}
+
 /// The project skill folders the adopted skills are copied to: together they reach every
 /// host Craft supports.
 pub const COPIES: [&str; 2] = [".agents/skills", ".claude/skills"];

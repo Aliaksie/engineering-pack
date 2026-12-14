@@ -907,7 +907,7 @@ layer; each project's own values still win, and `craft config` names the layer o
 
 | Step | Command | What it does |
 |---|---|---|
-| Adopt | `craft baseline --source <folder or Git URL> [--revision <branch, tag or commit>]` | Previews every setting, standard, safety entry and skill the content brings in, with the commands `craft check` would run and the scripts skills carry |
+| Adopt | `craft baseline --source <folder or Git URL> [--revision <branch, tag or commit>] [--digest sha256:…]` | Previews every setting, standard, safety entry and skill the content brings in, with the commands `craft check` would run and the scripts skills carry; `--digest` refuses content that does not hash to the digest another project pinned |
 | Update | `craft baseline --update [--revision …]` | Previews what changed since the pinned revision: each entry added, changed or removed |
 | Remove | `craft baseline --remove` | Previews what goes; the organization, user and project layers remain |
 | Status | `craft baseline` | Whether the kept content still matches its pin |
@@ -918,6 +918,10 @@ puts the old content back. A Git source is fetched at one commit into a scratch 
 never checked out, so no checkout filter, LFS download or hook runs; Git asks for no
 credentials and the pin stores none (a source URL with a token or password is refused; Git's
 credential helper supplies them). A folder source is read as it is and takes no revision.
+Every path must stay inside the baseline: a name such as `..`, `.git`, one holding `\` or `:`,
+a name Windows reserves, or two paths that differ only by case refuse the content before
+anything is written. Files an operating system drops into folders (`.DS_Store`, `Thumbs.db`,
+`desktop.ini`) are never content.
 
 Only `craft baseline` reads the source, and only when a person runs it. Hooks, routes and
 every other command use the kept copy and check it against the pinned digest on each read:

@@ -274,3 +274,47 @@ fn copies_are_written_only_over_the_teams_own_earlier_copy() {
     assert_eq!(action(".agents/skills/gone"), "remove");
     assert_eq!(action(".claude/skills/gone"), "keep");
 }
+
+#[test]
+fn only_plain_paths_inside_the_baseline_are_content() {
+    for path in [
+        "layer.json",
+        "skills/a/SKILL.md",
+        "skills/a/scripts/run.sh",
+        "skills/a/.hidden",
+    ] {
+        assert!(contained(path), "{path}");
+    }
+    for path in [
+        "",
+        "skills/a/../../../PWNED",
+        "skills/../x",
+        "skills/./a",
+        "skills//a",
+        "/etc/passwd",
+        "skills/a/.git/config",
+        "skills/a/.GIT/hooks",
+        "skills/a\\..\\x",
+        "C:/x",
+        "skills/a/b:c",
+        "skills/a/con",
+        "skills/a/NUL.txt",
+        "skills/a/com1.md",
+        "skills/a/lpt9",
+        "skills/a/x.",
+        "skills/a/x ",
+        "skills/a/\u{1}",
+    ] {
+        assert!(!contained(path), "{path:?}");
+    }
+    assert!(
+        paths(&content(&[
+            ("skills/a/SKILL.md", ""),
+            ("skills/a/skill.md", "")
+        ]))
+        .unwrap_err()
+        .contains("only by case")
+    );
+    let error = review::check(&content(&[("skills/a/../../../PWNED", "x")])).unwrap_err();
+    assert!(error.contains("not a plain path"), "{error}");
+}

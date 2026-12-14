@@ -1984,6 +1984,7 @@ fn baseline(options: &Options, _: &mut Recorder, _: &Operation) -> Result<Value,
         crate::baseline::Request {
             source: options.get("source"),
             revision: options.get("revision"),
+            digest: options.get("digest"),
             update: flag("update"),
             remove: flag("remove"),
             apply: flag("apply"),

@@ -75,6 +75,7 @@ fn script(file: &str) -> bool {
 /// would be read; each skill needs a SKILL.md naming its folder and may not ask the host for
 /// tool permissions, which content selection never grants.
 pub fn check(content: &Content) -> Result {
+    super::paths(content)?;
     let document = document(content)?;
     let (known, ignored) = layers::known(&document);
     if !ignored.is_empty() {
