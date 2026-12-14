@@ -1051,10 +1051,28 @@ const RISKS: &[(&str, &[&str])] = &[
     ),
 ];
 
+/// The prompt without fenced blocks: a pasted answer template, log or code is material the
+/// request works on, so a word in it ("classification": "regression | accepted") names no
+/// risk of the work. An unclosed fence runs to the end.
+fn unfenced(prompt: &str) -> String {
+    let mut out = String::with_capacity(prompt.len());
+    let mut fenced = false;
+    for line in prompt.split_inclusive('\n') {
+        let trimmed = line.trim_start();
+        if trimmed.starts_with("```") || trimmed.starts_with("~~~") {
+            fenced = !fenced;
+            out.push('\n');
+        } else if !fenced {
+            out.push_str(line);
+        }
+    }
+    out
+}
+
 /// The risks a request with `intent` names, in [`RISKS`] order. A review keeps its own
 /// workflow for a failure it reads about, so diagnosis risks do not route a review.
 pub(super) fn risks(prompt: &str, intent: &str) -> Vec<&'static str> {
-    let clauses = clauses(&own(prompt));
+    let clauses = clauses(&unfenced(&own(prompt)));
     let words: Vec<&String> = clauses.iter().flatten().collect();
     let failure = clauses.iter().any(|clause| names_failure(clause));
     RISKS
