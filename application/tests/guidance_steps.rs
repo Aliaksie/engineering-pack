@@ -110,3 +110,74 @@ fn a_replaced_implementation_gets_the_comparison_step() {
     assert!(said.contains(REPLACEMENT), "{said}");
     assert!(said.contains("behavior-comparison.md)"), "{said}");
 }
+
+/// An export that installs skills under their namespaced names, as overlay hosts do:
+/// `packages/<package>/skills/<package>-<skill>/…`.
+fn overlay(repo: &Repo) -> std::path::PathBuf {
+    let base = std::path::PathBuf::from(repo.path()).with_extension("overlay");
+    let _ = std::fs::remove_dir_all(&base);
+    let package = base.join("packages/craft-engineering");
+    let write = |relative: &str, text: &str| {
+        let file = package.join(relative);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(file, text).unwrap();
+    };
+    write("source-capability.json", r#"{"name": "craft-engineering"}"#);
+    for reference in [
+        "craft-engineering-foundations/references/languages/javascript.md",
+        "craft-engineering-testing-engineering/references/systematic-debugging.md",
+    ] {
+        write(&format!("skills/{reference}"), "# Guidance\n");
+    }
+    std::fs::canonicalize(base).unwrap()
+}
+
+#[test]
+fn references_and_steps_name_the_file_the_installed_layout_holds() {
+    let repo = started("steps-overlay");
+    let base = overlay(&repo);
+    let installed = |relative: &str| {
+        base.join("packages/craft-engineering/skills")
+            .join(relative)
+            .to_string_lossy()
+            .into_owned()
+    };
+    let plan = repo
+        .cli(&[
+            "route",
+            "--prompt",
+            "Investigate why the rounding test fails for 2.675",
+            "--file",
+            "src/round.js",
+            "--bundle",
+            base.to_str().unwrap(),
+        ])
+        .unwrap();
+    let javascript = "craft-engineering:foundations/references/languages/javascript.md";
+    assert!(
+        plan["references"]
+            .as_array()
+            .unwrap()
+            .contains(&json!(javascript)),
+        "{plan}"
+    );
+    assert_eq!(
+        plan["paths"][javascript],
+        json!(installed(
+            "craft-engineering-foundations/references/languages/javascript.md"
+        )),
+        "{plan}"
+    );
+    let step = &plan["steps"][0];
+    assert_eq!(
+        step["path"],
+        json!(installed(
+            "craft-engineering-testing-engineering/references/systematic-debugging.md"
+        )),
+        "{plan}"
+    );
+    // Every path named is a file the layout holds.
+    for (reference, _) in plan["paths"].as_object().unwrap() {
+        assert!(std::path::Path::new(plan["paths"][reference].as_str().unwrap()).is_file());
+    }
+}

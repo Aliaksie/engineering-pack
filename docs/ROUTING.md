@@ -762,7 +762,11 @@ steps, and `--explain` says which entry and selector chose each.
 The project's own skills for the scope follow.
 Each standard is one line with what keeps it: a `run` standard's command and the
 `craft check --stage` that runs it, the anchor a `check` standard is checked against, a
-`review` standard's checklist. `read:` lists references, and the rest of the route (modules,
+`review` standard's checklist; a rule declared with `match` gives its `message` and severity,
+and a standard with no text at all is its id alone. `read:` lists references, each by its file
+in the installed packages where the hook finds one, whatever layout the host installed (a
+plugin cache, or a project overlay's `packages/<package>/skills/<package>-<skill>/`), else by
+its logical name; `craft route` gives the same files in `paths`. The rest of the route (modules,
 missing inputs, a delegated execution, the task) stays as one JSON `data` line. The package's skills and the default `main` execution are left out; `craft route`
 still reports them. A hint with nothing to say beyond its intent is not sent.
 

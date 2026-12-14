@@ -399,6 +399,61 @@ fn a_resume_comes_before_routing_and_raw_checkpoint_data() {
     );
 }
 
+/// A reference is read by the file the host installed where one was found, else by its
+/// logical name; the paths of references the hint no longer shows are not carried.
+#[test]
+fn a_hint_reads_each_reference_by_its_installed_file() {
+    let route = json!({
+        "intent": "implement",
+        "references": ["pkg:skill/references/a.md", "pkg:skill/references/b.md"],
+        "paths": {
+            "pkg:skill/references/a.md": "/install/pkg/skills/pkg-skill/references/a.md",
+            "pkg:skill/references/gone.md": "/install/pkg/skills/pkg-skill/references/gone.md",
+        },
+    });
+    let hint = shown(&json!({"kind": "routing", "data": route}));
+    assert_eq!(
+        hint["data"]["paths"],
+        json!({"pkg:skill/references/a.md": "/install/pkg/skills/pkg-skill/references/a.md"})
+    );
+    let text = hint_lines(&hint, &|n| n.into());
+    assert!(
+        text.ends_with(
+            "read: /install/pkg/skills/pkg-skill/references/a.md, pkg:skill/references/b.md"
+        ),
+        "{text}"
+    );
+}
+
+/// A standard declared only as a rule says what it holds the work to with its message and
+/// severity; one with no text at all shows its id without an empty item after a colon.
+#[test]
+fn a_rule_only_standard_shows_its_message_in_the_hint() {
+    let route = json!({
+        "intent": "implement",
+        "standards": [
+            {"id": "no-console", "level": "check", "severity": "error",
+                "message": "No console.log in src", "match": {"pattern": "console\\.log"}},
+            {"id": "bare", "level": "advise"},
+            {"id": "quiet", "level": "review"},
+        ],
+    });
+    let text = hint_lines(&shown(&json!({"kind": "routing", "data": route})), &|n| {
+        n.into()
+    });
+    assert_eq!(
+        text,
+        [
+            "intent: implement",
+            "standards:",
+            "- no-console (error): No console.log in src",
+            "- bare",
+            "- quiet (review)",
+        ]
+        .join("\n")
+    );
+}
+
 /// A hint names what the model acts on: the project's own skills and each standard with what
 /// keeps it, not the package's skills, its workflow skill as next step included, or the
 /// default execution.

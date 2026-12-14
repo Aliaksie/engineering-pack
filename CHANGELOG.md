@@ -26,6 +26,10 @@
   session until a compaction, and not when the prompt names a skill itself or the project's
   own skill replaced the guidance it comes from. `craft route --prompt` shows the same steps,
   and `--explain` says which catalog entry chose each.
+- The `read:` line of a routing hint names each reference by its file in the installed
+  packages, on every host, instead of a logical name a model had to map to a path itself;
+  `craft route` lists the same files in `paths`. A standard declared only as a rule shows its
+  message and severity in the hint instead of an empty item.
 
 ## 0.0.12
 
