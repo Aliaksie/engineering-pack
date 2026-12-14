@@ -5,7 +5,7 @@
 //! `{formatVersion: 1, pending, host?, compactions?, preparedAt?, compactedAt?, nothing?,
 //! delivered?: {lifecycle, event, at}, dropped?}`; `Null` is no record. `pending` is a resume
 //! waiting for the next event that can show context. `nothing` marks a compaction with
-//! nothing to restate: no bound task, kept rule or scope standard. `dropped` counts deliveries
+//! nothing to restate: no bound task, kept rule, scope standard or session decision. `dropped` counts deliveries
 //! the host's hook output ceiling left out, which keep the resume pending. A record an earlier
 //! version wrote holds only `pending` and still reads.
 use crate::timestamp;
@@ -198,7 +198,7 @@ pub fn line(view: &Value) -> Option<String> {
             }
         }
         "nothing-to-restate" => format!(
-            "Resume after compaction: nothing to restate at {} (no bound task, kept rule or scope standard)",
+            "Resume after compaction: nothing to restate at {} (no bound task, kept rule, scope standard or session decision)",
             text("compactedAt")
         ),
         "not-observable" => format!(

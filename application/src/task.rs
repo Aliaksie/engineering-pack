@@ -180,6 +180,8 @@ pub fn start(
         binding["repositories"] = repositories.clone();
     }
     state::write(&file, &binding, BINDING_BYTES, false)?;
+    // Decisions recorded while no task was bound belong to the task bound now.
+    let carried = records::carry_decisions(root, name, task, recorder, parent)?;
     let current = records::read_state(root, name, task, recorder, parent)?;
     let context = session::context(&current, &repository)?;
     // Optional housekeeping must never prevent useful task work.
@@ -212,6 +214,9 @@ pub fn start(
     }
     if let Some(repositories) = repositories.filter(|r| truthy(r)) {
         result["repositories"] = repositories;
+    }
+    if !carried.is_null() {
+        result["decisions"] = carried;
     }
     if !claimed.is_null() {
         if let Some(planned) = &planned {
@@ -661,8 +666,9 @@ pub fn step(
     Ok(response)
 }
 
-/// Record one decision on the session's bound task: what, why, rejected alternatives and
-/// who decided. Shown when the task resumes after compaction or in another session.
+/// Record one decision: on the session's bound task, or on the session while none is bound,
+/// to move to the task bound next. Shown when the work resumes after compaction or in
+/// another session.
 pub fn decide(
     root: &Path,
     name: &str,
@@ -670,16 +676,21 @@ pub fn decide(
     recorder: &mut Recorder,
     parent: &Operation,
 ) -> Result<Value, Failure> {
-    let task = records::active_task(root, Some(name))?
-        .ok_or("task-decide records on the session's bound task; start or adopt one first")?;
     let at = craft_engine::timestamp::format(crate::telemetry::now_ms());
+    let count = |holder: &Value| json!(session::resume::current(holder).len());
+    let Some(task) = records::active_task(root, Some(name))? else {
+        let (recorded, current) = records::update_decisions(root, name, |record| {
+            let recorded = session::resume::decide_unbound(record, input, &at)?;
+            Ok((recorded, count(record)))
+        })?;
+        return Ok(
+            json!({"session": name, "task": null, "decision": recorded, "current": current}),
+        );
+    };
     let mut recorded = Value::Null;
     let state = records::update_state(root, name, &task, recorder, parent, |state| {
         recorded = session::resume::decide(state, input, &at)?;
         Ok(())
     })?;
-    let current = state["decisions"].as_array().map_or(0, |d| {
-        d.iter().filter(|d| d.get("supersededBy").is_none()).count()
-    });
-    Ok(json!({"session": name, "task": task, "decision": recorded, "current": current}))
+    Ok(json!({"session": name, "task": task, "decision": recorded, "current": count(&state)}))
 }

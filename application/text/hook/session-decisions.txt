@@ -1,0 +1,1 @@
+Decisions recorded in this session that no bound task holds; the task bound next takes them over (`craft task-decide --supersedes <id>` replaces one) and they grant no authorization: {decisions}

@@ -34,12 +34,45 @@ craft session    --root <project> --session <host-id>
 - After really fixing a permission or tool problem, record `prerequisite-resolved` for the
   same target. It reopens work; it does not pass acceptance.
 - `task-decide` records a choice later work depends on: `--decision`, `--by user|agent`,
-  optional `--why`, up to four `--rejected` alternatives, each 1..512 characters. It needs a
-  bound task (start or adopt one first) and keeps up to 32 decisions per task (`d1`, `d2`,
+  optional `--why`, up to four `--rejected` alternatives, each 1..512 characters. It records
+  on the bound task, or on the session while none is bound ([decisions without a bound
+  task](#decisions-without-a-bound-task)), and keeps up to 32 decisions per task (`d1`, `d2`,
   ...); one more is refused, not dropped. `--supersedes dN` replaces a decision: it stays in
   the record, marked `supersededBy`, but is no longer shown on resume; a superseded decision
   cannot be superseded again. A user decision records what the user said and grants no
   authorization. `task-decision` is different: it answers an [offer](#recommendations-for-review-delegation-and-compaction).
+
+### Decisions without a bound task
+
+A decision needs no prior binding. While no task is bound, `task-decide` records it on the
+session (`decisions.json`), with the same fields, ids and limits as a task's. A session has a
+task implicitly from its first change of the repository: the first file an edit tool writes,
+or a shell command names as written (`>`, `tee`, `cp`, `mv` and the like), reported by the
+host's after-tool hook while no task is bound. The file must be in the repository and not
+ignored by Git, and the request in force must be one that changes code: reads, searches, an
+answer, or a story, plan, ADR or review document start none. The implicit task names that
+first file and how it was written. It is not a binding: it routes nothing, claims no
+acceptance, and changes neither the work intake nor the commit gate.
+
+When a task is bound explicitly (`task-start`, `task-adopt`), the session's decisions move
+into it in their order: ids continue the task's numbering and `--supersedes` references
+follow. They move all together or not at all: when the task cannot hold them all within its
+32, they stay with the session and the receipt says so. Each decision is then shown once,
+on the task it now belongs to.
+
+When the user states a decision ("let's go with …", "we decided …", a line that opens with
+`decision:`, "use X instead of Y"), the prompt hint cues the agent to record it with the `task-decide` command
+for the session. The phrases are a fixed list read in the user's own words, outside fenced
+blocks, quoted lines and relayed reports; a question gets no cue. Hosts whose prompt hooks
+cannot add context (Cursor) get no cue; the command works there all the same.
+
+`craft session` lists the current decisions one line each under `Decisions`, the bound
+task's or, while none is bound, the session's with its implicit task (`decisions` in
+`--json`). Decisions the session holds that the bound task does not (more than it could
+take over, or recorded while its binding was for another checkout) are listed after them
+(`decisions.session`). When the context is rebuilt (compaction, resume), the session's own
+decisions come back after the kept rules, beside a bound task's resume. The implicit task
+does not start on a file Git could not say it ignores.
 
 ### Kept rules
 
@@ -550,8 +583,8 @@ an earlier session; no authorization implied, recheck evidence when source chang
 - `state`, or `open` with the last result when the task is failed or blocked;
 - `source`: unchanged since the last checkpoint, changed (recheck evidence for changed files),
   unknown (recheck before relying on it), or steps accepted against other source;
-- `decisions`: the latest eight current ones, without timestamps; `earlierDecisions` counts
-  hidden ones;
+- `decisions`: the latest eight current ones, one line each (`d2 (user): what — because why;
+  rejected: alternative`); `earlierDecisions` counts hidden ones;
 - `steps`: the latest eight receipts as "stage target outcome (evidence)".
 
 It stays within 4096 bytes; steps, then the oldest decisions, give way first. A session
@@ -572,7 +605,7 @@ A resume the host's hook output ceiling leaves out stays pending for the next su
 `craft session --session <id>` says what became of the last one, in a `Resume after
 compaction:` line (`resume` in `--json`): delivered, with the host event and time; prepared and
 not delivered yet, with the events it waits for and how often the ceiling left it out; nothing
-to restate (no bound task, kept rule or scope standard); or, on a host that reports no
+to restate (no bound task, kept rule, scope standard or session decision); or, on a host that reports no
 compaction, that none can be prepared. `craft doctor` gives the same per host over the
 sessions its telemetry recorded ([checking an installation](INSTALL.md#checking-an-installation)).
 
@@ -588,6 +621,7 @@ sessions its telemetry recorded ([checking an installation](INSTALL.md#checking-
       checkpoint.json
       task.json             # active task binding
       activity-<id>.json    # per-task activity, lookups, attempts and decisions
+      decisions.json        # decisions while no task is bound, and the implicit task
       restore.json          # last compaction's resume: prepared, delivered by which event
       next-call.json        # context a tool hook found, held for the next model call (Antigravity)
       workers-<id>.json  control-<id>.json  routing-<id>.json(.generation)

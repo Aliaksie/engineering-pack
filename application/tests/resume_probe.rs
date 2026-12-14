@@ -141,15 +141,14 @@ fn assert_resume(resume: &Value) {
     assert_eq!(resume["done"], "Value corrected");
     assert_eq!(resume["open"], "Edge case 0 fails");
     assert_eq!(resume["next"], "Handle zero");
-    let decisions: Vec<&str> = resume["decisions"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|d| d["text"].as_str().unwrap())
-        .collect();
-    assert_eq!(decisions, ["Keep the exported name", "Treat 0 as valid"]);
-    assert_eq!(resume["decisions"][0]["why"], "Two callers import it");
-    assert_eq!(resume["decisions"][0]["by"], "user");
+    // Current decisions only, one line each: the superseded d1 is left out.
+    assert_eq!(
+        resume["decisions"],
+        json!([
+            "d2 (user): Keep the exported name — because Two callers import it; rejected: Rename to amount",
+            "d3 (agent): Treat 0 as valid"
+        ])
+    );
     assert_eq!(
         resume["steps"],
         json!([
@@ -323,7 +322,7 @@ fn a_new_session_adopts_the_task_with_its_decisions_and_learns_when_source_chang
 }
 
 #[test]
-fn decisions_need_a_bound_task_and_refuse_options_elsewhere() {
+fn decisions_need_no_bound_task_and_refuse_options_elsewhere() {
     let repo = Repo::new(
         "resume-refuse",
         &[("value.mjs", "export const value = 1;\n")],
@@ -337,7 +336,9 @@ fn decisions_need_a_bound_task_and_refuse_options_elsewhere() {
         "--by",
         "user",
     ]);
-    assert!(unbound.unwrap_err().contains("bound task"));
+    let unbound = unbound.unwrap();
+    assert_eq!(unbound["task"], Value::Null);
+    assert_eq!(unbound["decision"]["id"], "d1");
     let elsewhere = repo.cli(&["route", "--why", "because"]);
     assert!(elsewhere.unwrap_err().contains("task-decide"));
 }

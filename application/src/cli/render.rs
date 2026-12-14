@@ -154,6 +154,7 @@ pub(super) fn session_view(status: &Value) -> String {
     if let Some(resume) = resume {
         lines.push(resume);
     }
+    lines.extend(decision_lines(&status["decisions"]));
     let check = &status["lastCheck"];
     if check.is_object() {
         let changed = format!("tree changed since, run {} check again", crate::craft());
@@ -390,17 +391,36 @@ pub(super) fn action_receipt(action: &str, result: &Value) -> String {
     format!("{}\n", lines.join("\n"))
 }
 
+/// The current decisions of the bound task, or of the session while none is bound.
+fn decision_lines(decisions: &Value) -> Vec<String> {
+    let listed = |key: &str| decisions[key].as_array().map_or(&[][..], Vec::as_slice);
+    let item = |line: &Value| format!("- {}", line.as_str().unwrap_or_default());
+    let mut lines = Vec::new();
+    let current = listed("current");
+    if !current.is_empty() {
+        let whose = match decisions["task"].as_str() {
+            Some(task) => format!("task {task}"),
+            None => "this session, no task bound".to_string(),
+        };
+        let earlier = match decisions["earlier"].as_u64() {
+            Some(n) if n > 0 => format!("; {n} earlier not shown"),
+            _ => String::new(),
+        };
+        lines.push(format!("Decisions ({whose}{earlier}):"));
+        lines.extend(current.iter().map(item));
+    }
+    // Decisions the session holds that the bound task does not.
+    let left = listed("session");
+    if !left.is_empty() {
+        lines.push("Decisions this session holds that the bound task does not:".into());
+        lines.extend(left.iter().map(item));
+    }
+    lines
+}
+
 /// One decision: id, author, text, reason and rejected alternatives.
 fn decision_line(decision: &Value) -> String {
-    let text = |key: &str| decision[key].as_str().unwrap_or_default();
-    let mut line = format!("Decision {} ({}): {}", text("id"), text("by"), text("text"));
-    if let Some(why) = nonempty(&decision["why"]) {
-        line.push_str(&format!(" — because {why}"));
-    }
-    if let Some(rejected) = joined(&decision["rejected"]) {
-        line.push_str(&format!("; rejected: {rejected}"));
-    }
-    line
+    format!("Decision {}", craft_engine::session::resume::line(decision))
 }
 
 /// The task-decide receipt.
@@ -409,11 +429,16 @@ pub(super) fn decide_receipt(result: &Value) -> String {
     if let Some(earlier) = nonempty(&result["decision"]["supersedes"]) {
         lines.push(format!("Supersedes: {earlier}"));
     }
-    lines.push(format!(
-        "Task {}: {} current decision(s); shown when the task resumes",
-        result["task"].as_str().unwrap_or_default(),
-        result["current"]
-    ));
+    lines.push(match result["task"].as_str() {
+        Some(task) => format!(
+            "Task {task}: {} current decision(s); shown when the task resumes",
+            result["current"]
+        ),
+        None => format!(
+            "Session: {} current decision(s), no task bound; they move to the task bound next and show when the session resumes",
+            result["current"]
+        ),
+    });
     format!("{}\n", lines.join("\n"))
 }
 
@@ -484,7 +509,13 @@ pub(super) fn adopt_receipt(result: &Value) -> String {
         }
     }
     for decision in resume["decisions"].as_array().into_iter().flatten() {
-        lines.push(decision_line(decision));
+        lines.push(format!(
+            "Decision {}",
+            decision.as_str().unwrap_or_default()
+        ));
+    }
+    if let Some(line) = carried_line(&result["decisions"]) {
+        lines.push(line);
     }
     if let Some(next) = nonempty(&context["nextStep"]) {
         lines.push(format!("Next: {next}"));
@@ -765,6 +796,20 @@ pub(super) fn release_receipt(result: &Value) -> String {
     )
 }
 
+/// What became of the decisions the session recorded while no task was bound.
+fn carried_line(decisions: &Value) -> Option<String> {
+    let count = |key: &str| decisions[key].as_u64().unwrap_or(0);
+    match (count("carried"), count("left")) {
+        (0, 0) => None,
+        (carried, 0) => Some(format!(
+            "Decisions: {carried} recorded before the task was bound now belong to it"
+        )),
+        (_, left) => Some(format!(
+            "Decisions: {left} recorded before the task was bound stay with the session; the task cannot hold them all"
+        )),
+    }
+}
+
 pub(super) fn task_receipt(result: &Value) -> String {
     let routing = &result["routing"];
     let text = |value: &Value| value.as_str().unwrap_or_default().to_string();
@@ -792,6 +837,9 @@ pub(super) fn task_receipt(result: &Value) -> String {
         }
     }
     lines.extend(envelope_lines(&result["plan"]["envelope"]));
+    if let Some(line) = carried_line(&result["decisions"]) {
+        lines.push(line);
+    }
     lines.push(checkpoint_line(&result["checkpoint"]));
     for missing in routing["missing"].as_array().into_iter().flatten() {
         lines.push(format!("Missing: {}", text(missing)));

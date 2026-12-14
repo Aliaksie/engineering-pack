@@ -163,6 +163,10 @@ fn observe(
             }
         }
     }
+    let task_state = observations
+        .state
+        .clone()
+        .filter(|s| truthy(s.get("taskRecord")));
     let issue = observations
         .state
         .as_ref()
@@ -418,6 +422,42 @@ fn observe(
                 let view = craft_engine::session::restore::view(&record, host_name.as_deref());
                 if !view.is_null() {
                     result["resume"] = view;
+                }
+            }
+            Err(_) => recorder.report("state", "STATE_UNAVAILABLE", Map::new(), operation),
+        }
+    }
+    // The decisions the work rests on, one line each: the bound task's, or the session's own
+    // while no task is bound.
+    if let Some(session) = session_id.as_ref().and_then(Value::as_str) {
+        match crate::session::read_decisions(root, session) {
+            Ok(own) => {
+                let (held, task) = match task_state.as_ref() {
+                    Some(state) => (state, task_id.clone().unwrap_or(Value::Null)),
+                    None => (&own, Value::Null),
+                };
+                let (lines, earlier) = session::resume::lines(held);
+                // Decisions the session holds that the bound task does not: left when the
+                // task could not take them over, or recorded for another checkout.
+                let (left, _) = if task_state.is_some() {
+                    session::resume::lines(&own)
+                } else {
+                    (Vec::new(), 0)
+                };
+                if !lines.is_empty() || !left.is_empty() {
+                    let mut decisions = json!({"task": task, "current": lines});
+                    if earlier > 0 {
+                        decisions["earlier"] = json!(earlier);
+                    }
+                    if !left.is_empty() {
+                        decisions["session"] = json!(left);
+                    }
+                    if task_state.is_none()
+                        && let Some(first) = own.get("implicit").filter(|i| i.is_object())
+                    {
+                        decisions["implicitTask"] = first.clone();
+                    }
+                    result["decisions"] = decisions;
                 }
             }
             Err(_) => recorder.report("state", "STATE_UNAVAILABLE", Map::new(), operation),

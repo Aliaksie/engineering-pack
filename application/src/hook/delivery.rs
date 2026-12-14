@@ -370,6 +370,18 @@ pub fn run(event: &Event, recorder: &mut Recorder, hook: &Operation) -> Result<V
             Err(_) => recorder.report("state", "STATE_UNAVAILABLE", Map::new(), hook),
         }
     }
+    // A decision the user states is cued to be recorded, with or without a bound task.
+    if let (Some(prompt), Some(session), true) = (
+        event.prompt.filter(|_| event.lifecycle == "before-prompt"),
+        event.session.filter(|s| !s.is_empty()),
+        event.context_supported,
+    ) && craft_engine::delivery::states_decision(prompt)
+    {
+        decision["decisionCue"] = json!({"command": format!(
+            "{} task-decide --session {session} --by user --decision \"<the decision>\" [--why \"<reason>\"] [--rejected \"<alternative>\"]",
+            crate::craft()
+        )});
+    }
     account(event, &settings, &mut decision, recorder, hook);
     Ok(decision)
 }
@@ -469,7 +481,8 @@ fn account(
     hook: &Operation,
 ) {
     use crate::hook::{
-        ANSWER, CHECKPOINT, KEPT_RULES, RESUME, ROUTING, SCOPE_STANDARDS, STANDARDS, TESTS,
+        ANSWER, CHECKPOINT, KEPT_RULES, RESUME, ROUTING, SCOPE_STANDARDS, SESSION_DECISIONS,
+        STANDARDS, TESTS,
     };
     let shaped = crate::hook::shaped(decision, event.host, event.lifecycle);
     let mut take = |field: &str| {
@@ -542,7 +555,13 @@ fn account(
     });
     // A resume the host's output ceiling left out did not reach the model: it stays pending
     // for the next event that can show it.
-    let restated = [RESUME, CHECKPOINT, KEPT_RULES, SCOPE_STANDARDS];
+    let restated = [
+        RESUME,
+        CHECKPOINT,
+        KEPT_RULES,
+        SCOPE_STANDARDS,
+        SESSION_DECISIONS,
+    ];
     let restored = match restored.as_str() {
         Some("delivered") if shaped.dropped.iter().any(|name| restated.contains(name)) => {
             let left = event
@@ -745,6 +764,15 @@ fn decide(
             Value::Null
         })
     });
+    // The session's first change of the repository while no task is bound starts its
+    // implicit task: decisions recorded so far and later belong to that work.
+    if let (Some(session), true, true) = (session, records, event.lifecycle == "after-tool")
+        && !edited.is_empty()
+        && craft_engine::ticket::delivers_change(record["intent"].as_str())
+        && implicit_task(root, session, &edited, event.edit).is_err()
+    {
+        recorder.report("state", "STATE_UNAVAILABLE", Map::new(), hook);
+    }
     let facts = delivery::Facts {
         session: session.is_some(),
         context_supported: event.context_supported,
@@ -1052,6 +1080,12 @@ fn decide(
             Ok(_) => {}
             Err(_) => recorder.report("state", "STATE_UNAVAILABLE", Map::new(), hook),
         }
+        // A bound task's resume carries its decisions; the session's own come back beside it.
+        match session_decisions(root, session) {
+            Ok(view) if !view.is_null() => decision["sessionDecisions"] = view,
+            Ok(_) => {}
+            Err(_) => recorder.report("state", "STATE_UNAVAILABLE", Map::new(), hook),
+        }
         // Without checkpoints nothing else clears the marker: delivered here, once.
         if pending && !plan.recover_checkpoint {
             restored = Some(restore_delivered(root, session, event, recorder, hook));
@@ -1244,6 +1278,14 @@ fn delegation(
 
 /// Whether a session without a bound task has anything to restate after a compaction: rules
 /// the user kept or check and review standards of its scope.
+/// The decisions the session holds that no bound task does, one line each, with its implicit
+/// task: all of them while no task is bound, and any a task could not take over or recorded
+/// while its binding was for another checkout. Null when there are none.
+fn session_decisions(root: &Path, session: &str) -> Result<Value, Failure> {
+    let record = crate::session::read_decisions(root, session)?;
+    Ok(craft_engine::session::resume::unbound_view(&record))
+}
+
 fn restatable(
     root: &Path,
     settings: &Value,
@@ -1251,7 +1293,9 @@ fn restatable(
     recorder: &mut Recorder,
     hook: &Operation,
 ) -> bool {
-    if crate::kept_rules::shown(root).is_ok_and(|rules| !rules.is_empty()) {
+    if crate::kept_rules::shown(root).is_ok_and(|rules| !rules.is_empty())
+        || session_decisions(root, session).is_ok_and(|view| !view.is_null())
+    {
         return true;
     }
     let (record, task) = session_scope(root, session, recorder, hook);
@@ -1515,6 +1559,33 @@ fn standard_findings(
     checked.push(commit);
     found.extend(verdicts);
     (found, checked)
+}
+
+/// Mark the session's implicit task at its first change of the repository: the first of
+/// `edited` that Git neither ignores nor excludes, written by an edit tool or a shell command.
+/// Nothing when a task is bound or the implicit task already started.
+fn implicit_task(root: &Path, session: &str, edited: &[String], edit: bool) -> Result<(), Failure> {
+    // Read without asking Git about the checkout: any binding of the session counts.
+    if crate::session::read_decisions(root, session)?
+        .get("implicit")
+        .is_some_and(|i| !i.is_null())
+        || crate::session::bound(root, session)?
+    {
+        return Ok(());
+    }
+    let Some(file) = edited
+        .iter()
+        // A file Git could not answer for starts nothing: the first change is recorded once.
+        .find(|path| worktree::ignored(root, path).is_ok_and(|ignored| !ignored))
+    else {
+        return Ok(());
+    };
+    let at = craft_engine::timestamp::format(crate::telemetry::now_ms());
+    let via = if edit { "edit" } else { "shell" };
+    crate::session::update_decisions(root, session, |record| {
+        craft_engine::session::resume::implicit(record, file, via, &at)?;
+        Ok(())
+    })
 }
 
 /// The files a shell command names as written, resolved against `cwd` only where a copy or

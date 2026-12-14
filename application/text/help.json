@@ -85,7 +85,7 @@
   },
   "task-decide": {
     "usage": "task-decide --session id --decision \"what was decided\" --by user|agent [--why \"reason\"] [--rejected \"alternative\" ...] [--supersedes d1] [--root project]",
-    "mode": "record a decision on the session's bound task; it is shown when the task resumes after compaction or in another session. A user decision records what the user said; it grants no authorization"
+    "mode": "record a decision on the session's bound task, or on the session while none is bound; the task bound next takes the session's decisions. Decisions are shown one line each when the work resumes after compaction, in another session and in craft session. A user decision records what the user said; it grants no authorization"
   },
   "keep-rule": {
     "usage": "keep-rule (--text \"rule the user stated\" | --drop r1 | --list) [--root project]",
