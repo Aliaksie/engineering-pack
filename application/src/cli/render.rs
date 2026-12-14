@@ -393,26 +393,28 @@ pub(super) fn action_receipt(action: &str, result: &Value) -> String {
 
 /// The current decisions of the bound task, or of the session while none is bound.
 fn decision_lines(decisions: &Value) -> Vec<String> {
-    let current = decisions["current"]
-        .as_array()
-        .map_or(&[][..], Vec::as_slice);
-    if current.is_empty() {
-        return Vec::new();
+    let listed = |key: &str| decisions[key].as_array().map_or(&[][..], Vec::as_slice);
+    let item = |line: &Value| format!("- {}", line.as_str().unwrap_or_default());
+    let mut lines = Vec::new();
+    let current = listed("current");
+    if !current.is_empty() {
+        let whose = match decisions["task"].as_str() {
+            Some(task) => format!("task {task}"),
+            None => "this session, no task bound".to_string(),
+        };
+        let earlier = match decisions["earlier"].as_u64() {
+            Some(n) if n > 0 => format!("; {n} earlier not shown"),
+            _ => String::new(),
+        };
+        lines.push(format!("Decisions ({whose}{earlier}):"));
+        lines.extend(current.iter().map(item));
     }
-    let whose = match decisions["task"].as_str() {
-        Some(task) => format!("task {task}"),
-        None => "this session, no task bound".to_string(),
-    };
-    let earlier = match decisions["earlier"].as_u64() {
-        Some(n) if n > 0 => format!("; {n} earlier not shown"),
-        _ => String::new(),
-    };
-    let mut lines = vec![format!("Decisions ({whose}{earlier}):")];
-    lines.extend(
-        current
-            .iter()
-            .map(|line| format!("- {}", line.as_str().unwrap_or_default())),
-    );
+    // Decisions the session holds that the bound task does not.
+    let left = listed("session");
+    if !left.is_empty() {
+        lines.push("Decisions this session holds that the bound task does not:".into());
+        lines.extend(left.iter().map(item));
+    }
     lines
 }
 

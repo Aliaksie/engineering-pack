@@ -1080,13 +1080,11 @@ fn decide(
             Ok(_) => {}
             Err(_) => recorder.report("state", "STATE_UNAVAILABLE", Map::new(), hook),
         }
-        // A bound task's resume carries its decisions; without one, the session's own.
-        if decision["context"]["kind"] != "resume" {
-            match session_decisions(root, session) {
-                Ok(view) if !view.is_null() => decision["sessionDecisions"] = view,
-                Ok(_) => {}
-                Err(_) => recorder.report("state", "STATE_UNAVAILABLE", Map::new(), hook),
-            }
+        // A bound task's resume carries its decisions; the session's own come back beside it.
+        match session_decisions(root, session) {
+            Ok(view) if !view.is_null() => decision["sessionDecisions"] = view,
+            Ok(_) => {}
+            Err(_) => recorder.report("state", "STATE_UNAVAILABLE", Map::new(), hook),
         }
         // Without checkpoints nothing else clears the marker: delivered here, once.
         if pending && !plan.recover_checkpoint {
@@ -1280,12 +1278,10 @@ fn delegation(
 
 /// Whether a session without a bound task has anything to restate after a compaction: rules
 /// the user kept or check and review standards of its scope.
-/// What a session with no task bound resumes from: its decisions, one line each, and its
-/// implicit task. Null when a task is bound or nothing was decided.
+/// The decisions the session holds that no bound task does, one line each, with its implicit
+/// task: all of them while no task is bound, and any a task could not take over or recorded
+/// while its binding was for another checkout. Null when there are none.
 fn session_decisions(root: &Path, session: &str) -> Result<Value, Failure> {
-    if crate::session::bound(root, session)? {
-        return Ok(Value::Null);
-    }
     let record = crate::session::read_decisions(root, session)?;
     Ok(craft_engine::session::resume::unbound_view(&record))
 }
@@ -1579,7 +1575,8 @@ fn implicit_task(root: &Path, session: &str, edited: &[String], edit: bool) -> R
     }
     let Some(file) = edited
         .iter()
-        .find(|path| !worktree::ignored(root, path).unwrap_or(false))
+        // A file Git could not answer for starts nothing: the first change is recorded once.
+        .find(|path| worktree::ignored(root, path).is_ok_and(|ignored| !ignored))
     else {
         return Ok(());
     };

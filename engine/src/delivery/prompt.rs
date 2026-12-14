@@ -1088,7 +1088,6 @@ pub(super) fn risks(prompt: &str, intent: &str) -> Vec<&'static str> {
 /// How a clause states a decision the user made: what was decided, chosen or settled on.
 /// Narrow on purpose: a cue the prompt did not call for costs the model a command.
 const DECISION_LEADS: &[&[&str]] = &[
-    &["decision"],
     &["decided"],
     &["we", "decided"],
     &["i", "decided"],
@@ -1110,26 +1109,33 @@ const DECISION_LEADS: &[&[&str]] = &[
     &["i", "choose"],
 ];
 
-/// Whether the user's own words state a decision: a clause that leads with one of
-/// [`DECISION_LEADS`], or tells to use one thing instead of another. Fenced blocks, relayed
-/// reports, quoted (`>`) lines and questions state none.
+/// Whether the user's own words state a decision: a line that opens with `decision:`, a
+/// clause that leads with one of [`DECISION_LEADS`], or one that tells to use one thing
+/// instead of another. Fenced blocks, relayed reports, quoted (`>`) lines and questions
+/// state none.
 pub(super) fn states_decision(prompt: &str) -> bool {
     let text: String = unfenced(&own(prompt))
         .split_inclusive('\n')
         .filter(|line| !line.trim_start().starts_with('>'))
         .collect();
-    unwrap_lines(&text)
-        .split_inclusive(['.', '!', '?', ';', '\n'])
-        .filter(|sentence| !sentence.trim_end().ends_with('?'))
-        .flat_map(clauses)
-        .any(|clause| {
-            let words = skip_openers(&clause);
-            DECISION_LEADS.iter().any(|lead| starts(words, lead))
-                || (starts(words, &["use"])
-                    && words
-                        .windows(2)
-                        .any(|pair| pair[0] == "instead" && pair[1] == "of"))
-        })
+    let labelled = text.lines().any(|line| {
+        let line = line.trim_start();
+        line.get(..9)
+            .is_some_and(|lead| lead.eq_ignore_ascii_case("decision:"))
+    });
+    labelled
+        || unwrap_lines(&text)
+            .split_inclusive(['.', '!', '?', ';', '\n'])
+            .filter(|sentence| !sentence.trim_end().ends_with('?'))
+            .flat_map(clauses)
+            .any(|clause| {
+                let words = skip_openers(&clause);
+                DECISION_LEADS.iter().any(|lead| starts(words, lead))
+                    || (starts(words, &["use"])
+                        && words
+                            .windows(2)
+                            .any(|pair| pair[0] == "instead" && pair[1] == "of"))
+            })
 }
 
 /// Whether the request names one of `skills` (`package:skill` or `project:name`) itself:

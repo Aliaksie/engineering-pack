@@ -430,19 +430,31 @@ fn observe(
     // The decisions the work rests on, one line each: the bound task's, or the session's own
     // while no task is bound.
     if let Some(session) = session_id.as_ref().and_then(Value::as_str) {
-        let held = match task_state.as_ref() {
-            Some(state) => Ok((state.clone(), task_id.clone().unwrap_or(Value::Null))),
-            None => crate::session::read_decisions(root, session).map(|r| (r, Value::Null)),
-        };
-        match held {
-            Ok((holder, task)) => {
-                let (lines, earlier) = session::resume::lines(&holder);
-                if !lines.is_empty() {
+        match crate::session::read_decisions(root, session) {
+            Ok(own) => {
+                let (held, task) = match task_state.as_ref() {
+                    Some(state) => (state, task_id.clone().unwrap_or(Value::Null)),
+                    None => (&own, Value::Null),
+                };
+                let (lines, earlier) = session::resume::lines(held);
+                // Decisions the session holds that the bound task does not: left when the
+                // task could not take them over, or recorded for another checkout.
+                let (left, _) = if task_state.is_some() {
+                    session::resume::lines(&own)
+                } else {
+                    (Vec::new(), 0)
+                };
+                if !lines.is_empty() || !left.is_empty() {
                     let mut decisions = json!({"task": task, "current": lines});
                     if earlier > 0 {
                         decisions["earlier"] = json!(earlier);
                     }
-                    if let Some(first) = holder.get("implicit").filter(|i| i.is_object()) {
+                    if !left.is_empty() {
+                        decisions["session"] = json!(left);
+                    }
+                    if task_state.is_none()
+                        && let Some(first) = own.get("implicit").filter(|i| i.is_object())
+                    {
                         decisions["implicitTask"] = first.clone();
                     }
                     result["decisions"] = decisions;

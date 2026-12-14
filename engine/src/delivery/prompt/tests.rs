@@ -686,6 +686,7 @@ fn a_decision_the_user_states_is_read_from_their_own_words() {
         "Should we go with option 2?",
         "What did we decide about rounding?",
         "fix the decision table parser",
+        "Decision record template please",
         "explain how the value is computed",
         "Use the logs to find the failure",
         "Fill in this template:\n```\ndecision: <text>\n```",

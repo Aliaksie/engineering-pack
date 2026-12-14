@@ -60,16 +60,19 @@ follow. They move all together or not at all: when the task cannot hold them all
 32, they stay with the session and the receipt says so. Each decision is then shown once,
 on the task it now belongs to.
 
-When the user states a decision ("let's go with …", "we decided …", "decision: …", "use X
-instead of Y"), the prompt hint cues the agent to record it with the `task-decide` command
+When the user states a decision ("let's go with …", "we decided …", a line that opens with
+`decision:`, "use X instead of Y"), the prompt hint cues the agent to record it with the `task-decide` command
 for the session. The phrases are a fixed list read in the user's own words, outside fenced
 blocks, quoted lines and relayed reports; a question gets no cue. Hosts whose prompt hooks
 cannot add context (Cursor) get no cue; the command works there all the same.
 
 `craft session` lists the current decisions one line each under `Decisions`, the bound
 task's or, while none is bound, the session's with its implicit task (`decisions` in
-`--json`). When the context is rebuilt (compaction, resume) and no task is bound, the
-session's decisions come back on their own after the kept rules.
+`--json`). Decisions the session holds that the bound task does not (more than it could
+take over, or recorded while its binding was for another checkout) are listed after them
+(`decisions.session`). When the context is rebuilt (compaction, resume), the session's own
+decisions come back after the kept rules, beside a bound task's resume. The implicit task
+does not start on a file Git could not say it ignores.
 
 ### Kept rules
 

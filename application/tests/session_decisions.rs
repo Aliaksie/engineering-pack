@@ -334,6 +334,25 @@ fn decisions_a_task_cannot_hold_stay_with_the_session() {
     let file = decisions_file(&repo, "S5");
     let record: Value = serde_json::from_slice(&std::fs::read(file).unwrap()).unwrap();
     assert_eq!(record["decisions"][0]["text"], "Extra");
+
+    // What the task could not take over stays visible beside it and comes back after
+    // compaction, next to the task's own resume.
+    let status = repo
+        .cli(&["session", "--session", "S5", "--bundle", repo.path()])
+        .unwrap();
+    assert_eq!(status["decisions"]["task"], "full", "{status}");
+    assert_eq!(
+        status["decisions"]["session"],
+        json!(["d1 (user): Extra"]),
+        "{status}"
+    );
+    let restored = compacted(&repo, "S5");
+    assert!(
+        restored.contains("Craft task records to resume from"),
+        "{restored}"
+    );
+    assert!(restored.contains("no bound task holds"), "{restored}");
+    assert!(restored.contains("d1 (user): Extra"), "{restored}");
 }
 
 #[test]
