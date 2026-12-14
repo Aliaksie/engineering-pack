@@ -112,7 +112,8 @@ pub fn run(root: &Path, settings: &Value, request: &Request) -> Result<Value, Fa
     let Some(criteria) = facts["criteria"]["value"].as_str() else {
         // The read lists no criteria: the agent says whether they are clear.
         let mut command = format!(
-            "craft ticket {} --criteria clear|unclear|missing --questions <n> [--path <file>]... [--affects schema|config|state|hooks|api]...",
+            "{} ticket {} --issue-data <file> --criteria clear|unclear|missing --questions <n> [--path <file>]... [--affects schema|config|state|hooks|api]...",
+            crate::craft(),
             ticket::selector(reference)
         );
         if let Some(session) = request.session {

@@ -6,7 +6,7 @@
   outside the files it declares (`scope.paths` or `files`): new untracked files count, edits
   already there at the claim do not, and the line comes again only when that set changes.
   `craft session` shows it as `planDrift`. A task that declares only `files` now records its
-  claim's source too.
+  claim's source too, so claiming it writes the plan in the format of scoped plans.
 - With a tracker read configured, the ticket intake asks for the read first: `craft ticket
   --issue-data` takes the issue's labels, state and listed acceptance criteria from it and the
   paths from the files the issue names that Git tracks, and asks the agent only for open

@@ -106,6 +106,7 @@ fn the_agent_is_asked_only_for_what_the_read_cannot_show() {
     assert!(asked.get("mode").is_none(), "{asked}");
     let next = asked["next"].as_str().unwrap();
     assert!(next.contains("--criteria clear|unclear|missing"), "{next}");
+    assert!(next.contains("--issue-data <file>"), "{next}");
     assert!(!next.contains("--label"), "{next}");
     // An empty field of the read is a fact; a field the read lacks is unavailable.
     assert_eq!(
