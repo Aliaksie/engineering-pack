@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- `craft task-decide` records a decision without a bound task: the session keeps it, and the
+  task bound next with `task-start` or `task-adopt` takes it over, so it shows once, on that
+  task. A session's first change of a repository file (an edit, or a shell command that names
+  the file it writes) starts its implicit task; reads, searches and ignored files do not. When
+  the user states a decision ("let's go with …", "we decided …"), the prompt hint gives the
+  command that records it. Resumes after compaction and `craft session` show decisions one
+  line each; the resume's `decisions` are now lines instead of objects.
+
 - `craft baseline` adopts a team baseline (rules, standards, safety entries and skills) from a
   folder or a Git repository at a pinned revision and digest, as a layer between the
   organization and the user layer that each project still overrides. `--update` and

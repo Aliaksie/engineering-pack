@@ -45,7 +45,7 @@ compacts a host session or posts to a code host.
 | `task-adopt` | Continue an earlier session's unfinished task in this session; the result includes its resume | Copies its task state and checkpoint; the earlier session is unchanged |
 | `task-step` | Record a milestone, evidence and continuation | Writes task state; advances the held plan task |
 | `keep-rule` | Keep a rule the user stated for this repository (`--text`), drop one (`--drop <id>`) or list them | Writes the repository's kept-rules record, shared by its worktrees; grants no authorization |
-| `task-decide` | Record a decision on the bound task (what, why, rejected alternatives, by user or agent), optionally superseding an earlier one | Writes task state; grants no authorization |
+| `task-decide` | Record a decision (what, why, rejected alternatives, by user or agent) on the bound task, or on the session while none is bound, optionally superseding an earlier one | Writes task or session state; grants no authorization |
 | `plan`, `plan-create`, `plan-update` | Show, create or change a work plan whose tasks sessions claim with `task-start --plan` | Writes the local plan record and its Markdown view; never reads a tracker |
 | `plan-next` | A plan's next ready task and its held, stale, orphaned, waiting, retryable and exhausted tasks | Reads the plan; claims nothing |
 | `plan-release` | Return a held plan task to pending | Writes the plan record; removes this session's binding to the task |

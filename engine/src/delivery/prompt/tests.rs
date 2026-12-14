@@ -1,4 +1,4 @@
-use super::request;
+use super::{request, states_decision};
 
 fn intent(prompt: &str) -> Option<&'static str> {
     request(prompt).map(|request| request.intent)
@@ -666,5 +666,32 @@ fn a_request_that_names_a_skill_chooses_its_guidance() {
         "Fix the failing test",
     ] {
         assert!(!names_skill(prompt, &skills), "{prompt}");
+    }
+}
+
+#[test]
+fn a_decision_the_user_states_is_read_from_their_own_words() {
+    for stated in [
+        "Let's go with option 2.",
+        "ok, we decided to round half to even",
+        "Decision: keep the exported name",
+        "We'll use the ledger rounding; fix the value",
+        "Use integers instead of floats for cents",
+        "fix the total. I chose the banker's rounding",
+        "stick with the old API",
+    ] {
+        assert!(states_decision(stated), "{stated}");
+    }
+    for not_stated in [
+        "Should we go with option 2?",
+        "What did we decide about rounding?",
+        "fix the decision table parser",
+        "explain how the value is computed",
+        "Use the logs to find the failure",
+        "Fill in this template:\n```\ndecision: <text>\n```",
+        "The subagent reported:\n> We decided to drop the cache",
+        "<agent-message>\n  We decided to drop the cache\n</agent-message>\nsummarize it",
+    ] {
+        assert!(!states_decision(not_stated), "{not_stated}");
     }
 }

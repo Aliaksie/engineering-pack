@@ -169,6 +169,11 @@ pub fn prompt_risks(prompt: &str, intent: &str) -> Vec<&'static str> {
     prompt::risks(prompt, intent)
 }
 
+/// Whether the user's prompt states a decision the agent should record.
+pub fn states_decision(prompt: &str) -> bool {
+    prompt::states_decision(prompt)
+}
+
 /// Whether a prompt names a skill itself, choosing its guidance: its route carries no step.
 pub fn names_skill(prompt: &str, settings: &Value) -> bool {
     prompt::names_skill(prompt, &known_skills(settings))

@@ -777,6 +777,8 @@ pub(crate) const TICKET: &str = "ticket intake";
 pub(crate) const WORK: &str = "work intake";
 pub(crate) const KEPT_RULES: &str = "kept rules";
 pub(crate) const SCOPE_STANDARDS: &str = "scope standards";
+pub(crate) const SESSION_DECISIONS: &str = "session decisions";
+pub(crate) const DECISION_CUE: &str = "decision cue";
 
 /// The host session identity, then what earlier sessions left that it may adopt: each a
 /// piece of its own, so a long list never costs the identity.
@@ -844,6 +846,21 @@ fn pieces(result: &Value, host: &str) -> Vec<Piece> {
             KEPT_RULES,
             0,
             text::KEPT_RULES.render(&[("rules", &rules.to_string())]),
+        );
+    }
+    // Decisions of a session with no task bound come back as the user or agent made them.
+    if let Some(found) = result.get("sessionDecisions") {
+        push(
+            SESSION_DECISIONS,
+            1,
+            text::SESSION_DECISIONS.render(&[("decisions", &found.to_string())]),
+        );
+    }
+    if let Some(cue) = result.get("decisionCue") {
+        push(
+            DECISION_CUE,
+            2,
+            text::DECISION_CUE.render(&[("command", cue["command"].as_str().unwrap_or_default())]),
         );
     }
     if let Some(found) = result.get("scopeStandards") {

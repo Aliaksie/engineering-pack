@@ -142,6 +142,12 @@ pub fn adopt(
         }
         state::write(&file, &binding, BINDING_BYTES, false)?;
     }
+    // Decisions this session recorded while no task was bound belong to the task it adopts.
+    let carried = if adopted {
+        records::carry_decisions(root, session, &task, recorder, parent)?
+    } else {
+        Value::Null
+    };
     let state = records::read_state(root, session, &task, recorder, parent)?;
     let repository = snapshot::workspace(root, state["taskRecord"].get("repositories"), false)?;
     let recovery = match &checkpoint {
@@ -168,7 +174,7 @@ pub fn adopt(
         Value::Bool(true) => session::resume::Source::Changed,
         _ => session::resume::Source::Unknown,
     };
-    Ok(json!({
+    let mut adopted_result = json!({
         "session": session,
         "task": task,
         "from": from,
@@ -178,7 +184,11 @@ pub fn adopt(
         "checkpoint": recovery,
         "notCarried": not_carried,
         "authorization": "Copied the earlier session's task record and checkpoint; the earlier session is unchanged and no authorization was renewed.",
-    }))
+    });
+    if !carried.is_null() {
+        adopted_result["decisions"] = carried;
+    }
+    Ok(adopted_result)
 }
 
 /// Carry the task record and checkpoint of `task` from the session directory `from`, which

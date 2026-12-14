@@ -48,6 +48,12 @@ pub fn active_task(root: &Path, session: Option<&str>) -> Result<Option<String>,
         .and_then(|binding| binding["task"].as_str().map(str::to_string)))
 }
 
+/// Whether `session` has a task binding, for any checkout; reads no Git state.
+pub fn bound(root: &Path, session: &str) -> Result<bool, Failure> {
+    let saved = read_record(&binding_file(root, session, false)?, BINDING_BYTES)?;
+    Ok(session::binding(&saved, None)?.is_some())
+}
+
 const UNCONFIRMED: &str =
     "Git did not answer in time; the task binding to the current checkout could not be confirmed";
 
@@ -120,6 +126,73 @@ pub fn update_state(
             Ok(state)
         },
     )
+}
+
+/// Bytes of the session's decisions record: 32 decisions of 512-character fields fit.
+const DECISIONS_BYTES: usize = 131_072;
+
+fn decisions_file(root: &Path, session: &str, create: bool) -> Result<PathBuf, Failure> {
+    session::identity(&json!(session), &json!("session-decisions"))?;
+    Ok(state::file(root, "decisions.json", create, Some(session))?)
+}
+
+/// The session's decisions record: decisions recorded while no task was bound, and its
+/// implicit task. Null when the session has none.
+pub fn read_decisions(root: &Path, session: &str) -> Result<Value, Failure> {
+    let record = read_record(&decisions_file(root, session, false)?, DECISIONS_BYTES)?;
+    session::resume::validate_session(&record)?;
+    Ok(record)
+}
+
+/// Apply `update` to the session's decisions record under its lock; written only when the
+/// update changed it. Returns the update's result.
+pub fn update_decisions<T>(
+    root: &Path,
+    session: &str,
+    update: impl FnOnce(&mut Value) -> Result<T, Failure>,
+) -> Result<T, Failure> {
+    let file = decisions_file(root, session, true)?;
+    let Some(_lock) = state::lock(&file)? else {
+        return Err("session decisions writer is busy".into());
+    };
+    let saved = read_record(&file, DECISIONS_BYTES)?;
+    session::resume::validate_session(&saved)?;
+    let mut record = if saved.is_null() {
+        session::resume::empty_session()
+    } else {
+        saved.clone()
+    };
+    let result = update(&mut record)?;
+    if record != saved {
+        state::write(&file, &record, DECISIONS_BYTES, false)?;
+    }
+    Ok(result)
+}
+
+/// Move the decisions this session recorded while no task was bound into `task`, bound now.
+/// Null when there were none; otherwise how many moved and how many the task could not hold.
+pub fn carry_decisions(
+    root: &Path,
+    session: &str,
+    task: &str,
+    recorder: &mut Recorder,
+    parent: &Operation,
+) -> Result<Value, Failure> {
+    if read_decisions(root, session)?["decisions"]
+        .as_array()
+        .is_none_or(Vec::is_empty)
+    {
+        return Ok(Value::Null);
+    }
+    let (carried, left) = update_decisions(root, session, |record| {
+        let mut moved = (0, 0);
+        update_state(root, session, task, recorder, parent, |state| {
+            moved = session::resume::carry(record, state)?;
+            Ok(())
+        })?;
+        Ok(moved)
+    })?;
+    Ok(json!({"carried": carried, "left": left}))
 }
 
 /// Attempt `fields` with the budget they are accounted against: the selected profile's

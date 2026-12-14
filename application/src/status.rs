@@ -163,6 +163,10 @@ fn observe(
             }
         }
     }
+    let task_state = observations
+        .state
+        .clone()
+        .filter(|s| truthy(s.get("taskRecord")));
     let issue = observations
         .state
         .as_ref()
@@ -418,6 +422,30 @@ fn observe(
                 let view = craft_engine::session::restore::view(&record, host_name.as_deref());
                 if !view.is_null() {
                     result["resume"] = view;
+                }
+            }
+            Err(_) => recorder.report("state", "STATE_UNAVAILABLE", Map::new(), operation),
+        }
+    }
+    // The decisions the work rests on, one line each: the bound task's, or the session's own
+    // while no task is bound.
+    if let Some(session) = session_id.as_ref().and_then(Value::as_str) {
+        let held = match task_state.as_ref() {
+            Some(state) => Ok((state.clone(), task_id.clone().unwrap_or(Value::Null))),
+            None => crate::session::read_decisions(root, session).map(|r| (r, Value::Null)),
+        };
+        match held {
+            Ok((holder, task)) => {
+                let (lines, earlier) = session::resume::lines(&holder);
+                if !lines.is_empty() {
+                    let mut decisions = json!({"task": task, "current": lines});
+                    if earlier > 0 {
+                        decisions["earlier"] = json!(earlier);
+                    }
+                    if let Some(first) = holder.get("implicit").filter(|i| i.is_object()) {
+                        decisions["implicitTask"] = first.clone();
+                    }
+                    result["decisions"] = decisions;
                 }
             }
             Err(_) => recorder.report("state", "STATE_UNAVAILABLE", Map::new(), operation),

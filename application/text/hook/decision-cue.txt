@@ -1,0 +1,1 @@
+The user stated a decision: record it with one command, so it comes back after compaction and belongs to the task bound next; it records what the user said and grants no authorization: {command}
