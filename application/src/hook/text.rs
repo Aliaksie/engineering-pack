@@ -34,13 +34,14 @@ hook_template!(SERVICE_SETUP, "service-setup", ["notice"]);
 hook_template!(TESTS, "tests", ["summary"]);
 hook_template!(DELEGATION, "delegation", ["delegation"]);
 hook_template!(STOP, "stop", ["count", "items", "lines"]);
-hook_template!(TICKET, "ticket", ["reference", "read", "command"]);
+hook_template!(TICKET, "ticket", ["reference", "read", "command", "facts"]);
 hook_template!(TICKET_READ, "ticket-read", ["reference", "read"]);
 hook_template!(WORK, "work", ["command"]);
 hook_template!(KEPT_RULES, "kept-rules", ["rules"]);
 hook_template!(SCOPE_STANDARDS, "scope-standards", ["standards"]);
 hook_template!(SESSION_DECISIONS, "session-decisions", ["decisions"]);
 hook_template!(DECISION_CUE, "decision-cue", ["command"]);
+hook_template!(PLAN_DRIFT, "plan-drift", ["task", "files"]);
 
 /// Every model-facing template `craft` embeds, the engine's included.
 pub fn templates() -> Vec<&'static Template> {
@@ -74,6 +75,7 @@ pub fn templates() -> Vec<&'static Template> {
         &SCOPE_STANDARDS,
         &SESSION_DECISIONS,
         &DECISION_CUE,
+        &PLAN_DRIFT,
     ]);
     all
 }

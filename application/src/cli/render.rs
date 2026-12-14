@@ -155,6 +155,12 @@ pub(super) fn session_view(status: &Value) -> String {
         lines.push(resume);
     }
     lines.extend(decision_lines(&status["decisions"]));
+    if status["planDrift"].is_object() {
+        let (task, files) = crate::hook::drift_fields(&status["planDrift"]);
+        lines.push(format!(
+            "Outside plan task {task}'s declared files: {files}"
+        ));
+    }
     let check = &status["lastCheck"];
     if check.is_object() {
         let changed = format!("tree changed since, run {} check again", crate::craft());

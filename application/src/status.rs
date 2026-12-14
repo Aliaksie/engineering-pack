@@ -463,6 +463,16 @@ fn observe(
             Err(_) => recorder.report("state", "STATE_UNAVAILABLE", Map::new(), operation),
         }
     }
+    // Files the session's plan task changed outside the ones it declares.
+    if let Some(session) = session_id.as_ref().and_then(Value::as_str) {
+        match crate::plan::drift(root, session) {
+            Ok(Some(found)) if found["files"].as_array().is_some_and(|f| !f.is_empty()) => {
+                result["planDrift"] = found;
+            }
+            Ok(_) => {}
+            Err(_) => recorder.report("state", "STATE_UNAVAILABLE", Map::new(), operation),
+        }
+    }
     result["packVersion"] = pack_version().map_or(Value::Null, Value::String);
     if let Some(mut saved) = host_context {
         saved.as_object_mut().unwrap().remove("lastEvent");

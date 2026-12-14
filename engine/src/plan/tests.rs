@@ -1176,3 +1176,57 @@ fn a_plan_left_open_with_its_work_done_settles_once() {
     assert!(!settle(&mut plan, NOW + 6).unwrap());
     assert_eq!(plan["revision"], revision + 1);
 }
+
+#[test]
+fn files_outside_the_declared_ones_are_told_for_scope_paths_and_files() {
+    let head = "a".repeat(40);
+    let base = baseline(&[observed(
+        &head,
+        &[],
+        &[("README.md", "1111111111111111aaaa")],
+    )]);
+    // Declared files alone are enough for a claim to record its source.
+    let mut plan = create(
+        &json!({"id": "p", "goal": "G", "tasks": [
+            {"id": "f", "goal": "Files", "files": ["src/lib.rs", "docs"]},
+            {"id": "none", "goal": "Nothing declared"},
+        ]}),
+        NOW,
+    )
+    .unwrap();
+    claim(&mut plan, "f", ONE, false, Some(base.clone()), NOW).unwrap();
+    claim(&mut plan, "none", TWO, false, Some(base.clone()), NOW).unwrap();
+    assert!(declares(find(&plan, "f").unwrap()));
+    assert_eq!(find(&plan, "f").unwrap()["scopeBase"], base);
+    assert!(find(&plan, "none").unwrap().get("scopeBase").is_none());
+    validate(&plan).unwrap();
+    // An untouched earlier edit is not named; a new untracked file and a file edited again are.
+    let now = [observed(
+        &head,
+        &["src/lib.rs"],
+        &[
+            ("README.md", "1111111111111111aaaa"),
+            ("docs/a.md", "3333333333333333"),
+            ("notes.txt", "4444444444444444"),
+        ],
+    )];
+    let changes = changed(&base, &now).unwrap();
+    assert_eq!(
+        outside(&plan, "f", &changes),
+        Some(vec!["notes.txt".into()])
+    );
+    let again = [observed(&head, &[], &[("README.md", "2222222222222222")])];
+    assert_eq!(
+        outside(&plan, "f", &changed(&base, &again).unwrap()),
+        Some(vec!["README.md".into()])
+    );
+    // Scope paths of the task and its children count as declared.
+    let nested = nested();
+    assert_eq!(
+        outside(&nested, "p", &["src/a/x.rs".into(), "lib/y.rs".into()]),
+        Some(vec!["lib/y.rs".into()])
+    );
+    // Nothing declared, or no such task: no answer.
+    assert_eq!(outside(&plan, "none", &["notes.txt".into()]), None);
+    assert_eq!(outside(&plan, "missing", &[]), None);
+}

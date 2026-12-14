@@ -484,3 +484,125 @@ fn an_untagged_subagent_hand_back_names_no_ticket() {
         Some("#221")
     );
 }
+
+#[test]
+fn facts_name_their_source_and_tell_an_empty_field_from_an_unavailable_one() {
+    use super::facts::{Read, Stated, facts};
+    let task = json!({"id": "7", "body": "Done when\n- It works\n- It is fast\n",
+                      "labels": ["bug"], "status": "OPEN"});
+    let tracked = vec!["src/a.rs".to_string()];
+    let none: &[String] = &[];
+    let read = Read {
+        task: Some(&task),
+        tracked: Some(&tracked),
+    };
+    let quiet = Stated {
+        criteria: None,
+        labels: none,
+        paths: none,
+    };
+    let found = facts(&read, &quiet);
+    assert_eq!(
+        found["criteria"],
+        json!({"value": "clear", "source": "tracker", "listed": 2})
+    );
+    assert_eq!(
+        found["labels"],
+        json!({"value": ["bug"], "source": "tracker"})
+    );
+    assert_eq!(
+        found["status"],
+        json!({"value": "OPEN", "source": "tracker"})
+    );
+    assert_eq!(
+        found["paths"],
+        json!({"value": ["src/a.rs"], "source": "git"})
+    );
+
+    // The agent's facts add to the read; its criteria replace the tracker's.
+    let labels = vec!["epic".to_string(), "bug".to_string()];
+    let paths = vec!["docs/b.md".to_string()];
+    let said = Stated {
+        criteria: Some("unclear"),
+        labels: &labels,
+        paths: &paths,
+    };
+    let found = facts(&read, &said);
+    assert_eq!(
+        found["criteria"],
+        json!({"value": "unclear", "source": "agent"})
+    );
+    assert_eq!(
+        found["labels"],
+        json!({"value": ["bug", "epic"], "source": "tracker+agent"})
+    );
+    assert_eq!(found["paths"]["value"], json!(["src/a.rs", "docs/b.md"]));
+
+    // Empty in the tracker is a read; a field it did not return, or no read, is unavailable.
+    let empty = json!({"id": "7", "body": "Just prose.", "labels": [], "status": null});
+    let found = facts(
+        &Read {
+            task: Some(&empty),
+            tracked: None,
+        },
+        &quiet,
+    );
+    assert_eq!(found["labels"], json!({"value": [], "source": "tracker"}));
+    assert_eq!(
+        found["status"]["unavailable"],
+        "the tracker's read holds no status"
+    );
+    assert_eq!(
+        found["criteria"]["unavailable"],
+        "the issue lists no acceptance criteria"
+    );
+    assert!(found["criteria"].get("value").is_none());
+    assert_eq!(found["paths"]["source"], "none");
+    assert!(
+        found["paths"]["unavailable"]
+            .as_str()
+            .unwrap()
+            .contains("Git")
+    );
+    let unread = facts(
+        &Read {
+            task: None,
+            tracked: Some(&[]),
+        },
+        &quiet,
+    );
+    assert_eq!(
+        unread["labels"],
+        json!({"value": [], "source": "none", "unavailable": "no tracker read"})
+    );
+    assert_eq!(unread["criteria"]["unavailable"], "no tracker read");
+}
+
+#[test]
+fn the_paths_an_issue_names_are_read_as_git_tracks_them() {
+    use super::facts::{named_paths, tracked};
+    let named = named_paths(
+        "Change `engine/src/plan/scope.rs:111` and application/src/ticket.rs, see docs/ (e.g. README.md).\n\
+         Evidence: anthropics/claude-code#12505, https://example.com/a/b.html, ../up.rs, /abs/x.rs, v0.0.13",
+    );
+    assert_eq!(
+        named,
+        [
+            "engine/src/plan/scope.rs",
+            "application/src/ticket.rs",
+            "docs",
+            "README.md"
+        ]
+    );
+    // Git lists a named folder itself, or only the deeper entries also named.
+    let listed: Vec<String> = ["engine/src/plan/scope.rs", "docs/", "docsx/b.md"]
+        .iter()
+        .map(|f| f.to_string())
+        .collect();
+    assert_eq!(
+        tracked(&named, &listed),
+        ["engine/src/plan/scope.rs", "docs/"]
+    );
+    let deeper = vec!["docs/guide.md".to_string()];
+    assert_eq!(tracked(&["docs".into()], &deeper), ["docs/"]);
+}

@@ -280,6 +280,23 @@ agent runs the read and hands Craft the JSON it returned:
 craft ticket --ticket https://github.com/acme/shop/issues/12 --issue-data issue.json --session <id>
 ```
 
+With the read configured, the prompt hook asks for it first and for only what it cannot show:
+
+```sh
+craft ticket --ticket https://github.com/acme/shop/issues/12 --issue-data issue.json \
+  --questions 0 --host claude --session <id>
+```
+
+Craft takes the issue's labels and state from the read, its acceptance criteria as clear when
+the body lists them under an acceptance heading (`Acceptance`, `Acceptance criteria`, `Done
+when`, `Definition of done`), and the paths from the files and folders the title and body name
+that Git tracks at `HEAD`. `--criteria`, `--label` and `--path` still add to them; stated
+criteria replace the read's. The result's `facts` names where each fact came from (`tracker`,
+`git`, `agent` or both) and tells a field the tracker returned empty (`"value": []`) from one it
+could not give (`"unavailable": "the tracker's read holds no labels"`, `"no tracker read"`). When
+the body lists no criteria, nothing is decided yet: the result asks for `--criteria` alone
+(`"ask": ["criteria"]`) and the issue stays linked.
+
 Craft keeps the issue's id, title, status, URL and the acceptance criteria its body lists for the session, from the same translation
 `craft operation --operation task.read --response` gives; a response for another issue is refused. The task the session starts
 carries it (`task-start` prints it and `craft session` shows it), as does the snapshot

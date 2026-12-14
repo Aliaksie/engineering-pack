@@ -225,6 +225,12 @@ and the shape of the result it returns:
   outside the task's paths (a parent also accepts its children's); widen them with
   `plan-update`. When the changed files cannot be told completely (no Git, more than 64
   files already changed at the claim), the step reports `scope: {checked: false, reason}`.
+- While the task runs, the prompt hook names in one line the files changed since its claim
+  outside the files it declares (its `scope.paths` and `files`, with its children's): new
+  untracked files count, an edit already there at the claim and left alone does not. The line
+  comes again only when that set changes; `craft session` shows it as `planDrift`. A task that
+  declares only `files` records the claim's source too. No line is given for a task that
+  declares no files, works in its own worktrees, or whose changes cannot be told completely.
 - `contract` is loaded as the engineering contract of `task-start --plan` unless
   `--contract` is given; [acceptance contracts](ACCEPTANCE.md) then gate completion.
 - `returns` describes the expected result; the result given at completion is what dependent

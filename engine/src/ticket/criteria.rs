@@ -17,8 +17,9 @@ pub struct Stated {
 }
 
 /// The list under the body's first acceptance heading (`Acceptance:`, `## Acceptance
-/// criteria`, `**Acceptance criteria**`): one criterion per item, checkbox markers removed,
-/// indented continuation lines and sub-items joined to their item. The list ends at the
+/// criteria`, `**Acceptance criteria**`, `**Done when**`, `Definition of done`): one
+/// criterion per item, checkbox markers removed, indented continuation lines and sub-items
+/// joined to their item. The list ends at the
 /// first line that is neither an item nor indented under one; a body with no such heading
 /// states none.
 pub fn stated(body: &str) -> Stated {
@@ -75,7 +76,11 @@ fn heading(line: &str) -> bool {
         .to_ascii_lowercase();
     matches!(
         name.as_str(),
-        "acceptance" | "acceptance criteria" | "acceptance criterion"
+        "acceptance"
+            | "acceptance criteria"
+            | "acceptance criterion"
+            | "done when"
+            | "definition of done"
     )
 }
 

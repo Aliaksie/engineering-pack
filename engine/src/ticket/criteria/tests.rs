@@ -29,6 +29,11 @@ fn headings_checkboxes_numbers_and_sub_items_are_read() {
         criteria("### acceptance:\nThe change is done when:\n- It works"),
         ["It works"]
     );
+    assert_eq!(
+        criteria("Some context.\n\n**Done when**\n- It works\n- It is fast"),
+        ["It works", "It is fast"]
+    );
+    assert_eq!(criteria("## Definition of done\n- Shipped"), ["Shipped"]);
 }
 
 #[test]

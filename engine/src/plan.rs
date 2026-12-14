@@ -12,7 +12,7 @@ pub use lifecycle::{
     escalate, finished, integrable, merged, owned, progress, ready, release_task, settle,
     state_after,
 };
-pub use scope::{Observed, baseline, changed, completion, covers, overlaps};
+pub use scope::{Observed, baseline, changed, completion, covers, declares, outside, overlaps};
 pub use views::{brief, closed, envelope, listing, markdown, queue, summary, view};
 
 use serde_json::Value;

@@ -1184,10 +1184,11 @@ fn a_request_about_a_ticket_that_changes_no_code_reads_it_without_a_delivery_cho
         assert!(!said.contains("--criteria"), "{prompt}: {said}");
         assert!(!said.contains("--issue-data"), "{prompt}: {said}");
 
-        // Nothing was decided: a later request to change it gets the delivery choice.
+        // Nothing was decided: a later request to change it gets the delivery choice, from
+        // the tracker's read.
         let change = prompted(&repo, "now implement issue #134");
         assert!(
-            change.contains("craft ticket --ticket #134 --criteria"),
+            change.contains("craft ticket --ticket #134 --issue-data <file> --questions"),
             "{prompt}: {change}"
         );
     }

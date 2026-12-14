@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- While a plan task runs, the prompt hint names in one line the files changed since its claim
+  outside the files it declares (`scope.paths` or `files`): new untracked files count, edits
+  already there at the claim do not, and the line comes again only when that set changes.
+  `craft session` shows it as `planDrift`. A task that declares only `files` now records its
+  claim's source too.
+- With a tracker read configured, the ticket intake asks for the read first: `craft ticket
+  --issue-data` takes the issue's labels, state and listed acceptance criteria from it and the
+  paths from the files the issue names that Git tracks, and asks the agent only for open
+  questions, further files and contracts, or `--criteria` when the body lists none. The result's
+  `facts` names each fact's source and tells an empty tracker field from an unavailable one. An
+  issue's acceptance list is also read under a `Done when` or `Definition of done` heading.
+
 - `craft task-decide` records a decision without a bound task: the session keeps it, and the
   task bound next with `task-start` or `task-adopt` takes it over, so it shows once, on that
   task. A session's first change of a repository file (an edit, or a shell command that names

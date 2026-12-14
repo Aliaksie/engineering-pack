@@ -3,6 +3,7 @@
 //! which the session keeps so the turn that finishes a planned change ends with a review offer.
 use crate::failure::Failure;
 use crate::session::read_record;
+use craft_engine::ticket::facts;
 use craft_engine::{routing, standards, ticket};
 use craft_platform::state;
 use serde_json::{Value, json};
@@ -79,25 +80,73 @@ pub fn run(root: &Path, settings: &Value, request: &Request) -> Result<Value, Fa
         )
         .map(with_issue);
     }
-    if let (Some(linked), None) = (&linked, request.criteria) {
-        return Ok(json!({"ticket": reference, "issue": linked, "linked": true}));
+    if request
+        .criteria
+        .is_some_and(|criteria| !matches!(criteria, "clear" | "unclear" | "missing"))
+        || (linked.is_none() && request.criteria.is_none())
+    {
+        return Err("ticket requires --criteria clear, unclear or missing".into());
     }
-    let criteria = match request.criteria {
-        Some(criteria @ ("clear" | "unclear" | "missing")) => criteria,
-        _ => return Err("ticket requires --criteria clear, unclear or missing".into()),
+    if request.paths.len() > PATHS || request.labels.len() > LABELS {
+        return Err(format!("ticket reads at most {PATHS} paths and {LABELS} labels").into());
+    }
+    // What the tracker's read and Git show; the agent states only the rest.
+    let task = match &request.issue {
+        Some(response) if linked.is_some() => {
+            Some(craft_engine::services::translate(settings, "task.read", response)?["task"].take())
+        }
+        _ => None,
     };
+    let tracked = task.as_ref().map(|task| issue_paths(root, task));
+    let facts = facts::facts(
+        &facts::Read {
+            task: task.as_ref(),
+            tracked: tracked.as_ref().and_then(|t| t.as_deref()),
+        },
+        &facts::Stated {
+            criteria: request.criteria,
+            labels: request.labels,
+            paths: request.paths,
+        },
+    );
+    let Some(criteria) = facts["criteria"]["value"].as_str() else {
+        // The read lists no criteria: the agent says whether they are clear.
+        let mut command = format!(
+            "craft ticket {} --criteria clear|unclear|missing --questions <n> [--path <file>]... [--affects schema|config|state|hooks|api]...",
+            ticket::selector(reference)
+        );
+        if let Some(session) = request.session {
+            command.push_str(&format!(" --session {session}"));
+        }
+        if let Some(host) = request.host {
+            command.push_str(&format!(" --host {host}"));
+        }
+        return Ok(with_issue(json!({
+            "ticket": reference, "linked": true, "facts": facts, "ask": ["criteria"],
+            "next": format!(
+                "The issue lists no acceptance criteria Craft can read ({}). Read it and decide again with `{command}`; its labels, state and named files are taken from the read again.",
+                facts["criteria"]["unavailable"].as_str().unwrap_or("none read")
+            ),
+        })));
+    };
+    let strings = |fact: &Value| -> Vec<String> {
+        fact["value"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|item| item.as_str().map(str::to_owned))
+            .collect()
+    };
+    let labels = strings(&facts["labels"]);
+    let paths: Vec<String> = strings(&facts["paths"]).into_iter().take(PATHS).collect();
     let questions = match request.questions {
         None => 0,
         Some(count) => count
             .parse::<usize>()
             .map_err(|_| "--questions must be a whole number")?,
     };
-    if request.paths.len() > PATHS || request.labels.len() > LABELS {
-        return Err(format!("ticket reads at most {PATHS} paths and {LABELS} labels").into());
-    }
-    let modules = modules(settings, request.paths)?;
-    let mut contracts: Vec<Value> = request
-        .paths
+    let modules = modules(settings, &paths)?;
+    let mut contracts: Vec<Value> = paths
         .iter()
         .filter_map(|path| Some(json!({"path": path, "kind": ticket::contract(path)?})))
         .collect();
@@ -114,7 +163,7 @@ pub fn run(root: &Path, settings: &Value, request: &Request) -> Result<Value, Fa
     let mut decision = ticket::decide(&ticket::Facts {
         criteria,
         questions,
-        labels: request.labels,
+        labels: &labels,
         modules: &modules,
         contracts: &kinds,
         status: linked.as_ref().and_then(|issue| issue["status"].as_str()),
@@ -172,7 +221,41 @@ pub fn run(root: &Path, settings: &Value, request: &Request) -> Result<Value, Fa
     decision["contracts"] = json!(contracts);
     decision["line"] = json!(line);
     decision["next"] = json!(next);
+    decision["facts"] = facts;
     Ok(with_issue(decision))
+}
+
+/// Most bytes `git ls-tree` may answer with for the paths an issue names.
+const LISTED_BYTES: usize = 64 * 1024;
+
+/// The files and folders the issue's title and body name that Git tracks at `HEAD`, relative
+/// to `root`; `None` when Git gave no answer.
+fn issue_paths(root: &Path, task: &Value) -> Option<Vec<String>> {
+    let text = format!(
+        "{}\n{}",
+        task["title"].as_str().unwrap_or_default(),
+        task["body"].as_str().unwrap_or_default()
+    );
+    let named = facts::named_paths(&text);
+    if named.is_empty() {
+        return Some(Vec::new());
+    }
+    let mut args = vec!["ls-tree", "-z", "HEAD", "--"];
+    args.extend(named.iter().map(String::as_str));
+    let listed = craft_platform::process::git(root, &args, LISTED_BYTES).ok()??;
+    // `<mode> <type> <object>\t<path>`; a folder is written with a trailing `/`.
+    let listed: Vec<String> = listed
+        .split(|byte| *byte == 0)
+        .filter_map(|entry| {
+            let entry = String::from_utf8_lossy(entry);
+            let (meta, path) = entry.split_once('\t')?;
+            Some(match meta.split(' ').nth(1) {
+                Some("tree") => format!("{path}/"),
+                _ => path.to_owned(),
+            })
+        })
+        .collect();
+    Some(facts::tracked(&named, &listed))
 }
 
 /// A linked issue with its acceptance criteria: 32 of up to 512 UTF-16 units each.
@@ -273,10 +356,10 @@ pub(crate) fn linked_issue(root: &Path, session: &str) -> Option<Value> {
         .cloned()
 }
 
-/// The modules `paths` fall under. Where the project declares none, each top-level folder
-/// counts as one; a file at the root belongs to none. Tests of the change go with the code
-/// they test: a test folder such as `test/` beside `src/` is not a second module, unless the
-/// change touches tests only.
+/// The modules `paths` fall under, where a folder ends with `/`. Where the project declares
+/// none, each top-level folder counts as one; a file at the root belongs to none. Tests of the
+/// change go with the code they test: a test folder such as `test/` beside `src/` is not a
+/// second module, unless the change touches tests only.
 fn modules(settings: &Value, paths: &[String]) -> Result<Vec<String>, Failure> {
     let code: Vec<&String> = paths
         .iter()
@@ -287,13 +370,25 @@ fn modules(settings: &Value, paths: &[String]) -> Result<Vec<String>, Failure> {
     } else {
         code
     };
-    let files: Vec<Value> = selected.iter().map(|path| json!(path)).collect();
+    // A folder is written with a trailing `/`; at the root it is a module of its own.
+    let files: Vec<Value> = selected
+        .iter()
+        .map(|path| json!(path.trim_end_matches('/')))
+        .collect();
+    let folder = |file: &str| {
+        selected
+            .iter()
+            .any(|path| path.ends_with('/') && path.trim_end_matches('/') == file)
+    };
     let scope = routing::scope(settings, &files)?;
     let mut names: Vec<String> = if routing::modules(settings).is_empty() {
         scope
             .files
             .iter()
-            .filter_map(|file| file.split_once('/').map(|(top, _)| top.to_owned()))
+            .filter_map(|file| match file.split_once('/') {
+                Some((top, _)) => Some(top.to_owned()),
+                None => folder(file).then(|| file.to_owned()),
+            })
             .collect()
     } else {
         scope
@@ -364,7 +459,7 @@ fn accept(
             saved["revision"], saved["revision"]
         ),
         None => format!(
-            "Plan with craft-delivery:plan-change and record it with `craft plan-create --plan {plan}{} --goal \"<outcome>\" --data <tasks.json>`, tasks as {{\"tasks\": [{{\"id\": \"t1\", \"goal\": \"<outcome>\", \"dependsOn\": [], \"acceptance\": [\"<observable check>\"]}}]}}: `dependsOn` and `acceptance` are lists.",
+            "Plan with craft-delivery:plan-change and record it with `craft plan-create --plan {plan}{} --goal \"<outcome>\" --data <tasks.json>`, tasks as {{\"tasks\": [{{\"id\": \"t1\", \"goal\": \"<outcome>\", \"dependsOn\": [], \"files\": [\"<file it changes>\"], \"acceptance\": [\"<observable check>\"]}}]}}: `dependsOn`, `files` and `acceptance` are lists; a running task is told of files changed outside its `files`.",
             ticket::plan_reference(reference)
                 .map(|linked| format!(" --reference {linked}"))
                 .unwrap_or_default()

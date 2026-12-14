@@ -4,6 +4,7 @@
 use serde_json::{Value, json};
 
 pub mod criteria;
+pub mod facts;
 
 /// Whether delivery offers are made: unless `routing.ticketOffer` is false.
 pub fn enabled(settings: &Value) -> bool {
