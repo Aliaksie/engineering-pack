@@ -121,6 +121,10 @@ const OPTIONS: &[&str] = &[
     "list",
     "since",
     "prompt",
+    "source",
+    "revision",
+    "update",
+    "remove",
 ];
 const FLAGS: &[&str] = &[
     "apply",
@@ -144,6 +148,8 @@ const FLAGS: &[&str] = &[
     "sync",
     "approve",
     "list",
+    "update",
+    "remove",
 ];
 const REPEATED: &[&str] = &[
     "repository",
@@ -267,6 +273,13 @@ pub(super) fn parse(action: &str, args: &[String]) -> Result<Options, Failure> {
         && action != "config"
     {
         return Err(format!("--{name} is supported by config").into());
+    }
+    if let Some(name) = ["source", "revision", "update", "remove"]
+        .iter()
+        .find(|name| present(name))
+        && action != "baseline"
+    {
+        return Err(format!("--{name} is supported by baseline").into());
     }
     if present("prompt") && action != "route" {
         return Err("--prompt is supported by route".into());

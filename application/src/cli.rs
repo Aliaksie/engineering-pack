@@ -138,6 +138,7 @@ const COMMANDS: &[Command] = &[
     Command::run("plan-integrate", plan_integrate).receipt(|_, value| integrate_receipt(value)),
     Command::run("settings", settings),
     Command::run("config", config).receipt(|_, value| craft_engine::layers::text(value)),
+    Command::run("baseline", baseline).receipt(|_, value| crate::baseline::text(value)),
     Command::run("route", route).receipt(|_, value| {
         if value.get("explanation").is_some() {
             craft_engine::routing::explain::text(value)
@@ -1973,6 +1974,20 @@ fn config(options: &Options, _: &mut Recorder, _: &Operation) -> Result<Value, F
         sources,
         options.values.contains_key("explain"),
         options.get("field"),
+    )
+}
+
+fn baseline(options: &Options, _: &mut Recorder, _: &Operation) -> Result<Value, Failure> {
+    let flag = |name: &str| options.values.contains_key(name);
+    crate::baseline::run(
+        &root(options),
+        crate::baseline::Request {
+            source: options.get("source"),
+            revision: options.get("revision"),
+            update: flag("update"),
+            remove: flag("remove"),
+            apply: flag("apply"),
+        },
     )
 }
 

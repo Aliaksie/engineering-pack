@@ -377,9 +377,13 @@ pub fn explain(settings: &Value, route: &Value, facts: &Facts) -> Value {
             let id = skill.as_str().unwrap_or_default();
             let mut row = Map::new();
             row.insert("skill".into(), skill.clone());
+            let team = skills::consumer(id)
+                && strings(&settings["skills"]["team"]).any(|name| name == bare(id));
             row.insert(
                 "owner".into(),
-                json!(if skills::consumer(id) {
+                json!(if team {
+                    "team"
+                } else if skills::consumer(id) {
                     "project"
                 } else {
                     "package"
@@ -423,7 +427,12 @@ pub fn explain(settings: &Value, route: &Value, facts: &Facts) -> Value {
             if !host.is_empty() {
                 row.insert("host".into(), Value::Object(host));
             }
-            row.insert("upgrade".into(), upgrade(id, plugin_names, &copies));
+            let upgrade = if team {
+                json!("`craft baseline --update` replaces its copies; a copy edited in the project is kept and reported")
+            } else {
+                upgrade(id, plugin_names, &copies)
+            };
+            row.insert("upgrade".into(), upgrade);
             Value::Object(row)
         })
         .collect();
@@ -581,7 +590,12 @@ pub fn text(route: &Value) -> String {
                 row["replacedBy"].as_str().unwrap_or("?")
             ),
             "routed" => format!(
-                "  {skill}: routed, listed as {}",
+                "  {skill}: routed{}, listed as {}",
+                if row["owner"] == "team" {
+                    " from the team baseline"
+                } else {
+                    ""
+                },
                 row["listedAs"].as_str().unwrap_or("?")
             ),
             status => format!("  {skill}: {status}"),

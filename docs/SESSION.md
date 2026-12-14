@@ -787,11 +787,14 @@ Explicit commands keep working under any policy.
 ## Configuration layers
 
 An organization and a user can each declare a baseline once; every project on the machine
-inherits it and overrides only what differs.
+inherits it and overrides only what differs. A team can share a baseline across projects
+through a repository or folder each project adopts at a pinned revision
+([team baseline](#a-team-baseline-shared-by-projects)).
 
 | Layer | File | Notes |
 |---|---|---|
 | Organization | The path in `CRAFT_ORGANIZATION_CONFIG`, else `/etc/craft/organization.json` (Linux), `/Library/Application Support/Craft/organization.json` (macOS). Windows has no default location: set the variable | A file an administrator or a host's managed settings distribute; Craft contacts no server. An empty variable means no organization layer |
+| Team | `.craft/baseline/layer.json`, pinned in `.craft/project.json` | Adopted with `craft baseline`; used only while its content matches the pinned digest |
 | User | `~/.config/craft/preferences.json` | The same file that held personal switches before |
 | Project | `.craft/project.json` | Everything in [project configuration](PROJECT-CONFIG.md) |
 
@@ -832,7 +835,7 @@ nothing. `--explain` adds every effective value with its layer; `--field routing
 field and what lies beneath it.
 
 ```text
-layers, later wins: bundled < detected < organization < user < project
+layers, later wins: bundled < detected < organization < team < user < project
   organization: /etc/craft/organization.json — 3 values
   user: /home/dev/.config/craft/preferences.json — absent
   project: /work/shop/.craft/project.json — 2 values
@@ -876,3 +879,68 @@ file sees the project alone; `CRAFT_ORGANIZATION_CONFIG` can also name a checked
 
 A layer file can link [`schemas/layer.schema.json`](../schemas/layer.schema.json) for
 completion in an editor: the project schema without the fields that name one repository.
+
+### A team baseline shared by projects
+
+A team keeps its rules and skills in one repository or folder: a `layer.json` with the fields a
+baseline file takes, and skill folders under `skills/`. Each project adopts it at a pinned
+revision and still overrides what differs.
+
+```text
+$ craft baseline --source git@example.com:team/baseline.git
+would adopt the team baseline from git@example.com:team/baseline.git at 4f1c…e2 (sha256:9a0b…):
+  + setting routing.debtMarkers = true
+  + standard commits (anchor conventional-commits)
+  + standard licenses (craft check runs: license-check --strict)
+  + safety.rules deploy (ask)
+  + skill team-review (carries scripts, never run on adoption: scripts/check.sh)
+  copy to .agents/skills/team-review
+  copy to .claude/skills/team-review
+run again with --apply to accept it; nothing was written
+```
+
+`--apply` writes the content to `.craft/baseline/`, the pin (`source`, `revision`, `digest`) to
+`.craft/project.json`, and each skill to `.agents/skills/` and `.claude/skills/`, the
+project skill folders every supported host reads. Commit them: CI and teammates then use the
+same layer without reaching the source. Two projects that pin the same revision share the same
+layer; each project's own values still win, and `craft config` names the layer of each value.
+
+| Step | Command | What it does |
+|---|---|---|
+| Adopt | `craft baseline --source <folder or Git URL> [--revision <branch, tag or commit>]` | Previews every setting, standard, safety entry and skill the content brings in, with the commands `craft check` would run and the scripts skills carry |
+| Update | `craft baseline --update [--revision …]` | Previews what changed since the pinned revision: each entry added, changed or removed |
+| Remove | `craft baseline --remove` | Previews what goes; the organization, user and project layers remain |
+| Status | `craft baseline` | Whether the kept content still matches its pin |
+
+Each writes only with `--apply`, and all at once: the new content is written beside the old
+and checked against its digest before the two change places, and a pin that cannot be written
+puts the old content back. A Git source is fetched at one commit into a scratch repository and
+never checked out, so no checkout filter, LFS download or hook runs; Git asks for no
+credentials and the pin stores none (a source URL with a token or password is refused; Git's
+credential helper supplies them). A folder source is read as it is and takes no revision.
+
+Only `craft baseline` reads the source, and only when a person runs it. Hooks, routes and
+every other command use the kept copy and check it against the pinned digest on each read:
+content that is missing or does not match is an error naming the team layer, never merged in
+part. To recover, restore `.craft/baseline/` from version control, or adopt the pin again with
+`craft baseline --update --revision <pinned revision> --apply` once a Git source is reachable;
+while it is not, the committed copy keeps working.
+
+Adopting content selects guidance; it grants nothing. A team layer may add `ask` and `forbid`
+safety rules but not `allow`, which only the project decides. A skill whose front matter asks
+the host for tool permissions (`allowed-tools`) is refused, scripts a skill carries are copied
+without being made runnable and never run, and no host settings are written.
+
+A skill copy is written only where none exists or where the team's earlier copy still stands.
+A project's own skill of the same name, or a copy edited in the project, is kept and named;
+removing the baseline also keeps those. The team's `layer.json` can route its skills as a
+project would, naming each by its place in the baseline:
+
+```json
+{ "skills": { "declared": [
+  { "name": "team-review", "path": "skills/team-review",
+    "replaces": ["craft-review:review-change"] } ] } }
+```
+
+These join the project's own `skills.declared`; a project declaration of the same name wins.
+`craft route --explain` names the team as the owner of such a skill.

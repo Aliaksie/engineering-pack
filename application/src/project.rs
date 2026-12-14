@@ -2,7 +2,7 @@
 //! with value origins, private state placement and the current worker budget.
 use crate::failure::Failure;
 use crate::telemetry::{Operation, Recorder, now_ms, observe};
-use craft_engine::layers::{self, Layer};
+use craft_engine::layers::{self, Layer, team};
 use craft_engine::{contracts, values, workers};
 use craft_platform::{documents, files, state};
 use serde_json::{Map, Value, json};
@@ -208,6 +208,8 @@ struct Read {
     ignored: Vec<String>,
     /// The organization configuration the project committed, when there is one.
     pin: Option<Pin>,
+    /// The team layer's source, revision and digest, as the project pins them.
+    adopted: Option<Value>,
 }
 
 /// `.craft/organization.json` beside the organization layer.
@@ -231,6 +233,7 @@ impl Read {
         let state = match &self.file {
             _ if matches!(self.pin, Some(Pin::InUse)) => "pinned",
             None => "none",
+            Some(_) if self.adopted.is_some() => "loaded",
             Some(file) if fs_exists(file) => "loaded",
             Some(_) => "absent",
         };
@@ -242,6 +245,9 @@ impl Read {
         });
         if !self.ignored.is_empty() {
             summary["ignored"] = json!(self.ignored);
+        }
+        if let Some(adopted) = &self.adopted {
+            summary["baseline"] = adopted.clone();
         }
         if let Some(Pin::Beside { file, matches }) = &self.pin {
             summary["pin"] = json!({
@@ -263,10 +269,11 @@ pub fn pin_file(root: &Path) -> PathBuf {
     root.join(".craft").join("organization.json")
 }
 
-/// The organization and user layers, earliest first. A file that cannot be read or parsed is
-/// an error naming the layer and the file. The organization layer is the machine's file where
-/// it exists, else the project's pin; with both, the pin is only compared with it.
-fn baseline(root: &Path, sources: Sources) -> Result<[Read; 2], Failure> {
+/// The organization, team and user layers, earliest first; the team layer is read once the
+/// project file is valid (`team`). A file that cannot be read or parsed is an error naming the
+/// layer and the file. The organization layer is the machine's file where it exists, else the
+/// project's pin; with both, the pin is only compared with it.
+fn baseline(root: &Path, sources: Sources) -> Result<[Read; 3], Failure> {
     let organization = match sources.organization {
         Some(file) => Some(file.to_path_buf()),
         None => organization_file()?,
@@ -281,6 +288,15 @@ fn baseline(root: &Path, sources: Sources) -> Result<[Read; 2], Failure> {
             document: json!({}),
             ignored: Vec::new(),
             pin: None,
+            adopted: None,
+        },
+        Read {
+            origin: team::ORIGIN,
+            file: None,
+            document: json!({}),
+            ignored: Vec::new(),
+            pin: None,
+            adopted: None,
         },
         Read {
             origin: "user",
@@ -288,6 +304,7 @@ fn baseline(root: &Path, sources: Sources) -> Result<[Read; 2], Failure> {
             document: json!({}),
             ignored: Vec::new(),
             pin: None,
+            adopted: None,
         },
     ];
     let mut machine = None;
@@ -326,6 +343,51 @@ fn baseline(root: &Path, sources: Sources) -> Result<[Read; 2], Failure> {
     Ok(layers)
 }
 
+/// The team layer the project pins: the content kept in `.craft/baseline/`, used only when it
+/// hashes to the pinned digest. Missing or changed content is an error naming the layer, so a
+/// partly updated baseline never applies; nothing is fetched to repair it.
+/// Returns the project with the skills the layer declares joined to its own, and their names.
+fn team(root: &Path, project: Value, layer: &mut Read) -> Result<(Value, Vec<String>), Failure> {
+    let Some(pin) = team::pin(&project)? else {
+        return Ok((project, Vec::new()));
+    };
+    let folder = root.join(team::FOLDER);
+    layer.file = Some(folder.join(team::LAYER_FILE));
+    let label = format!("team layer {}", folder.display());
+    let recover = "restore .craft/baseline from version control, or review and adopt the pin again with `craft baseline`";
+    let files = craft_platform::baseline::kept(root)
+        .map_err(|error| Failure::from(error).about(&label))?
+        .ok_or_else(|| {
+            format!(
+                "{label}: content missing; the project pins {} from {}: {recover}",
+                pin.digest, pin.source
+            )
+        })?;
+    let digest = team::digest(&files);
+    if digest != pin.digest {
+        return Err(format!(
+            "{label}: content hashes to {digest}, not the pinned {}; none of it is used: {recover}",
+            pin.digest
+        )
+        .into());
+    }
+    let read = match files.iter().find(|(path, _)| path == team::LAYER_FILE) {
+        Some((_, bytes)) => serde_json::from_slice(bytes)
+            .map_err(|error| format!("{label}: {} is not JSON: {error}", team::LAYER_FILE))?,
+        None => json!({}),
+    };
+    let (known, ignored) = layers::known(&read);
+    let adopted = json!({
+        "source": pin.source,
+        "revision": pin.revision,
+        "digest": pin.digest,
+    });
+    let (joined, document, names) =
+        team::declared(&project, &known).map_err(|error| format!("{label}: {error}"))?;
+    (layer.document, layer.ignored, layer.adopted) = (document, ignored, Some(adopted));
+    Ok((joined, names))
+}
+
 fn project_file(root: &Path) -> PathBuf {
     root.join(".craft").join("project.json")
 }
@@ -348,7 +410,7 @@ fn resolve(
     overrides: &Value,
     explain: bool,
     detect: Detect,
-) -> Result<(Value, [Read; 2]), Failure> {
+) -> Result<(Value, [Read; 3]), Failure> {
     let named = |error: Failure| error.about(&project_file(root).to_string_lossy());
     let project = document(documents::project(root)).map_err(named)?;
     resolve_project(root, project, sources, overrides, explain, detect)
@@ -362,11 +424,12 @@ fn resolve_project(
     overrides: &Value,
     explain: bool,
     detect: Detect,
-) -> Result<(Value, [Read; 2]), Failure> {
+) -> Result<(Value, [Read; 3]), Failure> {
     let named = |error: Failure| error.about(&project_file(root).to_string_lossy());
-    let baseline = baseline(root, sources)?;
+    let mut baseline = baseline(root, sources)?;
     // The catalog files are read only once the project names them validly.
     contracts::validate_project(&project).map_err(|error| named(error.into()))?;
+    let (project, team_skills) = team(root, project, &mut baseline[1])?;
     let catalogs = contracts::anchor_catalogs(&project)
         .into_iter()
         .map(|path| {
@@ -421,6 +484,10 @@ fn resolve_project(
         }
     }
     drop(layers);
+    if !team_skills.is_empty() {
+        // Which declared skills came from the team layer, for a route to name their origin.
+        settings["settings"]["skills"]["team"] = json!(team_skills);
+    }
     Ok((settings, baseline))
 }
 
@@ -563,7 +630,7 @@ pub(crate) fn hook_loaded_known(
     root: &Path,
 ) -> Result<(Value, Vec<String>), Failure> {
     let operation = recorder.start("project.loaded", Some(parent));
-    let settings = |(mut resolved, _): (Value, [Read; 2])| resolved["settings"].take();
+    let settings = |(mut resolved, _): (Value, [Read; 3])| resolved["settings"].take();
     let loaded = match resolve(root, Sources::default(), &json!({}), false, Detect::Kept) {
         Ok(resolved) => Ok((settings(resolved), Vec::new())),
         Err(error) => match document(documents::project(root))
@@ -675,7 +742,7 @@ pub fn layers(
         })
         .collect();
     let mut report = json!({
-        "order": &layers::ORDER[..5],
+        "order": &layers::ORDER[..6],
         "layers": read,
         "overrides": overrides,
         "rule": "A later layer wins field by field; lists are replaced whole, except standards, safety.rules, safety.deny and safety.secretFiles, which merge by id. Layers are defaults, not enforcement.",

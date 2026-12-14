@@ -1,6 +1,6 @@
 //! Configuration layers beneath the project: what its own files state, an organization
-//! baseline and a user baseline. One merge rule for every layer, later wins:
-//! bundled < detected < organization < user < project < task.
+//! baseline, a team baseline the project adopted and a user baseline. One merge rule for
+//! every layer, later wins: bundled < detected < organization < team < user < project < task.
 //! Objects merge key by key; a scalar or a plain list replaces the earlier value whole; a list
 //! of entries with an `id` (`ENTRY_LISTS`) merges entry by entry, and an entry
 //! `{"id", "disabled": true}` removes the one an earlier layer declared.
@@ -10,11 +10,14 @@ use crate::contracts;
 use crate::values::{object, safe_integer};
 use serde_json::{Map, Value, json};
 
+pub mod team;
+
 /// Merge order, earliest first; a later layer wins.
-pub const ORDER: [&str; 6] = [
+pub const ORDER: [&str; 7] = [
     "bundled",
     "detected",
     "organization",
+    team::ORIGIN,
     "user",
     "project",
     "task",
@@ -175,6 +178,10 @@ fn known_switches(value: &Value, template: &Value, path: &str, ignored: &mut Vec
 /// Validate one layer document on its own; the error starts with the layer's label.
 pub fn validate(layer: &Layer) -> Result {
     shape(layer.document, layer.origin == DETECTED)
+        .and_then(|()| match layer.origin {
+            team::ORIGIN => team::validate(layer.document),
+            _ => Ok(()),
+        })
         .map_err(|error| format!("{}: {error}", layer.label))
 }
 
@@ -336,6 +343,14 @@ pub fn text(report: &Value) -> String {
                 None => "?".to_string(),
             }
         ));
+        if let Some(adopted) = layer.get("baseline") {
+            let source = adopted["source"].as_str().unwrap_or("?");
+            let digest = adopted["digest"].as_str().unwrap_or("?");
+            lines.push(match adopted["revision"].as_str() {
+                Some(revision) => format!("    adopted from {source} at {revision}, {digest}"),
+                None => format!("    adopted from {source}, {digest}"),
+            });
+        }
         match layer["pin"]["state"].as_str() {
             Some("matches") => lines.push(format!(
                 "    pinned copy {} matches it",
