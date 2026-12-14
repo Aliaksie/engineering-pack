@@ -49,7 +49,11 @@ fn git(root: &Path, args: &[&str]) -> String {
 
 /// A `file://` URL Git accepts on every platform: `file:///C:/…` on Windows.
 fn url(path: &Path) -> String {
-    let path = path.display().to_string().replace('\\', "/");
+    let path = path.display().to_string();
+    let path = path
+        .strip_prefix(r"\\?\")
+        .unwrap_or(&path)
+        .replace('\\', "/");
     match path.starts_with('/') {
         true => format!("file://{path}"),
         false => format!("file:///{path}"),

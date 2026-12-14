@@ -319,7 +319,11 @@ fn source(name: &str, layer: &str) -> Repo {
 
 /// A `file://` URL Git accepts on every platform: `file:///C:/…` on Windows.
 fn url(repo: &Repo) -> String {
-    let path = repo.path().replace('\\', "/");
+    let path = repo.path();
+    let path = path
+        .strip_prefix(r"\\?\")
+        .unwrap_or(&path)
+        .replace('\\', "/");
     match path.starts_with('/') {
         true => format!("file://{path}"),
         false => format!("file:///{path}"),
