@@ -136,11 +136,18 @@ fn overlay(repo: &Repo) -> std::path::PathBuf {
 fn references_and_steps_name_the_file_the_installed_layout_holds() {
     let repo = started("steps-overlay");
     let base = overlay(&repo);
-    let installed = |relative: &str| {
-        base.join("packages/craft-engineering/skills")
-            .join(relative)
-            .to_string_lossy()
-            .into_owned()
+    // The same file as the layout's: compared as files, since a canonical path on Windows
+    // carries a verbatim prefix the route's path does not.
+    let installed = |named: &Value, relative: &str| {
+        let expected = base
+            .join("packages/craft-engineering/skills")
+            .join(relative);
+        let named = std::path::Path::new(named.as_str().expect("a path"));
+        assert!(named.is_file(), "{}", named.display());
+        assert_eq!(
+            std::fs::canonicalize(named).unwrap(),
+            std::fs::canonicalize(expected).unwrap()
+        );
     };
     let plan = repo
         .cli(&[
@@ -161,20 +168,13 @@ fn references_and_steps_name_the_file_the_installed_layout_holds() {
             .contains(&json!(javascript)),
         "{plan}"
     );
-    assert_eq!(
-        plan["paths"][javascript],
-        json!(installed(
-            "craft-engineering-foundations/references/languages/javascript.md"
-        )),
-        "{plan}"
+    installed(
+        &plan["paths"][javascript],
+        "craft-engineering-foundations/references/languages/javascript.md",
     );
-    let step = &plan["steps"][0];
-    assert_eq!(
-        step["path"],
-        json!(installed(
-            "craft-engineering-testing-engineering/references/systematic-debugging.md"
-        )),
-        "{plan}"
+    installed(
+        &plan["steps"][0]["path"],
+        "craft-engineering-testing-engineering/references/systematic-debugging.md",
     );
     // Every path named is a file the layout holds.
     for (reference, _) in plan["paths"].as_object().unwrap() {
