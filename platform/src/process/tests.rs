@@ -60,6 +60,33 @@ fn a_missing_program_is_not_started() {
     assert!(ran.error.unwrap().contains("craft-no-such-program"));
 }
 
+/// On Windows a missing program is retried as a `.cmd` script, which cmd.exe would start and
+/// fail inside: a program named by a path that is not there must stay not started.
+#[test]
+fn a_missing_program_named_by_path_is_not_started() {
+    let dir = std::env::temp_dir().join(format!("craft-missing-{}", std::process::id()));
+    let ran = run_bounded(
+        &dir.join("absent").join("gh").to_string_lossy(),
+        &[],
+        Path::new("."),
+        Duration::from_secs(5),
+        64,
+    );
+    assert!(!ran.started && ran.exit.is_none(), "{ran:?}");
+}
+
+#[test]
+fn a_script_is_tried_only_where_it_exists() {
+    let dir = std::env::temp_dir().join(format!("craft-script-{}", std::process::id()));
+    std::fs::create_dir_all(dir.join("bin")).unwrap();
+    std::fs::write(dir.join("bin").join("tool.cmd"), "").unwrap();
+    assert!(script_exists(&program_in("bin/tool.cmd", &dir)));
+    assert!(script_exists(&dir.join("bin").join("tool.cmd")));
+    assert!(!script_exists(&program_in("bin/other.cmd", &dir)));
+    assert!(!script_exists(Path::new("craft-no-such-program.cmd")));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 #[test]
 fn descendants_are_found_through_every_generation() {
     let table = "10 1\n11 10\n12 11\n13 1\n14 12\nbad row\n";
