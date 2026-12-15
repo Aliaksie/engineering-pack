@@ -38,6 +38,12 @@ For a changed accepted decision, follow local supersession rules and retain link
 both the earlier rationale and the new choice. Do not rewrite the earlier decision as though
 it was never taken.
 
+A decision only its owner can make does not stop the record. When no one who could make it
+can answer, finish the proposed record with that decision named as open: who owns it, the
+options with their consequences and what the record would recommend. It stays proposed until
+the owner decides. Work that needs the decision to proceed still waits for it; the record does
+not make it for them.
+
 Before returning the record, check it as a reader: can a teammate identify the choice, why it
 was needed, its main trade-off and its consequences without reconstructing the conversation?
 Revise unexplained jargon, repeated sections and material that obscures that answer. Link

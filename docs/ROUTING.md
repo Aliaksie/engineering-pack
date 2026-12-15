@@ -269,6 +269,43 @@ craft ticket --work parser-quotes --criteria clear --path src/parser.ts --host c
 A planned change of such work gets the plan `work-<name>` with no reference, and every later
 step names it again by `--work <name>`. `routing.ticketOffer: false` turns both offers off.
 
+### When no one can answer
+
+A run no one can answer, such as `claude -p` or `codex exec`, would end at the plan-first
+question with nothing done. Craft tells such a session from what the environment the host
+starts it with declares, as the session's own hooks read it at its start (or at its first
+prompt), in this order:
+
+1. `CRAFT_UNATTENDED=1`, set by the job that starts the run (`CRAFT_UNATTENDED=0` declares the
+   opposite). Codex CLI sends no fact of its own, so `codex exec` jobs declare it; the eval
+   image does.
+2. `CLAUDE_CODE_SESSION_ATTENDED=0`, which Claude Code sets in a print-mode run. It counts only
+   in a session whose hooks run on Claude Code: another host started from such a run inherits it.
+
+`craft ticket` reads what the hooks recorded for `--session`, never its own environment or a
+flag: the agent can set those on its own commands, and its word cannot make a session it shares
+with someone unattended. A session with no recorded declaration, a command without `--session`,
+or a host whose hooks do not run counts as a session someone can answer, which keeps asking as
+above. A session started again with nothing declared, as when a person resumes it, is no longer
+taken as unattended. The decision names what it went by as `attendance`.
+
+Where no one can answer, a plan-first decision is recorded as chosen and its next step asks
+nothing: the agent writes the plan, then either runs `craft ticket --ticket <ref> --proceed
+--session <id>` and carries it out task by task, or, when the work needs a decision only
+someone else can make, runs `craft ticket --ticket <ref> --stop --reason "<why>" --session
+<id>` and ends its reply with the plan, why it stopped and the decision it waits for. The
+session's ticket record keeps which, `proceeded` with the plan revision or `stopped` with the
+reason. `--proceed` is refused where someone can answer, and it records no approval: a plan
+changed afterwards holds edits again. Open questions still block: the agent edits no file and
+ends with them. Nothing here allows a commit, a push or a publication.
+
+An intake repeated in the same session for the same ticket with fewer open questions and no
+other fact changed (criteria, labels, modules, contracts, issue status) keeps the earlier
+block, says `asked again with fewer questions and nothing new` and counts the retry. An answer
+lifts it: a prompt, or an answer to the host's question tool, after the earlier intake in a
+session someone can answer. So do changed facts. On a host whose hooks report neither, an
+answer given in chat reaches Craft only as the facts it changes.
+
 ### The linked issue
 
 With a tasks [service setup](INTEGRATIONS.md) (`github`, `github-project`, `gitlab` or `jira`),

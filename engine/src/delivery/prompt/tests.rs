@@ -361,6 +361,45 @@ fn a_requested_change_with_a_test_is_implementation_in_either_order() {
 }
 
 #[test]
+fn a_stated_change_then_tests_is_implementation() {
+    for prompt in [
+        "Compute it in src/domain/invoice.js. Add tests for the new behavior and run them.",
+        "Invoices must now carry tax. What `checkout(lines, region)` returns gains `taxCents`, the\nsubtotal times the region's tax rate rounded to the nearest cent, and `totalCents` becomes the\nsubtotal plus that tax. Tax is part of the invoice, so compute it where the invoice is\ncomputed, in `src/domain/invoice.js`; the rates for each region are in `src/adapters/rates.js`.\nAn unknown region is still an error. Add tests for the new behavior and run them.",
+        "`totalCents` becomes the subtotal plus tax. Add tests for it and run them.",
+        "The checkout result gains `taxCents`. Write tests for the new field.",
+        "The invoice must compute tax per region. Add tests for the new behavior.",
+        "The parser should also reject empty keys. Add a test and run the suite.",
+    ] {
+        assert_eq!(intent(prompt), Some("implement"), "{prompt}");
+    }
+    // Tests for behavior the request does not change keep their testing-only route.
+    for prompt in [
+        "Add tests for the existing parser and run them.",
+        "Write tests for the refund flow",
+        "The parser handles empty keys. Add a test for it.",
+        "`totalCents` becomes the subtotal plus tax. Add tests for it, don't change product code.",
+        "A teammate says the total becomes negative after a refund. Add a test for it.",
+        "The total becomes NaN and throws a TypeError. Add a test for it.",
+        "Add tests for the invoice. The total must include tax.",
+        "Verify the parser. The parser must return an error for empty keys. Add tests and run them.",
+        "The test should now pass. Add a test for the flaky case.",
+        "Check whether the parser should reject empty keys. Add tests and run them.",
+        "Calculate how many tests fail in src/a.js. Add tests and run them.",
+        "The export becomes slow in src/x.js. Add tests to measure it.",
+    ] {
+        assert_eq!(intent(prompt), Some("verify"), "{prompt}");
+    }
+    // Computing something asked for is no code change.
+    for prompt in [
+        "Compute the average latency from the logs and report it.",
+        "Calculate how many tests fail on main.",
+        "Calculate the checksum of this file.",
+    ] {
+        assert_ne!(intent(prompt), Some("implement"), "{prompt}");
+    }
+}
+
+#[test]
 fn a_test_run_is_talked_about_not_tested() {
     for prompt in [
         "okey add it all in plan ... what with test run ?",

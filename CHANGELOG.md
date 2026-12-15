@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- A plan-first ticket intake in a run no one can answer no longer ends at its question. With
+  `CRAFT_UNATTENDED=1` set by the job, or Claude Code's print mode
+  (`CLAUDE_CODE_SESSION_ATTENDED=0`), as the session's hooks read them from the environment the
+  host started it with, the agent writes the plan, then carries it out after
+  `craft ticket --proceed` or stops with it written after `craft ticket --stop --reason`; the
+  session record keeps which. Open questions still block, sessions Craft cannot classify still
+  ask, and nothing allows a commit or publication. An intake repeated with fewer questions and
+  nothing new keeps its block until an answer or changed facts. The eval image declares
+  `CRAFT_UNATTENDED=1`.
+- A request that states new or changed behavior ("`total` becomes…", "it must compute…",
+  "compute it in …") and then asks for tests routes to `implement`, not `verify` with a
+  testing-only boundary. A request for tests of existing behavior still routes to `verify`.
+- `write-adr`: a proposed record can name an open owner decision and still be finished.
+
 - While a plan task runs, the prompt hint names in one line the files changed since its claim
   outside the files it declares (`scope.paths` or `files`): new untracked files count, edits
   already there at the claim do not, and the line comes again only when that set changes.

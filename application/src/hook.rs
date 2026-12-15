@@ -1503,6 +1503,7 @@ pub fn run(args: &[String], input: &mut dyn Read) -> (Wire, Option<Value>) {
 
 /// The `craft hook` process: write the wire response, then post the telemetry export.
 pub fn main(args: &[String]) -> i32 {
+    crate::ticket::read_environment();
     let (wire, export) = run(args, &mut std::io::stdin().lock());
     let mut stdout = std::io::stdout().lock();
     let _ = stdout.write_all(wire.stdout.as_bytes());

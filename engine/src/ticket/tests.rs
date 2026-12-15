@@ -606,3 +606,74 @@ fn the_paths_an_issue_names_are_read_as_git_tracks_them() {
     let deeper = vec!["docs/guide.md".to_string()];
     assert_eq!(tracked(&["docs".into()], &deeper), ["docs/"]);
 }
+
+#[test]
+fn who_can_answer_comes_from_the_job_then_the_host_and_is_otherwise_assumed() {
+    use super::{Attendance, attendance};
+    let unattended = |source| Attendance {
+        unattended: true,
+        source,
+    };
+    let attended = |source| Attendance {
+        unattended: false,
+        source,
+    };
+    assert_eq!(attendance(None, None, None), attended("assumed"));
+    assert_eq!(
+        attendance(Some("1"), Some("codex"), None),
+        unattended("CRAFT_UNATTENDED")
+    );
+    // The job's declaration wins over the host's.
+    assert_eq!(
+        attendance(Some("0"), Some("claude"), Some("0")),
+        attended("CRAFT_UNATTENDED")
+    );
+    assert_eq!(
+        attendance(None, Some("claude"), Some("0")),
+        unattended("CLAUDE_CODE_SESSION_ATTENDED")
+    );
+    // Another host launched from a print-mode Claude run inherits the variable: not its fact.
+    assert_eq!(
+        attendance(None, Some("codex"), Some("0")),
+        attended("assumed")
+    );
+    assert_eq!(attendance(None, None, Some("0")), attended("assumed"));
+    assert_eq!(
+        attendance(Some("maybe"), Some("claude"), None),
+        attended("assumed")
+    );
+}
+
+#[test]
+fn a_repeated_intake_with_fewer_questions_and_nothing_new_keeps_the_block() {
+    use super::{Facts, intake_digest, retried};
+    let labels = vec!["bug".to_owned()];
+    let modules = vec!["engine".to_owned()];
+    let facts = |criteria| Facts {
+        criteria,
+        questions: 0,
+        labels: &labels,
+        modules: &modules,
+        contracts: &[],
+        status: None,
+    };
+    let digest = intake_digest(&facts("clear"));
+    assert_ne!(digest, intake_digest(&facts("unclear")));
+    let earlier = json!({"mode": "ask", "digest": digest, "questions": 2});
+    assert!(retried(&earlier, &digest, 0, false));
+    assert!(retried(&earlier, &digest, 1, false));
+    // The same count is the same intake, an answer or changed facts reassess.
+    assert!(!retried(&earlier, &digest, 2, false));
+    assert!(!retried(&earlier, &digest, 0, true));
+    assert!(!retried(
+        &earlier,
+        &intake_digest(&facts("unclear")),
+        0,
+        false
+    ));
+    // Only a block is kept; a finished issue is confirmed, not counted.
+    let planned = json!({"mode": "plan", "digest": digest, "questions": 2});
+    assert!(!retried(&planned, &digest, 0, false));
+    let finished = json!({"mode": "ask", "finished": true, "digest": digest, "questions": 2});
+    assert!(!retried(&finished, &digest, 0, false));
+}

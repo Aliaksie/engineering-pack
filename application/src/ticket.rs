@@ -30,8 +30,28 @@ pub struct Request<'a> {
     pub accept: Option<&'a str>,
     /// The user approved the ticket's work plan as it stands.
     pub approve: bool,
+    /// No one can answer: the agent carries out the plan it wrote.
+    pub proceed: bool,
+    /// The agent stops the work with the plan written, for `reason`.
+    pub stop: bool,
+    pub reason: Option<&'a str>,
     /// The response the tasks service's `task.read` gave the agent for this ticket.
     pub issue: Option<Value>,
+}
+
+/// What this process's environment says about who can answer: `CRAFT_UNATTENDED` and
+/// `CLAUDE_CODE_SESSION_ATTENDED`. Read once by the `craft` process; a run in-process, as
+/// tests are, reads none. Only the hook's reading counts: the host starts its hooks with the
+/// environment the session started with, while the agent's own commands can set any.
+static ENVIRONMENT: std::sync::OnceLock<(Option<String>, Option<String>)> =
+    std::sync::OnceLock::new();
+
+/// Read the attendance variables of this process's environment.
+pub(crate) fn read_environment() {
+    ENVIRONMENT.get_or_init(|| {
+        let var = |name| std::env::var(name).ok().filter(|value| !value.is_empty());
+        (var("CRAFT_UNATTENDED"), var("CLAUDE_CODE_SESSION_ATTENDED"))
+    });
 }
 
 fn record_file(root: &Path, session: &str, create: bool) -> Result<std::path::PathBuf, Failure> {
@@ -66,8 +86,39 @@ pub fn run(root: &Path, settings: &Value, request: &Request) -> Result<Value, Fa
         }
         result
     };
+    let attendance = request.session.map_or_else(
+        || ticket::attendance(None, None, None),
+        |session| attended(root, session),
+    );
+    if [
+        request.approve,
+        request.proceed,
+        request.stop,
+        request.accept.is_some(),
+    ]
+    .iter()
+    .filter(|chosen| **chosen)
+    .count()
+        > 1
+    {
+        return Err("ticket takes one of --accept, --approve, --proceed and --stop".into());
+    }
     if request.approve {
         return approve(root, reference, request.session, request.host).map(with_issue);
+    }
+    if request.proceed {
+        return proceed(root, reference, request.session, request.host, &attendance)
+            .map(with_issue);
+    }
+    if request.stop {
+        return stop(
+            root,
+            reference,
+            request.session,
+            request.reason,
+            &attendance,
+        )
+        .map(with_issue);
     }
     if let Some(choice) = request.accept {
         return accept(
@@ -161,14 +212,26 @@ pub fn run(root: &Path, settings: &Value, request: &Request) -> Result<Value, Fa
         .iter()
         .filter_map(|contract| contract["kind"].as_str().map(str::to_owned))
         .collect();
-    let mut decision = ticket::decide(&ticket::Facts {
+    let stated = ticket::Facts {
         criteria,
         questions,
         labels: &labels,
         modules: &modules,
         contracts: &kinds,
         status: linked.as_ref().and_then(|issue| issue["status"].as_str()),
-    });
+    };
+    let mut decision = ticket::decide(&stated);
+    if let Some(session) = request.session {
+        decision = remember_intake(
+            root,
+            session,
+            reference,
+            decision,
+            &ticket::intake_digest(&stated),
+            questions,
+            &attendance,
+        )?;
+    }
     let line = ticket::line(&decision);
     // The session keeps the user's choice; without one, the agent carries the review offer.
     let keep = |then: &str| match request.session {
@@ -191,7 +254,26 @@ pub fn run(root: &Path, settings: &Value, request: &Request) -> Result<Value, Fa
         ),
     };
     let tool = request.host.and_then(crate::hook::question_tool);
+    let retried = decision.get("retried").map_or(String::new(), |_| {
+        " This intake repeats an earlier one with fewer questions and nothing new, so the earlier block stays; an answer from the user or changed facts lift it.".to_owned()
+    });
     let next = match (decision["mode"].as_str(), tool.as_deref()) {
+        (Some(mode @ ("plan" | "ask")), _) if attendance.unattended => {
+            let blocked = if decision["finished"] == true {
+                "Whether the finished issue's work is still to be done is a question only someone else can answer"
+            } else {
+                "The ticket's open questions block the work"
+            };
+            unattended_step(
+                root,
+                settings,
+                reference,
+                mode,
+                blocked,
+                request,
+                &attendance,
+            )?
+        }
         (Some("plan"), Some(tool)) => format!(
             "Ask the user with {tool} before editing any file: question \"{line}. Plan first?\", options \"Plan first (Recommended)\" (plan, implement, then a review offer) and \"Implement directly\". {}",
             keep("With their answer,")
@@ -217,6 +299,9 @@ pub fn run(root: &Path, settings: &Value, request: &Request) -> Result<Value, Fa
             format!("Tell the user this line as is, then implement directly: {line}.{kept}")
         }
     };
+    let next = format!("{next}{retried}");
+    decision["attendance"] =
+        json!({"unattended": attendance.unattended, "source": attendance.source});
     decision["ticket"] = json!(reference);
     decision["modules"] = json!(modules);
     decision["contracts"] = json!(contracts);
@@ -425,7 +510,7 @@ fn accept(
     if let Ok(earlier) =
         record_file(root, session, false).and_then(|f| read_record(&f, RECORD_BYTES))
     {
-        for key in [HOOKS_SEEN, AGENT_APPROVAL, WORK_OFFERED] {
+        for key in [HOOKS_SEEN, AGENT_APPROVAL, WORK_OFFERED, INTAKE, ATTENDANCE] {
             if let Some(seen) = earlier.get(key) {
                 record[key] = seen.clone();
             }
@@ -454,18 +539,7 @@ fn accept(
         false,
     )?;
     let saved = crate::plan::read(root, &plan).ok().flatten();
-    let write = match &saved {
-        Some(saved) => format!(
-            "Plan {plan} exists (revision {}): read it with `craft plan --plan {plan} --session {session}` and change it with `craft plan-update --plan {plan} --expected-revision {} --data <changes.json>` where the ticket needs it.",
-            saved["revision"], saved["revision"]
-        ),
-        None => format!(
-            "Plan with craft-delivery:plan-change and record it with `craft plan-create --plan {plan}{} --goal \"<outcome>\" --data <tasks.json>`, tasks as {{\"tasks\": [{{\"id\": \"t1\", \"goal\": \"<outcome>\", \"dependsOn\": [], \"files\": [\"<file it changes>\"], \"acceptance\": [\"<observable check>\"]}}]}}: `dependsOn`, `files` and `acceptance` are lists; a running task is told of files changed outside its `files`.",
-            ticket::plan_reference(reference)
-                .map(|linked| format!(" --reference {linked}"))
-                .unwrap_or_default()
-        ),
-    };
+    let write = plan_write(reference, &plan, session, saved.as_ref());
     let observed = host.and_then(|host| observed_approval_tool(host, &record));
     let next = format!(
         "{write} Then {} Edits wait for that approval.",
@@ -481,6 +555,302 @@ fn accept(
     Ok(
         json!({"ticket": reference, "delivery": choice, "recorded": true, "plan": plan, "next": next}),
     )
+}
+
+/// How the agent records the ticket's plan: changes to the one saved, or a new one.
+fn plan_write(reference: &str, plan: &str, session: &str, saved: Option<&Value>) -> String {
+    match saved {
+        Some(saved) => format!(
+            "Plan {plan} exists (revision {}): read it with `craft plan --plan {plan} --session {session}` and change it with `craft plan-update --plan {plan} --expected-revision {} --data <changes.json>` where the ticket needs it.",
+            saved["revision"], saved["revision"]
+        ),
+        None => format!(
+            "Plan with craft-delivery:plan-change and record it with `craft plan-create --plan {plan}{} --goal \"<outcome>\" --data <tasks.json>`, tasks as {{\"tasks\": [{{\"id\": \"t1\", \"goal\": \"<outcome>\", \"dependsOn\": [], \"files\": [\"<file it changes>\"], \"acceptance\": [\"<observable check>\"]}}]}}: `dependsOn`, `files` and `acceptance` are lists; a running task is told of files changed outside its `files`.",
+            ticket::plan_reference(reference)
+                .map(|linked| format!(" --reference {linked}"))
+                .unwrap_or_default()
+        ),
+    }
+}
+
+/// The session's last intake: its ticket, decision, the digest of the facts it decided on,
+/// its question count, when it was made, how often it was repeated with fewer questions and
+/// nothing new, and when the user last answered in the session.
+const INTAKE: &str = "intake";
+
+/// The decision for this intake against the session's earlier one, recorded for the next.
+/// An intake that repeats an earlier block with fewer questions and nothing new, while no
+/// answer reached the session, keeps that block and counts the retry.
+fn remember_intake(
+    root: &Path,
+    session: &str,
+    reference: &str,
+    mut decision: Value,
+    digest: &str,
+    questions: usize,
+    attendance: &ticket::Attendance,
+) -> Result<Value, Failure> {
+    let file = record_file(root, session, true)?;
+    let mut record = read_record(&file, RECORD_BYTES)?;
+    if record.is_null() {
+        record = json!({"formatVersion": 1});
+    }
+    let earlier = record[INTAKE].take();
+    let same = earlier["ticket"] == reference;
+    // Only someone who can answer gives an answer; a prompt or a question tool's answer after
+    // the earlier intake is one.
+    let answered = !attendance.unattended
+        && earlier["answeredAt"]
+            .as_i64()
+            .zip(earlier["at"].as_i64())
+            .is_some_and(|(answer, at)| answer >= at);
+    let now = crate::telemetry::now_ms();
+    record[INTAKE] = if same && ticket::retried(&earlier, digest, questions, answered) {
+        let retries = earlier["retries"].as_u64().unwrap_or(0) + 1;
+        let mut reasons = earlier["reasons"].as_array().cloned().unwrap_or_default();
+        reasons.push(json!("asked again with fewer questions and nothing new"));
+        decision = json!({"mode": "ask", "reasons": reasons, "retried": retries});
+        let mut kept = earlier;
+        kept["retries"] = json!(retries);
+        kept["retriedAt"] = json!(now);
+        kept
+    } else {
+        json!({"ticket": reference, "mode": decision["mode"], "reasons": decision["reasons"],
+            "finished": decision["finished"] == true, "digest": digest,
+            "questions": questions, "at": now})
+    };
+    state::write(&file, &record, RECORD_BYTES, false)?;
+    Ok(decision)
+}
+
+/// The step for a plan-first or blocked decision when no one can answer: never a question.
+/// A plan is written and carried out, or the work stops with it written and says why; open
+/// questions the work needs still block it. Nothing a person must allow is granted.
+fn unattended_step(
+    root: &Path,
+    settings: &Value,
+    reference: &str,
+    mode: &str,
+    blocked: &str,
+    request: &Request,
+    attendance: &ticket::Attendance,
+) -> Result<String, Failure> {
+    let who = format!(
+        "No one can answer in this session ({}): ask nothing and wait for no approval.",
+        attendance.source
+    );
+    let bounds = "Commits, pushes and publishing still need their own authorization.";
+    let selector = ticket::selector(reference);
+    let Some(session) = request.session else {
+        return Ok(match mode {
+            "plan" => format!(
+                "{who} Write the plan in your reply, then carry it out; or, when the work needs a decision only someone else can make, stop with the plan written and end your reply with why it stopped. {bounds}"
+            ),
+            _ => format!(
+                "{who} {blocked}: edit no file and end your reply with the questions and why the work waits."
+            ),
+        });
+    };
+    let stop = format!("`craft ticket {selector} --stop --reason \"<why>\" --session {session}`");
+    if mode != "plan" {
+        return Ok(format!(
+            "{who} {blocked}: edit no file, run {stop} and end your reply with the questions and why the work waits."
+        ));
+    }
+    // The plan choice no one can make is recorded as made, so the session keeps it; a choice
+    // already recorded keeps what was carried out or stopped since.
+    let planned = record_file(root, session, false)
+        .and_then(|file| read_record(&file, RECORD_BYTES))
+        .is_ok_and(|record| record["ticket"] == reference && record["delivery"] == "plan");
+    if !planned {
+        accept(
+            root,
+            settings,
+            reference,
+            "plan",
+            Some(session),
+            request.host,
+        )?;
+    }
+    let plan = ticket::plan_id(reference);
+    let saved = crate::plan::read(root, &plan).ok().flatten();
+    Ok(format!(
+        "{who} {} Then carry it out: run `craft ticket {selector} --proceed --session {session}` and follow its next step. When the work needs a decision only someone else can make, stop with the plan written instead: run {stop} and end your reply with the plan, why it stopped and the decision it waits for. {bounds}",
+        plan_write(reference, &plan, session, saved.as_ref())
+    ))
+}
+
+/// No one can answer: the agent carries out the ticket's plan as it stands. Recorded as
+/// carried out unattended, never as the user's approval; a session someone can answer is
+/// refused, as its plan waits for them.
+fn proceed(
+    root: &Path,
+    reference: &str,
+    session: Option<&str>,
+    host: Option<&str>,
+    attendance: &ticket::Attendance,
+) -> Result<Value, Failure> {
+    let session = session
+        .filter(|session| !session.is_empty())
+        .ok_or("--proceed requires --session")?;
+    if !attendance.unattended {
+        return Err(format!(
+            "someone can answer in this session ({}); ask the user to approve the plan instead",
+            attendance.source
+        )
+        .into());
+    }
+    let file = record_file(root, session, false)?;
+    let mut record = read_record(&file, RECORD_BYTES)?;
+    if record["ticket"] != reference || record["delivery"] != "plan" {
+        return Err(format!(
+            "no planned delivery of {reference} in this session; run `craft ticket {} --accept plan --session {session}` first",
+            ticket::selector(reference)
+        )
+        .into());
+    }
+    let plan = record["plan"]
+        .as_str()
+        .map_or_else(|| ticket::plan_id(reference), str::to_owned);
+    let saved = crate::plan::read(root, &plan)?.ok_or_else(|| {
+        format!("no plan {plan} yet; record it with `craft plan-create --plan {plan}` first")
+    })?;
+    let digest = craft_engine::plan::approval(&saved).ok_or_else(|| {
+        format!("plan {plan} has no tasks to carry out; add them with `craft plan-update`")
+    })?;
+    if let Some(fields) = record.as_object_mut() {
+        fields.remove(STOPPED);
+    }
+    record[PROCEEDED] = json!({"revision": saved["revision"], "digest": digest,
+        "source": attendance.source, "at": crate::telemetry::now_ms()});
+    state::write(&file, &record, RECORD_BYTES, false)?;
+    Ok(
+        json!({"ticket": reference, "plan": plan, "proceeded": record[PROCEEDED],
+        "next": implement_step(session, &plan, host)}),
+    )
+}
+
+/// The work stops for `reason`, the plan written when there is one; the session keeps why.
+fn stop(
+    root: &Path,
+    reference: &str,
+    session: Option<&str>,
+    reason: Option<&str>,
+    attendance: &ticket::Attendance,
+) -> Result<Value, Failure> {
+    let session = session
+        .filter(|session| !session.is_empty())
+        .ok_or("--stop requires --session")?;
+    let reason = reason
+        .map(str::trim)
+        .filter(|reason| !reason.is_empty() && craft_engine::values::line_text(reason, 512))
+        .ok_or("--stop requires --reason with one line saying why")?;
+    let file = record_file(root, session, true)?;
+    let mut record = read_record(&file, RECORD_BYTES)?;
+    if record.is_null() {
+        record = json!({"formatVersion": 1});
+    }
+    // The plan written so far, when the session planned this ticket and recorded one.
+    let written = (record["ticket"] == reference && record["delivery"] == "plan")
+        .then(|| record["plan"].as_str())
+        .flatten()
+        .and_then(|plan| Some((plan.to_owned(), crate::plan::read(root, plan).ok()??)));
+    let (plan, revision) = match &written {
+        Some((plan, saved)) => (Some(plan.clone()), Some(saved["revision"].clone())),
+        None => (None, None),
+    };
+    if let Some(fields) = record.as_object_mut() {
+        fields.remove(PROCEEDED);
+    }
+    record[STOPPED] = json!({"ticket": reference, "reason": reason, "plan": plan,
+        "revision": revision, "source": attendance.source, "at": crate::telemetry::now_ms()});
+    state::write(&file, &record, RECORD_BYTES, false)?;
+    let written = plan.map_or(String::new(), |plan| format!(" and plan {plan}"));
+    Ok(json!({"ticket": reference, "stopped": record[STOPPED],
+        "next": format!("End your reply with why the work stopped{written}: {reason}.")}))
+}
+
+/// The ticket's plan, carried out where no one could approve it: its revision, digest, what
+/// said no one could answer and when.
+const PROCEEDED: &str = "proceeded";
+/// Work stopped with its reason, and the plan written when there was one.
+const STOPPED: &str = "stopped";
+
+/// What the session's hooks read of who can answer, from the environment the host started
+/// them with: `{host, declared, claude}`. Absent when nothing declared it.
+const ATTENDANCE: &str = "attendance";
+
+/// Who can answer in `session`, from what its hooks recorded; a session they recorded nothing
+/// for, or whose record cannot be read, keeps asking. A command's own environment is never
+/// read: the agent could set it.
+fn attended(root: &Path, session: &str) -> ticket::Attendance {
+    let record = record_file(root, session, false)
+        .and_then(|file| read_record(&file, RECORD_BYTES))
+        .unwrap_or(Value::Null);
+    let seen = &record[ATTENDANCE];
+    ticket::attendance(
+        seen["declared"].as_str(),
+        seen["host"].as_str(),
+        seen["claude"].as_str(),
+    )
+}
+
+/// A hook of `session` on `host` records what its environment declares about who can answer:
+/// at a session start, and at a prompt when nothing is recorded yet. A start with nothing
+/// declared clears an earlier record, as a session resumed by a person. Nothing is written
+/// when nothing changes.
+pub(crate) fn note_attendance(
+    root: &Path,
+    session: &str,
+    host: &str,
+    start: bool,
+) -> Result<(), Failure> {
+    let Some((declared, claude)) = ENVIRONMENT.get() else {
+        return Ok(());
+    };
+    let seen = (declared.is_some() || claude.is_some())
+        .then(|| json!({"host": host, "declared": declared, "claude": claude}));
+    // A session with no state yet and nothing declared has nothing to clear.
+    let file = match record_file(root, session, seen.is_some()) {
+        Ok(file) => file,
+        Err(_) if seen.is_none() => return Ok(()),
+        Err(failure) => return Err(failure),
+    };
+    let mut record = read_record(&file, RECORD_BYTES).unwrap_or(Value::Null);
+    if !start && record.get(ATTENDANCE).is_some() {
+        return Ok(());
+    }
+    if record.get(ATTENDANCE) == seen.as_ref() {
+        return Ok(());
+    }
+    match seen {
+        Some(seen) => {
+            if record.is_null() {
+                record = json!({"formatVersion": 1});
+            }
+            record[ATTENDANCE] = seen;
+        }
+        None => {
+            if let Some(fields) = record.as_object_mut() {
+                fields.remove(ATTENDANCE);
+            }
+        }
+    }
+    Ok(state::write(&file, &record, RECORD_BYTES, false)?)
+}
+
+/// A prompt or a question tool's answer reached the session after its last intake: an
+/// intake repeated from now on is reassessed, not held.
+pub(crate) fn heard(root: &Path, session: &str) -> Result<(), Failure> {
+    let Ok(file) = record_file(root, session, false) else {
+        return Ok(());
+    };
+    let mut record = read_record(&file, RECORD_BYTES)?;
+    if !record[INTAKE].is_object() {
+        return Ok(());
+    }
+    record[INTAKE]["answeredAt"] = json!(crate::telemetry::now_ms());
+    Ok(state::write(&file, &record, RECORD_BYTES, false)?)
 }
 
 /// The host's own tool whose answer Craft records as the plan's approval in this session: the
@@ -699,6 +1069,10 @@ pub(crate) fn awaiting(root: &Path, session: &str, host: &str) -> Option<Due> {
     let plan = record["plan"].as_str()?;
     let saved = crate::plan::read(root, plan).ok()?;
     let current = saved.as_ref().and_then(craft_engine::plan::approval);
+    // Carried out where no one could approve it: nothing waits for an approval.
+    if current.is_some() && record[PROCEEDED]["digest"].as_str() == current.as_deref() {
+        return None;
+    }
     let approved = record["approved"]["digest"].as_str();
     let why = match (&saved, &current, approved) {
         (_, Some(current), Some(approved)) if current == approved => return None,

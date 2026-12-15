@@ -13,6 +13,9 @@ RUN npm install -g "@openai/codex@${CODEX_VERSION}" && codex --version
 # Harbor runs Codex with this home and replaces config.toml from evals/codex/*.toml; the
 # installed plugin cache stays and loads only when that configuration enables it.
 ENV CODEX_HOME=/installed-agent/codex-home
+# Trials run `codex exec`, where no one answers a question; Codex says nothing of it, so the
+# image declares it for Craft. Codex without Craft does not read it.
+ENV CRAFT_UNATTENDED=1
 COPY dist/codex /opt/craft/codex
 RUN mkdir -p "$CODEX_HOME" \
  && printf '[marketplaces.engineering-pack]\nsource_type = "local"\nsource = "/opt/craft/codex"\n' >"$CODEX_HOME/config.toml" \

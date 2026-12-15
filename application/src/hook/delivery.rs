@@ -212,7 +212,8 @@ pub fn run(event: &Event, recorder: &mut Recorder, hook: &Operation) -> Result<V
         event.lifecycle,
         event.session.filter(|s| !s.is_empty()),
         event.answers,
-    ) && crate::ticket::answered(event.root, session, answers).is_err()
+    ) && (crate::ticket::answered(event.root, session, answers).is_err()
+        || crate::ticket::heard(event.root, session).is_err())
     {
         recorder.report("state", "STATE_UNAVAILABLE", Map::new(), hook);
     }
@@ -304,6 +305,26 @@ pub fn run(event: &Event, recorder: &mut Recorder, hook: &Operation) -> Result<V
     // Tracker identities a prompt names, kept for the service setup proposal; never its text.
     if let Some(prompt) = event.prompt.filter(|_| event.lifecycle == "before-prompt")
         && crate::service_setup::remember(event.root, &settings, prompt).is_err()
+    {
+        recorder.report("state", "STATE_UNAVAILABLE", Map::new(), hook);
+    }
+    // Who can answer, as the environment the host started this hook with declares it.
+    if let (Some(session), lifecycle @ ("session-start" | "before-prompt")) =
+        (event.session.filter(|s| !s.is_empty()), event.lifecycle)
+        && crate::ticket::note_attendance(
+            event.root,
+            session,
+            event.host,
+            lifecycle == "session-start",
+        )
+        .is_err()
+    {
+        recorder.report("state", "STATE_UNAVAILABLE", Map::new(), hook);
+    }
+    // A prompt after an intake may answer its questions: a repeated intake is reassessed.
+    if let (Some(session), "before-prompt") =
+        (event.session.filter(|s| !s.is_empty()), event.lifecycle)
+        && crate::ticket::heard(event.root, session).is_err()
     {
         recorder.report("state", "STATE_UNAVAILABLE", Map::new(), hook);
     }

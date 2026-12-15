@@ -2,7 +2,8 @@
 //! clause by clause: courtesy and modal openers are skipped, the first clause that leads
 //! with a known request names the intent, and a change request anywhere turns a lookup,
 //! diagnosis or test request into implementation: a test-only route for a requested change
-//! would exclude the change itself. For verbs that create or assess, what the request is
+//! would exclude the change itself; so does a request for tests after a clause that states
+//! the behavior they cover ("`total` becomes…", "it must compute…"). For verbs that create or assess, what the request is
 //! about (code, product artifacts, tests, decisions) names the intent. Statements, chat and
 //! conversation questions name none: a missing hint costs less than a misleading one.
 use crate::values::{js_blank, js_space};
@@ -816,6 +817,87 @@ fn lead(words: &[String]) -> Option<&'static str> {
     }
 }
 
+/// Verbs a requirement on the code takes after "must" or "should": "it must compute the tax".
+const BEHAVIOR: &[&str] = &[
+    "compute",
+    "calculate",
+    "return",
+    "carry",
+    "include",
+    "store",
+    "persist",
+    "reject",
+    "accept",
+    "raise",
+    "throw",
+    "emit",
+    "become",
+    "gain",
+];
+
+/// What a thing "becomes" when a request reports a problem, not new behavior.
+const DECLINES: &[&str] = &[
+    "slow",
+    "slower",
+    "wrong",
+    "incorrect",
+    "invalid",
+    "empty",
+    "null",
+    "undefined",
+    "nan",
+    "negative",
+    "stale",
+    "broken",
+    "unresponsive",
+    "unusable",
+    "unreadable",
+    "corrupt",
+    "corrupted",
+    "zero",
+];
+
+/// A clause that states new or changed behavior without a request verb: "`totalCents` becomes
+/// the subtotal plus tax", "the result gains `taxCents`", "invoices must now carry tax". It
+/// names no intent on its own; it turns a request for tests that follows it into the change
+/// those tests cover.
+fn states_change(words: &[String]) -> bool {
+    let words = skip_openers(words);
+    if words.is_empty() || third_party(words) || forbids_change(words) {
+        return false;
+    }
+    // "…becomes the subtotal plus tax"; "the export becomes slow" reports a problem.
+    let becomes = (1..words.len()).any(|at| match words[at].as_str() {
+        "gains" => true,
+        "becomes" => !words
+            .get(at + 1)
+            .is_some_and(|w| DECLINES.contains(&w.as_str())),
+        _ => false,
+    });
+    let behavior = |at: usize| {
+        words
+            .get(at)
+            .is_some_and(|w| BEHAVIOR.contains(&w.as_str()))
+    };
+    // "Invoices must now carry tax", "it should also reject…"; not "the test should now pass".
+    let required = (0..words.len()).any(|at| {
+        matches!(words[at].as_str(), "must" | "should")
+            && (behavior(at + 1)
+                || (words.get(at + 1).is_some_and(|w| w == "now" || w == "also")
+                    && behavior(at + 2)))
+    });
+    // "Compute it where the invoice is computed", "calculate it in `invoice.js`": where the code
+    // gains it. "Calculate how many tests fail" names no place in the code.
+    let placed = matches!(
+        words.first().map(String::as_str),
+        Some("compute" | "calculate")
+    ) && matches!(
+        words.get(1).map(String::as_str),
+        Some("it" | "them" | "this")
+    ) && words.iter().any(|w| w == FILE || w == "where");
+    becomes || required || placed
+}
+
 /// Sub-clauses joined by "and" or "then": "find the bug and fix it".
 fn parts(words: &[String]) -> impl Iterator<Item = &[String]> {
     words
@@ -957,7 +1039,11 @@ fn requested(prompt: &str) -> Option<Request> {
         .iter()
         .any(|clause| parts(clause).any(forbids_change));
     let mut found: Option<Request> = None;
+    // Whether an earlier clause stated the behavior a later request for tests covers.
+    let mut changed = false;
     for clause in clauses {
+        // A failure anywhere in the clause makes it a report: "the total becomes NaN and throws".
+        let stated = !names_failure(&clause) && parts(&clause).any(states_change);
         for (index, part) in parts(&clause).enumerate() {
             // A later sub-clause counts only when it leads with a request of its own.
             let Some(intent) = lead(part) else {
@@ -970,6 +1056,18 @@ fn requested(prompt: &str) -> Option<Request> {
                 continue;
             };
             let artifact = artifact(intent, part);
+            // "`totalCents` becomes the subtotal plus tax. Add tests for the new behavior": the
+            // tests cover a change the request states, so the change is the work.
+            let creates = skip_openers(part)
+                .first()
+                .is_some_and(|w| CREATE.contains(&w.as_str()));
+            // Only statements came before: "Verify the parser. It must reject…" stays a check.
+            let intent =
+                if intent == "verify" && creates && changed && !unchanged && found.is_none() {
+                    "implement"
+                } else {
+                    intent
+                };
             match &mut found {
                 None => found = Some(Request { intent, artifact }),
                 // "Write a failing test, then fix it": the change includes its tests, while a
@@ -987,6 +1085,7 @@ fn requested(prompt: &str) -> Option<Request> {
                 Some(_) => {}
             }
         }
+        changed |= stated;
     }
     found
 }
