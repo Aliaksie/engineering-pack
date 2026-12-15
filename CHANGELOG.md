@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- `craft acceptance-import` reads acceptance criteria from specifications a repository keeps:
+  `specs/<name>/spec.md` (Given/When/Then acceptance scenarios and `**FR-001**`-style items),
+  requirement and scenario specs, a change folder `<folder>/changes/<change>` applied to
+  `<folder>/specs/<capability>/spec.md`, and `.feature` scenarios. It returns a draft contract
+  whose criteria keep their original text and cite their file and line, keeps criteria a change
+  removed or superseded in `history` only, lists unsupported or conflicting statements for
+  review, and opens a blocking decision for each `[NEEDS CLARIFICATION]`. Against a previous
+  import it lists added, modified and removed criteria and keeps decisions a reviewer added.
+  It writes only the `--out` draft, never a specification. Contract sources take the kind
+  `specification`.
+- The QA, product and architecture views list each criterion's sources, and with
+  `revisedSources` name the specification files that changed since the contract cited them.
+- `prepare-stories` and `write-stories` return drafts for verification in the contract shape,
+  with open product choices as blocking decisions.
 - `craft doctor` reads each configured code host and tracker once with its CLI (`gh`, `glab`
   or `acli`) and reports `ok`, `command-missing`, `not-logged-in`, `access-denied`,
   `not-found`, `timeout` or `failed` with the fix to make and the CLI's first line, tokens

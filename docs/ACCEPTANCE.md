@@ -14,7 +14,7 @@ Contexts and contracts carry `formatVersion: 1`; an evidence ledger carries 1 or
 fields fail and nothing is silently truncated.
 
 - **Context**: relative `scope` paths, `sources` (kind
-  `request|instruction|configuration|code|check|adr|external`, reference, content identity,
+  `request|instruction|configuration|code|check|adr|specification|external`, reference, content identity,
   observation time, provenance `declared|observed|inferred`, status
   `accepted|proposed|superseded|unknown`), `constraints` (authority, status, required flag,
   explicit conflicts), `checks`, `questions` and `coverage`. Source text stays outside.
@@ -99,6 +99,54 @@ lists is not held, the contract's context says how many in `questions` and its `
 `incomplete`, so every view shows it.
 Starting the task again keeps its contract; an edited issue reaches a new task.
 
+## Criteria from specifications
+
+```sh
+craft acceptance-import --root P --spec specs/001-cancel-order --spec features \
+  --change openspec/changes/add-two-factor --out contract.json
+craft task-start --root P --session S --task T --goal "Cancel orders" --contract contract.json
+```
+
+`--spec` names a document or a folder of them (its `spec.md` and `*.feature` files at any
+depth); `--change` names a change folder. Paths are relative to the root, symlinks are
+refused, and up to 64 documents of 256 KiB each are read. What each document yields:
+
+| Path | Criteria |
+|---|---|
+| `specs/<name>/spec.md` | Each item under an `Acceptance Scenarios` or `Acceptance Criteria` label (`<name>/us1-as1` under `User Story 1`), and each list item that starts with a bold ID: `- **FR-001**: System MUST …` is `<name>/FR-001` |
+| `<folder>/specs/<capability>/spec.md` | Each `#### Scenario:` under a `### Requirement:` heading, as `<capability>/<requirement>/<scenario>`; a requirement without scenarios is one criterion, its statement |
+| `<folder>/changes/<change>/specs/<capability>/spec.md` | Applied to `<folder>/specs/<capability>/spec.md`: `## ADDED`, `## MODIFIED`, `## REMOVED` and `## RENAMED Requirements` (a `FROM:` item and a `TO:` item, each naming a `### Requirement:`) |
+| `*.feature` | Each `Scenario`, `Example`, `Scenario Outline` or `Scenario Template` with its steps, as `<file>/<scenario>` (`<file>/<rule>/<scenario>` under a `Rule`); English keywords only |
+
+The reader goes by a document's structure, so any Markdown document may use either form; the
+change rules apply only to a document named with `--change`. IDs are slugs of those names, so
+an unchanged criterion keeps its ID across imports. The
+contract holds each criterion's own text (a scenario as `Scenario: <name> — <steps>`), or its
+heading when the text is over 512 characters (`"text": "heading"` in the result), and cites
+one `specification` source per criterion: `reference` is `<path>:<line>`, `identity` the
+file's SHA-256, `status` `accepted` from a specification or `proposed` from a change. Each
+criterion is required, checked by `specification-check` with `check` evidence; past 32
+criteria or 32 KiB the rest are counted in `omitted` and the contract's `questions`.
+
+A change is applied to its base: a modified requirement's criteria replace the base's in
+place (one restated unchanged stays the base's), added ones come once at the end, and a
+removed, renamed or superseded criterion goes to `history` only. An operation on a
+requirement the base does not state, an addition the base already states, a criterion outside
+a change section and a repeated ID are listed in `review` with path, line and reason and change
+nothing. Every `[NEEDS CLARIFICATION: …]` opens a blocking, unresolved decision
+`clarify:<text>`: the contract stays incomplete while the marker is in the specification,
+whatever a quality checklist says.
+
+Given a previous contract (`--contract previous.json`, or with `--session` the bound task's
+contract an earlier import made), the result's `revision` lists criteria `added`, `modified`
+(other text), `removed` and `unchanged`, and says whether evidence for the previous contract is
+`stale`. Decisions the previous contract holds that no marker opened are carried as they were.
+
+The command writes only the `--out` draft, refuses a path it read as a specification, starts
+no task and publishes nothing. A host without the runtime returns the same contract shape as a
+local draft, as `prepare-stories` describes; `tests/fixtures/acceptance/story-draft.json` is
+one, with an open product decision.
+
 ## Reader views
 
 ```sh
@@ -123,6 +171,11 @@ contract and ledger, use the same coverage, write nothing and exit 2 on invalid 
 A probe links its evidence by `evidenceIds`: each names a ledger record whose `checkId` is the
 probe's `id` and whose criteria are among the probe's `criterionIds`. Any other link, like
 an unknown field, fails with `qa:invalid-probes at probes[<n>].<field>` and what it takes.
+
+Each criterion in a view lists the `sources` it cites. When the contract cites specification
+files, each such source carries `revised: true|false`, and `revisedSources` names the sources
+and criteria whose file now has other content or is gone: re-import to see what changed. In a
+repository the edit already makes evidence on that checkout stale.
 
 Selections never add facts or change coverage. Empty dependencies mean none were supplied,
 not none exist.

@@ -1,0 +1,65 @@
+{
+  "formatVersion": 1,
+  "intent": "Customers can cancel an order before it ships",
+  "exclusions": ["Partial cancellation of an order's items"],
+  "context": {
+    "formatVersion": 1,
+    "scope": ["."],
+    "sources": [
+      {
+        "id": "request",
+        "kind": "request",
+        "reference": "Turn this cancellation request into stories, then show what QA still needs to verify.",
+        "identity": null,
+        "observedAt": "2026-12-15T10:00:00Z",
+        "scope": ["."],
+        "provenance": "declared",
+        "status": "accepted"
+      }
+    ],
+    "constraints": [],
+    "checks": [
+      {
+        "id": "story-check",
+        "description": "Check the behavior the story states in the running application",
+        "sourceIds": ["request"],
+        "scope": ["."]
+      }
+    ],
+    "questions": ["How long after ordering may a customer cancel?"],
+    "coverage": "incomplete"
+  },
+  "criteria": [
+    {
+      "id": "cancel-unshipped",
+      "description": "A customer cancels an unshipped order and the payment is refunded",
+      "required": true,
+      "scope": ["."],
+      "sourceIds": ["request"],
+      "checkIds": ["story-check"],
+      "evidenceKind": "check"
+    },
+    {
+      "id": "refuse-shipped",
+      "description": "Cancelling a shipped order is refused and names the shipping date",
+      "required": true,
+      "scope": ["."],
+      "sourceIds": ["request"],
+      "checkIds": ["story-check"],
+      "evidenceKind": "manual"
+    }
+  ],
+  "decisions": [
+    {
+      "id": "cancellation-window",
+      "description": "Product decides how long after ordering a cancellation is accepted; the window criterion waits for it",
+      "blocking": true,
+      "resolved": false
+    }
+  ],
+  "derivation": {
+    "reporter": "craft-stories:prepare-stories",
+    "method": "inferred",
+    "observedAt": "2026-12-15T10:00:00Z"
+  }
+}
