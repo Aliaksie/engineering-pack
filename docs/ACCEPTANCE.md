@@ -119,8 +119,9 @@ refused, and up to 64 documents of 256 KiB each are read. What each document yie
 | `*.feature` | Each `Scenario`, `Example`, `Scenario Outline` or `Scenario Template` with its steps, as `<file>/<scenario>` (`<file>/<rule>/<scenario>` under a `Rule`); English keywords only |
 
 The reader goes by a document's structure, so any Markdown document may use either form; the
-change rules apply only to a document named with `--change`. IDs are slugs of those names, so
-an unchanged criterion keeps its ID across imports. The
+change rules apply only to a document named with `--change`. IDs are slugs of those names (letters and
+digits of any script), so an unchanged criterion keeps its ID across imports. A criterion whose
+name is over 512 characters or holds control characters is listed in `review` instead. The
 contract holds each criterion's own text (a scenario as `Scenario: <name> — <steps>`), or its
 heading when the text is over 512 characters (`"text": "heading"` in the result), and cites
 one `specification` source per criterion: `reference` is `<path>:<line>`, `identity` the
@@ -142,7 +143,8 @@ contract an earlier import made), the result's `revision` lists criteria `added`
 (other text), `removed` and `unchanged`, and says whether evidence for the previous contract is
 `stale`. Decisions the previous contract holds that no marker opened are carried as they were.
 
-The command writes only the `--out` draft, refuses a path it read as a specification, starts
+The command writes only the `--out` draft (a path from the working directory, as for
+`--contract`), refuses any path that is a specification it read, however spelled or linked, starts
 no task and publishes nothing. A host without the runtime returns the same contract shape as a
 local draft, as `prepare-stories` describes; `tests/fixtures/acceptance/story-draft.json` is
 one, with an open product decision.
@@ -175,7 +177,8 @@ an unknown field, fails with `qa:invalid-probes at probes[<n>].<field>` and what
 Each criterion in a view lists the `sources` it cites. When the contract cites specification
 files, each such source carries `revised: true|false`, and `revisedSources` names the sources
 and criteria whose file now has other content or is gone: re-import to see what changed. In a
-repository the edit already makes evidence on that checkout stale.
+repository the edit already makes evidence on that checkout stale; evidence bound to a build
+(`--current-kind environment`) keeps its coverage, and the flag is the only sign.
 
 Selections never add facts or change coverage. Empty dependencies mean none were supplied,
 not none exist.

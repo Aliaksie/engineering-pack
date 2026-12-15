@@ -529,3 +529,49 @@ fn a_change_criterion_outside_a_change_section_is_listed_for_review() {
         ]
     );
 }
+
+#[test]
+fn a_name_in_any_script_keeps_its_id_when_lines_move() {
+    let text = "Feature: f\nScenario: Отмена заказа\n  Then ok\n";
+    let first = request(vec![document("f.feature", text)], vec![]);
+    let moved = request(
+        vec![document("f.feature", &format!("# note\n\n{text}"))],
+        vec![],
+    );
+    assert_eq!(ids(&first), ["f/отмена-заказа"]);
+    assert_eq!(ids(&moved), ids(&first));
+    let marked = request(
+        vec![document(
+            "specs/x/spec.md",
+            "- **FR-001**: within [NEEDS CLARIFICATION: ???]\n",
+        )],
+        vec![],
+    );
+    assert_eq!(
+        marked["contract"]["decisions"][0]["id"],
+        "clarify:needs-clarification"
+    );
+}
+
+#[test]
+fn a_requirement_statement_keeps_its_list_and_a_story_ends_at_its_level() {
+    let text = "### Requirement: Cancel\nThe system SHALL cancel:\n- within 24h\n- before shipping\n\n## User Stories\n### User Story 3 - x\n**Acceptance Scenarios**:\n1. one\n## Success Criteria\n### Acceptance Criteria\n- two\n";
+    let result = request(vec![document("specs/x/spec.md", text)], vec![]);
+    assert_eq!(ids(&result), ["x/cancel", "x/us3-as1", "x/as1"]);
+    assert_eq!(
+        result["contract"]["criteria"][0]["description"],
+        "The system SHALL cancel: within 24h before shipping"
+    );
+}
+
+#[test]
+fn a_criterion_whose_name_a_contract_cannot_hold_is_listed_for_review() {
+    let text = format!(
+        "Feature: f\nScenario: {}\n  Given {}\nScenario: Fine\n  Then ok\n",
+        "n".repeat(600),
+        "x ".repeat(300)
+    );
+    let result = request(vec![document("f.feature", &text)], vec![]);
+    assert_eq!(ids(&result), ["f/fine"]);
+    assert!(reasons(&result)[0].starts_with("f.feature:2 states criterion"));
+}

@@ -59,7 +59,12 @@ pub fn read(root: &Path, name: &str) -> Result<Option<String>, SearchError> {
     let path = match safe_file(root, &name) {
         Ok(Some(path)) => path,
         Ok(None) => return Err(format!("{name} is reached through a symlink").into()),
-        Err(SearchError::Io(error)) if error.kind() == std::io::ErrorKind::NotFound => {
+        Err(SearchError::Io(error))
+            if matches!(
+                error.kind(),
+                std::io::ErrorKind::NotFound | std::io::ErrorKind::NotADirectory
+            ) =>
+        {
             return Ok(None);
         }
         Err(error) => return Err(error),
@@ -77,6 +82,29 @@ pub fn read(root: &Path, name: &str) -> Result<Option<String>, SearchError> {
     String::from_utf8(bytes)
         .map(Some)
         .map_err(|_| format!("{name} is not UTF-8 text").into())
+}
+
+/// Whether `a` and `b` name one file, however each is spelled: the same device and inode on
+/// Unix (case, links), the same canonical path ignoring case elsewhere. `false` when either is
+/// missing.
+pub fn same_file(a: &Path, b: &Path) -> bool {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        match (fs::metadata(a), fs::metadata(b)) {
+            (Ok(a), Ok(b)) => a.dev() == b.dev() && a.ino() == b.ino(),
+            _ => false,
+        }
+    }
+    #[cfg(not(unix))]
+    {
+        match (fs::canonicalize(a), fs::canonicalize(b)) {
+            (Ok(a), Ok(b)) => a
+                .to_string_lossy()
+                .eq_ignore_ascii_case(&b.to_string_lossy()),
+            _ => false,
+        }
+    }
 }
 
 /// The documents under a root-relative directory that `wanted` accepts by relative path, in

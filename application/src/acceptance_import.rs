@@ -163,16 +163,8 @@ pub fn run(request: Request) -> Result<Value, Failure> {
                 "no criterion was found, so there is no draft to write; see review",
             ));
         }
-        let canonical = |path: &Path| std::fs::canonicalize(path).ok();
-        let target = out
-            .parent()
-            .and_then(canonical)
-            .zip(out.file_name())
-            .map(|(folder, file)| folder.join(file));
-        if target.as_ref().is_some_and(|target| {
-            read.iter()
-                .any(|path| canonical(path).as_ref() == Some(target))
-        }) {
+        // By file identity, so no other spelling, case or link of a specification passes.
+        if read.iter().any(|path| specification::same_file(&out, path)) {
             return Err(failed(format!(
                 "{} is a specification this import read; the draft never replaces one",
                 out.display()

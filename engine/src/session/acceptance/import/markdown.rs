@@ -44,7 +44,8 @@ struct Reader {
     item: Option<Item>,
     /// Inside an acceptance list: the story number it belongs to and how many items it held.
     acceptance: Option<(Option<String>, usize)>,
-    story: Option<String>,
+    /// The `User Story N` heading the reader is under: its number and heading level.
+    story: Option<(String, usize)>,
     rename: Option<(String, usize)>,
 }
 
@@ -221,6 +222,10 @@ impl Reader {
         );
     }
 
+    fn story_number(&self) -> Option<String> {
+        self.story.as_ref().map(|(number, _)| number.clone())
+    }
+
     fn section(&self) -> Section {
         self.section.map_or(Section::None, |(section, _)| section)
     }
@@ -286,6 +291,9 @@ impl Reader {
         if self.requirement.as_ref().is_some_and(|r| level <= r.level) {
             self.end_requirement();
         }
+        if self.story.as_ref().is_some_and(|(_, at)| level <= *at) {
+            self.story = None;
+        }
         let lower = title.to_ascii_lowercase();
         if let Some(rest) = lower.strip_prefix("user story") {
             let number: String = rest
@@ -293,10 +301,10 @@ impl Reader {
                 .chars()
                 .take_while(char::is_ascii_digit)
                 .collect();
-            self.story = (!number.is_empty()).then_some(number);
+            self.story = (!number.is_empty()).then_some((number, level));
         }
         if acceptance_label(title) {
-            self.acceptance = Some((self.story.clone(), 0));
+            self.acceptance = Some((self.story_number(), 0));
         }
     }
 
@@ -334,7 +342,7 @@ impl Reader {
         let item = list_item(raw);
         if !indented && acceptance_label(trimmed) && trimmed.starts_with(['*', '_']) {
             self.end_item();
-            self.acceptance = Some((self.story.clone(), 0));
+            self.acceptance = Some((self.story_number(), 0));
             return;
         }
         if self.section() == Section::Renamed {
@@ -366,6 +374,11 @@ impl Reader {
                     line: number,
                     lines: vec![text.to_owned()],
                 });
+            } else if let Some(requirement) = self.requirement.as_mut()
+                && requirement.scenarios == 0
+            {
+                // A requirement's statement may continue as a list.
+                requirement.statement.push(text.to_owned());
             }
             return;
         }

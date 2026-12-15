@@ -88,6 +88,24 @@ test('the draft never replaces a specification', t => {
   assert.equal(fs.readFileSync(target, 'utf8'), before);
 });
 
+test('the draft refuses any other spelling or link of a specification', { skip: process.platform === 'win32' }, t => {
+  const { root } = fixture(t);
+  const spec = path.join(root, 'specs', '001-cancel-order', 'spec.md');
+  const before = fs.readFileSync(spec, 'utf8');
+  const link = path.join(root, 'draft.json');
+  fs.linkSync(spec, link);
+  const targets = [link];
+  // A case-insensitive filesystem reaches the specification under another case too.
+  const upper = path.join(root, 'specs', '001-cancel-order', 'SPEC.MD');
+  if (fs.existsSync(upper)) targets.push(upper);
+  for (const target of targets) {
+    const outcome = nativeCommand(['acceptance-import', '--root', root, '--spec', 'specs/001-cancel-order', '--out', target], { structured: true });
+    assert.notEqual(outcome.exitCode, 0, target);
+    assert.match(outcome.stderr, /is a specification this import read/);
+  }
+  assert.equal(fs.readFileSync(spec, 'utf8'), before);
+});
+
 test('a folder outside a changes directory is refused with the layout it takes', t => {
   const { root } = fixture(t);
   const outcome = nativeCommand(['acceptance-import', '--root', root, '--change', 'openspec/specs/auth'], { structured: true });

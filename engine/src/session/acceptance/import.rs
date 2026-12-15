@@ -93,12 +93,13 @@ fn parse(document: &Document) -> Parsed {
     }
 }
 
-/// Lowercase ASCII letters and digits joined by single hyphens, at most 64 characters.
+/// Lowercase letters and digits of any script joined by single hyphens, at most 64
+/// characters, so a name keeps its ID wherever it moves in the document.
 pub(crate) fn slug(text: &str) -> String {
     let mut slug = String::new();
     for c in text.chars() {
-        if c.is_ascii_alphanumeric() {
-            slug.push(c.to_ascii_lowercase());
+        if c.is_alphanumeric() {
+            slug.extend(c.to_lowercase());
         } else if !slug.is_empty() && !slug.ends_with('-') {
             slug.push('-');
         }
@@ -437,7 +438,16 @@ pub fn import(request: &Request) -> Result<Value, String> {
     // One criterion per ID: a later statement of the same ID is shown once, for review.
     let mut criteria: Vec<Entry> = Vec::new();
     for entry in all {
-        if let Some(first) = criteria.iter().find(|kept| kept.id == entry.id) {
+        if !line_text(description(&entry), LENGTH) || description(&entry).trim().is_empty() {
+            review.add(
+                &entry.path,
+                entry.line,
+                format!(
+                    "states criterion {} with a name too long or with control characters for a contract",
+                    entry.id
+                ),
+            );
+        } else if let Some(first) = criteria.iter().find(|kept| kept.id == entry.id) {
             review.add(
                 &entry.path,
                 entry.line,
@@ -522,7 +532,11 @@ struct Decisions {
 fn decisions(clarifications: &[(String, usize, String)], previous: Option<&Value>) -> Decisions {
     let mut kept: Vec<Value> = Vec::new();
     for (path, line, text) in clarifications {
-        let base = format!("{CLARIFY}{}", slug(text));
+        let name = match slug(text) {
+            name if name.is_empty() => "needs-clarification".to_owned(),
+            name => name,
+        };
+        let base = format!("{CLARIFY}{name}");
         let mut id = base.clone();
         let mut n = 2;
         while kept.iter().any(|d| d["id"] == id.as_str()) {
