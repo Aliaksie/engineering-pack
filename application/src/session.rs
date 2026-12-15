@@ -50,8 +50,13 @@ pub fn active_task(root: &Path, session: Option<&str>) -> Result<Option<String>,
 
 /// Whether `session` has a task binding, for any checkout; reads no Git state.
 pub fn bound(root: &Path, session: &str) -> Result<bool, Failure> {
+    Ok(saved_binding(root, session)?.is_some())
+}
+
+/// The binding `session` saved, without asking Git whether it is for the current checkout.
+pub fn saved_binding(root: &Path, session: &str) -> Result<Option<Value>, Failure> {
     let saved = read_record(&binding_file(root, session, false)?, BINDING_BYTES)?;
-    Ok(session::binding(&saved, None)?.is_some())
+    Ok(session::binding(&saved, None)?)
 }
 
 const UNCONFIRMED: &str =

@@ -1,7 +1,7 @@
 //! Task work over a plan: authored edits, claims, attempts, progress, worker assignment and
 //! integration of isolated worktrees.
 use super::format::{decision, format_version, identity, line, references, task, validate, work};
-use super::scope::{ids, unowned};
+use super::scope::{declares, ids, unowned};
 use super::{
     ATTEMPTS, AUTHORED, BLOCKERS, CHANGE_FIELDS, CONFLICT_PATHS, EDITABLE_STATES, FIRST_VERSION,
     ITEMS, OWNED, PLAN_STATUSES, Result, TASKS, clip, done, find, find_mut, tasks,
@@ -342,7 +342,7 @@ pub fn claim(
     if claimed == Claim::Started {
         entry["state"] = json!("running");
         entry["attempts"] = json!(attempts(entry).0 + 1);
-        if let Some(base) = base.filter(|_| entry.get("scope").is_some()) {
+        if let Some(base) = base.filter(|_| entry.get("scope").is_some() || declares(entry)) {
             entry["scopeBase"] = base;
         }
     }

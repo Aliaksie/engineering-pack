@@ -1,0 +1,1 @@
+Changed since plan task {task} was claimed, outside the files it declares: {files}. If they belong to the task, add them to its scope with `craft plan-update`; otherwise leave them for their own task.

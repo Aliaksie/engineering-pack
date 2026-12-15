@@ -112,6 +112,7 @@ pub fn recognized(name: &str) -> bool {
             | "ticket.json"
             | "issue.json"
             | "decisions.json"
+            | "drift.json"
     ) || hex_record(name, "routing-", ".json")
         || hex_record(name, "routing-", ".json.generation")
         || ["activity-", "workers-", "control-", "statusline-"]

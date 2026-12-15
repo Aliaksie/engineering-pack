@@ -765,6 +765,23 @@ fn render(context: &Value, host: &str) -> String {
     }
 }
 
+/// The task and the files of a plan drift, as its line names them.
+pub(crate) fn drift_fields(found: &Value) -> (String, String) {
+    let mut files: Vec<String> = found["files"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|file| file.as_str().map(str::to_owned))
+        .collect();
+    if let Some(more) = found["more"].as_u64().filter(|more| *more > 0) {
+        files.push(format!("{more} more"));
+    }
+    (
+        found["task"].as_str().unwrap_or_default().to_owned(),
+        files.join(", "),
+    )
+}
+
 /// Names of the context pieces whose delivery a session counts.
 pub(crate) const ANSWER: &str = "lookup answer";
 pub(crate) const ROUTING: &str = "routing hints";
@@ -779,6 +796,7 @@ pub(crate) const KEPT_RULES: &str = "kept rules";
 pub(crate) const SCOPE_STANDARDS: &str = "scope standards";
 pub(crate) const SESSION_DECISIONS: &str = "session decisions";
 pub(crate) const DECISION_CUE: &str = "decision cue";
+pub(crate) const PLAN_DRIFT: &str = "plan drift";
 
 /// The host session identity, then what earlier sessions left that it may adopt: each a
 /// piece of its own, so a long list never costs the identity.
@@ -863,6 +881,14 @@ fn pieces(result: &Value, host: &str) -> Vec<Piece> {
             text::DECISION_CUE.render(&[("command", cue["command"].as_str().unwrap_or_default())]),
         );
     }
+    if let Some(found) = result.get("planDrift") {
+        let (task, files) = drift_fields(found);
+        push(
+            PLAN_DRIFT,
+            2,
+            text::PLAN_DRIFT.render(&[("task", &task), ("files", &files)]),
+        );
+    }
     if let Some(found) = result.get("scopeStandards") {
         push(
             SCOPE_STANDARDS,
@@ -934,10 +960,17 @@ fn ticket_read_line(intake: &Value) -> String {
 /// Work that starts from a ticket: the command that decides how it is delivered.
 fn ticket_line(intake: &Value) -> String {
     let text = |field: &str| intake[field].as_str().unwrap_or_default().to_owned();
+    // With the tracker's read, the agent states only what the read and Git cannot show.
+    let facts = if intake["read"].as_str().is_some_and(|read| !read.is_empty()) {
+        "what the read and Git cannot show: how many open questions it leaves, and files or contracts the work changes beyond those the ticket names; Craft takes its labels, state and listed acceptance criteria from the read and the files it names from Git"
+    } else {
+        "its facts: whether its acceptance criteria are clear, unclear or missing, how many open questions it leaves, its labels and those files"
+    };
     text::TICKET.render(&[
         ("reference", &text("reference")),
         ("read", &text("read")),
         ("command", &text("command")),
+        ("facts", facts),
     ])
 }
 

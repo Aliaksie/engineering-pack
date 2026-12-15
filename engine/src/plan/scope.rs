@@ -213,6 +213,37 @@ pub fn covers(pattern: &str, path: &str) -> bool {
     walk(&pattern, &path)
 }
 
+/// Whether `task` declares the files it will touch: scope paths or files.
+pub fn declares(task: &Value) -> bool {
+    let named = |list: &Value| list.as_array().is_some_and(|items| !items.is_empty());
+    named(&task["scope"]["paths"]) || named(&task["files"])
+}
+
+/// The files of `changed` that neither `task` nor its children declare, by scope path or
+/// file; `None` when the task declares none or is not in `plan`.
+pub fn outside(plan: &Value, task: &str, changed: &[String]) -> Option<Vec<String>> {
+    let found = find(plan, task)?;
+    if !declares(found) {
+        return None;
+    }
+    let declared: Vec<&str> = tasks(plan)
+        .iter()
+        .filter(|t| t["id"] == found["id"] || t.get("parent") == Some(&found["id"]))
+        .flat_map(|t| {
+            let paths = t["scope"]["paths"].as_array().into_iter().flatten();
+            paths.chain(t["files"].as_array().into_iter().flatten())
+        })
+        .filter_map(Value::as_str)
+        .collect();
+    Some(
+        changed
+            .iter()
+            .filter(|file| !declared.iter().any(|p| covers(p, file)))
+            .cloned()
+            .collect(),
+    )
+}
+
 pub(super) fn ids(items: &[&Value]) -> String {
     items
         .iter()

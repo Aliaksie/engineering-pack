@@ -313,7 +313,7 @@ pub fn claim(
                 .find(|t| t["id"] == task)
                 .cloned()
         })
-        .is_some_and(|t| t.get("scope").is_some() && t["owner"].is_null());
+        .is_some_and(|t| (t.get("scope").is_some() || plan::declares(&t)) && t["owner"].is_null());
     let base = if scoped {
         Some(plan::baseline(&observed(root, repositories, None)?))
     } else {
@@ -329,6 +329,49 @@ pub fn claim(
         Claim::TakenOver(previous) => Some(previous),
         _ => None,
     })
+}
+
+/// Files shown by name in a drift line; the rest are counted.
+const DRIFT_SHOWN: usize = 16;
+
+/// What the running plan task `session` holds changed since its claim outside the files it
+/// declares: `{plan, task, files, more}`, `files` empty when nothing did. `None` when the
+/// session holds no such task in this checkout, the task declares no files, works in its own
+/// worktrees, or its changes cannot be told completely.
+pub fn drift(root: &Path, session: &str) -> Result<Option<Value>, Failure> {
+    let Some(binding) = crate::session::saved_binding(root, session)? else {
+        return Ok(None);
+    };
+    let (Some(id), Some(task)) = (binding["plan"].as_str(), binding["task"].as_str()) else {
+        return Ok(None);
+    };
+    let Some(saved) = read(root, id)? else {
+        return Ok(None);
+    };
+    let Some(found) = saved["tasks"]
+        .as_array()
+        .and_then(|tasks| tasks.iter().find(|t| t["id"] == task))
+    else {
+        return Ok(None);
+    };
+    let held = matches!(found["state"].as_str(), Some("running" | "verifying"))
+        && found["owner"]["session"].as_str() == Some(owner(root, session)?.as_str());
+    let Some(base) = found
+        .get("scopeBase")
+        .filter(|_| held && found.get("work").is_none())
+    else {
+        return Ok(None);
+    };
+    let observed = observed(root, binding.get("repositories"), Some(base))?;
+    let Some(outside) =
+        plan::changed(base, &observed).and_then(|changed| plan::outside(&saved, task, &changed))
+    else {
+        return Ok(None);
+    };
+    let shown: Vec<&String> = outside.iter().take(DRIFT_SHOWN).collect();
+    Ok(Some(json!({
+        "plan": id, "task": task, "files": shown, "more": outside.len() - shown.len(),
+    })))
 }
 
 /// Holders of `saved`'s tasks whose session directory no longer exists.

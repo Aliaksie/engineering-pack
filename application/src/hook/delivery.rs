@@ -324,17 +324,22 @@ pub fn run(event: &Event, recorder: &mut Recorder, hook: &Operation) -> Result<V
             decision["ticket"] = json!({"reference": reference,
                 "read": crate::ticket::read_with(&settings, &reference).unwrap_or_default()});
         } else {
+            // With the tracker's read, Craft takes the labels, state, criteria and named
+            // files from it and Git; the agent states only what they cannot show.
+            let read =
+                crate::ticket::read_step(&settings, &reference).filter(|_| session.is_some());
+            let stated = if read.is_some() {
+                "--issue-data <file> --questions <n> [--path <file>]... [--affects schema|config|state|hooks|api]..."
+            } else {
+                "--criteria clear|unclear|missing --questions <n> [--label <name>]... [--path <file>]... [--affects schema|config|state|hooks|api]..."
+            };
             let mut command = format!(
-                "{} ticket --ticket {reference} --criteria clear|unclear|missing --questions <n> [--label <name>]... [--path <file>]... [--affects schema|config|state|hooks|api]... --host {}",
+                "{} ticket --ticket {reference} {stated} --host {}",
                 crate::craft(),
                 event.host
             );
             if let Some(session) = session {
                 command.push_str(&format!(" --session {session}"));
-            }
-            let read = crate::ticket::read_step(&settings, &reference);
-            if read.is_some() {
-                command.push_str(" --issue-data <file>");
             }
             decision["ticket"] = json!({"reference": reference, "command": command,
                                         "read": read.unwrap_or_default()});
@@ -382,8 +387,46 @@ pub fn run(event: &Event, recorder: &mut Recorder, hook: &Operation) -> Result<V
             crate::craft()
         )});
     }
+    // Files the session's plan task changed outside the ones it declares, said again only
+    // when they change.
+    if let (Some(session), true) = (
+        event.session.filter(|s| !s.is_empty()),
+        event.lifecycle == "before-prompt" && event.context_supported,
+    ) {
+        match plan_drift(event.root, session) {
+            Ok(Some(found)) => decision["planDrift"] = found,
+            Ok(None) => {}
+            Err(_) => recorder.report("state", "STATE_UNAVAILABLE", Map::new(), hook),
+        }
+    }
     account(event, &settings, &mut decision, recorder, hook);
     Ok(decision)
+}
+
+const DRIFT_BYTES: usize = 1024;
+
+/// The drift of the session's plan task when the files it names differ from those last shown;
+/// the record keeps which were shown, so an unchanged set is not repeated every turn.
+fn plan_drift(root: &Path, session: &str) -> Result<Option<Value>, Failure> {
+    let Some(found) = crate::plan::drift(root, session)? else {
+        return Ok(None);
+    };
+    let named = found["files"]
+        .as_array()
+        .is_some_and(|files| !files.is_empty());
+    let shown = named.then(|| craft_engine::hash(found.to_string().as_bytes()));
+    let file = craft_platform::state::file(root, "drift.json", true, Some(session))?;
+    let saved = crate::session::read_record(&file, DRIFT_BYTES).unwrap_or(Value::Null);
+    if saved["shown"] == json!(shown) {
+        return Ok(None);
+    }
+    craft_platform::state::write(
+        &file,
+        &json!({"formatVersion": 1, "shown": shown}),
+        DRIFT_BYTES,
+        false,
+    )?;
+    Ok(named.then_some(found))
 }
 
 /// Whether this event starts work on a change: a prompt that asks for one, or an edit the
