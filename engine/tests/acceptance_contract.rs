@@ -285,7 +285,7 @@ fn a_failure_names_the_entry_and_field_with_what_it_takes() {
     let error = validate_contract(&contract).unwrap_err();
     assert_eq!(
         error,
-        "acceptance:invalid-value at context.sources[0].kind: one of request, instruction, configuration, code, check, adr, external"
+        "acceptance:invalid-value at context.sources[0].kind: one of request, instruction, configuration, code, check, adr, specification, external"
     );
     assert_eq!(code(&error), "acceptance:invalid-value");
     let mut contract = base.clone();
