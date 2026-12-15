@@ -386,6 +386,14 @@ fn command(args: &[String]) -> (i32, String, String, Option<Value>) {
     if args.is_empty() || args.iter().any(|arg| arg == "--help") {
         return (0, usage(), String::new(), None);
     }
+    let root = args
+        .iter()
+        .position(|arg| arg == "--root")
+        .and_then(|index| args.get(index + 1))
+        .filter(|value| !value.starts_with("--"));
+    if let Err(failure) = crate::project::given_root(root.map(String::as_str)) {
+        return (2, String::new(), format!("{}\n", failure.message), None);
+    }
     let mut export = None;
     let (json, result) = match request(args) {
         Ok((json, None)) => (

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- A `--root` that does not exist or is a file is refused with the path named and exit code 2,
+  writing nothing, on every command that takes it, including the review commands, the status
+  line and `project-evidence`. Before, `craft standards --root missing` answered an empty list
+  with success. Usage lines show the placeholder as `--root <dir>`.
 - `craft doctor` reads each configured code host and tracker once with its CLI (`gh`, `glab`
   or `acli`) and reports `ok`, `command-missing`, `not-logged-in`, `access-denied`,
   `not-found`, `timeout` or `failed` with the fix to make and the CLI's first line, tokens

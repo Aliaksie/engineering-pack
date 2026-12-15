@@ -2129,6 +2129,14 @@ fn execute(argv: &[String], structured: bool) -> Outcome {
             .filter(|value| !value.starts_with("--"))
             .map(String::as_str)
     };
+    if let Err(failure) = crate::project::given_root(hint("--root")) {
+        return Outcome {
+            exit_code: 2,
+            stdout: String::new(),
+            stderr: format!("{}\n", failure.message),
+            export: None,
+        };
+    }
     let mut recorder = Recorder::open(
         // The same project the command itself resolves, before its options are parsed.
         &crate::project::resolve_root(hint("--root")),

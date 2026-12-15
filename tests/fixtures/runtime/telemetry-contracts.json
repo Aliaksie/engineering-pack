@@ -147,7 +147,7 @@
       "--help"
      ],
      "status": 0,
-     "stdout": "{\n  \"usage\": \"telemetry-report [--root project] [--session id | --capture id]\",\n  \"mode\": \"bounded retained observation counts, loss reports and storage limits; no semantic or native execution claims\",\n  \"output\": \"Routine receipts are compact by default; --json or --verbose returns the full structured result.\"\n}\n"
+     "stdout": "{\n  \"usage\": \"telemetry-report [--root <dir>] [--session id | --capture id]\",\n  \"mode\": \"bounded retained observation counts, loss reports and storage limits; no semantic or native execution claims\",\n  \"output\": \"Routine receipts are compact by default; --json or --verbose returns the full structured result.\"\n}\n"
     },
     {
      "args": [
@@ -155,7 +155,7 @@
       "--help"
      ],
      "status": 0,
-     "stdout": "{\n  \"usage\": \"telemetry-capture --root project --session id\",\n  \"mode\": \"explicit private immutable report retention; eight captures / 64 KiB; no automatic eviction\",\n  \"output\": \"Routine receipts are compact by default; --json or --verbose returns the full structured result.\"\n}\n"
+     "stdout": "{\n  \"usage\": \"telemetry-capture --root <dir> --session id\",\n  \"mode\": \"explicit private immutable report retention; eight captures / 64 KiB; no automatic eviction\",\n  \"output\": \"Routine receipts are compact by default; --json or --verbose returns the full structured result.\"\n}\n"
     },
     {
      "args": [
@@ -163,7 +163,7 @@
       "--help"
      ],
      "status": 0,
-     "stdout": "{\n  \"usage\": \"telemetry-forget --root project --capture id\",\n  \"mode\": \"explicitly remove one retained report; ordinary CLI telemetry still applies\",\n  \"output\": \"Routine receipts are compact by default; --json or --verbose returns the full structured result.\"\n}\n"
+     "stdout": "{\n  \"usage\": \"telemetry-forget --root <dir> --capture id\",\n  \"mode\": \"explicitly remove one retained report; ordinary CLI telemetry still applies\",\n  \"output\": \"Routine receipts are compact by default; --json or --verbose returns the full structured result.\"\n}\n"
     }
    ]
   },

@@ -1,4 +1,4 @@
-//! `craft statusline <host> --package <name> [--root project] [--data task.json] [--json]
+//! `craft statusline <host> --package <name> [--root <dir>] [--data task.json] [--json]
 //! [--native-stdin] [--bundle root]`: one session status for a host status line.
 //! Only Claude's status-line payload has a verified contract here; it supplies the session,
 //! model and current context usage. Other hosts use declared data and never scrape private
@@ -18,7 +18,7 @@ use std::path::{Path, PathBuf};
 const MAX_PAYLOAD: usize = 65_536;
 const REFRESH_BYTES: usize = 1024;
 const HOSTS: &str = include_str!("../../hosts/session.json");
-const USAGE: &str = "usage: craft statusline <host> --package name [--root project] [--data task.json] [--json] [--native-stdin] [--bundle root]";
+const USAGE: &str = "usage: craft statusline <host> --package name [--root <dir>] [--data task.json] [--json] [--native-stdin] [--bundle root]";
 
 /// The observation, display and native commands a host adapter offers for session advice.
 pub fn capabilities(host: &str) -> Option<Value> {
@@ -374,6 +374,9 @@ pub fn run(args: &[String], stdin: &mut dyn Read, interactive: bool) -> Outcome 
         .first()
         .map(String::as_str)
         .filter(|host| capabilities(host).is_some());
+    if let Err(failure) = crate::project::given_root(hint("--root")) {
+        return outcome(2, String::new(), format!("{}\n", failure.message), None);
+    }
     let mut recorder = Recorder::open(&absolute(hint("--root").unwrap_or(".")), None, host);
     recorder.package(hint("--package"));
     // A display refreshes often; only refreshes that report a new state are recorded.
