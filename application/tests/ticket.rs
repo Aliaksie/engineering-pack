@@ -1506,6 +1506,29 @@ fn antigravity_sessions_name_the_packages_own_launcher() {
     assert!(!said.contains("`craft "), "{said}");
 }
 
+/// `craft <args>` as a process the host started with `env`, the way a job declares that no one
+/// can answer: only the environment a session starts with says so.
+fn job(repo: &Repo, env: &[(&str, &str)], args: &[&str]) -> Result<Value, String> {
+    let mut command = std::process::Command::new(env!("CARGO_BIN_EXE_craft"));
+    command
+        .arg(args[0])
+        .args(["--root", repo.path(), "--json"])
+        .args(&args[1..])
+        .env_remove("CRAFT_UNATTENDED")
+        .env_remove("CLAUDE_CODE_SESSION_ATTENDED")
+        .env("CRAFT_EVIDENCE_WARM", "0");
+    for (name, value) in env {
+        command.env(name, value);
+    }
+    let output = command.output().unwrap();
+    if !output.status.success() {
+        return Err(String::from_utf8_lossy(&output.stderr).into_owned());
+    }
+    Ok(serde_json::from_slice(&output.stdout).unwrap())
+}
+
+const UNATTENDED: &[(&str, &str)] = &[("CRAFT_UNATTENDED", "1")];
+
 #[test]
 fn where_no_one_can_answer_a_planned_ticket_is_carried_out_or_stopped_never_asked() {
     let repo = Repo::new(
@@ -1525,6 +1548,11 @@ fn where_no_one_can_answer_a_planned_ticket_is_carried_out_or_stopped_never_aske
         let mut args = vec!["ticket", "--ticket", ISSUE, "--session", "S1"];
         args.extend(extra);
         repo.cli(&args)
+    };
+    let unattended = |extra: &[&str]| {
+        let mut args = vec!["ticket", "--ticket", ISSUE, "--session", "S1"];
+        args.extend(extra);
+        job(&repo, UNATTENDED, &args)
     };
     let two_modules = [
         "--criteria",
@@ -1547,9 +1575,7 @@ fn where_no_one_can_answer_a_planned_ticket_is_carried_out_or_stopped_never_aske
     );
     assert_eq!(asked["attendance"]["source"], "assumed", "{asked}");
     // The job declares no one can answer: the plan is chosen and written, never asked.
-    let mut args = two_modules.to_vec();
-    args.push("--unattended");
-    let planned = ticket(&args).unwrap();
+    let planned = unattended(&two_modules).unwrap();
     assert_eq!(planned["mode"], "plan", "{planned}");
     assert_eq!(planned["attendance"]["unattended"], true, "{planned}");
     let next = planned["next"].as_str().unwrap();
@@ -1571,7 +1597,7 @@ fn where_no_one_can_answer_a_planned_ticket_is_carried_out_or_stopped_never_aske
     );
 
     // Carrying it out needs the plan, and a session someone can answer is refused.
-    let unwritten = ticket(&["--proceed", "--unattended"]).unwrap_err();
+    let unwritten = unattended(&["--proceed"]).unwrap_err();
     assert!(unwritten.contains("no plan issue-145 yet"), "{unwritten}");
     let tasks = repo.input(
         "tasks.json",
@@ -1591,9 +1617,12 @@ fn where_no_one_can_answer_a_planned_ticket_is_carried_out_or_stopped_never_aske
     assert!(before("claude", &repo, "Edit", edit.clone()).starts_with("deny "));
     let attended = ticket(&["--proceed"]).unwrap_err();
     assert!(attended.contains("someone can answer"), "{attended}");
-    let carried = ticket(&["--proceed", "--unattended", "--host", "claude"]).unwrap();
+    let carried = unattended(&["--proceed", "--host", "claude"]).unwrap();
     assert_eq!(carried["proceeded"]["revision"], 1, "{carried}");
-    assert_eq!(carried["proceeded"]["source"], "--unattended", "{carried}");
+    assert_eq!(
+        carried["proceeded"]["source"], "CRAFT_UNATTENDED",
+        "{carried}"
+    );
     assert!(
         carried["next"]
             .as_str()
@@ -1601,6 +1630,9 @@ fn where_no_one_can_answer_a_planned_ticket_is_carried_out_or_stopped_never_aske
             .contains("craft task-start")
     );
     // Carried out, not approved: the edit is no longer held, and no approval is recorded.
+    assert!(!before("claude", &repo, "Edit", edit.clone()).starts_with("deny "));
+    // Taking the ticket in again keeps what was carried out.
+    unattended(&two_modules).unwrap();
     assert!(!before("claude", &repo, "Edit", edit.clone()).starts_with("deny "));
     let record: Value = serde_json::from_str(
         &std::fs::read_to_string(
@@ -1630,13 +1662,7 @@ fn where_no_one_can_answer_a_planned_ticket_is_carried_out_or_stopped_never_aske
     // Or the work stops with the plan written, and the session keeps why.
     let missing = ticket(&["--stop"]).unwrap_err();
     assert!(missing.contains("--reason"), "{missing}");
-    let stopped = ticket(&[
-        "--stop",
-        "--reason",
-        "the owner picks the default",
-        "--unattended",
-    ])
-    .unwrap();
+    let stopped = ticket(&["--stop", "--reason", "the owner picks the default"]).unwrap();
     assert_eq!(stopped["stopped"]["plan"], "issue-145", "{stopped}");
     assert_eq!(stopped["stopped"]["revision"], 2, "{stopped}");
     assert!(
@@ -1652,8 +1678,10 @@ fn where_no_one_can_answer_a_planned_ticket_is_carried_out_or_stopped_never_aske
 #[test]
 fn where_no_one_can_answer_open_questions_still_block_the_work() {
     let repo = Repo::new("ticket-unattended-ask", &[(".craft/project.json", PROJECT)]);
-    let asked = repo
-        .cli(&[
+    let asked = job(
+        &repo,
+        UNATTENDED,
+        &[
             "ticket",
             "--ticket",
             ISSUE,
@@ -1661,41 +1689,65 @@ fn where_no_one_can_answer_open_questions_still_block_the_work() {
             "clear",
             "--questions",
             "2",
-            "--unattended",
             "--host",
             "codex",
             "--session",
             "S1",
-        ])
-        .unwrap();
+        ],
+    )
+    .unwrap();
     assert_eq!(asked["mode"], "ask", "{asked}");
     let next = asked["next"].as_str().unwrap();
     assert!(next.contains("block the work: edit no file"), "{next}");
     assert!(next.contains("--stop --reason"), "{next}");
     // Without a session nothing is recorded, and the step still asks nothing.
-    let unrecorded = repo
-        .cli(&[
-            "ticket",
-            "--work",
-            "parser",
-            "--criteria",
-            "clear",
-            "--path",
-            "engine/a.rs",
-            "--path",
-            "application/b.rs",
-            "--unattended",
-        ])
-        .unwrap();
+    let parser = [
+        "ticket",
+        "--work",
+        "parser",
+        "--criteria",
+        "clear",
+        "--path",
+        "engine/a.rs",
+        "--path",
+        "application/b.rs",
+        "--host",
+        "claude",
+    ];
+    let unrecorded = job(&repo, UNATTENDED, &parser).unwrap();
     let next = unrecorded["next"].as_str().unwrap();
     assert!(
-        next.starts_with("No one can answer in this session (--unattended)"),
+        next.starts_with("No one can answer in this session (CRAFT_UNATTENDED)"),
         "{next}"
     );
     assert!(
         next.contains("Write the plan in your reply, then carry it out"),
         "{next}"
     );
+    // Claude Code's print mode says so itself; another host started from it inherits the
+    // variable, which says nothing of that host, and the job's own word wins.
+    let print = job(&repo, &[("CLAUDE_CODE_SESSION_ATTENDED", "0")], &parser).unwrap();
+    assert_eq!(
+        print["attendance"]["source"], "CLAUDE_CODE_SESSION_ATTENDED",
+        "{print}"
+    );
+    let mut codex = parser.to_vec();
+    *codex.last_mut().unwrap() = "codex";
+    let inherited = job(&repo, &[("CLAUDE_CODE_SESSION_ATTENDED", "0")], &codex).unwrap();
+    assert_eq!(inherited["attendance"]["unattended"], false, "{inherited}");
+    let declared = job(
+        &repo,
+        &[
+            ("CLAUDE_CODE_SESSION_ATTENDED", "0"),
+            ("CRAFT_UNATTENDED", "0"),
+        ],
+        &parser,
+    )
+    .unwrap();
+    assert_eq!(declared["attendance"]["unattended"], false, "{declared}");
+    // No flag declares it: the agent's own word is not the job's.
+    let flagged = repo.cli(&[parser.as_slice(), &["--unattended"]].concat());
+    assert!(flagged.is_err(), "{flagged:?}");
 }
 
 #[test]
@@ -1741,7 +1793,27 @@ fn an_intake_repeated_with_fewer_questions_keeps_its_block_until_an_answer() {
     assert_eq!(intake("1", "clear", &[])["retried"], 2);
     // No answer reaches a session no one can answer: a prompt there lifts nothing.
     prompted(&repo, "continue");
-    assert_eq!(intake("0", "clear", &["--unattended"])["retried"], 3);
+    let held = job(
+        &repo,
+        UNATTENDED,
+        &[
+            "ticket",
+            "--ticket",
+            ISSUE,
+            "--criteria",
+            "clear",
+            "--questions",
+            "0",
+            "--path",
+            "engine/a.rs",
+            "--host",
+            "claude",
+            "--session",
+            "S1",
+        ],
+    )
+    .unwrap();
+    assert_eq!(held["retried"], 3, "{held}");
     // The user's answer, by prompt or by the host's question tool, reassesses.
     prompted(&repo, "the window is 30 days");
     assert_eq!(intake("0", "clear", &[])["mode"], "direct");

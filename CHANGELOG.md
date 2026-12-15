@@ -3,7 +3,7 @@
 ## Unreleased
 
 - A plan-first ticket intake in a run no one can answer no longer ends at its question. With
-  `craft ticket --unattended`, `CRAFT_UNATTENDED=1`, or Claude Code's print mode
+  `CRAFT_UNATTENDED=1` set by the job, or Claude Code's print mode
   (`CLAUDE_CODE_SESSION_ATTENDED=0`), the agent writes the plan, then carries it out after
   `craft ticket --proceed` or stops with it written after `craft ticket --stop --reason`; the
   session record keeps which. Open questions still block, sessions Craft cannot classify still

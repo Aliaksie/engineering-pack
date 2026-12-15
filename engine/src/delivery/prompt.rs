@@ -100,9 +100,6 @@ const LEADS: &[(&[&str], &str)] = &[
     (&["include"], "implement"),
     (&["handle"], "implement"),
     (&["stabilize"], "implement"),
-    // "Compute it where the invoice is computed": behavior the code must gain.
-    (&["compute"], "implement"),
-    (&["calculate"], "implement"),
 ];
 
 /// Words that make a leading verb the subject of a statement: "review comments are addressed",
@@ -856,13 +853,20 @@ fn states_change(words: &[String]) -> bool {
             .get(at)
             .is_some_and(|w| BEHAVIOR.contains(&w.as_str()))
     };
+    // "Invoices must now carry tax", "it should also reject…"; not "the test should now pass".
     let required = (0..words.len()).any(|at| {
         matches!(words[at].as_str(), "must" | "should")
             && (behavior(at + 1)
-                || words.get(at + 1).is_some_and(|w| w == "now")
-                || (words.get(at + 1).is_some_and(|w| w == "also") && behavior(at + 2)))
+                || (words.get(at + 1).is_some_and(|w| w == "now" || w == "also")
+                    && behavior(at + 2)))
     });
-    becomes || required
+    // "Compute it where the invoice is computed", "calculate it in `invoice.js`": where the code
+    // gains it. "Calculate how many tests fail" names no place in the code.
+    let placed = matches!(
+        words.first().map(String::as_str),
+        Some("compute" | "calculate")
+    ) && words.iter().any(|w| w == FILE || w == "where");
+    becomes || required || placed
 }
 
 /// Sub-clauses joined by "and" or "then": "find the bug and fix it".
@@ -1028,11 +1032,13 @@ fn requested(prompt: &str) -> Option<Request> {
             let creates = skip_openers(part)
                 .first()
                 .is_some_and(|w| CREATE.contains(&w.as_str()));
-            let intent = if intent == "verify" && creates && changed && !unchanged {
-                "implement"
-            } else {
-                intent
-            };
+            // Only statements came before: "Verify the parser. It must reject…" stays a check.
+            let intent =
+                if intent == "verify" && creates && changed && !unchanged && found.is_none() {
+                    "implement"
+                } else {
+                    intent
+                };
             match &mut found {
                 None => found = Some(Request { intent, artifact }),
                 // "Write a failing test, then fix it": the change includes its tests, while a

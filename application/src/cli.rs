@@ -700,7 +700,6 @@ fn ticket(
         session: options.get("session").filter(|s| !s.is_empty()),
         accept: options.get("accept"),
         approve: options.values.contains_key("approve"),
-        unattended: options.values.contains_key("unattended"),
         proceed: options.values.contains_key("proceed"),
         stop: options.values.contains_key("stop"),
         reason: options.get("reason"),

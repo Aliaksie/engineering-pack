@@ -381,8 +381,19 @@ fn a_stated_change_then_tests_is_implementation() {
         "A teammate says the total becomes negative after a refund. Add a test for it.",
         "The total becomes NaN and throws a TypeError. Add a test for it.",
         "Add tests for the invoice. The total must include tax.",
+        "Verify the parser. The parser must return an error for empty keys. Add tests and run them.",
+        "The test should now pass. Add a test for the flaky case.",
+        "Check whether the parser should reject empty keys. Add tests and run them.",
     ] {
         assert_eq!(intent(prompt), Some("verify"), "{prompt}");
+    }
+    // Computing something asked for is no code change.
+    for prompt in [
+        "Compute the average latency from the logs and report it.",
+        "Calculate how many tests fail on main.",
+        "Calculate the checksum of this file.",
+    ] {
+        assert_ne!(intent(prompt), Some("implement"), "{prompt}");
     }
 }
 

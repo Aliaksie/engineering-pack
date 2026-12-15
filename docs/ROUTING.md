@@ -274,8 +274,9 @@ step names it again by `--work <name>`. `routing.ticketOffer: false` turns both 
 A run no one can answer, such as `claude -p` or `codex exec`, would end at the plan-first
 question with nothing done. Craft tells such a session from what declares it, in this order:
 
-1. `craft ticket --unattended`, or `CRAFT_UNATTENDED=1` in the environment the host runs
-   commands in, set by the job that starts the run (`CRAFT_UNATTENDED=0` declares the opposite).
+1. `CRAFT_UNATTENDED=1` in the environment the host runs commands in, set by the job that
+   starts the run (`CRAFT_UNATTENDED=0` declares the opposite). There is no flag for it: an
+   agent's own word cannot make a session it shares with someone unattended.
    Codex CLI sends no fact of its own, so `codex exec` jobs declare it; the eval image does.
 2. `CLAUDE_CODE_SESSION_ATTENDED=0`, which Claude Code sets in a print-mode run. It counts only
    with `--host claude`: another host started from such a run inherits it.
@@ -297,7 +298,8 @@ An intake repeated in the same session for the same ticket with fewer open quest
 other fact changed (criteria, labels, modules, contracts, issue status) keeps the earlier
 block, says `asked again with fewer questions and nothing new` and counts the retry. An answer
 lifts it: a prompt, or an answer to the host's question tool, after the earlier intake in a
-session someone can answer. So do changed facts.
+session someone can answer. So do changed facts. On a host whose hooks report neither, an
+answer given in chat reaches Craft only as the facts it changes.
 
 ### The linked issue
 

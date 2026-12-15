@@ -618,34 +618,28 @@ fn who_can_answer_comes_from_the_job_then_the_host_and_is_otherwise_assumed() {
         unattended: false,
         source,
     };
+    assert_eq!(attendance(None, None, None), attended("assumed"));
     assert_eq!(
-        attendance(true, None, None, None),
-        unattended("--unattended")
-    );
-    assert_eq!(
-        attendance(false, Some("1"), Some("codex"), None),
+        attendance(Some("1"), Some("codex"), None),
         unattended("CRAFT_UNATTENDED")
     );
     // The job's declaration wins over the host's.
     assert_eq!(
-        attendance(false, Some("0"), Some("claude"), Some("0")),
+        attendance(Some("0"), Some("claude"), Some("0")),
         attended("CRAFT_UNATTENDED")
     );
     assert_eq!(
-        attendance(false, None, Some("claude"), Some("0")),
+        attendance(None, Some("claude"), Some("0")),
         unattended("CLAUDE_CODE_SESSION_ATTENDED")
     );
     // Another host launched from a print-mode Claude run inherits the variable: not its fact.
     assert_eq!(
-        attendance(false, None, Some("codex"), Some("0")),
+        attendance(None, Some("codex"), Some("0")),
         attended("assumed")
     );
+    assert_eq!(attendance(None, None, Some("0")), attended("assumed"));
     assert_eq!(
-        attendance(false, None, None, Some("0")),
-        attended("assumed")
-    );
-    assert_eq!(
-        attendance(false, Some("maybe"), Some("claude"), None),
+        attendance(Some("maybe"), Some("claude"), None),
         attended("assumed")
     );
 }

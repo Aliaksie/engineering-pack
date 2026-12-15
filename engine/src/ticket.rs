@@ -463,23 +463,19 @@ pub fn decide(facts: &Facts) -> Value {
 pub struct Attendance {
     /// No one can answer: a question would end the run with nothing done.
     pub unattended: bool,
-    /// `--unattended`, `CRAFT_UNATTENDED`, `CLAUDE_CODE_SESSION_ATTENDED`, or `assumed` when
-    /// nothing said: a session Craft cannot classify keeps asking.
+    /// `CRAFT_UNATTENDED`, `CLAUDE_CODE_SESSION_ATTENDED`, or `assumed` when nothing said: a
+    /// session Craft cannot classify keeps asking.
     pub source: &'static str,
 }
 
-/// What the session's facts say about who can answer: the job's own declaration
-/// (`--unattended`, or `CRAFT_UNATTENDED=1` in the environment the host runs commands in),
-/// then the host's. Claude Code sets `CLAUDE_CODE_SESSION_ATTENDED=0` for a print-mode run
+/// What the session's facts say about who can answer: the job's own declaration,
+/// `CRAFT_UNATTENDED=1` in the environment the host runs commands in, then the host's. Only
+/// the environment the session was started with counts: an agent's own word cannot make a
+/// session it shares with someone unattended, and so cannot skip their plan approval. Claude Code sets `CLAUDE_CODE_SESSION_ATTENDED=0` for a print-mode run
 /// (`claude -p`); the variable counts only on that host, as another host launched from such a
 /// run inherits it. `CRAFT_UNATTENDED=0` declares a session attended. Codex CLI's `codex exec`
 /// sends no fact of its own, so it is declared.
-pub fn attendance(
-    flag: bool,
-    declared: Option<&str>,
-    host: Option<&str>,
-    claude: Option<&str>,
-) -> Attendance {
+pub fn attendance(declared: Option<&str>, host: Option<&str>, claude: Option<&str>) -> Attendance {
     let unattended = |source| Attendance {
         unattended: true,
         source,
@@ -488,9 +484,6 @@ pub fn attendance(
         unattended: false,
         source,
     };
-    if flag {
-        return unattended("--unattended");
-    }
     match declared.map(str::trim) {
         Some("1" | "true") => return unattended("CRAFT_UNATTENDED"),
         Some("0" | "false") => return attended("CRAFT_UNATTENDED"),

@@ -30,8 +30,6 @@ pub struct Request<'a> {
     pub accept: Option<&'a str>,
     /// The user approved the ticket's work plan as it stands.
     pub approve: bool,
-    /// The job declares that no one can answer in this session.
-    pub unattended: bool,
     /// No one can answer: the agent carries out the plan it wrote.
     pub proceed: bool,
     /// The agent stops the work with the plan written, for `reason`.
@@ -90,7 +88,7 @@ pub fn run(root: &Path, settings: &Value, request: &Request) -> Result<Value, Fa
     let (declared, claude) = ENVIRONMENT
         .get()
         .map_or((None, None), |(d, c)| (d.as_deref(), c.as_deref()));
-    let attendance = ticket::attendance(request.unattended, declared, request.host, claude);
+    let attendance = ticket::attendance(declared, request.host, claude);
     if [
         request.approve,
         request.proceed,
@@ -658,15 +656,21 @@ fn unattended_step(
             "{who} {blocked}: edit no file, run {stop} and end your reply with the questions and why the work waits."
         ));
     }
-    // The plan choice no one can make is recorded as made, so the session keeps it.
-    accept(
-        root,
-        settings,
-        reference,
-        "plan",
-        Some(session),
-        request.host,
-    )?;
+    // The plan choice no one can make is recorded as made, so the session keeps it; a choice
+    // already recorded keeps what was carried out or stopped since.
+    let planned = record_file(root, session, false)
+        .and_then(|file| read_record(&file, RECORD_BYTES))
+        .is_ok_and(|record| record["ticket"] == reference && record["delivery"] == "plan");
+    if !planned {
+        accept(
+            root,
+            settings,
+            reference,
+            "plan",
+            Some(session),
+            request.host,
+        )?;
+    }
     let plan = ticket::plan_id(reference);
     let saved = crate::plan::read(root, &plan).ok().flatten();
     Ok(format!(
