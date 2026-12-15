@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- `craft doctor` reads each configured code host and tracker once with its CLI (`gh`, `glab`
+  or `acli`) and reports `ok`, `command-missing`, `not-logged-in`, `access-denied`,
+  `not-found`, `timeout` or `failed` with the fix to make and the CLI's first line, tokens
+  redacted. MCP bindings are not checked, and `--offline` makes no request. `craft
+  service-setup` lists each remote as a choice when remotes name different repositories and
+  none is `origin`.
 - A plan-first ticket intake in a run no one can answer no longer ends at its question. With
   `CRAFT_UNATTENDED=1` set by the job, or Claude Code's print mode
   (`CLAUDE_CODE_SESSION_ATTENDED=0`), as the session's hooks read them from the environment the

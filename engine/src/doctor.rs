@@ -863,6 +863,41 @@ fn configuration(facts: &Value, hosts: &[Value], report: &mut Report) -> Vec<Val
             "Review `craft service-setup`, then add it with `craft service-setup --apply`".into(),
         );
     }
+    // What each configured code host or tracker's check read found.
+    for service in found["services"].as_array().into_iter().flatten() {
+        let name = service["service"].as_str().unwrap_or("?");
+        let code = service["code"].as_str().unwrap_or("not-checked");
+        let (status, detail) = match code {
+            "ok" => (
+                "ok",
+                service["detail"].as_str().unwrap_or_default().to_string(),
+            ),
+            "not-checked" => (
+                "unknown",
+                format!(
+                    "not checked: {}",
+                    service["reason"].as_str().unwrap_or("no read was run")
+                ),
+            ),
+            _ => (
+                "problem",
+                match service["said"].as_str() {
+                    Some(said) => format!(
+                        "{code}: {} (it said: {said})",
+                        service["detail"].as_str().unwrap_or_default()
+                    ),
+                    None => format!("{code}: {}", service["detail"].as_str().unwrap_or_default()),
+                },
+            ),
+        };
+        let mut row = check("services", status, format!("{name}: {detail}"));
+        row["service"] = json!(name);
+        row["code"] = json!(code);
+        checks.push(row);
+        if let Some(fix) = service["fix"].as_str() {
+            report.next.push(format!("{name}: {fix}"));
+        }
+    }
     // With telemetry off nothing is recorded, so nothing is known either way.
     if found["safety"] == true && facts["telemetry"]["local"] != false {
         for host in hosts {

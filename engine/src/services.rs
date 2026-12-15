@@ -537,6 +537,7 @@ pub fn prepare(
     }))
 }
 
+pub mod check;
 pub mod discovery;
 pub mod setups;
 

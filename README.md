@@ -175,7 +175,8 @@ covered in [installation](docs/INSTALL.md).
 1. Check the installation. `craft doctor --root <project>` (the executable is `support/craft` in
    any installed package) reports from local files whether each host would run Craft: the
    package is enabled, its runtime is present, Codex trust and hook approvals are recorded,
-   and when a hook last ran. Or start a session and ask the agent:
+   and when a hook last ran; it also reads each configured code host and tracker once and
+   names the fix when the read fails (`--offline` skips that). Or start a session and ask the agent:
 
    > Check Craft Capabilities setup, hook activity and session usage.
 

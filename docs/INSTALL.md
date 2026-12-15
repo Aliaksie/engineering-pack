@@ -499,7 +499,8 @@ installations; refresh each package and review hook trust again. See [releasing]
 ## Checking an installation
 
 `support/craft doctor` (from any installed package, or `craft doctor --root <project>`) reports
-for the project whether each host would run Craft, from files only:
+for the project whether each host would run Craft, from files, and whether its configured code
+host and tracker can be read:
 
 - Claude Code: Craft packages in the install record that apply to the project, whether
   user, project or local settings enable them, a bundled runtime for this platform matching
@@ -562,13 +563,18 @@ for the project whether each host would run Craft, from files only:
   settings, rules or policy files hold beside the outcome Craft gives each command: what the
   host forbids or asks about, and its allow rules for commands Craft still stops (see
   [safety policy](SECURITY.md#safety-policy));
+- per configured `codehost` and `tasks` binding, one read with its CLI that needs no
+  parameters (see [checking a service](INTEGRATIONS.md#checking-a-service)), with a stable code
+  and the fix: `ok`, `command-missing`, `not-logged-in`, `access-denied`, `not-found`,
+  `timeout` or `failed`. An MCP binding, a binding with no known read and every binding under
+  `--offline` are `not-checked`, and nothing starts.
 
 The invoking host is listed first when identified by `CLAUDECODE` or `CODEX_THREAD_ID`.
 Use `--host <host>` to select it explicitly, including when both markers are inherited;
 without an unambiguous identity, the default order stays unchanged.
 
 Apart from `--deny-secret-files`, it writes nothing to host configuration or task state; it
-starts no host. Whether a running
+starts no host, and the service reads are its only requests over the network. Whether a running
 session loaded the current install, whether a Codex hook's declaration still matches its
 approval, and managed or command-line settings stay unknown. It exits 1 only when an enabled package cannot run here
 (missing, unrunnable or altered bundled runtime); `--json` returns the full report.
