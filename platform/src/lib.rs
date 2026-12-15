@@ -16,6 +16,7 @@ pub mod providers;
 pub mod repository;
 pub mod scratch;
 pub mod search;
+pub mod specification;
 pub mod state;
 pub mod store;
 pub mod telemetry;

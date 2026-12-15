@@ -65,6 +65,66 @@ fn texts(value: &Value, empty: bool) -> bool {
         && unique.len() == values.len()
 }
 
+/// The sources a criterion cites, as the contract states them.
+fn cited(contract: &Value, criterion: &Value) -> Value {
+    let sources = &contract["context"]["sources"];
+    items(&criterion["sourceIds"])
+        .iter()
+        .filter_map(|id| by_id(sources, id).cloned())
+        .collect()
+}
+
+/// The file a specification source cites: its reference without the `:line` suffix.
+pub fn specification_path(source: &Value) -> Option<&str> {
+    if source["kind"] != super::acceptance::import::KIND {
+        return None;
+    }
+    let reference = source["reference"].as_str()?;
+    Some(match reference.rsplit_once(':') {
+        Some((path, line)) if !line.is_empty() && line.bytes().all(|b| b.is_ascii_digit()) => path,
+        _ => reference,
+    })
+}
+
+/// Marks each specification source of a view `revised` when the file it cites now has another
+/// identity than the contract recorded, or is gone, and lists such sources and the criteria
+/// citing them. `observed` maps a file to its current identity, `null` when it is missing;
+/// a file it does not name is left unmarked, and a view with none is left as it is. Coverage is unchanged: a revision is shown, not
+/// judged.
+pub fn mark_revised(view: &mut Value, observed: &Map<String, Value>) {
+    if observed.is_empty() {
+        return;
+    }
+    let revised = |source: &Value| -> Option<bool> {
+        let current = observed.get(specification_path(source)?)?;
+        Some(current.is_null() || current != &source["identity"])
+    };
+    let mark = |sources: &mut Value| {
+        let mut any = false;
+        for source in sources.as_array_mut().into_iter().flatten() {
+            if let Some(flag) = revised(source) {
+                source["revised"] = json!(flag);
+                any |= flag;
+            }
+        }
+        any
+    };
+    let mut ids: Vec<Value> = Vec::new();
+    for source in items(&view["sources"]) {
+        if revised(source) == Some(true) {
+            ids.push(source["id"].clone());
+        }
+    }
+    mark(&mut view["sources"]);
+    let mut criteria = Vec::new();
+    for criterion in view["criteria"].as_array_mut().into_iter().flatten() {
+        if mark(&mut criterion["sources"]) {
+            criteria.push(criterion["id"].clone());
+        }
+    }
+    view["revisedSources"] = json!({"sourceIds": ids, "criterionIds": criteria});
+}
+
 /// The QA charter view: declared probes linked to the ledger records that name them.
 pub fn qa(
     contract: Option<&Value>,
@@ -220,6 +280,7 @@ pub fn qa(
                         records.iter().map(|r| r["id"].clone()).collect(),
                     ),
                     ("conflict", json!(current("failed") && current("passed"))),
+                    ("sources", cited(contract, criterion)),
                 ],
             )
         })
@@ -323,7 +384,10 @@ pub fn reader(
             let acceptance = by_id(&coverage["criteria"], &criterion["id"]).cloned();
             extended(
                 criterion,
-                [("acceptance", acceptance.unwrap_or(Value::Null))],
+                [
+                    ("acceptance", acceptance.unwrap_or(Value::Null)),
+                    ("sources", cited(contract, criterion)),
+                ],
             )
         })
         .collect();

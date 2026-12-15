@@ -4,6 +4,8 @@ use crate::values::{line_text, sha256, truthy};
 use crate::{canonical, digest, discovery::scope, values::js_blank};
 use serde_json::{Value, json};
 
+pub mod import;
+
 type Result<T = ()> = std::result::Result<T, String>;
 
 fn fail<T>(reason: &str) -> Result<T> {
@@ -253,7 +255,7 @@ fn source(value: &Value) -> Result {
 }
 
 /// What a context source is: the user's request, an instruction file, configuration, code, a
-/// check, a decision record or something outside the repository.
+/// check, a decision record, a specification document or something outside the repository.
 pub const SOURCE_KINDS: &[&str] = &[
     "request",
     "instruction",
@@ -261,6 +263,7 @@ pub const SOURCE_KINDS: &[&str] = &[
     "code",
     "check",
     "adr",
+    "specification",
     "external",
 ];
 

@@ -93,6 +93,7 @@ See [review](REVIEW.md).
 | Command | Purpose | Effects |
 |---|---|---|
 | `acceptance-view` | QA, product or architecture view of a contract and its evidence; `--view change --session <id>` the session's [change record](ACCEPTANCE.md#change-record) | Read-only |
+| `acceptance-import` | Draft contract from `spec.md`, change-folder and `.feature` [specifications](ACCEPTANCE.md#criteria-from-specifications), each criterion with its file and line | Read-only; writes only the `--out` draft |
 
 See [acceptance contracts](ACCEPTANCE.md).
 
