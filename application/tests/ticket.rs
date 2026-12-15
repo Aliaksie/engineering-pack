@@ -1505,3 +1505,250 @@ fn antigravity_sessions_name_the_packages_own_launcher() {
     );
     assert!(!said.contains("`craft "), "{said}");
 }
+
+#[test]
+fn where_no_one_can_answer_a_planned_ticket_is_carried_out_or_stopped_never_asked() {
+    let repo = Repo::new(
+        "ticket-unattended",
+        &[
+            (".craft/project.json", PROJECT),
+            ("engine/a.rs", "fn a() {}\n"),
+        ],
+    );
+    hook(
+        "claude",
+        "session-start",
+        &repo,
+        json!({"source": "startup"}),
+    );
+    let ticket = |extra: &[&str]| {
+        let mut args = vec!["ticket", "--ticket", ISSUE, "--session", "S1"];
+        args.extend(extra);
+        repo.cli(&args)
+    };
+    let two_modules = [
+        "--criteria",
+        "clear",
+        "--path",
+        "engine/a.rs",
+        "--path",
+        "application/b.rs",
+        "--host",
+        "claude",
+    ];
+    // A session someone can answer still asks first.
+    let asked = ticket(&two_modules).unwrap();
+    assert!(
+        asked["next"]
+            .as_str()
+            .unwrap()
+            .starts_with("Ask the user with AskUserQuestion"),
+        "{asked}"
+    );
+    assert_eq!(asked["attendance"]["source"], "assumed", "{asked}");
+    // The job declares no one can answer: the plan is chosen and written, never asked.
+    let mut args = two_modules.to_vec();
+    args.push("--unattended");
+    let planned = ticket(&args).unwrap();
+    assert_eq!(planned["mode"], "plan", "{planned}");
+    assert_eq!(planned["attendance"]["unattended"], true, "{planned}");
+    let next = planned["next"].as_str().unwrap();
+    assert!(!next.contains("AskUserQuestion"), "{next}");
+    assert!(
+        next.contains("craft plan-create --plan issue-145"),
+        "{next}"
+    );
+    assert!(
+        next.contains(&format!(
+            "craft ticket --ticket {ISSUE} --proceed --session S1"
+        )),
+        "{next}"
+    );
+    assert!(next.contains("--stop --reason"), "{next}");
+    assert!(
+        next.contains("Commits, pushes and publishing still need their own authorization"),
+        "{next}"
+    );
+
+    // Carrying it out needs the plan, and a session someone can answer is refused.
+    let unwritten = ticket(&["--proceed", "--unattended"]).unwrap_err();
+    assert!(unwritten.contains("no plan issue-145 yet"), "{unwritten}");
+    let tasks = repo.input(
+        "tasks.json",
+        &json!({"tasks": [{"id": "a", "goal": "Change a"}]}),
+    );
+    repo.cli(&[
+        "plan-create",
+        "--plan",
+        "issue-145",
+        "--goal",
+        "Ship",
+        "--data",
+        &tasks,
+    ])
+    .unwrap();
+    let edit = json!({"file_path": "engine/a.rs", "old_string": "a", "new_string": "b"});
+    assert!(before("claude", &repo, "Edit", edit.clone()).starts_with("deny "));
+    let attended = ticket(&["--proceed"]).unwrap_err();
+    assert!(attended.contains("someone can answer"), "{attended}");
+    let carried = ticket(&["--proceed", "--unattended", "--host", "claude"]).unwrap();
+    assert_eq!(carried["proceeded"]["revision"], 1, "{carried}");
+    assert_eq!(carried["proceeded"]["source"], "--unattended", "{carried}");
+    assert!(
+        carried["next"]
+            .as_str()
+            .unwrap()
+            .contains("craft task-start")
+    );
+    // Carried out, not approved: the edit is no longer held, and no approval is recorded.
+    assert!(!before("claude", &repo, "Edit", edit.clone()).starts_with("deny "));
+    let record: Value = serde_json::from_str(
+        &std::fs::read_to_string(
+            craft_platform::state::file(&repo.root, "ticket.json", false, Some("S1")).unwrap(),
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    assert!(record.get("approved").is_none(), "{record}");
+    // A changed plan is not what was carried out.
+    let changes = repo.input(
+        "changes.json",
+        &json!({"tasks": [{"id": "b", "goal": "Change b"}]}),
+    );
+    repo.cli(&[
+        "plan-update",
+        "--plan",
+        "issue-145",
+        "--expected-revision",
+        "1",
+        "--data",
+        &changes,
+    ])
+    .unwrap();
+    assert!(before("claude", &repo, "Edit", edit).starts_with("deny "));
+
+    // Or the work stops with the plan written, and the session keeps why.
+    let missing = ticket(&["--stop"]).unwrap_err();
+    assert!(missing.contains("--reason"), "{missing}");
+    let stopped = ticket(&[
+        "--stop",
+        "--reason",
+        "the owner picks the default",
+        "--unattended",
+    ])
+    .unwrap();
+    assert_eq!(stopped["stopped"]["plan"], "issue-145", "{stopped}");
+    assert_eq!(stopped["stopped"]["revision"], 2, "{stopped}");
+    assert!(
+        stopped["next"]
+            .as_str()
+            .unwrap()
+            .contains("the owner picks the default")
+    );
+    let both = ticket(&["--stop", "--proceed", "--reason", "x"]).unwrap_err();
+    assert!(both.contains("one of"), "{both}");
+}
+
+#[test]
+fn where_no_one_can_answer_open_questions_still_block_the_work() {
+    let repo = Repo::new("ticket-unattended-ask", &[(".craft/project.json", PROJECT)]);
+    let asked = repo
+        .cli(&[
+            "ticket",
+            "--ticket",
+            ISSUE,
+            "--criteria",
+            "clear",
+            "--questions",
+            "2",
+            "--unattended",
+            "--host",
+            "codex",
+            "--session",
+            "S1",
+        ])
+        .unwrap();
+    assert_eq!(asked["mode"], "ask", "{asked}");
+    let next = asked["next"].as_str().unwrap();
+    assert!(next.contains("block the work: edit no file"), "{next}");
+    assert!(next.contains("--stop --reason"), "{next}");
+    // Without a session nothing is recorded, and the step still asks nothing.
+    let unrecorded = repo
+        .cli(&[
+            "ticket",
+            "--work",
+            "parser",
+            "--criteria",
+            "clear",
+            "--path",
+            "engine/a.rs",
+            "--path",
+            "application/b.rs",
+            "--unattended",
+        ])
+        .unwrap();
+    let next = unrecorded["next"].as_str().unwrap();
+    assert!(
+        next.starts_with("No one can answer in this session (--unattended)"),
+        "{next}"
+    );
+    assert!(
+        next.contains("Write the plan in your reply, then carry it out"),
+        "{next}"
+    );
+}
+
+#[test]
+fn an_intake_repeated_with_fewer_questions_keeps_its_block_until_an_answer() {
+    let repo = Repo::new("ticket-retry", &[(".craft/project.json", PROJECT)]);
+    hook(
+        "claude",
+        "session-start",
+        &repo,
+        json!({"source": "startup"}),
+    );
+    let intake = |questions: &str, criteria: &str, extra: &[&str]| {
+        let mut args = vec![
+            "ticket",
+            "--ticket",
+            ISSUE,
+            "--criteria",
+            criteria,
+            "--questions",
+            questions,
+            "--path",
+            "engine/a.rs",
+            "--host",
+            "claude",
+            "--session",
+            "S1",
+        ];
+        args.extend(extra);
+        repo.cli(&args).unwrap()
+    };
+    assert_eq!(intake("2", "clear", &[])["mode"], "ask");
+    let retry = intake("0", "clear", &[]);
+    assert_eq!(retry["mode"], "ask", "{retry}");
+    assert_eq!(retry["retried"], 1, "{retry}");
+    assert!(
+        retry["line"]
+            .as_str()
+            .unwrap()
+            .contains("asked again with fewer questions and nothing new"),
+        "{retry}"
+    );
+    // Held again: the earlier block, not the retry, is what an answer must lift.
+    assert_eq!(intake("1", "clear", &[])["retried"], 2);
+    // No answer reaches a session no one can answer: a prompt there lifts nothing.
+    prompted(&repo, "continue");
+    assert_eq!(intake("0", "clear", &["--unattended"])["retried"], 3);
+    // The user's answer, by prompt or by the host's question tool, reassesses.
+    prompted(&repo, "the window is 30 days");
+    assert_eq!(intake("0", "clear", &[])["mode"], "direct");
+    assert_eq!(intake("2", "clear", &[])["mode"], "ask");
+    answered("claude", &repo, "Which window?", "30 days");
+    assert_eq!(intake("0", "clear", &[])["mode"], "direct");
+    // So do changed facts.
+    assert_eq!(intake("2", "clear", &[])["mode"], "ask");
+    assert_eq!(intake("0", "unclear", &[])["mode"], "plan");
+}

@@ -458,6 +458,82 @@ pub fn decide(facts: &Facts) -> Value {
     json!({"mode": "direct", "reasons": direct})
 }
 
+/// Whether anyone can answer the agent in a session, and what said so.
+#[derive(Debug, PartialEq)]
+pub struct Attendance {
+    /// No one can answer: a question would end the run with nothing done.
+    pub unattended: bool,
+    /// `--unattended`, `CRAFT_UNATTENDED`, `CLAUDE_CODE_SESSION_ATTENDED`, or `assumed` when
+    /// nothing said: a session Craft cannot classify keeps asking.
+    pub source: &'static str,
+}
+
+/// What the session's facts say about who can answer: the job's own declaration
+/// (`--unattended`, or `CRAFT_UNATTENDED=1` in the environment the host runs commands in),
+/// then the host's. Claude Code sets `CLAUDE_CODE_SESSION_ATTENDED=0` for a print-mode run
+/// (`claude -p`); the variable counts only on that host, as another host launched from such a
+/// run inherits it. `CRAFT_UNATTENDED=0` declares a session attended. Codex CLI's `codex exec`
+/// sends no fact of its own, so it is declared.
+pub fn attendance(
+    flag: bool,
+    declared: Option<&str>,
+    host: Option<&str>,
+    claude: Option<&str>,
+) -> Attendance {
+    let unattended = |source| Attendance {
+        unattended: true,
+        source,
+    };
+    let attended = |source| Attendance {
+        unattended: false,
+        source,
+    };
+    if flag {
+        return unattended("--unattended");
+    }
+    match declared.map(str::trim) {
+        Some("1" | "true") => return unattended("CRAFT_UNATTENDED"),
+        Some("0" | "false") => return attended("CRAFT_UNATTENDED"),
+        _ => {}
+    }
+    match (host, claude.map(str::trim)) {
+        (Some("claude"), Some("0")) => unattended("CLAUDE_CODE_SESSION_ATTENDED"),
+        (Some("claude"), Some("1")) => attended("CLAUDE_CODE_SESSION_ATTENDED"),
+        _ => attended("assumed"),
+    }
+}
+
+/// The facts one intake decided on, beyond its question count: a later intake with the same
+/// digest stated nothing new.
+pub fn intake_digest(facts: &Facts) -> String {
+    let sorted = |items: &[String]| {
+        let mut items = items.to_vec();
+        items.sort();
+        items.dedup();
+        items
+    };
+    crate::digest(&json!({
+        "criteria": facts.criteria,
+        "labels": sorted(facts.labels),
+        "modules": sorted(facts.modules),
+        "contracts": sorted(facts.contracts),
+        "status": facts.status,
+    }))
+}
+
+/// Whether an intake repeats an earlier one that asked questions, now with fewer and nothing
+/// new: the same work, the same `digest`, and no answer the session could have given since.
+/// Such a retry keeps the earlier block; an answer or changed facts reassess.
+pub fn retried(earlier: &Value, digest: &str, questions: usize, answered: bool) -> bool {
+    earlier["mode"] == "ask"
+        && earlier["finished"] != true
+        && earlier["digest"] == digest
+        && earlier["questions"]
+            .as_u64()
+            .is_some_and(|asked| (questions as u64) < asked)
+        && !answered
+}
+
 /// The line the user is shown for a decision.
 pub fn line(decision: &Value) -> String {
     let reasons: Vec<&str> = decision["reasons"]

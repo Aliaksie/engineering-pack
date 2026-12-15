@@ -269,6 +269,36 @@ craft ticket --work parser-quotes --criteria clear --path src/parser.ts --host c
 A planned change of such work gets the plan `work-<name>` with no reference, and every later
 step names it again by `--work <name>`. `routing.ticketOffer: false` turns both offers off.
 
+### When no one can answer
+
+A run no one can answer, such as `claude -p` or `codex exec`, would end at the plan-first
+question with nothing done. Craft tells such a session from what declares it, in this order:
+
+1. `craft ticket --unattended`, or `CRAFT_UNATTENDED=1` in the environment the host runs
+   commands in, set by the job that starts the run (`CRAFT_UNATTENDED=0` declares the opposite).
+   Codex CLI sends no fact of its own, so `codex exec` jobs declare it; the eval image does.
+2. `CLAUDE_CODE_SESSION_ATTENDED=0`, which Claude Code sets in a print-mode run. It counts only
+   with `--host claude`: another host started from such a run inherits it.
+
+Anything else counts as a session someone can answer, which keeps asking as above. The
+decision names what it went by as `attendance`.
+
+Where no one can answer, a plan-first decision is recorded as chosen and its next step asks
+nothing: the agent writes the plan, then either runs `craft ticket --ticket <ref> --proceed
+--session <id>` and carries it out task by task, or, when the work needs a decision only
+someone else can make, runs `craft ticket --ticket <ref> --stop --reason "<why>" --session
+<id>` and ends its reply with the plan, why it stopped and the decision it waits for. The
+session's ticket record keeps which, `proceeded` with the plan revision or `stopped` with the
+reason. `--proceed` is refused where someone can answer, and it records no approval: a plan
+changed afterwards holds edits again. Open questions still block: the agent edits no file and
+ends with them. Nothing here allows a commit, a push or a publication.
+
+An intake repeated in the same session for the same ticket with fewer open questions and no
+other fact changed (criteria, labels, modules, contracts, issue status) keeps the earlier
+block, says `asked again with fewer questions and nothing new` and counts the retry. An answer
+lifts it: a prompt, or an answer to the host's question tool, after the earlier intake in a
+session someone can answer. So do changed facts.
+
 ### The linked issue
 
 With a tasks [service setup](INTEGRATIONS.md) (`github`, `github-project`, `gitlab` or `jira`),

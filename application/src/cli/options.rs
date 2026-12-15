@@ -112,6 +112,9 @@ const OPTIONS: &[&str] = &[
     "affects",
     "accept",
     "approve",
+    "unattended",
+    "proceed",
+    "stop",
     "issue-data",
     "response",
     "deny-secret-files",
@@ -148,6 +151,9 @@ const FLAGS: &[&str] = &[
     "install-hook",
     "sync",
     "approve",
+    "unattended",
+    "proceed",
+    "stop",
     "list",
     "update",
     "remove",
@@ -260,6 +266,9 @@ pub(super) fn parse(action: &str, args: &[String]) -> Result<Options, Failure> {
         "affects",
         "accept",
         "issue-data",
+        "unattended",
+        "proceed",
+        "stop",
     ]
     .iter()
     .find(|name| present(name))
