@@ -129,6 +129,9 @@ const OPTIONS: &[&str] = &[
     "digest",
     "update",
     "remove",
+    "spec",
+    "change",
+    "out",
 ];
 const FLAGS: &[&str] = &[
     "apply",
@@ -171,6 +174,8 @@ const REPEATED: &[&str] = &[
     "rejected",
     "label",
     "affects",
+    "spec",
+    "change",
 ];
 
 #[derive(Default)]
@@ -308,8 +313,17 @@ pub(super) fn parse(action: &str, args: &[String]) -> Result<Options, Failure> {
     if present("search") && action != "anchors" {
         return Err("--search is supported by anchors".into());
     }
-    if present("contract") && !["task-start", "acceptance-view"].contains(&action) {
-        return Err("--contract is supported by task-start and acceptance-view".into());
+    if present("contract")
+        && !["task-start", "acceptance-view", "acceptance-import"].contains(&action)
+    {
+        return Err(
+            "--contract is supported by task-start, acceptance-view and acceptance-import".into(),
+        );
+    }
+    if let Some(name) = ["spec", "change", "out"].iter().find(|name| present(name))
+        && action != "acceptance-import"
+    {
+        return Err(format!("--{name} is supported by acceptance-import").into());
     }
     if present("acceptance-evidence") && !["task-step", "acceptance-view"].contains(&action) {
         return Err("--acceptance-evidence is supported by task-step and acceptance-view".into());

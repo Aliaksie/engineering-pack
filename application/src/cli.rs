@@ -208,6 +208,8 @@ const COMMANDS: &[Command] = &[
     Command::new("review-publication", Handler::Review(Review::Publication)),
     Command::new("review-followup", Handler::Review(Review::Followup)),
     Command::run("acceptance-view", acceptance_view),
+    Command::run("acceptance-import", acceptance_import)
+        .receipt(|_, value| crate::acceptance_import::text(value)),
     Command::new("project-evidence", Handler::Evidence),
 ];
 
@@ -1666,6 +1668,9 @@ fn acceptance_view(
         _ => return Err(usage()),
     };
     let mut view = view?;
+    // A specification a criterion cites may have changed since the contract was made.
+    let observed = crate::acceptance_import::observe(&root(options), &contract);
+    views::mark_revised(&mut view, &observed);
     // A session's reader also sees which steps the project requires of the change were met.
     if let Some(session) = options.get("session") {
         let record = loaded(options, recorder, parent).and_then(|settings| {
@@ -1677,6 +1682,38 @@ fn acceptance_view(
         }
     }
     Ok(view)
+}
+
+/// A draft contract from the specification documents and change folders named under the
+/// root; `--contract` or the session's bound task is the contract it is compared with.
+fn acceptance_import(
+    options: &Options,
+    recorder: &mut Recorder,
+    parent: &Operation,
+) -> Result<Value, Failure> {
+    let previous = match (options.get("contract"), options.get("session")) {
+        (Some(file), _) => {
+            let mut value = read_input(recorder, parent, file)?;
+            normalize_numbers(&mut value);
+            Some(value)
+        }
+        (None, Some(session)) if bound_task(options)?.is_some() => {
+            // Only a contract an earlier import made: a task's issue criteria are not revised.
+            bound_acceptance(options, session, recorder, parent)
+                .ok()
+                .map(|(contract, _, _)| contract)
+                .filter(|contract| contract["derivation"]["reporter"] == "craft acceptance-import")
+        }
+        _ => None,
+    };
+    crate::acceptance_import::run(crate::acceptance_import::Request {
+        root: &root(options),
+        specs: &strings(options, "spec"),
+        changes: &strings(options, "change"),
+        previous: previous.as_ref(),
+        intent: options.get("intent"),
+        out: options.get("out").map(absolute),
+    })
 }
 
 /// The contract, evidence ledger and current repository identity of the task bound to

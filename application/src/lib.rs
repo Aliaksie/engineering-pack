@@ -3,6 +3,7 @@
 use craft_engine::PROTOCOL_VERSION;
 use failure::Failure;
 use serde_json::{Value, json};
+mod acceptance_import;
 mod actions;
 mod baseline;
 mod change_record;
