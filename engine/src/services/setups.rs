@@ -490,14 +490,14 @@ fn number(id: String) -> Result<Value> {
     Ok(json!(id.parse::<u64>().map_err(|e| e.to_string())?))
 }
 
-fn project_number(project: &Value) -> String {
+pub(super) fn project_number(project: &Value) -> String {
     project["number"]
         .as_f64()
         .map(|number| (number as u64).to_string())
         .unwrap_or_default()
 }
 
-fn github_repo(binding: &Value) -> String {
+pub(super) fn github_repo(binding: &Value) -> String {
     let repository = binding["repository"].as_str().unwrap_or_default();
     match binding["host"].as_str() {
         Some(host) => format!("{host}/{repository}"),
@@ -505,7 +505,7 @@ fn github_repo(binding: &Value) -> String {
     }
 }
 
-fn gitlab_repo(binding: &Value) -> String {
+pub(super) fn gitlab_repo(binding: &Value) -> String {
     let repository = binding["repository"].as_str().unwrap_or_default();
     match binding["host"].as_str() {
         Some(host) => format!("https://{host}/{repository}"),

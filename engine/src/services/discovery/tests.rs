@@ -467,3 +467,66 @@ fn a_record_from_a_newer_build_is_left_as_it_is() {
         None
     );
 }
+
+#[test]
+fn remotes_naming_different_repositories_without_origin_are_each_a_choice() {
+    let found = propose(
+        &settings(),
+        &facts(
+            &[
+                ("upstream", "git@github.com:acme/shop.git"),
+                ("fork", "https://github.com/me/shop.git"),
+                ("mirror", "git@git.example.com:acme/shop.git"),
+            ],
+            json!([]),
+            &["gh"],
+            &[],
+        ),
+    );
+    assert!(
+        found.get("merge").is_none(),
+        "nothing chosen for the consumer"
+    );
+    let codehost = &found["services"]["codehost"];
+    assert_eq!(codehost["status"], "none");
+    let reason = codehost["reason"].as_str().unwrap();
+    assert!(
+        reason.contains("upstream github.com/acme/shop, fork github.com/me/shop"),
+        "{reason}"
+    );
+    let choices = codehost["choices"].as_array().unwrap();
+    assert_eq!(
+        choices[0]["binding"],
+        json!({"setup": "github", "repository": "acme/shop"})
+    );
+    assert_eq!(
+        choices[1]["binding"],
+        json!({"setup": "github", "repository": "me/shop"})
+    );
+    assert!(choices[2].get("binding").is_none());
+    assert!(
+        choices[2]["reason"]
+            .as_str()
+            .unwrap()
+            .contains("not known as GitHub or GitLab")
+    );
+
+    // With origin among them, origin is proposed and nothing is offered as a choice.
+    let found = propose(
+        &settings(),
+        &facts(
+            &[
+                ("upstream", "git@github.com:acme/shop.git"),
+                ("origin", "https://github.com/me/shop.git"),
+            ],
+            json!([]),
+            &["gh"],
+            &[],
+        ),
+    );
+    assert_eq!(
+        found["merge"]["services"]["codehost"]["repository"],
+        "me/shop"
+    );
+    assert!(found["services"]["codehost"].get("choices").is_none());
+}

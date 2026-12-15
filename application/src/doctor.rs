@@ -2,11 +2,14 @@
 //! files only, whether its hooks would run. Read-only unless asked: `--deny-secret-files`
 //! merges Claude's secret-file deny rules into the project's local Claude settings, and
 //! `--fail-closed` makes Craft's safety hook stop the tool call when it fails, where the host
-//! has a switch. No host is started and nothing is fetched.
+//! has a switch. No host is started. Each configured code host or tracker is read once with
+//! its CLI, a read only, unless `--offline` is given.
 use crate::failure::Failure;
-use craft_platform::{host_hooks, host_install, host_settings, state, telemetry};
+use craft_engine::services::check;
+use craft_platform::{host_hooks, host_install, host_settings, process, state, telemetry};
 use serde_json::{Value, json};
 use std::path::Path;
+use std::time::Duration;
 
 /// Repository overlays the exports install, by host.
 const OVERLAYS: [(&str, &str); 3] = [
@@ -221,6 +224,91 @@ pub struct Writes {
     pub fail_closed: bool,
 }
 
+/// Output kept from one check read: enough for its first error line.
+const CHECK_OUTPUT: usize = 4096;
+
+/// How long a check read may take; `CRAFT_SERVICE_CHECK_TIMEOUT_MS` shortens it for tests.
+fn check_timeout(planned: &Value) -> Duration {
+    std::env::var("CRAFT_SERVICE_CHECK_TIMEOUT_MS")
+        .ok()
+        .and_then(|ms| ms.parse().ok())
+        .map(Duration::from_millis)
+        .unwrap_or_else(|| {
+            Duration::from_secs(
+                planned["timeoutSeconds"]
+                    .as_u64()
+                    .unwrap_or(check::TIMEOUT_SECONDS),
+            )
+        })
+}
+
+/// Run one check read and say what it found.
+fn run_check(root: &Path, planned: &Value) -> Value {
+    let args: Vec<String> = planned["args"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|arg| arg.as_str().map(str::to_owned))
+        .collect();
+    let done = process::run_bounded(
+        planned["command"].as_str().unwrap_or_default(),
+        &args,
+        root,
+        check_timeout(planned),
+        CHECK_OUTPUT,
+    );
+    let facts = json!({
+        "started": done.started,
+        "exit": done.exit,
+        "timedOut": done.timed_out,
+        "output": String::from_utf8_lossy(&done.output),
+        "error": done.error,
+    });
+    check::outcome(planned, &facts)
+}
+
+/// Each configured code host or tracker binding with what its check read found. With `live`
+/// false nothing starts; distinct reads run side by side, and a read two services share once.
+fn service_checks(root: &Path, settings: &Value, live: bool) -> Value {
+    let mut checks = check::plan(settings);
+    let key = |planned: &Value| json!([planned["command"], planned["args"]]);
+    let mut reads: Vec<(Value, &Value)> = Vec::new();
+    for planned in &checks {
+        if live && planned.get("code").is_none() && !reads.iter().any(|(k, _)| *k == key(planned)) {
+            reads.push((key(planned), planned));
+        }
+    }
+    let found: Vec<(Value, Value)> = std::thread::scope(|scope| {
+        let running: Vec<_> = reads
+            .into_iter()
+            .map(|(k, planned)| (k, scope.spawn(move || run_check(root, planned))))
+            .collect();
+        running
+            .into_iter()
+            .map(|(k, read)| (k, read.join().unwrap_or_else(|_| json!({"code": "failed", "status": "problem", "detail": "the check read stopped"}))))
+            .collect()
+    });
+    for planned in &mut checks {
+        if planned.get("code").is_some() {
+            continue;
+        }
+        if !live {
+            planned["code"] = json!("not-checked");
+            planned["reason"] = json!("--offline: no live read");
+            continue;
+        }
+        let k = key(planned);
+        if let (Some(entry), Some((_, outcome))) = (
+            planned.as_object_mut(),
+            found.iter().find(|(seen, _)| *seen == k),
+        ) && let Some(outcome) = outcome.as_object()
+        {
+            entry.extend(outcome.clone());
+        }
+    }
+    json!(checks)
+}
+
 /// Whether the bundle at `path` has a launcher that fails a before-tool hook it cannot run
 /// when told to: one from a release that reads [`host_hooks::CLOSED`]. An earlier launcher,
 /// or one still at `bin/craft`, would let the call through.
@@ -379,7 +467,7 @@ fn write_fail_closed(root: &Path, claude: &Value, codex: &Value, overlays: &[Val
 
 /// The doctor report for the project at `root`. Each of `writes`, the consumer's consent, is
 /// applied first, so the report reads the settings as written.
-pub fn run(root: &Path, writes: Writes, host: Option<&str>) -> Result<Value, Failure> {
+pub fn run(root: &Path, writes: Writes, live: bool, host: Option<&str>) -> Result<Value, Failure> {
     let root = state::canonical_root(root)?;
     let written = writes
         .deny_secret_files
@@ -423,6 +511,8 @@ pub fn run(root: &Path, writes: Writes, host: Option<&str>) -> Result<Value, Fai
                 "secretFiles": on(craft_engine::safety::guards_secret_files),
                 "failClosed": on(craft_engine::safety::fails_closed),
                 "serviceSetup": settings.as_ref().map(|settings| crate::service_setup::proposal(&root, settings, None)),
+                "services": settings.as_ref().map(|settings| service_checks(&root, settings, live)),
+                "live": live,
             })
         }
         Err(failure) => json!({"error": failure.message}),

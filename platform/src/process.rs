@@ -450,6 +450,21 @@ fn program_in(program: &str, dir: &Path) -> std::path::PathBuf {
     }
 }
 
+/// Whether a script to try for a program exists: at its path when the program names a
+/// directory (already placed under the run's folder by [`program_in`]), otherwise in a `PATH`
+/// directory.
+#[cfg(any(windows, test))]
+fn script_exists(script: &Path) -> bool {
+    if script.components().count() > 1 {
+        return script.is_file();
+    }
+    std::env::var_os("PATH").is_some_and(|path| {
+        std::env::split_paths(&path)
+            .filter(|found| found.is_absolute())
+            .any(|found| found.join(script).is_file())
+    })
+}
+
 /// Start `program` with `args` in `dir`. Windows finds only `.exe` for a bare name, while
 /// package-manager launchers there are `.cmd` files, so a name that is not found is retried
 /// with those script extensions.
@@ -471,7 +486,13 @@ fn start(program: &str, args: &[String], dir: &Path) -> std::io::Result<Child> {
         && named.extension().is_none()
     {
         for extension in ["cmd", "bat"] {
-            let next = begin(&named.with_extension(extension));
+            // A script is started through cmd.exe, which starts even when the script is not
+            // there: try only one that exists, so a missing program stays not found.
+            let script = named.with_extension(extension);
+            if !script_exists(&script) {
+                continue;
+            }
+            let next = begin(&script);
             if !matches!(&next, Err(error) if error.kind() == std::io::ErrorKind::NotFound) {
                 return next;
             }

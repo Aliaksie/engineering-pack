@@ -216,12 +216,39 @@ fn host_kind(host: &str, trackers: &[Value]) -> Option<(&'static str, String)> {
     None
 }
 
+/// The code host binding one remote names, and the facts that say so.
+fn remote_binding(
+    name: &str,
+    host: &str,
+    path: &str,
+    trackers: &[Value],
+) -> Result<(Value, Vec<String>), String> {
+    let (setup, why) = host_kind(host, trackers)
+        .ok_or_else(|| format!("remote {name} host {host} is not known as GitHub or GitLab"))?;
+    if setup == "github" && path.split('/').count() != 2 {
+        return Err(format!(
+            "remote {name} path {path} is not a GitHub owner/name"
+        ));
+    }
+    let mut binding = json!({"setup": setup, "repository": path});
+    if !matches!(host, "github.com" | "gitlab.com") {
+        binding["host"] = json!(host);
+    }
+    Ok((
+        binding,
+        vec![format!("remote {name} is {host}/{path}"), why],
+    ))
+}
+
+/// Why no code host was proposed and, when remotes disagree, each one's binding to choose from.
+type NoCodehost = (String, Vec<Value>);
+
 /// The code host binding the remote supports: `origin`, or the one repository every remote
-/// names.
-fn codehost(facts: &Value, trackers: &[Value]) -> Result<(Value, Vec<String>), String> {
+/// names. Remotes naming different repositories without an `origin` are choices.
+fn codehost(facts: &Value, trackers: &[Value]) -> Result<(Value, Vec<String>), NoCodehost> {
     let remotes = facts["remotes"].as_array().cloned().unwrap_or_default();
     if remotes.is_empty() {
-        return Err("no Git remote is configured".into());
+        return Err(("no Git remote is configured".into(), Vec::new()));
     }
     let parsed: Vec<(String, String, String)> = remotes
         .iter()
@@ -240,27 +267,42 @@ fn codehost(facts: &Value, trackers: &[Value]) -> Result<(Value, Vec<String>), S
                 .then(|| parsed.first())
                 .flatten()
         });
-    let Some((name, host, path)) = chosen else {
-        return Err(if parsed.is_empty() {
-            "no remote URL names a host and repository".into()
-        } else {
-            "several remotes name different repositories and none is origin".into()
-        });
-    };
-    let (setup, why) = host_kind(host, trackers)
-        .ok_or_else(|| format!("remote {name} host {host} is not known as GitHub or GitLab"))?;
-    if setup == "github" && path.split('/').count() != 2 {
-        return Err(format!(
-            "remote {name} path {path} is not a GitHub owner/name"
+    if let Some((name, host, path)) = chosen {
+        return remote_binding(name, host, path, trackers).map_err(|reason| (reason, Vec::new()));
+    }
+    if parsed.is_empty() {
+        return Err((
+            "no remote URL names a host and repository".into(),
+            Vec::new(),
         ));
     }
-    let mut binding = json!({"setup": setup, "repository": path});
-    if !matches!(host.as_str(), "github.com" | "gitlab.com") {
-        binding["host"] = json!(host);
-    }
-    Ok((
-        binding,
-        vec![format!("remote {name} is {host}/{path}"), why],
+    let choices: Vec<Value> = parsed
+        .iter()
+        .map(|(name, host, path)| {
+            let mut choice = json!({"remote": name, "url": format!("{host}/{path}")});
+            match remote_binding(name, host, path, trackers) {
+                Ok((binding, _)) => choice["binding"] = binding,
+                Err(reason) => choice["reason"] = json!(reason),
+            }
+            choice
+        })
+        .collect();
+    let named: Vec<String> = choices
+        .iter()
+        .map(|c| {
+            format!(
+                "{} {}",
+                c["remote"].as_str().unwrap_or("?"),
+                c["url"].as_str().unwrap_or("?")
+            )
+        })
+        .collect();
+    Err((
+        format!(
+            "several remotes name different repositories and none is origin: {}; choose one with configure-service",
+            named.join(", ")
+        ),
+        choices,
     ))
 }
 
@@ -479,7 +521,7 @@ pub fn propose(settings: &Value, facts: &Value) -> Value {
         }
         let found = match service {
             "codehost" => codehost(facts, &trackers),
-            _ => tasks(&trackers, known_codehost.as_ref()),
+            _ => tasks(&trackers, known_codehost.as_ref()).map_err(|reason| (reason, Vec::new())),
         };
         let entry = match found {
             Ok((mut binding, mut why)) => {
@@ -500,7 +542,13 @@ pub fn propose(settings: &Value, facts: &Value) -> Value {
                     Err(reason) => json!({"status": "none", "reason": reason}),
                 }
             }
-            Err(reason) => json!({"status": "none", "reason": reason}),
+            Err((reason, choices)) => {
+                let mut entry = json!({"status": "none", "reason": reason});
+                if !choices.is_empty() {
+                    entry["choices"] = json!(choices);
+                }
+                entry
+            }
         };
         services.insert(service.into(), entry);
     }

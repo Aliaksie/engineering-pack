@@ -1052,3 +1052,46 @@ fn a_host_without_a_switch_says_so_when_closed_is_asked() {
         "{copilot}"
     );
 }
+
+#[test]
+fn each_service_check_is_one_row_and_a_failure_names_its_fix_without_blocking() {
+    let mut facts = facts();
+    facts["configuration"] = json!({"layers": [], "services": [
+        {"service": "codehost", "code": "ok", "detail": "gh reads org/repo"},
+        {"service": "tasks", "code": "not-logged-in", "detail": "gh is not signed in to read Project org/3",
+         "fix": "Run `gh auth login`, or set GH_TOKEN for this shell", "said": "HTTP 401: Bad credentials"},
+    ]});
+    let report = self::report(&facts);
+    let rows: Vec<&Value> = report["configuration"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|c| c["check"] == "services")
+        .collect();
+    assert_eq!(rows.len(), 2, "{report}");
+    assert_eq!(rows[0]["status"], "ok");
+    assert_eq!(rows[1]["status"], "problem");
+    assert_eq!(rows[1]["code"], "not-logged-in");
+    assert_eq!(
+        rows[1]["detail"],
+        "tasks: not-logged-in: gh is not signed in to read Project org/3 (it said: HTTP 401: Bad credentials)"
+    );
+    assert!(
+        report["next"]
+            .to_string()
+            .contains("tasks: Run `gh auth login`")
+    );
+    assert_eq!(report["blocking"], false);
+
+    facts["configuration"]["services"] =
+        json!([{"service": "tasks", "code": "not-checked", "reason": "--offline: no live read"}]);
+    let report = self::report(&facts);
+    let row = report["configuration"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["check"] == "services")
+        .unwrap();
+    assert_eq!(row["status"], "unknown");
+    assert_eq!(row["detail"], "tasks: not checked: --offline: no live read");
+}

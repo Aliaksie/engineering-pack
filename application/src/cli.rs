@@ -165,6 +165,7 @@ const COMMANDS: &[Command] = &[
                 deny_secret_files: options.values.contains_key("deny-secret-files"),
                 fail_closed: options.values.contains_key("fail-closed"),
             },
+            !options.values.contains_key("offline"),
             options.get("host"),
         )
     })

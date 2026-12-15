@@ -189,10 +189,22 @@ pub(crate) fn text(report: &Value) -> String {
                     out.push_str(&format!("  but {missing}\n"));
                 }
             }
-            _ => out.push_str(&format!(
-                "{service}: nothing proposed: {}\n",
-                entry["reason"].as_str().unwrap_or("?")
-            )),
+            _ => {
+                out.push_str(&format!(
+                    "{service}: nothing proposed: {}\n",
+                    entry["reason"].as_str().unwrap_or("?")
+                ));
+                for choice in entry["choices"].as_array().into_iter().flatten() {
+                    let remote = choice["remote"].as_str().unwrap_or("?");
+                    out.push_str(&match choice.get("binding") {
+                        Some(binding) => format!("  choice: remote {remote}: {binding}\n"),
+                        None => format!(
+                            "  not a choice: remote {remote}: {}\n",
+                            choice["reason"].as_str().unwrap_or("?")
+                        ),
+                    });
+                }
+            }
         }
     }
     let file = report["file"].as_str().unwrap_or(".craft/project.json");
