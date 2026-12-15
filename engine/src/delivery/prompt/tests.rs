@@ -384,6 +384,8 @@ fn a_stated_change_then_tests_is_implementation() {
         "Verify the parser. The parser must return an error for empty keys. Add tests and run them.",
         "The test should now pass. Add a test for the flaky case.",
         "Check whether the parser should reject empty keys. Add tests and run them.",
+        "Calculate how many tests fail in src/a.js. Add tests and run them.",
+        "The export becomes slow in src/x.js. Add tests to measure it.",
     ] {
         assert_eq!(intent(prompt), Some("verify"), "{prompt}");
     }

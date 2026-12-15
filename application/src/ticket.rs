@@ -39,9 +39,10 @@ pub struct Request<'a> {
     pub issue: Option<Value>,
 }
 
-/// What the environment the host runs commands in says about who can answer:
-/// `CRAFT_UNATTENDED` and `CLAUDE_CODE_SESSION_ATTENDED`. Read once by the `craft` process;
-/// a run in-process, as tests are, reads none.
+/// What this process's environment says about who can answer: `CRAFT_UNATTENDED` and
+/// `CLAUDE_CODE_SESSION_ATTENDED`. Read once by the `craft` process; a run in-process, as
+/// tests are, reads none. Only the hook's reading counts: the host starts its hooks with the
+/// environment the session started with, while the agent's own commands can set any.
 static ENVIRONMENT: std::sync::OnceLock<(Option<String>, Option<String>)> =
     std::sync::OnceLock::new();
 
@@ -85,10 +86,10 @@ pub fn run(root: &Path, settings: &Value, request: &Request) -> Result<Value, Fa
         }
         result
     };
-    let (declared, claude) = ENVIRONMENT
-        .get()
-        .map_or((None, None), |(d, c)| (d.as_deref(), c.as_deref()));
-    let attendance = ticket::attendance(declared, request.host, claude);
+    let attendance = request.session.map_or_else(
+        || ticket::attendance(None, None, None),
+        |session| attended(root, session),
+    );
     if [
         request.approve,
         request.proceed,
@@ -509,7 +510,7 @@ fn accept(
     if let Ok(earlier) =
         record_file(root, session, false).and_then(|f| read_record(&f, RECORD_BYTES))
     {
-        for key in [HOOKS_SEEN, AGENT_APPROVAL, WORK_OFFERED, INTAKE] {
+        for key in [HOOKS_SEEN, AGENT_APPROVAL, WORK_OFFERED, INTAKE, ATTENDANCE] {
             if let Some(seen) = earlier.get(key) {
                 record[key] = seen.clone();
             }
@@ -774,6 +775,69 @@ fn stop(
 const PROCEEDED: &str = "proceeded";
 /// Work stopped with its reason, and the plan written when there was one.
 const STOPPED: &str = "stopped";
+
+/// What the session's hooks read of who can answer, from the environment the host started
+/// them with: `{host, declared, claude}`. Absent when nothing declared it.
+const ATTENDANCE: &str = "attendance";
+
+/// Who can answer in `session`, from what its hooks recorded; a session they recorded nothing
+/// for, or whose record cannot be read, keeps asking. A command's own environment is never
+/// read: the agent could set it.
+fn attended(root: &Path, session: &str) -> ticket::Attendance {
+    let record = record_file(root, session, false)
+        .and_then(|file| read_record(&file, RECORD_BYTES))
+        .unwrap_or(Value::Null);
+    let seen = &record[ATTENDANCE];
+    ticket::attendance(
+        seen["declared"].as_str(),
+        seen["host"].as_str(),
+        seen["claude"].as_str(),
+    )
+}
+
+/// A hook of `session` on `host` records what its environment declares about who can answer:
+/// at a session start, and at a prompt when nothing is recorded yet. A start with nothing
+/// declared clears an earlier record, as a session resumed by a person. Nothing is written
+/// when nothing changes.
+pub(crate) fn note_attendance(
+    root: &Path,
+    session: &str,
+    host: &str,
+    start: bool,
+) -> Result<(), Failure> {
+    let Some((declared, claude)) = ENVIRONMENT.get() else {
+        return Ok(());
+    };
+    let seen = (declared.is_some() || claude.is_some())
+        .then(|| json!({"host": host, "declared": declared, "claude": claude}));
+    // A session with no state yet and nothing declared has nothing to clear.
+    let file = match record_file(root, session, seen.is_some()) {
+        Ok(file) => file,
+        Err(_) if seen.is_none() => return Ok(()),
+        Err(failure) => return Err(failure),
+    };
+    let mut record = read_record(&file, RECORD_BYTES).unwrap_or(Value::Null);
+    if !start && record.get(ATTENDANCE).is_some() {
+        return Ok(());
+    }
+    if record.get(ATTENDANCE) == seen.as_ref() {
+        return Ok(());
+    }
+    match seen {
+        Some(seen) => {
+            if record.is_null() {
+                record = json!({"formatVersion": 1});
+            }
+            record[ATTENDANCE] = seen;
+        }
+        None => {
+            if let Some(fields) = record.as_object_mut() {
+                fields.remove(ATTENDANCE);
+            }
+        }
+    }
+    Ok(state::write(&file, &record, RECORD_BYTES, false)?)
+}
 
 /// A prompt or a question tool's answer reached the session after its last intake: an
 /// intake repeated from now on is reassessed, not held.

@@ -4,7 +4,8 @@
 
 - A plan-first ticket intake in a run no one can answer no longer ends at its question. With
   `CRAFT_UNATTENDED=1` set by the job, or Claude Code's print mode
-  (`CLAUDE_CODE_SESSION_ATTENDED=0`), the agent writes the plan, then carries it out after
+  (`CLAUDE_CODE_SESSION_ATTENDED=0`), as the session's hooks read them from the environment the
+  host started it with, the agent writes the plan, then carries it out after
   `craft ticket --proceed` or stops with it written after `craft ticket --stop --reason`; the
   session record keeps which. Open questions still block, sessions Craft cannot classify still
   ask, and nothing allows a commit or publication. An intake repeated with fewer questions and

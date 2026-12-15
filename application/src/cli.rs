@@ -2059,7 +2059,6 @@ pub fn main(argv: &[String]) -> i32 {
         return crate::evidence::main(&argv[1..]);
     }
     let mut argv = argv.to_vec();
-    crate::ticket::read_environment();
     let package = std::env::var(crate::PACKAGE_ROOT).unwrap_or_default();
     if named.is_some_and(|command| command.bundled)
         && !argv.iter().any(|arg| arg == "--bundle")

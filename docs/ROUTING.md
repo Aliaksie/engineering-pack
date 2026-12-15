@@ -272,17 +272,22 @@ step names it again by `--work <name>`. `routing.ticketOffer: false` turns both 
 ### When no one can answer
 
 A run no one can answer, such as `claude -p` or `codex exec`, would end at the plan-first
-question with nothing done. Craft tells such a session from what declares it, in this order:
+question with nothing done. Craft tells such a session from what the environment the host
+starts it with declares, as the session's own hooks read it at its start (or at its first
+prompt), in this order:
 
-1. `CRAFT_UNATTENDED=1` in the environment the host runs commands in, set by the job that
-   starts the run (`CRAFT_UNATTENDED=0` declares the opposite). There is no flag for it: an
-   agent's own word cannot make a session it shares with someone unattended.
-   Codex CLI sends no fact of its own, so `codex exec` jobs declare it; the eval image does.
+1. `CRAFT_UNATTENDED=1`, set by the job that starts the run (`CRAFT_UNATTENDED=0` declares the
+   opposite). Codex CLI sends no fact of its own, so `codex exec` jobs declare it; the eval
+   image does.
 2. `CLAUDE_CODE_SESSION_ATTENDED=0`, which Claude Code sets in a print-mode run. It counts only
-   with `--host claude`: another host started from such a run inherits it.
+   in a session whose hooks run on Claude Code: another host started from such a run inherits it.
 
-Anything else counts as a session someone can answer, which keeps asking as above. The
-decision names what it went by as `attendance`.
+`craft ticket` reads what the hooks recorded for `--session`, never its own environment or a
+flag: the agent can set those on its own commands, and its word cannot make a session it shares
+with someone unattended. A session with no recorded declaration, a command without `--session`,
+or a host whose hooks do not run counts as a session someone can answer, which keeps asking as
+above. A session started again with nothing declared, as when a person resumes it, is no longer
+taken as unattended. The decision names what it went by as `attendance`.
 
 Where no one can answer, a plan-first decision is recorded as chosen and its next step asks
 nothing: the agent writes the plan, then either runs `craft ticket --ticket <ref> --proceed

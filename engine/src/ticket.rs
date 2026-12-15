@@ -469,9 +469,10 @@ pub struct Attendance {
 }
 
 /// What the session's facts say about who can answer: the job's own declaration,
-/// `CRAFT_UNATTENDED=1` in the environment the host runs commands in, then the host's. Only
-/// the environment the session was started with counts: an agent's own word cannot make a
-/// session it shares with someone unattended, and so cannot skip their plan approval. Claude Code sets `CLAUDE_CODE_SESSION_ATTENDED=0` for a print-mode run
+/// `CRAFT_UNATTENDED=1`, then the host's, both as the session's hooks read them from the
+/// environment the host started it with, and `host` the one those hooks ran on. A command's
+/// own environment never counts: an agent's word cannot make a session it shares with someone
+/// unattended, and so cannot skip their plan approval. Claude Code sets `CLAUDE_CODE_SESSION_ATTENDED=0` for a print-mode run
 /// (`claude -p`); the variable counts only on that host, as another host launched from such a
 /// run inherits it. `CRAFT_UNATTENDED=0` declares a session attended. Codex CLI's `codex exec`
 /// sends no fact of its own, so it is declared.

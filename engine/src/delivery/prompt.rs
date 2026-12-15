@@ -835,6 +835,28 @@ const BEHAVIOR: &[&str] = &[
     "gain",
 ];
 
+/// What a thing "becomes" when a request reports a problem, not new behavior.
+const DECLINES: &[&str] = &[
+    "slow",
+    "slower",
+    "wrong",
+    "incorrect",
+    "invalid",
+    "empty",
+    "null",
+    "undefined",
+    "nan",
+    "negative",
+    "stale",
+    "broken",
+    "unresponsive",
+    "unusable",
+    "unreadable",
+    "corrupt",
+    "corrupted",
+    "zero",
+];
+
 /// A clause that states new or changed behavior without a request verb: "`totalCents` becomes
 /// the subtotal plus tax", "the result gains `taxCents`", "invoices must now carry tax". It
 /// names no intent on its own; it turns a request for tests that follows it into the change
@@ -844,10 +866,14 @@ fn states_change(words: &[String]) -> bool {
     if words.is_empty() || third_party(words) || forbids_change(words) {
         return false;
     }
-    let becomes = words
-        .iter()
-        .skip(1)
-        .any(|w| matches!(w.as_str(), "becomes" | "gains"));
+    // "…becomes the subtotal plus tax"; "the export becomes slow" reports a problem.
+    let becomes = (1..words.len()).any(|at| match words[at].as_str() {
+        "gains" => true,
+        "becomes" => !words
+            .get(at + 1)
+            .is_some_and(|w| DECLINES.contains(&w.as_str())),
+        _ => false,
+    });
     let behavior = |at: usize| {
         words
             .get(at)
@@ -865,6 +891,9 @@ fn states_change(words: &[String]) -> bool {
     let placed = matches!(
         words.first().map(String::as_str),
         Some("compute" | "calculate")
+    ) && matches!(
+        words.get(1).map(String::as_str),
+        Some("it" | "them" | "this")
     ) && words.iter().any(|w| w == FILE || w == "where");
     becomes || required || placed
 }

@@ -308,6 +308,19 @@ pub fn run(event: &Event, recorder: &mut Recorder, hook: &Operation) -> Result<V
     {
         recorder.report("state", "STATE_UNAVAILABLE", Map::new(), hook);
     }
+    // Who can answer, as the environment the host started this hook with declares it.
+    if let (Some(session), lifecycle @ ("session-start" | "before-prompt")) =
+        (event.session.filter(|s| !s.is_empty()), event.lifecycle)
+        && crate::ticket::note_attendance(
+            event.root,
+            session,
+            event.host,
+            lifecycle == "session-start",
+        )
+        .is_err()
+    {
+        recorder.report("state", "STATE_UNAVAILABLE", Map::new(), hook);
+    }
     // A prompt after an intake may answer its questions: a repeated intake is reassessed.
     if let (Some(session), "before-prompt") =
         (event.session.filter(|s| !s.is_empty()), event.lifecycle)
