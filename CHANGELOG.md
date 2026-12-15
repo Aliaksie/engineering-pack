@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- A `--root` that does not exist or is a file is refused with the path named and exit code 2,
+  writing nothing, on every command that takes it, including the review commands, the status
+  line and `project-evidence`. Before, `craft standards --root missing` answered an empty list
+  with success. Usage lines show the placeholder as `--root <dir>`.
 - `craft acceptance-import` reads acceptance criteria from specifications a repository keeps:
   `specs/<name>/spec.md` (Given/When/Then acceptance scenarios and `**FR-001**`-style items),
   requirement and scenario specs, a change folder `<folder>/changes/<change>` applied to

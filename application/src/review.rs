@@ -75,10 +75,10 @@ impl Command {
     fn usage(self) -> &'static str {
         match self {
             Self::Prepare => {
-                "review-prepare --base ref --head ref --output file [--root repo] [--provider local|github|gitlab --repository name --change-id n] [--session id] [--issue url-or-key] [--max-findings n] [--min-severity high|medium|low]"
+                "review-prepare --base ref --head ref --output file [--root <dir>] [--provider local|github|gitlab --repository name --change-id n] [--session id] [--issue url-or-key] [--max-findings n] [--min-severity high|medium|low]"
             }
             Self::Check => {
-                "review-check --snapshot snapshot.json --review review.json [--root repo] [--session id]"
+                "review-check --snapshot snapshot.json --review review.json [--root <dir>] [--session id]"
             }
             Self::Publication => {
                 "review-publication --snapshot snapshot.json --review review.json --current-base sha --current-head sha [--authorized]"
@@ -460,8 +460,16 @@ pub fn run(command: Command, args: &[String]) -> Outcome {
         .iter()
         .position(|arg| arg == "--root")
         .and_then(|index| args.get(index + 1))
-        .filter(|value| !value.starts_with("--"))
-        .map_or(".", String::as_str);
+        .filter(|value| !value.starts_with("--"));
+    if let Err(failure) = crate::project::given_root(root.map(String::as_str)) {
+        return Outcome {
+            exit_code: 2,
+            stdout: String::new(),
+            stderr: format!("{}\n", failure.message),
+            export: None,
+        };
+    }
+    let root = root.map_or(".", String::as_str);
     let mut recorder = Recorder::open(&absolute(root), None, None);
     let operation = recorder.start("review.command", None);
     let result = parse(command, args)

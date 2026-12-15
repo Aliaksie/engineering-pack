@@ -81,6 +81,22 @@ pub(crate) fn project_root(cwd: &Path) -> PathBuf {
     cwd.to_path_buf()
 }
 
+/// A `--root` given on the command line must name an existing directory. Without this a
+/// command would answer for an empty project (no standards, no plans) with success, and no
+/// command creates its root. Checked before anything is recorded, so a refused root is never
+/// written to.
+pub(crate) fn given_root(given: Option<&str>) -> Result<(), Failure> {
+    let Some(root) = given else { return Ok(()) };
+    match std::fs::metadata(absolute(root)) {
+        Ok(metadata) if metadata.is_dir() => Ok(()),
+        Ok(_) => Err(format!("--root {root}: not a directory").into()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            Err(format!("--root {root}: no such directory").into())
+        }
+        Err(error) => Err(format!("--root {root}: {error}").into()),
+    }
+}
+
 /// The project a command works on: `--root` as given, which may name a folder inside a
 /// repository on purpose; without it, the project the current directory is in, as a hook
 /// finds it, so a command run from a subfolder never keeps state of its own there.

@@ -1,18 +1,18 @@
 {
   "host-setup": {
-    "usage": "host-setup --host name --package name [--bundle installed-package-root] [--root project] [--apply]",
+    "usage": "host-setup --host name --package name [--bundle installed-package-root] [--root <dir>] [--apply]",
     "mode": "Preview display, compaction and configuration guidance; --apply connects only the Claude display. Permissions are suggestions only."
   },
   "permissions": {
-    "usage": "permissions --host name [--bundle installed-package-root] [--root project]",
+    "usage": "permissions --host name [--bundle installed-package-root] [--root <dir>]",
     "mode": "Print optional, command-scoped host permission suggestions. Writes no permission settings."
   },
   "host-observe": {
-    "usage": "host-observe --host claude|codex --session id --data native-event.json --observed-at receive-time [--root project]",
+    "usage": "host-observe --host claude|codex --session id --data native-event.json --observed-at receive-time [--root <dir>]",
     "mode": "Record one fresh native context or compaction event forwarded by a connected host integration."
   },
   "workspace-open": {
-    "usage": "workspace-open --root project --session id [--task id] [--operation scope]",
+    "usage": "workspace-open --root <dir> --session id [--task id] [--operation scope]",
     "mode": "lazily allocate bounded private scratch for the active task; no host temp/cache changes"
   },
   "workspace-write": {
@@ -28,19 +28,19 @@
     "mode": "release the current owner operation; task completion cleans disposable scratch when no other owner is active"
   },
   "workspace-clean": {
-    "usage": "workspace-clean --root project",
+    "usage": "workspace-clean --root <dir>",
     "mode": "reclaim closed or stale storage; open operations are retained until stale"
   },
   "state-clean": {
-    "usage": "state-clean --root project [--apply]",
+    "usage": "state-clean --root <dir> [--apply]",
     "mode": "preview session directories idle for 14 days with no lock or open workspace; --apply removes them; shared records are only reported"
   },
   "grounded-context": {
-    "usage": "grounded-context --root project --data input.json",
+    "usage": "grounded-context --root <dir> --data input.json",
     "mode": "Read-only citation composition; no task-state changes or command execution."
   },
   "worker-status": {
-    "usage": "worker-status --root project --session id [--task id]",
+    "usage": "worker-status --root <dir> --session id [--task id]",
     "mode": "shared task-tree reservations and host observations; no dispatch"
   },
   "task-feature": {
@@ -52,15 +52,15 @@
     "mode": "all feature outcomes, provenance, missing evidence and stale-source markers"
   },
   "telemetry-capture": {
-    "usage": "telemetry-capture --root project --session id",
+    "usage": "telemetry-capture --root <dir> --session id",
     "mode": "explicit private immutable report retention; eight captures / 64 KiB; no automatic eviction"
   },
   "telemetry-forget": {
-    "usage": "telemetry-forget --root project --capture id",
+    "usage": "telemetry-forget --root <dir> --capture id",
     "mode": "explicitly remove one retained report; ordinary CLI telemetry still applies"
   },
   "telemetry-report": {
-    "usage": "telemetry-report [--root project] [--session id | --capture id]",
+    "usage": "telemetry-report [--root <dir>] [--session id | --capture id]",
     "mode": "bounded retained observation counts, loss reports and storage limits; no semantic or native execution claims"
   },
   "task-offer": {
@@ -80,15 +80,15 @@
     "mode": "bind task identity and optional selected repository roots within the workspace; route guidance and snapshot selected Git worktrees. The task carries the issue it implements: --issue, else the ticket its plan links, else the issue the session linked with ticket --issue-data"
   },
   "task-adopt": {
-    "usage": "task-adopt --session id --from earlier-session [--root project]",
+    "usage": "task-adopt --session id --from earlier-session [--root <dir>]",
     "mode": "copy an earlier session's unfinished task and checkpoint into this session and bind it; the earlier session is unchanged and no authorization is renewed"
   },
   "task-decide": {
-    "usage": "task-decide --session id --decision \"what was decided\" --by user|agent [--why \"reason\"] [--rejected \"alternative\" ...] [--supersedes d1] [--root project]",
+    "usage": "task-decide --session id --decision \"what was decided\" --by user|agent [--why \"reason\"] [--rejected \"alternative\" ...] [--supersedes d1] [--root <dir>]",
     "mode": "record a decision on the session's bound task, or on the session while none is bound; the task bound next takes the session's decisions. Decisions are shown one line each when the work resumes after compaction, in another session and in craft session. A user decision records what the user said; it grants no authorization"
   },
   "keep-rule": {
-    "usage": "keep-rule (--text \"rule the user stated\" | --drop r1 | --list) [--root project]",
+    "usage": "keep-rule (--text \"rule the user stated\" | --drop r1 | --list) [--root <dir>]",
     "mode": "keep a rule the user stated for this repository, drop one, or list them; kept rules come back whenever a session starts, resumes, compacts or clears, until dropped. Keeping a rule records what the user said; it grants no authorization"
   },
   "task-step": {
@@ -96,11 +96,11 @@
     "mode": "agent-declared semantic receipt, bounded continuation and next-step advice; no action dispatch"
   },
   "plan": {
-    "usage": "plan [--root project] [--plan id [--session id] | --reference tracker:PROJ-123] [--json]",
+    "usage": "plan [--root <dir>] [--plan id [--session id] | --reference tracker:PROJ-123] [--json]",
     "mode": "read-only: one plan as its Markdown view (JSON with --json), with --session its approval in that session and who gave it; the plans linking a reference, or every plan's summary"
   },
   "plan-create": {
-    "usage": "plan-create --plan id --goal \"outcome\" [--reference tracker:PROJ-123 ...] [--data plan.json] [--root project]",
+    "usage": "plan-create --plan id --goal \"outcome\" [--reference tracker:PROJ-123 ...] [--data plan.json] [--root <dir>]",
     "data": {
       "tasks": [
         {
@@ -133,7 +133,7 @@
     "mode": "create a local work plan; references are opaque and nothing is read from a tracker"
   },
   "plan-update": {
-    "usage": "plan-update --plan id --expected-revision N --data changes.json [--session id] [--take-over] [--root project]",
+    "usage": "plan-update --plan id --expected-revision N --data changes.json [--session id] [--take-over] [--root <dir>]",
     "changes": [
       "goal",
       "status",
@@ -149,43 +149,43 @@
     "mode": "revision-fenced change; a task another session holds changes only with --take-over"
   },
   "plan-envelope": {
-    "usage": "plan-envelope --plan id --task task-id [--brief] [--root project]",
+    "usage": "plan-envelope --plan id --task task-id [--brief] [--root <dir>]",
     "mode": "read-only: the task's goal, acceptance, owned scope, dependency results, parent checkpoint reference and latest decisions; --brief emits the worker brief"
   },
   "plan-assign": {
-    "usage": "plan-assign --plan id --task task-id --session id [--shared] [--root project]",
+    "usage": "plan-assign --plan id --task task-id --session id [--shared] [--root <dir>]",
     "mode": "claim a ready task that owns paths for a worker session of this session, in isolated worktrees below .craft/worktrees/<plan>/<task>-<attempt>/ on branch craft/<plan>/<task>-<attempt> unless --shared; refused at efficiency.delegation.maxWorkers or when a running task owns intersecting paths; no worker is started"
   },
   "plan-integrate": {
-    "usage": "plan-integrate --plan id --task task-id --session id [--escalate --reason text | --discard] [--root project]",
+    "usage": "plan-integrate --plan id --task task-id --session id [--escalate --reason text | --discard] [--root <dir>]",
     "mode": "merge a completed worktree task into the coordinator checkout when it merges cleanly (one merge commit per repository, nothing pushed); on conflicts the task runs again in this session to resolve them; --escalate hands it to the user, --discard returns it to pending"
   },
   "settings": {
-    "usage": "settings [--root project] [--organization organization.json] [--preferences user.json] [--data task-overrides.json] [--session id --facts worker-observations.json]",
+    "usage": "settings [--root <dir>] [--organization organization.json] [--preferences user.json] [--data task-overrides.json] [--session id --facts worker-observations.json]",
     "mode": "effective settings, value origins, applied controls and private state location; no action dispatch"
   },
   "config": {
-    "usage": "config [--root project] [--explain] [--field routing] [--organization organization.json] [--preferences user.json] [--json] | config [--root project] [--organization organization.json] --sync [--apply]",
+    "usage": "config [--root <dir>] [--explain] [--field routing] [--organization organization.json] [--preferences user.json] [--json] | config [--root <dir>] [--organization organization.json] --sync [--apply]",
     "mode": "Without --sync --apply, read-only: the organization, user and project layers the settings come from and each value one layer set over another. With --explain, every effective value with its layer and what it hid; --field keeps one field and what lies beneath it. A layer file that cannot be read or is invalid is an error naming the file. Where the machine has no organization file, a committed .craft/organization.json is the organization layer; where it has one, the pin is compared with it. --sync previews copying the machine's organization file to .craft/organization.json, so CI and teammates without it get the same layer; --apply writes it."
   },
   "baseline": {
-    "usage": "baseline [--root project] [--json] | baseline [--root project] --source folder-or-git-url [--revision branch-tag-or-commit] [--digest sha256:…] [--apply] | baseline [--root project] --update [--revision branch-tag-or-commit] [--digest sha256:…] [--apply] | baseline [--root project] --remove [--apply]",
+    "usage": "baseline [--root <dir>] [--json] | baseline [--root <dir>] --source folder-or-git-url [--revision branch-tag-or-commit] [--digest sha256:…] [--apply] | baseline [--root <dir>] --update [--revision branch-tag-or-commit] [--digest sha256:…] [--apply] | baseline [--root <dir>] --remove [--apply]",
     "mode": "The team baseline a project keeps in .craft/baseline/, pinned in .craft/project.json by source, revision and digest: a layer between the organization and the user layer that the project overrides. Without options, whether the kept content matches its pin. --source previews adopting a folder's or a Git repository's layer.json and skills/ (a Git source at one fetched commit, never checked out; no hook, filter or credential prompt runs); --update previews the pinned source's newer content; --remove previews taking the layer away. --digest refuses content that does not hash to the digest another project pinned. Each lists every setting, standard (with the command craft check would run), safety entry and skill (with the scripts it carries) that it adds, changes or removes; only --apply writes, all at once or not at all. A skill that asks the host for tool permissions, or a safety rule that allows a command, is refused. Nothing else reads the source: hooks and commands use the kept copy and refuse it whole when it does not match its digest."
   },
   "standards": {
-    "usage": "standards [--root project] [--propose] [--file CHANGELOG.md ...] [--commit-message .git/COMMIT_EDITMSG]",
+    "usage": "standards [--root <dir>] [--propose] [--file CHANGELOG.md ...] [--commit-message .git/COMMIT_EDITMSG]",
     "mode": "Without files, list declared standards. With --propose, list standards the project's existing convention files support, ready to copy into the configuration; nothing is written. With --file or --commit-message, run the deterministic anchor checks the hooks run; exits 2 when a standard is not met."
   },
   "anchors": {
-    "usage": "anchors [--root project] [--search text]",
+    "usage": "anchors [--root <dir>] [--search text]",
     "mode": "Without --search, list the project's and Craft's anchors; with it, search the embedded catalog too by id, title, category or role. Each name shows the source it resolves to."
   },
   "check": {
-    "usage": "check [--root project] [--stage step|commit|pr|ci] [--base ref | --file path ... | --all] [--session id] | check [--root project] --install-hook [--apply] | check [--root project] --ci-snippet github|gitlab",
+    "usage": "check [--root <dir>] [--stage step|commit|pr|ci] [--base ref | --file path ... | --all] [--session id] | check [--root <dir>] --install-hook [--apply] | check [--root <dir>] --ci-snippet github|gitlab",
     "mode": "Run the project's declared checks (modules[].checks, standards[].run) for the uncommitted changes (with --base, also the files committed since the ref's merge base with HEAD), the named files or, with --all, every declaration. A project below the top of its checkout reads its own folder; a workspace root reads each member repository. Commands start without a shell, each within its time bound. Checks of the stage (default commit) and earlier run; later ones are listed as left to their stage. Exits 1 when a check did not pass. --install-hook previews a Git pre-commit hook running the commit stage and writes it with --apply; where a hook manager (husky, lefthook, pre-commit), core.hooksPath or another hook owns pre-commit it prints the line to add and writes nothing. --ci-snippet prints a GitHub Actions or GitLab CI job that installs this Craft release and runs the ci stage since the target branch."
   },
   "doctor": {
-    "usage": "doctor [--root project] [--host host] [--deny-secret-files] [--fail-closed] [--offline] [--json]",
+    "usage": "doctor [--root <dir>] [--host host] [--deny-secret-files] [--fail-closed] [--offline] [--json]",
     "mode": "Read-only unless asked: whether each host would run Craft for this project, from its install records, settings and Craft's hook telemetry. Reads each configured code host and tracker once with its CLI and reports a stable code with the fix; --offline starts nothing. Writes nothing to host configuration or task state (only its own command telemetry) and starts no host; only --deny-secret-files and --fail-closed write, merging Claude's secret-file deny rules into .claude/settings.local.json and keeping its other keys and rules. Exits 1 when an enabled package cannot run (missing or altered bundled runtime)."
   },
   "context-report": {
@@ -193,7 +193,7 @@
     "mode": "selected guidance accounting; repeat --bundle for verified separately installed packages; no cache discovery or resource loading"
   },
   "session": {
-    "usage": "session [--root project] [--session id --task task-id] [--data task.json] [--json]",
+    "usage": "session [--root <dir>] [--session id --task task-id] [--data task.json] [--json]",
     "taskFields": [
       "id",
       "revision",
@@ -212,11 +212,11 @@
     "mode": "recommendation-only"
   },
   "report": {
-    "usage": "report [--root project] [--since 7d|30d|YYYY-MM-DD] [--json]",
+    "usage": "report [--root <dir>] [--since 7d|30d|YYYY-MM-DD] [--json]",
     "mode": "read-only: what Craft counted in this repository's sessions over a period (findings raised, fixed, left in place after an edit and left open, per kind and per rule; empty test runs, completions reported while required steps were unmet, reported results contradicted by what Craft observed, required steps whose evidence was on an earlier revision, lookups answered, contexts restored, commands refused, hook failures). Observed counts only, nothing estimated"
   },
   "session-attempt": {
-    "usage": "session-attempt --root project --session id --task task-id --data attempt.json",
+    "usage": "session-attempt --root <dir> --session id --task task-id --data attempt.json",
     "example": {
       "operation": "implement",
       "target": "acceptance:regression",
@@ -233,17 +233,17 @@
     "mode": "receipt only; no retry execution"
   },
   "locate": {
-    "usage": "locate --root project --term Foo --term Bar [--path src] [--session id --task task-id] [--max-output-bytes 32768]",
+    "usage": "locate --root <dir> --term Foo --term Bar [--path src] [--session id --task task-id] [--max-output-bytes 32768]",
     "data": "Alternatively --data request.json: terms or independent requests {id,term,dependsOn}, paths, maxFiles, maxMatches, maxBytes, maxOutputBytes",
     "mode": "bounded literal scan; optional local reuse receipts"
   },
   "checkpoint-save": {
-    "usage": "checkpoint-save --root project --session id [--task task-id] [--repository relative/repo ...] --data handoff.json",
+    "usage": "checkpoint-save --root <dir> --session id [--task task-id] [--repository relative/repo ...] --data handoff.json",
     "continuationFields": null,
     "mode": "explicit local checkpoint write"
   },
   "checkpoint-read": {
-    "usage": "checkpoint-read --root project --session id",
+    "usage": "checkpoint-read --root <dir> --session id",
     "mode": "read-only recovery comparison"
   },
   "acceptance-view": {
@@ -255,39 +255,39 @@
     "mode": "read-only import of acceptance criteria from specification documents under the root: a spec.md or .feature file, or a folder of them, with --spec; a change folder <folder>/changes/<change> with --change, each specs/<capability>/spec.md in it applied to <folder>/specs/<capability>/spec.md. Returns a draft contract whose criteria keep their original text and cite their file and line, the criteria a change removed or superseded (history, not the contract), statements to review, and against a previous contract (--contract, or the bound task's contract an earlier import made) what was added, modified or removed and whether its evidence is stale. A [NEEDS CLARIFICATION] marker opens a blocking decision; the previous contract's other decisions are carried. Writes only the draft named by --out (resolved from the working directory, as --contract is), never a specification, and starts no task"
   },
   "ticket": {
-    "usage": "ticket --ticket url-or-key --criteria clear|unclear|missing [--questions n] [--label name ...] [--path file ...] [--affects schema|config|state|hooks|api ...] [--host name] [--session id] [--issue-data response.json] [--root project] | ticket --ticket url-or-key --issue-data response.json --session id [--questions n] [--path file ...] [--affects ...] | ticket --ticket url-or-key --accept plan|direct --session id [--host name] | ticket --ticket url-or-key --approve --session id | ticket --ticket url-or-key --proceed|--stop --reason why --session id",
+    "usage": "ticket --ticket url-or-key --criteria clear|unclear|missing [--questions n] [--label name ...] [--path file ...] [--affects schema|config|state|hooks|api ...] [--host name] [--session id] [--issue-data response.json] [--root <dir>] | ticket --ticket url-or-key --issue-data response.json --session id [--questions n] [--path file ...] [--affects ...] | ticket --ticket url-or-key --accept plan|direct --session id [--host name] | ticket --ticket url-or-key --approve --session id | ticket --ticket url-or-key --proceed|--stop --reason why --session id",
     "mode": "Decide how work that starts from a ticket is delivered: direct (one module, no contract change, clear acceptance criteria), plan first (several modules, a contract change, or unclear criteria) or ask (open questions). Prints the line for the user and the agent's next step on this host. With --accept, keep the user's choice for the session: a planned change is recorded as the ticket's work plan, which file edits wait on until its approval as it stands is recorded, and ends with a review offer. Where Craft observes the host's question tool, the user's Approve answer to the plan's question is recorded by the hook (source host-observed); elsewhere --approve records it and names its source: the user when the session's hooks run and saw no agent shell command record it, otherwise the agent reporting the user's answer. --issue-data links the issue: the JSON the configured tasks setup's task.read returned for it, from which its id, title, status, URL and the acceptance criteria its body lists are kept for the session's task and review. The decision then takes the issue's labels and state from it, its criteria as clear when the body lists them, and the paths from the files the issue names that Git tracks; --criteria, --label and --path add to them, `facts` names each one's source, and without listed criteria it asks for --criteria alone; a task started without a contract takes those criteria as its required contract (ac-1, ac-2, …); Craft never reads the tracker itself. Where no one can answer (CRAFT_UNATTENDED=1, or Claude Code's CLAUDE_CODE_SESSION_ATTENDED=0, in the environment the host started the session with, as the session's hooks recorded it for --session; a command's own environment is not read), a plan-first decision is recorded as chosen and asks nothing: --proceed records carrying out the plan as it stands (refused where someone can answer; no approval is recorded), --stop --reason records why the work stopped; open questions still block. With --session, an intake repeated with fewer questions and nothing new keeps the earlier block until an answer or changed facts. No model call; nothing else is written."
   },
   "route": {
-    "usage": "route (--intent name | --prompt text) [--file path ...] [--risk name ...] [--host name] [--task id] [--session id] [--delegate] [--verification-mode mode] [--artifact kind] [--explain] [--bundle package-root ...] [--preferences file] [--root project] [--json]",
+    "usage": "route (--intent name | --prompt text) [--file path ...] [--risk name ...] [--host name] [--task id] [--session id] [--delegate] [--verification-mode mode] [--artifact kind] [--explain] [--bundle package-root ...] [--preferences file] [--root <dir>] [--json]",
     "mode": "read-only: the guidance loading plan for the work: skills, standards, references, owners, checks and execution role. --prompt reads the intent from request text as the prompt hook does. --explain adds where each standard, safety entry and skill came from: the layer that set it and what it hid, why the route selected it, the skill a project declaration replaced or a layer disabled and how to change that, copies of the skill in the project and user skill folders the host reads, what the host documents for skills of the same name or named like its built-ins (unknown where nothing is recorded), and whether a copy matches the installed package and what an upgrade does to it. Only SKILL.md files are read; nothing runs, installs or grants permissions, and no state is written."
   },
   "lookup": {
-    "usage": "lookup [--file path ...] [--module name] [--root project] [--json]",
+    "usage": "lookup [--file path ...] [--module name] [--root <dir>] [--json]",
     "mode": "read-only: the declared module inventory, or the owners of the named paths or module."
   },
   "plan-next": {
-    "usage": "plan-next --plan id [--session id] [--root project] [--json]",
+    "usage": "plan-next --plan id [--session id] [--root <dir>] [--json]",
     "mode": "read-only: the plan's next ready task and its held, stale, orphaned, waiting, retryable and exhausted tasks; claims nothing."
   },
   "plan-release": {
-    "usage": "plan-release --plan id --task id --session id [--reason text] [--take-over] [--root project]",
+    "usage": "plan-release --plan id --task id --session id [--reason text] [--take-over] [--root <dir>]",
     "mode": "returns a held task to pending and removes this session's binding to it; a task another session holds is released only with --take-over."
   },
   "session-advice": {
-    "usage": "session-advice [--root project] [--session id --task task-id] [--data task.json] [--json]",
+    "usage": "session-advice [--root <dir>] [--session id --task task-id] [--data task.json] [--json]",
     "mode": "recommendation-only: the next action for the task from its state and fresh host observations, as `session` reports it."
   },
   "prepare-services": {
-    "usage": "prepare-services [--available-command name ...] [--available-mcp-tool server.tool ...] [--root project] [--json]",
+    "usage": "prepare-services [--available-command name ...] [--available-mcp-tool server.tool ...] [--root <dir>] [--json]",
     "mode": "pure: the configured service bindings and the observed tool names as a compact operation map; no discovery, probe or credential is used."
   },
   "service-setup": {
-    "usage": "service-setup [--available-mcp-tool server.tool ...] [--apply] [--root project] [--json]",
+    "usage": "service-setup [--available-mcp-tool server.tool ...] [--apply] [--root <dir>] [--json]",
     "mode": "preview unless --apply: the codehost and tasks bindings the Git remote, issue or project URLs named in this project, setup CLIs on PATH and reported MCP tools support, with the fact behind each choice. --apply adds only bindings the project lacks to .craft/project.json; a configured binding is never replaced."
   },
   "operation": {
-    "usage": "operation --operation name [--params json | --response file] [--root project] [--json]",
+    "usage": "operation --operation name [--params json | --response file] [--root <dir>] [--json]",
     "mode": "pure: the CLI argv or MCP call that performs one configured service operation, such as task.read with {\"id\": 145}; nothing is run. With --response, the JSON a task.read, task.search or change.read returned, in Craft's task, task list or change shape."
   }
 }
