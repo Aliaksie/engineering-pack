@@ -5,6 +5,8 @@
 //!
 //! Edited in the corpus itself: `qa:evidence-invalid` probes an unsupported ledger version
 //! and names version 3 since ledger format 2 (test counts per record) became valid.
+//! Each criterion in the QA, product and architecture results carries `sources`, the context
+//! sources it cites, added to the views after the capture; the results are otherwise as captured.
 use craft_engine::session::views::{self, Reader};
 use craft_engine::values::normalize_numbers;
 use serde_json::Value;
