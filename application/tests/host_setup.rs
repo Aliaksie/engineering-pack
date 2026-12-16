@@ -28,10 +28,12 @@ impl Fixture {
     fn data_home(&self) -> PathBuf {
         self.0.join("data")
     }
+    #[cfg(not(windows))]
     fn launcher(&self) -> PathBuf {
         self.data_home()
             .join("craft/launchers/claude/craft-engineering/statusline")
     }
+    #[cfg(not(windows))]
     fn settings(&self) -> PathBuf {
         self.root().join(".claude/settings.local.json")
     }
@@ -169,6 +171,7 @@ fn preview_apply_and_conflicts_preserve_consumer_configuration() {
     );
     assert_eq!(fs::read(&settings).unwrap(), before);
 }
+#[cfg(not(windows))]
 const APPLY: [&str; 5] = [
     "--host",
     "claude",
@@ -178,6 +181,7 @@ const APPLY: [&str; 5] = [
 ];
 
 /// The status line `host-setup` wrote before it used a stable launcher.
+#[cfg(not(windows))]
 fn direct(launcher: &str, package: &str) -> Value {
     json!({"type": "command",
         "command": format!("'{launcher}' statusline claude --package '{package}' --native-stdin")})
