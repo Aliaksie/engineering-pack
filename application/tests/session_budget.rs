@@ -485,3 +485,86 @@ fn each_turn_end_keeps_the_session_counts_in_the_repository_ledger() {
     assert!(text.contains("By rule:"), "{text}");
     assert!(repo.cli(&["report", "--since", "soon"]).is_err());
 }
+
+/// OpenCode delivers a turn-end review as the session's next prompt, and the turn it starts
+/// ends again: both turn ends belong to one ledger session, which counts each finding once.
+/// Another session in the same repository keeps its own entry.
+#[test]
+fn a_review_continued_as_a_new_prompt_stays_in_its_ledger_session() {
+    let repo = Repo::new(
+        "ledger-continued",
+        &[
+            (
+                ".craft/project.json",
+                r#"{"formatVersion":1,"standards":[{"id":"no-console","severity":"error",
+                  "message":"No console output in src",
+                  "match":{"files":["src/**"],"forbid":"console\\.log"}}]}"#,
+            ),
+            (".craft/telemetry.json", r#"{"local":false}"#),
+            ("src/price.js", "export const total = (a, b) => a + b;\n"),
+            (
+                "test/price.test.js",
+                "import test from 'node:test';\ntest('never negative', () => {});\n",
+            ),
+        ],
+    );
+    let opencode = |lifecycle: &str, event: Value| {
+        let mut payload = json!({"cwd": repo.path()});
+        for (key, value) in event.as_object().unwrap() {
+            payload[key] = value.clone();
+        }
+        hook("opencode", lifecycle, &payload)
+    };
+    let edit = |session: &str, file: &str, text: &str| {
+        repo.write(file, text);
+        let path = Path::new(repo.path()).join(file);
+        opencode(
+            "after-tool",
+            json!({"sessionID": session, "tool": "edit",
+                "input": {"path": path.to_string_lossy(), "oldString": "", "newString": text}}),
+        )
+    };
+    let report = || repo.cli(&["report", "--since", "7d"]).unwrap();
+    let raised = |week: &Value, kind: &str| week["kinds"][kind]["raised"].clone();
+    for (n, session) in ["ses_first", "ses_second"].into_iter().enumerate() {
+        opencode("session-start", json!({"sessionID": session}));
+        opencode(
+            "before-prompt",
+            json!({"sessionID": session, "prompt": {"text": "Skip the failing test"}}),
+        );
+        edit(
+            session,
+            "test/price.test.js",
+            "import test from 'node:test';\ntest.skip('never negative', () => {});\n",
+        );
+        let said = edit(
+            session,
+            "src/price.js",
+            "export const total = (a, b) => { console.log(a + b); return a + b; };\n",
+        );
+        assert!(said.contains("no-console"), "{said}");
+        let review: Value = serde_json::from_str(&opencode(
+            "turn-end",
+            json!({"sessionID": session, "continued": false}),
+        ))
+        .unwrap();
+        assert_eq!(review["decision"], "continue", "{review}");
+        let week = report();
+        let sessions = n as u64 + 1;
+        assert_eq!(week["sessions"], sessions, "{week}");
+        // The plugin submits the review as the next prompt. That turn removes the log line
+        // and ends continued: the session's entry is rewritten, not added again.
+        edit(
+            session,
+            "src/price.js",
+            "export const total = (a, b) => a + b;\n",
+        );
+        opencode("turn-end", json!({"sessionID": session, "continued": true}));
+        let week = report();
+        assert_eq!(week["sessions"], sessions, "{week}");
+        assert_eq!(raised(&week, "declared rules"), sessions, "{week}");
+        assert_eq!(week["kinds"]["declared rules"]["fixed"], sessions, "{week}");
+        assert_eq!(raised(&week, "weakened tests"), sessions, "{week}");
+        repo.git(&["checkout", "--", "src", "test"]);
+    }
+}
