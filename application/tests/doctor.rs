@@ -317,13 +317,19 @@ fn doctor_offers_the_claude_status_line_and_finds_one_left_behind() {
         report.to_string().contains("which no longer exists"),
         "{report}"
     );
-    // Craft's own line is repaired by setup; one a user changed is theirs to edit.
+    // Craft's own line is repaired by setup; one a user changed is theirs to edit. Setup
+    // writes no status line on Windows, so there even Craft's own is set by hand.
     let next = |report: &Value| report["next"].to_string();
-    assert!(
-        next(&report).contains("host-setup --host claude --package craft-delivery")
-            && next(&report).contains("--apply (points Craft's status line"),
-        "{report}"
-    );
+    if cfg!(windows) {
+        assert!(next(&report).contains("Set statusLine.command"), "{report}");
+        assert!(!next(&report).contains("--apply"), "{report}");
+    } else {
+        assert!(
+            next(&report).contains("host-setup --host claude --package craft-delivery")
+                && next(&report).contains("--apply (points Craft's status line"),
+            "{report}"
+        );
+    }
     write(Some(
         "'/gone/craft-delivery/0.0.4/support/craft' statusline claude --package 'craft-delivery' --native-stdin | cat"
             .into(),
@@ -340,8 +346,9 @@ fn doctor_offers_the_claude_status_line_and_finds_one_left_behind() {
     )));
     let (_, report) = doctor(&repo, &homes);
     assert_eq!(check(&report)["status"], "ok", "{report}");
-    assert!(
+    assert_eq!(
         next(&report).contains("keeps working after the next update"),
+        !cfg!(windows),
         "{report}"
     );
 
