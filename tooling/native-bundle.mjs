@@ -187,10 +187,35 @@ function manifestFiles(directory, relative = '') {
   });
 }
 
+// The seconds a release build may take, from CRAFT_NATIVE_BUILD_TIMEOUT. Unset, the build has
+// no limit of its own: a workflow sets one below its job's timeout, so a hang still stops.
+export function buildLimit(env = process.env) {
+  const value = env.CRAFT_NATIVE_BUILD_TIMEOUT;
+  if (value === undefined || value === '') return null;
+  if (!/^[1-9][0-9]*$/.test(value)) throw new Error('CRAFT_NATIVE_BUILD_TIMEOUT takes a whole number of seconds');
+  return Number(value);
+}
+
+// Run a build command within `limit` seconds (none when null). One that runs out says which
+// command it stopped and after how long, instead of a bare ETIMEDOUT.
+export function runBounded(command, args, limit, options = {}, run = execFileSync) {
+  const started = Date.now();
+  try {
+    return run(command, args, { ...options, ...(limit === null ? {} : { timeout: limit * 1000 }) });
+  } catch (error) {
+    if (error.code !== 'ETIMEDOUT') throw error;
+    const elapsed = ((Date.now() - started) / 1000).toFixed(1);
+    throw new Error(`${[command, ...args].join(' ')} did not finish within ${limit} s and was stopped after ${elapsed} s; `
+      + 'raise CRAFT_NATIVE_BUILD_TIMEOUT if the build is slow rather than stuck', { cause: error });
+  }
+}
+
 export function buildNativeBundle() {
   const cargo = process.env.CARGO ?? 'cargo';
   const rustc = process.env.RUSTC ?? 'rustc';
-  const run = (command, args) => execFileSync(command, args, { cwd: repository, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024, timeout: 300000 });
+  const options = { cwd: repository, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 };
+  const build = buildLimit();
+  const run = (command, args, limit = 300) => runBounded(command, args, limit, options);
   const compiler = run(rustc, ['-vV']);
   const target = compiler.match(/^host: ([a-zA-Z0-9_-]+)$/m)?.[1];
   if (!target) throw new Error('cannot identify current native target');
@@ -206,7 +231,7 @@ export function buildNativeBundle() {
       || JSON.parse(fs.readFileSync(existing, 'utf8')).target !== target) throw new Error('refusing to replace unmanaged native bundle');
   }
   const messages = run(cargo, ['build', '--release', '--locked', '--offline', '--package', 'craft-application', '--package', 'craft-artifacts',
-    '--target', target, '--message-format=json-render-diagnostics']);
+    '--target', target, '--message-format=json-render-diagnostics'], build);
   const metadata = JSON.parse(run(cargo, ['metadata', '--format-version', '1', '--locked', '--offline', '--filter-platform', target]));
   const executable = `craft${process.platform === 'win32' ? '.exe' : ''}`;
   const binary = path.join(metadata.target_directory, target, 'release', executable);

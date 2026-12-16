@@ -68,6 +68,9 @@ jobs:
         shell: bash
         run: cargo install hyperfine --version "$HYPERFINE_VERSION" --locked --root "$RUNNER_TEMP/hyperfine"
       - name: Build installed Claude export
+        env:
+          # Below the job's 40 minutes, so a stuck build names itself before the job is cancelled.
+          CRAFT_NATIVE_BUILD_TIMEOUT: '1800'
         # Measure the release executable installed packages run, not a debug build.
         shell: bash
         run: |

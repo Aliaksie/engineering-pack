@@ -5,7 +5,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { cycloneDx, shippedPackages } from '../tooling/native-bundle.mjs';
+import { buildLimit, cycloneDx, runBounded, shippedPackages } from '../tooling/native-bundle.mjs';
 
 const artifact = process.env.CRAFT_PROJECT_EVIDENCE_BUNDLE;
 
@@ -126,4 +126,28 @@ test('the bill of materials refuses a crate from outside crates.io', () => {
   const graph = metadata();
   graph.packages.find(pkg => pkg.name === 'serde').source = 'git+https://example.test/serde#abc';
   assert.throws(() => cycloneDx(graph, shippedPackages(graph), { target: 't', version: '0.0.9', revision: 'a'.repeat(40), data }), /not from crates\.io/);
+});
+
+test('the release build limit comes from the environment, and none is set without it', () => {
+  assert.equal(buildLimit({}), null);
+  assert.equal(buildLimit({ CRAFT_NATIVE_BUILD_TIMEOUT: '' }), null);
+  assert.equal(buildLimit({ CRAFT_NATIVE_BUILD_TIMEOUT: '1800' }), 1800);
+  for (const value of ['0', '-5', '1.5', '30m']) {
+    assert.throws(() => buildLimit({ CRAFT_NATIVE_BUILD_TIMEOUT: value }), /whole number of seconds/);
+  }
+});
+
+test('a build that runs out of time names its command and how long it ran', () => {
+  const args = ['-e', 'setTimeout(() => {}, 20000)'];
+  const started = Date.now();
+  assert.throws(() => runBounded(process.execPath, args, 1, { encoding: 'utf8' }), error => {
+    assert.match(error.message, /-e setTimeout\(\(\) => \{\}, 20000\) did not finish within 1 s and was stopped after \d+\.\d s/);
+    assert.match(error.message, /CRAFT_NATIVE_BUILD_TIMEOUT/);
+    assert.equal(error.cause.code, 'ETIMEDOUT');
+    return true;
+  });
+  assert.ok(Date.now() - started < 10000);
+  // Without a limit the command runs to its end; any other failure is passed on as it is.
+  assert.equal(runBounded(process.execPath, ['-e', 'process.stdout.write("ok")'], null, { encoding: 'utf8' }), 'ok');
+  assert.throws(() => runBounded(process.execPath, ['-e', 'process.exit(3)'], 5, { stdio: 'ignore' }), error => error.status === 3);
 });

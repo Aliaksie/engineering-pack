@@ -68,6 +68,9 @@ jobs:
           npm run build
           npm run build:distribution
       - name: Build release bundle
+        env:
+          # Within what the job's 20 minutes leave after clippy and tests, so a stuck build names itself first.
+          CRAFT_NATIVE_BUILD_TIMEOUT: '600'
         run: npm run build:native
       - name: Select target
         env:
