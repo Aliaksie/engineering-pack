@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- The turn-end review and the value ledger work in a worktree that already holds many
+  uncommitted files, such as a project overlay not yet committed. A checkpoint too large to
+  save no longer fails the turn-end hook, which before left the turn with no review and
+  nothing for `craft report`; it is reported as unavailable. The review reads the 64 most
+  recently written changed files instead of the first 64 by name, so the session's own
+  change is among them.
 - Craft's Claude status line keeps working after a plugin update. `host-setup --host claude
   --apply` now points `statusLine` at a stable launcher,
   `~/.local/share/craft/launchers/claude/<package>/statusline` (or under `$XDG_DATA_HOME`),

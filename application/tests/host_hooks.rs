@@ -1051,6 +1051,54 @@ fn a_turn_that_weakens_tests_says_where_with_no_configuration_and_counts_them() 
     assert!(turn_end(root, json!({})).get("stop").is_none());
 }
 
+/// A worktree that already holds more changed files than one stop reads, such as a project
+/// overlay not yet committed, still has the session's own change reviewed and counted: the
+/// stop reads the most recently written files, not the first by name, and a checkpoint too
+/// large to save does not end the turn without its review.
+#[test]
+fn a_stop_reviews_the_sessions_change_among_many_older_uncommitted_files() {
+    let fixture = project("stop-crowded", Some(r#"{"formatVersion":1}"#));
+    let root = &fixture.0;
+    fs::remove_dir_all(root.join(".git")).unwrap();
+    fs::create_dir_all(root.join("tests")).unwrap();
+    let math = root.join("tests/math.test.ts");
+    let tests = "it('adds', () => {\n  expect(add(1, 2)).toBe(3);\n});\n";
+    fs::write(&math, tests).unwrap();
+    git_in(root, &["init", "-q"]);
+    git_in(root, &["add", "tests"]);
+    git_in(root, &["commit", "-qm", "init"]);
+    // Untracked files that sort before the test, as an overlay's `.github/` and `packages/`
+    // do, and more of them than a checkpoint can list.
+    for index in 0..1500 {
+        let folder = root.join(format!("packages/craft-package/skills/skill-{index:04}"));
+        fs::create_dir_all(&folder).unwrap();
+        fs::write(folder.join("SKILL.md"), format!("# skill {index}\n")).unwrap();
+    }
+    lifecycle(root, "session-start", json!({}));
+    std::thread::sleep(std::time::Duration::from_millis(20));
+
+    tool_call(root, json!({}), || {
+        fs::write(&math, tests.replace("it('adds'", "it.skip('adds'")).unwrap();
+    });
+    let decision = turn_end(root, json!({}));
+    let found: Vec<(&str, &str)> = decision["stop"]["findings"]
+        .as_array()
+        .unwrap_or_else(|| panic!("no stop review: {decision}"))
+        .iter()
+        .map(|f| (f["file"].as_str().unwrap(), f["rule"].as_str().unwrap()))
+        .collect();
+    assert_eq!(
+        found,
+        vec![("tests/math.test.ts", "skipped-test")],
+        "{decision}"
+    );
+    let ledger = craft_platform::state::ledger(root, false).unwrap();
+    let ledger: Value = serde_json::from_str(&fs::read_to_string(ledger).unwrap()).unwrap();
+    let sessions = ledger["sessions"].as_array().unwrap();
+    assert_eq!(sessions.len(), 1, "{ledger}");
+    assert_eq!(sessions[0]["counts"]["findingsRaised"], 1, "{ledger}");
+}
+
 /// A review item with `when` is listed only when the change holds its condition: a session
 /// that only edits a test, with no comment, import or folder, is told none of them.
 #[test]

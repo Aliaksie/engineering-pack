@@ -1001,10 +1001,14 @@ fn decide(
     if let (true, Some(session)) = (plan.save_checkpoint, session) {
         // Only state and explicit metadata: never prompts, transcripts or tool output.
         let metadata = task.as_ref().map_or(json!({}), |t| json!({"taskId": t}));
-        let checkpoint = checkpoint::save(root, session, &metadata, None, recorder, hook)?;
+        // A checkpoint that cannot be saved, such as one over its size in a worktree with many
+        // uncommitted files, is reported as unavailable; the turn's review and the ledger
+        // still run.
+        let checkpoint = checkpoint::save(root, session, &metadata, None, recorder, hook);
         // Whatever tool wrote it (an edit, a shell redirect, a script), a file the turn
         // changed after the plan was requested is the session's planning evidence.
-        if let (true, Some(target), Some(since)) = (
+        if let (Ok(checkpoint), true, Some(target), Some(since)) = (
+            checkpoint,
             records && event.lifecycle == "turn-end" && record["intent"] == "plan",
             intent_file.as_deref(),
             record["since"].as_u64(),

@@ -31,7 +31,8 @@ const RECORD_BYTES: usize = 128 * 1024;
 /// How much `git status` and one file's diff may print; beyond, the stop stays quiet.
 const STATUS_BYTES: usize = 256 * 1024;
 const DIFF_BYTES: usize = 512 * 1024;
-/// How large a changed file is read, and how many changed files one stop reviews.
+/// How large a changed file is read, and how many changed files one stop reviews: the most
+/// recently written.
 const FILE_BYTES: u64 = 512 * 1024;
 const MAX_FILES: usize = 64;
 /// How many `HEAD` movements back the last stop's commit is looked for, and how many of its
@@ -289,6 +290,10 @@ fn observed(
     if listed.is_empty() {
         return Ok(None);
     }
+    // The files read are the most recently written: a session's own changes are the newest
+    // in a worktree that already held many changed files, such as an overlay not yet
+    // committed. The session start and each stop rank alike, so an older file that falls out
+    // of the window is never taken for a new change. A deleted file is ranked by its folder.
     let mut files: Vec<(usize, String, bool, bool)> = listed
         .into_iter()
         .flat_map(|(index, files)| {
@@ -297,8 +302,18 @@ fn observed(
                 .map(move |found| (index, found.file, found.tracked, found.deleted))
         })
         .collect();
-    files.sort_by(|a, b| a.1.cmp(&b.1));
+    files.sort_by_cached_key(|(_, file, _, deleted)| {
+        let written = if *deleted {
+            Path::new(file)
+                .parent()
+                .and_then(|folder| last_written(root, &folder.to_string_lossy()))
+        } else {
+            last_written(root, file)
+        };
+        (std::cmp::Reverse(written), file.clone())
+    });
     files.truncate(MAX_FILES);
+    files.sort_by(|a, b| a.1.cmp(&b.1));
     Ok(Some(
         files
             .into_iter()
@@ -682,19 +697,14 @@ pub fn tool_finished(root: &Path, session: &str, settings: &Value) -> Result<(),
     })
 }
 
-/// Whether `file` was last written while a span of `spans` ran; an open span lasts to `now`.
-fn written_within(root: &Path, file: &str, spans: &[Value], now: i64) -> bool {
-    let Ok(meta) = std::fs::symlink_metadata(root.join(file)) else {
-        return true;
-    };
-    let Some(modified) = meta
+/// When `file` was last written, in milliseconds; `None` when it cannot be read.
+fn last_written(root: &Path, file: &str) -> Option<i64> {
+    let meta = std::fs::symlink_metadata(root.join(file)).ok()?;
+    let modified = meta
         .modified()
         .ok()
         .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
-        .and_then(|since| i64::try_from(since.as_millis()).ok())
-    else {
-        return true;
-    };
+        .and_then(|since| i64::try_from(since.as_millis()).ok())?;
     // A command can keep a file's old modification time (`cp -p`, an archive extracted); the
     // status change time it cannot set says when the content was written. Windows keeps no
     // such time, so there a file written that way is not counted.
@@ -702,6 +712,14 @@ fn written_within(root: &Path, file: &str, spans: &[Value], now: i64) -> bool {
     let modified = {
         use std::os::unix::fs::MetadataExt;
         modified.max(meta.ctime().saturating_mul(1000) + meta.ctime_nsec() / 1_000_000)
+    };
+    Some(modified)
+}
+
+/// Whether `file` was last written while a span of `spans` ran; an open span lasts to `now`.
+fn written_within(root: &Path, file: &str, spans: &[Value], now: i64) -> bool {
+    let Some(modified) = last_written(root, file) else {
+        return true;
     };
     spans.iter().any(|span| {
         let (Some(start), end) = (span[0].as_i64(), span[1].as_i64().unwrap_or(now)) else {
