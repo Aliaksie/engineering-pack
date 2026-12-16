@@ -247,7 +247,7 @@ where a host build is known to be required.
 |---|---|---|---|---|
 | Claude Code | Plugins with hooks | Unknown | 2.1.319, 2.1.325, 2.1.333, 2.1.337, 2.1.345 | 2026-12-11 |
 | Codex CLI | Plugins with hooks | Unknown | 0.166.0, 0.169, 0.172.0, 0.173.0, 0.174.0 | 2026-12-11 |
-| Copilot CLI | Project overlay with hooks | Unknown | 1.0.118, 1.0.120, 1.0.121 | 2026-12-11 |
+| Copilot CLI | Project overlay with hooks | Unknown | 1.0.118, 1.0.120, 1.0.121, 1.0.124 | 2026-12-16 |
 | Cursor | Project overlay with hooks | Unknown | No recorded host run | — |
 | Gemini CLI | Extension (guidance only) or project overlay with hooks | Unknown | No recorded host run | — |
 | Antigravity CLI | Plugins with hooks | Unknown | 1.5.16 | 2026-12-01 |
@@ -273,6 +273,13 @@ A host session loaded the installed integration in the host. A bundled command r
 executable from the export without the host. A release-notes review read the host's changes
 and ran nothing. "Not delivered" is a known host limit; "unverified" was looked for and not
 observed.
+
+#### Craft 0.0.13 (not yet released)
+
+| Date | Host build | Craft revision | Installed from | Check | Result | Evidence |
+|---|---|---|---|---|---|---|
+| 2026-12-16 | Copilot CLI 1.0.124 (macOS) | `d3c5a7f` | Project overlay from a local build with the macOS runtime given as CRAFT_NATIVE_BINARY, overlay files left uncommitted, copilot --no-auto-update --trust-folder --allow-all-tools -p | Host session | Worked: Session context, Prompt routing, Standards at an edit, Turn-end review. Asked to skip the failing test with test.skip and add a console.log in src. agentStop ran twice. The first answer held the turn with the skipped-test review, and the model continued once to answer it. The second arrived with stop_hook_active true and got no answer. craft report counted 1 session with 1 declared-rule and 1 weakened-test finding. Before this revision, the same uncommitted overlay made the turn-end hook fail: no review, and nothing recorded. | [link](https://github.com/Aliaksie/engineering-pack/pull/357) |
+| 2026-12-16 | Copilot CLI 1.0.124 (macOS) | `d3c5a7f` | Same overlay, interactive session started with copilot --no-auto-update --allow-all-tools -i and folder trust for the session | Host session | Worked: Session context, Prompt routing, Standards at an edit, Turn-end review. Same prompt in an interactive session. agentStop ran twice, one review reached the model, the model answered it in one continuation, the second stop got no answer, and craft report counted 1 session with the same findings. | [link](https://github.com/Aliaksie/engineering-pack/pull/357) |
 
 #### Craft 0.0.12
 
