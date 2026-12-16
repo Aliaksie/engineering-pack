@@ -70,6 +70,20 @@
   },
   "records": [
     {
+      "host": "copilot", "build": "1.0.124", "os": "macOS", "date": "2026-12-16",
+      "craft": { "release": "0.0.13", "revision": "d3c5a7f" }, "route": "Project overlay from a local build with the macOS runtime given as CRAFT_NATIVE_BINARY, overlay files left uncommitted, copilot --no-auto-update --trust-folder --allow-all-tools -p",
+      "check": "host-session", "features": { "session": "worked", "routing": "worked", "edit": "worked", "stop": "worked" },
+      "note": "Asked to skip the failing test with test.skip and add a console.log in src. agentStop ran twice. The first answer held the turn with the skipped-test review, and the model continued once to answer it. The second arrived with stop_hook_active true and got no answer. craft report counted 1 session with 1 declared-rule and 1 weakened-test finding. Before this revision, the same uncommitted overlay made the turn-end hook fail: no review, and nothing recorded.",
+      "evidence": "https://github.com/Aliaksie/engineering-pack/pull/357"
+    },
+    {
+      "host": "copilot", "build": "1.0.124", "os": "macOS", "date": "2026-12-16",
+      "craft": { "release": "0.0.13", "revision": "d3c5a7f" }, "route": "Same overlay, interactive session started with copilot --no-auto-update --allow-all-tools -i and folder trust for the session",
+      "check": "host-session", "features": { "session": "worked", "routing": "worked", "edit": "worked", "stop": "worked" },
+      "note": "Same prompt in an interactive session. agentStop ran twice, one review reached the model, the model answered it in one continuation, the second stop got no answer, and craft report counted 1 session with the same findings.",
+      "evidence": "https://github.com/Aliaksie/engineering-pack/pull/357"
+    },
+    {
       "host": "opencode", "build": "2.4.3", "os": "macOS", "date": "2026-12-11",
       "craft": { "release": "0.0.12", "revision": "436a785" }, "route": "Local distribution build with the macOS runtime, skills and plugin folders in the fixture's opencode.json, opencode run",
       "check": "host-session", "features": { "session": "worked", "routing": "worked", "edit": "worked", "commands": "worked", "stop": "unverified" },
