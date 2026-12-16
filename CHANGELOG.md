@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+- A failed `craft` command records which command failed and where it stopped (reading its
+  name, its options, or running it) with its reason code, never its arguments; a command
+  Craft cannot read is recorded as `unknown`. Commands such as `doctor`, `ticket`, `report`
+  and `standards` are now named in telemetry when they succeed too. `craft report` lists
+  Craft's own failures by command and reason for its period.
+- When the local event log rotates, the events it drops are kept as small per-session
+  summaries for 30 days, at most 256 entries and 256 KiB (`summaries` in
+  `.craft/telemetry.json` changes the age and count). `telemetry-report --session` and
+  `craft report` read them and say whether they used retained events, summaries or both;
+  `craft doctor` shows the sizes, limits and any gap; `telemetry-forget --summaries` removes
+  them.
+- `npm run eval:audit` counts a Craft command only where `craft` is the program a command
+  runs, not a word in a commit message, heredoc or path, merges a session's summary when its
+  events were rotated out, and lists failures by command and reason.
+
 - A `--root` that does not exist or is a file is refused with the path named and exit code 2,
   writing nothing, on every command that takes it, including the review commands, the status
   line and `project-evidence`. Before, `craft standards --root missing` answered an empty list

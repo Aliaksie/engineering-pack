@@ -295,7 +295,8 @@ pub fn text(report: &Value) -> String {
     let since = day(report["since"].as_i64().unwrap_or(0));
     if sessions == 0 {
         return format!(
-            "Craft recorded nothing in this project since {since}: no session counted a finding, test run, refused verification, unmet or contradicted report, lookup, restored context, refusal or hook failure.\n"
+            "Craft recorded nothing in this project since {since}: no session counted a finding, test run, refused verification, unmet or contradicted report, lookup, restored context, refusal or hook failure.\n{}",
+            activity_text(&report["activity"])
         );
     }
     let first = day(report["first"].as_i64().unwrap_or(0));
@@ -350,6 +351,41 @@ pub fn text(report: &Value) -> String {
         ("hookFailures", "Hook failures"),
     ] {
         out.push_str(&format!("{label}: {}\n", of(name)));
+    }
+    out.push_str(&activity_text(&report["activity"]));
+    out
+}
+
+/// Craft's own failures in the period, and where they were read from.
+fn activity_text(activity: &Value) -> String {
+    if let Some(error) = activity["error"].as_str() {
+        return format!("\nCraft's own failures: unknown, telemetry unreadable ({error})\n");
+    }
+    let Some(failures) = activity["failures"].as_array() else {
+        return String::new();
+    };
+    let from = match activity["source"].as_str() {
+        Some("events+summaries") => "retained events and session summaries",
+        Some("summaries") => "session summaries",
+        Some("events") => "retained events",
+        _ => "nothing retained",
+    };
+    let total: u64 = failures.iter().filter_map(|f| f["count"].as_u64()).sum();
+    let mut out = format!("\nCraft's own failures (from {from}): {total}\n");
+    for failure in failures.iter().take(10) {
+        out.push_str(&format!(
+            "  {}\n",
+            crate::telemetry::summary::failure_text(failure)
+        ));
+    }
+    if failures.len() > 10 {
+        out.push_str(&format!("  and {} more in --json\n", failures.len() - 10));
+    }
+    if let Some(through) = activity["evictedThrough"].as_str() {
+        out.push_str(&format!(
+            "  History through {} is no longer kept.\n",
+            &through[..10.min(through.len())]
+        ));
     }
     out
 }

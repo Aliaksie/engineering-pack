@@ -53,7 +53,7 @@ compacts a host session or posts to a code host.
 | `plan-integrate` | Merge a completed worktree task into the coordinator checkout, hand its conflicts back, `--escalate` or `--discard` it | Clean: one merge commit per repository, worktrees and merged branches removed, nothing pushed; conflicts: merges nothing |
 | `plan-envelope` | One plan task's small context: goal, acceptance, owned scope, dependency results, parent checkpoint reference; `--brief` as a worker brief | Reads the plan and the parent holder's checkpoint metadata |
 | `session`, `session-advice` | Status and next-action advice from task state and host observations | Reads state; recommendation only |
-| `report` | What Craft counted in this repository's sessions over a period (`--since 7d`, `30d` or a date), per kind of finding and per rule; see [Across sessions](SESSION.md#across-sessions) | Reads the repository's value ledger |
+| `report` | What Craft counted in this repository's sessions over a period (`--since 7d`, `30d` or a date), per kind of finding and per rule, and Craft's own failures by command and reason; see [Across sessions](SESSION.md#across-sessions) | Reads the repository's value ledger and local telemetry |
 | `task-decision`, `task-action-check` | Record a user decision on, and revalidate, a review, delegation or compaction | Writes receipts; dispatches nothing |
 | `task-feature`, `task-features` | Classify and list feature outcomes for evaluation | Writes/reads receipts |
 | `settings` | Effective settings, value origins and the private state directory | Reads configuration |
@@ -101,8 +101,8 @@ See [acceptance contracts](ACCEPTANCE.md).
 
 | Command | Purpose | Effects |
 |---|---|---|
-| `telemetry-report` | Retained local events → counts, loss and limits | Reads the local log |
-| `telemetry-capture`, `telemetry-forget` | Retain or remove an explicit report | Writes private state |
+| `telemetry-report` | Retained local events → counts, loss and limits; with `--session`, the session's summary of rotated-out events | Reads the local log and summaries |
+| `telemetry-capture`, `telemetry-forget` | Retain or remove an explicit report; `telemetry-forget --summaries` removes every session summary | Writes private state |
 
 See [observability and privacy](OBSERVABILITY.md).
 

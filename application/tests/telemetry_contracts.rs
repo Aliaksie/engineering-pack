@@ -136,6 +136,18 @@ fn telemetry_commands_match_the_frozen_corpus() {
                 expected["storage"]["invalidRecords"] = json!(1);
                 expected["features"]["routing"]["events"] = json!(1);
             }
+            // Reports added the summaries of events the log rotated out; the corpus predates
+            // them and none of its stores holds any.
+            let report = argv[0] == "telemetry-report"
+                && !argv.iter().any(|a| a == "--capture" || a == "--help");
+            if report && argv.iter().any(|a| a == "--session") {
+                let events = expected["retainedEvents"].as_u64().unwrap_or(0) > 0;
+                expected["source"] = json!(if events { "events" } else { "none" });
+                expected["summary"] = Value::Null;
+            } else if report {
+                expected["summaries"] =
+                    json!({ "entries": 0, "evicted": { "entries": 0, "through": null } });
+            }
             assert_eq!(actual, expected, "{label}");
             steps += 1;
         }

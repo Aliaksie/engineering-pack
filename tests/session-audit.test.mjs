@@ -6,7 +6,7 @@ import test from 'node:test';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { deliverHook } from './native-hook.mjs';
-import { audit, markdown, readTranscript, sessionEvents } from '../tooling/session-audit.mjs';
+import { audit, markdown, readTranscript, sessionEvents, simpleCommands, craftCommand } from '../tooling/session-audit.mjs';
 
 const script = fileURLToPath(new URL('../tooling/session-audit.mjs', import.meta.url));
 
@@ -107,4 +107,32 @@ test('a lookup seen in the transcript and in Craft events counts once', () => {
 test('an unknown transcript is rejected', t => {
   const root = project(t);
   assert.throws(() => readTranscript(write(root, 'x.jsonl', [{ hello: 1 }])), /unrecognized transcript/);
+});
+
+test('only a command whose executable is craft counts as a Craft command', () => {
+  const ran = line => simpleCommands(line).map(craftCommand).filter(Boolean);
+  // Words in a commit message, a heredoc body or an argument are not commands.
+  assert.deepEqual(ran('git commit -m "craft is ready" && craft route --prompt x'), ['route']);
+  assert.deepEqual(ran("git commit -F - <<'EOF'\ncraft is on target\nvanilla node\nEOF\nnpm run locate -- --term x"), ['locate']);
+  assert.deepEqual(ran('echo craft is && ls ./craft-notes'), []);
+  // A launcher path, quoted with spaces, after variable prefixes and inside a substitution.
+  assert.deepEqual(ran('"/Users/a b/plugins/craft-delivery/support/craft" doctor; FOO=1 env /x/support/craft ticket'), ['doctor', 'ticket']);
+  assert.deepEqual(ran('echo $(craft settings) | head'), ['settings']);
+});
+
+test('a session summary adds the events the log rotated out, and failures name their command', () => {
+  const transcript = { host: 'claude', window: {}, prompts: 1, tools: {}, reads: [], skills: [], commands: ['craft locate --term x'] };
+  const events = [{ schemaVersion: 1, name: 'cli.command', operationId: 'a', outcome: 'failure', reasonCode: 'INVALID_INPUT',
+    attributes: { command: 'plan-update', failedAt: 'options' } }];
+  const summary = { events: 3, names: { 'host.hook': 2, 'cli.command': 1 }, guidance: { 'craft-delivery:apply-change': 1 },
+    failures: [{ event: 'cli.command', command: 'plan-update', reason: 'INVALID_INPUT', count: 1 }], locates: 1, discoveries: 0,
+    hooks: { count: 2, totalMs: 30, maxMs: 1200 } };
+  const card = audit(transcript, events, { source: 'events+summaries', summary, storage: { completeHistory: false }, window: { first: null } });
+  assert.equal(card.craft.events, 4);
+  assert.equal(card.craft.source, 'events+summaries');
+  assert.deepEqual(card.craft.failures, { 'cli.command:plan-update:INVALID_INPUT': 2 });
+  assert.deepEqual([card.craft.hooks.count, card.craft.hooks.maxMs], [2, 1200]);
+  assert.equal(card.craft.lookups, 1, 'the transcript run and the summarized locate are one lookup');
+  assert.ok(card.signals.some(signal => signal.startsWith('slow-hook')));
+  assert.match(markdown(card), /\| Craft events \| 4 \(from events\+summaries\) \|/);
 });

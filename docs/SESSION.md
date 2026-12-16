@@ -636,7 +636,7 @@ sessions its telemetry recorded ([checking an installation](INSTALL.md#checking-
       test-runs.json  check-runs.json   # observed test runs and craft check runs, with their tree
       reviews.json          # reviews checked with review-check --session: revisions, verdict
       carried-sources.json  # contents a whole-tree commit of the session carried forward
-    telemetry/              # events.jsonl(.1), key.json, captures.json, settings.json
+    telemetry/              # events.jsonl(.1), summaries.json, key.json, captures.json, settings.json
     intelligence/           # project.sqlite(.lock), project.sqlite.backup
     workspaces/             # guard.json, <workspace-id>/{owner.json,scratch/,evidence/}
     notices/                # conventions.json: the proposals a session start last named

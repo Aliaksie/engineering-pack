@@ -11,7 +11,9 @@ import { fileURLToPath } from 'node:url';
 import { nativeBinary } from './lib/native-binary.mjs';
 
 export const SEARCH = /(?:^|[\s;&|(])(?:rg|grep|egrep|find|fd|ag|ack)\s|git\s+grep\s/;
-const CRAFT = /(?:^|[\s;&|(/])craft(?:\.exe)?\s+([a-z][a-z-]*)|npm run (locate|route|session|context:report|telemetry:report)\b/g;
+const SCRIPTS = new Set(['locate', 'route', 'session', 'context:report', 'telemetry:report']);
+// Words that run the next word as the command, and options of theirs that take no value.
+const WRAPPERS = new Set(['env', 'command', 'exec', 'time', 'nohup']);
 const LOOKUPS = new Set(['locate', 'question', 'route']);
 // Thresholds for the signals; they flag a session for a closer look, they do not grade it.
 const MANY_SEARCHES = 5, MANY_REREADS = 3, SLOW_HOOK_MS = 1000, START_SLACK_MS = 60000;
@@ -79,6 +81,9 @@ function window(stamps) {
   return { first: sorted[0] ?? null, last: sorted.at(-1) ?? null };
 }
 
+// A failure's key: the event, the Craft command for a command, and the reason code.
+const failureKey = (event, command, reason) => [event, command, reason ?? 'unknown'].filter(Boolean).join(':');
+
 export function readTranscript(file) {
   const records = lines(file);
   if (records.some(r => r.type === 'session_meta')) return codex(records);
@@ -97,18 +102,87 @@ export function sessionEvents(root, session) {
     .filter(event => event.schemaVersion === 1 && event.sessionId === id);
 }
 
+// The simple commands of a shell command line as word lists: heredoc bodies dropped, quotes
+// removed, split at unquoted separators. Best effort, like every transcript count here.
+export function simpleCommands(line) {
+  const text = String(line), commands = [];
+  let words = [], word = null, quote = null, heredocs = [];
+  const endWord = () => { if (word !== null) words.push(word); word = null; };
+  const endCommand = () => { endWord(); if (words.length) commands.push(words); words = []; };
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (quote) {
+      if (c === quote) quote = null;
+      else if (c === '\\' && quote === '"' && i + 1 < text.length) word += text[++i];
+      else word += c;
+      continue;
+    }
+    if (c === "'" || c === '"') { quote = c; word ??= ''; continue; }
+    if (c === '\\' && i + 1 < text.length) { word = (word ?? '') + text[++i]; continue; }
+    if (c === '<' && text[i + 1] === '<' && text[i + 2] !== '<') {
+      const match = /^<<-?\s*(['"]?)([A-Za-z_][\w-]*)\1/.exec(text.slice(i));
+      if (match) { endWord(); heredocs.push(match[2]); i += match[0].length - 1; continue; }
+    }
+    if (c === '\n') {
+      endCommand();
+      // A heredoc's body runs from the next line to its delimiter, and is not a command.
+      for (const delimiter of heredocs) {
+        const end = text.slice(i + 1).search(new RegExp(`^\\s*${delimiter}\\s*$`, 'm'));
+        if (end < 0) { i = text.length; break; }
+        const close = text.indexOf('\n', i + 1 + end);
+        i = close < 0 ? text.length : close;
+      }
+      heredocs = [];
+      continue;
+    }
+    if (';&|(){}`'.includes(c) || (c === '$' && text[i + 1] === '(')) { endCommand(); continue; }
+    if (/\s/.test(c)) { endWord(); continue; }
+    word = (word ?? '') + c;
+  }
+  endCommand();
+  return commands;
+}
+
+// The Craft command a simple command runs: `craft <name>` where `craft` (or a path ending in
+// it) is the executable, or an `npm run` script of Craft's; otherwise null.
+export function craftCommand(words) {
+  let at = 0;
+  while (at < words.length && (/^[A-Za-z_][A-Za-z0-9_]*=/.test(words[at]) || WRAPPERS.has(words[at]))) at++;
+  const [executable, first, second] = words.slice(at);
+  if (!executable) return null;
+  const name = executable.split(/[\\/]/).at(-1);
+  if (name === 'craft' || name === 'craft.exe') return first && /^[a-z][a-z-]*$/.test(first) ? first : null;
+  if (name === 'npm' && first === 'run' && SCRIPTS.has(second)) return second;
+  return null;
+}
+
 const percentile = (sorted, p) => sorted.length ? sorted[Math.min(sorted.length - 1, Math.ceil(p * sorted.length) - 1)] : null;
 
 export function audit(transcript, events, report) {
   const names = {}, diagnostics = {}, guidance = {};
   for (const event of events) {
     increment(names, event.name);
-    if (event.outcome === 'failure') increment(diagnostics, `${event.name}:${event.reasonCode ?? 'unknown'}`);
+    if (event.outcome === 'failure') increment(diagnostics, failureKey(event.name, event.attributes?.command, event.reasonCode));
     if (event.name === 'guidance.selected' && event.attributes?.skill) increment(guidance, event.attributes.skill);
   }
   const hookMs = events.filter(e => e.name === 'host.hook' && Number.isFinite(e.durationMs)).map(e => e.durationMs).sort((a, b) => a - b);
   const craftCommands = {};
-  for (const command of transcript.commands) for (const [, sub, script] of command.matchAll(CRAFT)) increment(craftCommands, sub ?? script);
+  for (const line of transcript.commands) {
+    for (const words of simpleCommands(line)) {
+      const name = craftCommand(words);
+      if (name) increment(craftCommands, name);
+    }
+  }
+  // Events the log rotated out are kept as the session's summary; no event is in both.
+  const summary = report?.summary ?? null;
+  let eventCount = events.length, locatesKept = 0, discoveriesKept = 0;
+  if (summary) {
+    eventCount += summary.events;
+    for (const [name, n] of Object.entries(summary.names)) increment(names, name, n);
+    for (const [skill, n] of Object.entries(summary.guidance)) increment(guidance, skill, n);
+    for (const f of summary.failures) increment(diagnostics, failureKey(f.event ?? 'other', f.command, f.reason), f.count);
+    locatesKept = summary.locates; discoveriesKept = summary.discoveries;
+  }
   const searches = transcript.commands.filter(command => SEARCH.test(command)).length;
   const rereads = transcript.reads && transcript.reads.length - new Set(transcript.reads).size;
   // A lookup the agent ran can show in the transcript, in Craft's events, or both: count it once.
@@ -118,14 +192,18 @@ export function audit(transcript, events, report) {
   const nested = new Set([...locates, ...events.filter(e => e.name === 'discovery.completed').map(e => e.operationId)]);
   const discoveries = events.filter(e => e.name === 'discovery.completed' && !nested.has(e.parentOperationId)).length;
   const ran = Object.entries(craftCommands).filter(([name]) => LOOKUPS.has(name)).reduce((t, [, n]) => t + n, 0);
-  const lookups = Math.max(ran, locates.size) + discoveries;
+  const lookups = Math.max(ran, locates.size + locatesKept) + discoveries + discoveriesKept;
+  const keptHooks = summary?.hooks ?? { count: 0, maxMs: null };
+  const maxMs = [hookMs.at(-1), keptHooks.maxMs].filter(Number.isFinite);
   const card = {
     host: transcript.host, window: transcript.window, prompts: transcript.prompts,
     agent: { modelCalls: transcript.modelCalls, tokens: transcript.tokens ?? null, toolCalls: Object.values(transcript.tools).reduce((t, n) => t + n, 0),
       tools: transcript.tools, searchCommands: searches, fileReads: transcript.reads?.length ?? null, rereads, skillsInvoked: transcript.skills, craftCommands },
-    craft: { events: events.length, eventNames: names, lookups, hooks: { count: hookMs.length, p50Ms: percentile(hookMs, 0.5), p95Ms: percentile(hookMs, 0.95), maxMs: hookMs.at(-1) ?? null },
+    craft: { events: eventCount, source: report?.source ?? (events.length ? 'events' : 'none'), eventNames: names, lookups,
+      // Percentiles cover retained hooks only; a summary keeps their count and slowest run.
+      hooks: { count: hookMs.length + keptHooks.count, p50Ms: percentile(hookMs, 0.5), p95Ms: percentile(hookMs, 0.95), maxMs: maxMs.length ? Math.max(...maxMs) : null },
       guidanceSelected: guidance, failures: diagnostics, features: report?.features ?? null, completeHistory: report?.storage?.completeHistory ?? null,
-      retainedFrom: report?.window?.first ?? null },
+      retainedFrom: report?.window?.first ?? null, summarized: summary !== null },
   };
   card.signals = signals(card);
   return card;
@@ -144,7 +222,7 @@ function signals(card) {
   }
   if ((card.agent.rereads ?? 0) >= MANY_REREADS) found.push(`rereads: ${card.agent.rereads} repeated file reads`);
   if ((card.craft.hooks.maxMs ?? 0) > SLOW_HOOK_MS) found.push(`slow-hook: slowest hook ${card.craft.hooks.maxMs} ms`);
-  if (card.craft.completeHistory === false && card.craft.retainedFrom && card.window.first && Date.parse(card.craft.retainedFrom) - Date.parse(card.window.first) > START_SLACK_MS) {
+  if (!card.craft.summarized && card.craft.completeHistory === false && card.craft.retainedFrom && card.window.first && Date.parse(card.craft.retainedFrom) - Date.parse(card.window.first) > START_SLACK_MS) {
     found.push(`history-truncated: Craft events before ${card.craft.retainedFrom} were rotated out of the local log`);
   }
   return found;
@@ -160,7 +238,7 @@ export function markdown(card) {
     ['Tool calls', `${card.agent.toolCalls} (${show(card.agent.tools)})`], ['Shell searches', show(card.agent.searchCommands)],
     ['File reads, rereads', `${show(card.agent.fileReads)}, ${show(card.agent.rereads)}`],
     ['Skills invoked by the agent', card.agent.skillsInvoked ? (card.agent.skillsInvoked.join(', ') || 'none') : 'unknown'],
-    ['Craft commands run', show(card.agent.craftCommands)], ['Craft events', show(card.craft.events)],
+    ['Craft commands run', show(card.agent.craftCommands)], ['Craft events', `${show(card.craft.events)} (from ${card.craft.source})`],
     ['Hooks', `${card.craft.hooks.count} (p50 ${show(card.craft.hooks.p50Ms)} ms, p95 ${show(card.craft.hooks.p95Ms)} ms, max ${show(card.craft.hooks.maxMs)} ms)`],
     ['Routing, lookups, checkpoints', [card.craft.eventNames['routing.completed'] ?? 0, card.craft.lookups, card.craft.eventNames['checkpoint.saved'] ?? 0].join(', ')],
     ['Guidance selected', show(card.craft.guidanceSelected)], ['Failures', show(card.craft.failures)],

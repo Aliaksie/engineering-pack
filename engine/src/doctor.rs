@@ -1548,6 +1548,50 @@ fn behind(hosts: &[Value], craft: &Value) -> Vec<String> {
     next
 }
 
+fn kib(bytes: u64) -> String {
+    format!("{} KiB", bytes.div_ceil(1024))
+}
+
+/// How much telemetry history this project keeps, and what retention already dropped.
+fn history(telemetry: &Value) -> Option<Value> {
+    let retained = telemetry.get("retained")?;
+    let summaries = &retained["summaries"];
+    let log = format!(
+        "event log {} of {}",
+        kib(retained["logBytes"].as_u64().unwrap_or(0)),
+        kib(retained["logMaxBytes"].as_u64().unwrap_or(0))
+    );
+    if let Some(error) = summaries["error"].as_str() {
+        return Some(check(
+            "telemetry-history",
+            "problem",
+            format!(
+                "{log}; session summaries unreadable ({error}): run `craft telemetry-forget --summaries` to start them over"
+            ),
+        ));
+    }
+    let policy = &summaries["policy"];
+    let mut detail = format!(
+        "{log}; {} session summaries, {} of {}, kept {} days or {} entries",
+        summaries["entries"].as_u64().unwrap_or(0),
+        kib(summaries["bytes"].as_u64().unwrap_or(0)),
+        kib(policy["maxBytes"].as_u64().unwrap_or(0)),
+        policy["days"].as_u64().unwrap_or(0),
+        policy["entries"].as_u64().unwrap_or(0),
+    );
+    if let Some(oldest) = summaries["oldest"].as_str() {
+        detail.push_str(&format!(", from {}", &oldest[..10.min(oldest.len())]));
+    }
+    let evicted = summaries["evicted"]["entries"].as_u64().unwrap_or(0);
+    if let Some(through) = summaries["evicted"]["through"].as_str() {
+        detail.push_str(&format!(
+            "; history through {} is gone ({evicted} summaries dropped)",
+            &through[..10.min(through.len())]
+        ));
+    }
+    Some(check("telemetry-history", "ok", detail))
+}
+
 pub fn report(facts: &Value) -> Value {
     let seen = facts["telemetry"]["lastSeen"]
         .as_array()
@@ -1597,7 +1641,8 @@ pub fn report(facts: &Value) -> Value {
     if let Some(current) = facts["currentHost"].as_str() {
         hosts.sort_by_key(|host| host["host"] != current);
     }
-    let configuration = configuration(facts, &hosts, &mut state);
+    let mut configuration = configuration(facts, &hosts, &mut state);
+    configuration.extend(history(telemetry));
     state.next.dedup();
     json!({
         "formatVersion": 1, "readOnly": true, "project": facts["project"], "craftVersion": facts["craftVersion"],

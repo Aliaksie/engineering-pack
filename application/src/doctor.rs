@@ -22,7 +22,7 @@ const OVERLAYS: [(&str, &str); 3] = [
 /// retained window; `local: false` when the project turned telemetry off.
 fn hook_events(root: &Path) -> Value {
     let effective = crate::telemetry::effective(root);
-    let Ok((records, _)) = telemetry::snapshot(root) else {
+    let Ok((records, storage)) = telemetry::snapshot(root) else {
         return json!({"local": effective["local"], "lastSeen": [], "readable": false});
     };
     let mut latest: Vec<Value> = Vec::new();
@@ -100,7 +100,25 @@ fn hook_events(root: &Path) -> Value {
         }
     }
     json!({"local": effective["local"], "window": {"first": first}, "lastSeen": latest, "unanswered": per_host,
-        "resumes": craft_engine::doctor::resumes(&resumes)})
+        "resumes": craft_engine::doctor::resumes(&resumes), "retained": retained(root, storage.bytes)})
+}
+
+/// What the local telemetry keeps on disk: the rolling log and the session summaries.
+fn retained(root: &Path, log_bytes: u64) -> Value {
+    use craft_engine::telemetry::summary;
+    let policy = telemetry::policy(root);
+    let summaries = match telemetry::summaries(root) {
+        Ok(None) => summary::retained(&summary::empty(), 0, policy),
+        Ok(Some((mut state, bytes))) => {
+            craft_engine::values::normalize_numbers(&mut state);
+            match summary::validate(&state) {
+                Ok(()) => summary::retained(&state, bytes, policy),
+                Err(error) => json!({"error": error, "bytes": bytes}),
+            }
+        }
+        Err(error) => json!({"error": error.to_string()}),
+    };
+    json!({"logBytes": log_bytes, "logMaxBytes": 2 * telemetry::MAX_BYTES, "summaries": summaries})
 }
 
 /// The launcher a status-line command runs when it is Craft's own (`'<launcher>' statusline

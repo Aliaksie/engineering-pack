@@ -1953,7 +1953,15 @@ fn telemetry_capture(options: &Options, _: &mut Recorder, _: &Operation) -> Resu
 }
 
 fn telemetry_forget(options: &Options, _: &mut Recorder, _: &Operation) -> Result<Value, Failure> {
-    retained::forget(&root(options), options.get("capture").unwrap_or_default())
+    let root = root(options);
+    match (
+        options.get("capture"),
+        options.values.contains_key("summaries"),
+    ) {
+        (Some(_), true) => Err("choose --capture or --summaries for telemetry-forget".into()),
+        (None, true) => retained::forget_summaries(&root),
+        (capture, false) => retained::forget(&root, capture.unwrap_or_default()),
+    }
 }
 
 fn state_clean(
@@ -2182,7 +2190,12 @@ fn execute(argv: &[String], structured: bool) -> Outcome {
     );
     let operation = recorder.start("cli.command", None);
     let Some(command) = command else {
-        recorder.complete(operation, Map::new(), Some("INVALID_INPUT"));
+        // An unknown command is recorded under a fixed name, never its own text.
+        recorder.complete(
+            operation,
+            failed("unknown", "command"),
+            Some("INVALID_INPUT"),
+        );
         let names = listed();
         return Outcome {
             exit_code: 2,
@@ -2191,7 +2204,9 @@ fn execute(argv: &[String], structured: bool) -> Outcome {
             export: recorder.finish(),
         };
     };
-    let result = parse(action, args)
+    let parsed = parse(action, args);
+    let failed_at = if parsed.is_err() { "options" } else { "run" };
+    let result = parsed
         .and_then(|options| match command.handler {
             Handler::Run(run) => run(&options, &mut recorder, &operation),
             Handler::Workspace(action) => workspace(action, &options, &mut recorder, &operation),
@@ -2227,7 +2242,11 @@ fn execute(argv: &[String], structured: bool) -> Outcome {
             (i32::from(failed), text, String::new())
         }
         Err(failure) => {
-            recorder.complete(operation, Map::new(), Some(failure.code("INVALID_INPUT")));
+            recorder.complete(
+                operation,
+                failed(action, failed_at),
+                Some(failure.code("INVALID_INPUT")),
+            );
             (2, String::new(), format!("{}\n", failure.message))
         }
     };
@@ -2239,9 +2258,32 @@ fn execute(argv: &[String], structured: bool) -> Outcome {
     }
 }
 
+/// The attributes of a failed command: which command, and where it stopped.
+fn failed(command: &str, at: &str) -> Map<String, Value> {
+    Map::from_iter([
+        ("command".to_string(), json!(command)),
+        ("failedAt".to_string(), json!(at)),
+    ])
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_command_is_named_in_its_telemetry() {
+        // Review commands record their own `review.command` operation.
+        let recorded = COMMANDS
+            .iter()
+            .filter(|command| !matches!(command.handler, Handler::Review(_)));
+        for command in recorded {
+            assert!(
+                craft_engine::telemetry::enumerated("command", command.name),
+                "{} runs unnamed in telemetry",
+                command.name
+            );
+        }
+    }
 
     #[test]
     fn every_listed_command_answers_help_with_its_own_usage() {

@@ -25,7 +25,9 @@ const forgetTelemetryCapture = (root, id) => run(['telemetry-forget', '--root', 
 test('captured session report survives deletion of rolling logs and never implies complete history', t => {
   const root = fixture(t);
   observe(root); observe(root, 'other'); seal(root);
-  const expected = telemetryReport(root, { session: 'PRIVATE_SESSION' });
+  // A capture keeps the retained counts; the session's summary and its source stay outside it.
+  const { source, summary, ...expected } = telemetryReport(root, { session: 'PRIVATE_SESSION' });
+  assert.deepEqual([source, summary], ['events', null]);
   const captured = captureTelemetry(root, { session: 'PRIVATE_SESSION' });
   assert.equal(captured.unchanged, false);
   assert.equal(captureTelemetry(root, { session: 'PRIVATE_SESSION' }).unchanged, true);

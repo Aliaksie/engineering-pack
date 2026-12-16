@@ -413,7 +413,10 @@ fn command(args: &[String]) -> (i32, String, String, Option<Value>) {
                 ),
                 Err(failure) => recorder.complete(
                     command,
-                    serde_json::Map::new(),
+                    serde_json::Map::from_iter([
+                        ("command".into(), json!("project-evidence")),
+                        ("failedAt".into(), json!("run")),
+                    ]),
                     Some(failure.code("INVALID_INPUT")),
                 ),
             }
