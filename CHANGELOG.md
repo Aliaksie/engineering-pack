@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Craft's Claude status line keeps working after a plugin update. `host-setup --host claude
+  --apply` now points `statusLine` at a stable launcher,
+  `~/.local/share/craft/launchers/claude/<package>/statusline` (or under `$XDG_DATA_HOME`),
+  which runs the installed package; a Claude session start or prompt of the package points
+  it at the installed one when an update removed the folder it ran. Setup now replaces a
+  status line it wrote earlier whose launcher is gone or that serves the same package,
+  instead of refusing; a custom one, including one that runs Craft among other commands, is
+  still preserved. `craft doctor` follows the stable launcher, offers `host-setup … --apply`
+  to repair Craft's own line, and suggests it for a line set up by an earlier version.
 - A failed `craft` command records which command failed and where it stopped (reading its
   name, its options, or running it) with its reason code, never its arguments; a command
   Craft cannot read is recorded as `unknown`. Commands such as `doctor`, `ticket`, `report`

@@ -452,8 +452,13 @@ To connect the display and inspect configuration choices, run the installed laun
 
 The preview includes exact Claude display settings, supported controls, Craft context
 thresholds/budgets, and optional permission suggestions. On macOS/Linux, repeat with `--apply`
-to add the display to `.claude/settings.local.json`. Existing fields and custom status lines
-are preserved. Setup checks project local, shared project and user settings (including
+to add the display to `.claude/settings.local.json`. The display runs a stable launcher,
+`~/.local/share/craft/launchers/claude/<package>/statusline` (under `$XDG_DATA_HOME` when it is
+set), which runs the installed package's `support/craft`: when an update removes the package
+folder it ran, the package's next Claude session start or prompt points it at the installed
+one, so the setting needs no edit. Existing fields and custom status lines are preserved; a
+status line setup wrote earlier is replaced when its launcher is gone or it serves the same
+package. Setup checks project local, shared project and user settings (including
 `CLAUDE_CONFIG_DIR`) in precedence order; a conflicting effective status line requires manual
 integration. Session flags and managed host policy still need verification in Claude. Run an
 ordinary Claude turn to verify `Context N/M tokens (P%)` appears. The live payload selects its own worktree;
@@ -508,7 +513,10 @@ host and tracker can be read:
   effective status line: Craft's own at the installed version reports context usage; none
   set is `off` with the `host-setup … --apply` command as an optional next step (doctor
   writes nothing); a custom one is left alone; one that runs a removed or older Craft bundle
-  (left from an update) is a problem with the command to set instead;
+  (left from an update), directly or through the stable launcher, is a problem with
+  `host-setup … --apply` to repair Craft's own line or the command to set in a changed one;
+  Craft's own line set up without the stable launcher gets `host-setup … --apply` as a next
+  step so it survives the next update;
 - Codex: configured and enabled packages at the newest cached version (older cached
   versions are listed, not judged), packages the configuration enables that are not in the
   plugin cache, project trust, the hooks feature switch, a recorded

@@ -1,9 +1,10 @@
 //! Host setup previews and explicitly applied Claude display configuration. Permission
 //! proposals are output only: no host permissions, trust or compaction settings are changed.
 use crate::{failure::Failure, statusline};
+use craft_platform::host_launcher::{self, quote, unquote};
 use craft_platform::{host_settings, state};
 use serde_json::{Value, json};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 const COMMANDS: &[&str] = &[
     "permissions",
@@ -16,9 +17,6 @@ const COMMANDS: &[&str] = &[
     "lookup",
 ];
 
-fn quote(value: &str) -> String {
-    format!("'{}'", value.replace('\'', "'\"'\"'"))
-}
 fn single_line(value: &str) -> bool {
     !value.is_empty() && value.len() <= 4096 && !value.chars().any(|c| c.is_control())
 }
@@ -32,6 +30,33 @@ fn launcher(bundle: &Path) -> Result<String, Failure> {
         .filter(|p| single_line(p))
         .ok_or("setup requires a single-line UTF-8 launcher path")?;
     Ok(value.into())
+}
+
+/// The status line `host-setup` writes: `launcher` runs `craft statusline` for `package`.
+fn display(launcher: &str, package: &str) -> Value {
+    let command = format!(
+        "{} statusline claude --package {} --native-stdin",
+        quote(launcher),
+        quote(package)
+    );
+    json!({"type":"command","command":command})
+}
+
+/// The launcher and package of a status line exactly as `host-setup` writes it; `None` for
+/// any other, including a custom command that runs Craft among other things.
+pub(crate) fn own_display(display: &Value) -> Option<(PathBuf, String)> {
+    let words = display["command"]
+        .as_str()?
+        .strip_suffix(" --native-stdin")?;
+    let (launcher, package) = words.split_once(" statusline claude --package ")?;
+    let (launcher, package) = (unquote(launcher)?, unquote(package)?);
+    (display == &self::display(&launcher, &package)).then(|| (PathBuf::from(launcher), package))
+}
+
+/// Setup replaces Craft's own status line when the launcher it runs is gone (an update
+/// removed its package) or when it serves the same package; a custom one never.
+fn replaceable(existing: &Value, package: &str) -> bool {
+    own_display(existing).is_some_and(|(launcher, own)| own == package || !launcher.exists())
 }
 
 /// Suggestions are intentionally restricted to inspection commands, each with its own prefix.
@@ -138,18 +163,38 @@ pub(crate) fn run(
                 report["display"] = json!({"status":"manual","surface":"Claude Code on Windows","next":"Use the native /statusline setup and the documented PowerShell or Git Bash configuration for support/craft.cmd.","source":"https://code.claude.com/docs/en/statusline#windows-configuration"});
                 return Ok(report);
             }
-            let command = format!(
-                "{} statusline claude --package {} --native-stdin",
-                quote(&executable),
-                quote(package)
-            );
-            let display = json!({"type":"command","command":command});
-            report["display"] = json!({"status":"available","surface":"Claude Code command status line (POSIX shell)","current":host_settings::inspect(&root)?,
+            // A stable launcher keeps the setting working when an update removes this
+            // versioned package folder; without a data directory the setting names it directly.
+            let stable = host_launcher::status_line(package)
+                .filter(|file| file.to_str().is_some_and(single_line));
+            let runs = stable
+                .as_deref()
+                .and_then(Path::to_str)
+                .unwrap_or(&executable);
+            let display = display(runs, package);
+            let current = host_settings::inspect(&root)?;
+            report["display"] = json!({"status":"available","surface":"Claude Code command status line (POSIX shell)","current":current,
                 "file":root.join(".claude/settings.local.json"),"merge":{"statusLine":display},
                 "next":"Review the preview, then run host-setup with the same arguments and --apply. An existing custom statusLine is preserved; integrate it manually. Verify a real turn shows Context N/M tokens.",
                 "source":"https://code.claude.com/docs/en/statusline"});
+            if let Some(file) = &stable {
+                report["display"]["launcher"] = json!({"file": file, "runs": executable,
+                    "purpose": "Runs the installed package's launcher. A Claude session start or prompt of this package points it at the installed package when an update removed the one it ran."});
+            }
             if apply {
-                report["display"]["application"] = host_settings::apply(&root, &display)?;
+                let replaceable = |existing: &Value| replaceable(existing, package);
+                // Refused before the launcher is written; `apply` checks again under its lock.
+                let existing = &current["statusLine"];
+                if !existing.is_null() && existing != &display && !replaceable(existing) {
+                    return Err("Claude already has a statusLine; merge the preview manually to preserve your display".into());
+                }
+                if let Some(file) = &stable {
+                    host_launcher::point(file, Path::new(&executable)).map_err(|error| {
+                        format!("cannot write the status-line launcher: {error}")
+                    })?;
+                }
+                report["display"]["application"] =
+                    host_settings::apply(&root, &display, &replaceable)?;
             }
         }
         "codex" => {
