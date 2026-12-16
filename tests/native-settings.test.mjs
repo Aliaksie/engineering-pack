@@ -92,7 +92,7 @@ test('native telemetry uses the shared store, schema and session pseudonym', asy
   assert.deepEqual([success.name, success.outcome, success.attributes, success.host, success.packVersion],
     ['cli.command', 'success', { command: 'settings', identityScope: 'session' }, 'codex', packVersion()]);
   assert.equal(success.sessionId, sessionPseudonym(root, 'private-session'));
-  assert.deepEqual([failure.outcome, failure.reasonCode, failure.attributes], ['failure', 'INVALID_INPUT', { identityScope: 'invocation' }]);
+  assert.deepEqual([failure.outcome, failure.reasonCode, failure.attributes], ['failure', 'INVALID_INPUT', { command: 'settings', failedAt: 'options', identityScope: 'invocation' }]);
   assert.equal(JSON.stringify(readTelemetry(root)).includes('private-session'), false);
 });
 

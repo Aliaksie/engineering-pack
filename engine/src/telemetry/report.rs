@@ -93,7 +93,7 @@ pub fn stored_timestamp(text: &str) -> bool {
 
 /// A stored record as the producer's envelope would have written it; `None` when invalid.
 /// Legacy records without a trace ID take it from the operation ID.
-fn event(record: &Value) -> Option<Value> {
+pub(super) fn event(record: &Value) -> Option<Value> {
     let text = |name: &str| record.get(name).and_then(Value::as_str);
     let timestamp = text("timestamp").filter(|t| stored_timestamp(t))?;
     let operation_id = record.get("operationId");

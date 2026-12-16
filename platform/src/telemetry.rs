@@ -1,9 +1,9 @@
 //! Local telemetry store: the optional `.craft/telemetry.json` configuration, a private
-//! per-worktree key and a bounded JSONL log with one backup, written under the state
-//! `.lock` protocol.
+//! per-worktree key, a bounded JSONL log with one backup and the summaries of events the
+//! log rotated out, all written under the log's `.lock` protocol.
 use crate::Error;
 use crate::state;
-use craft_engine::telemetry::report::Storage;
+use craft_engine::telemetry::{report::Storage, summary};
 use serde_json::{Value, json};
 use std::{
     fs::{self, OpenOptions},
@@ -15,6 +15,8 @@ use std::{
 pub const MAX_BYTES: u64 = 1_048_576;
 pub const BATCH_EVENTS: usize = 32;
 const LINE_BYTES: usize = 8192;
+const LOG: &str = "telemetry/events.jsonl";
+const SUMMARIES: &str = "telemetry/summaries.json";
 /// Every installed package's hook writes this log, and hosts start them in parallel, so a
 /// writer must outwait the others' appends even on a slow or emulated machine.
 const LOCK_WAIT: Duration = Duration::from_millis(250);
@@ -130,7 +132,7 @@ fn regular(file: &Path) -> Result<u64, Error> {
 /// Retained records of the log and its backup, oldest file first, with storage facts.
 /// Reads take no lock, so a concurrent writer may be partly visible.
 pub fn snapshot(root: &Path) -> Result<(Vec<Value>, Storage), Error> {
-    let file = state::file(root, "telemetry/events.jsonl", false, None)?;
+    let file = state::file(root, LOG, false, None)?;
     let mut backup = file.as_os_str().to_owned();
     backup.push(".1");
     let mut records = Vec::new();
@@ -149,22 +151,113 @@ pub fn snapshot(root: &Path) -> Result<(Vec<Value>, Storage), Error> {
         storage.files += 1;
         storage.bytes += content.len() as u64;
         storage.backup_present |= is_backup;
-        for line in String::from_utf8_lossy(&content).split('\n') {
-            if line.is_empty() {
-                continue;
-            }
-            if line.len() > LINE_BYTES {
-                storage.oversized_lines += 1;
-                continue;
-            }
-            match serde_json::from_str::<Value>(line) {
-                Ok(record) if record["schemaVersion"].as_f64() == Some(1.0) => records.push(record),
-                Ok(_) => storage.unsupported_records += 1,
-                Err(_) => storage.malformed_lines += 1,
-            }
-        }
+        records.extend(parse(&content, &mut storage));
     }
     Ok((records, storage))
+}
+
+/// The schema-1 records of one log file, counting the lines it skips in `storage`.
+fn parse(content: &[u8], storage: &mut Storage) -> Vec<Value> {
+    let mut records = Vec::new();
+    for line in String::from_utf8_lossy(content).split('\n') {
+        if line.is_empty() {
+            continue;
+        }
+        if line.len() > LINE_BYTES {
+            storage.oversized_lines += 1;
+            continue;
+        }
+        match serde_json::from_str::<Value>(line) {
+            Ok(record) if record["schemaVersion"].as_f64() == Some(1.0) => records.push(record),
+            Ok(_) => storage.unsupported_records += 1,
+            Err(_) => storage.malformed_lines += 1,
+        }
+    }
+    records
+}
+
+fn now_ms() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |elapsed| elapsed.as_millis() as i64)
+}
+
+/// The retention policy the configuration sets; the defaults when it sets none or is invalid.
+pub fn policy(root: &Path) -> summary::Policy {
+    configuration(root)
+        .ok()
+        .and_then(|config| summary::policy(&config))
+        .unwrap_or_default()
+}
+
+/// The kept summaries and the size of their file: `None` when there are none. The state is
+/// returned as read; validation belongs to the caller.
+pub fn summaries(root: &Path) -> Result<Option<(Value, u64)>, Error> {
+    let file = state::file(root, SUMMARIES, false, None)?;
+    let Some(state) = state::read(&file, summary::BYTES)? else {
+        return Ok(None);
+    };
+    Ok(Some((state, regular_summaries(&file)?)))
+}
+
+fn regular_summaries(file: &Path) -> Result<u64, Error> {
+    match fs::symlink_metadata(file) {
+        Ok(meta) if meta.is_file() => Ok(meta.len()),
+        Ok(_) => Err("invalid telemetry file".into()),
+        Err(error) if error.kind() == ErrorKind::NotFound => Ok(0),
+        Err(error) => Err(error.into()),
+    }
+}
+
+/// Summarize the backup the log is about to drop into the kept summaries. The caller holds
+/// the log's lock, which every summaries writer takes.
+fn fold_backup(root: &Path, backup: &Path) -> Result<(), Error> {
+    if regular(backup)? == 0 {
+        return Ok(());
+    }
+    let records = parse(&fs::read(backup)?, &mut Storage::default());
+    let file = state::file(root, SUMMARIES, true, None)?;
+    // An unreadable file starts over: the fold reports it as evicted history.
+    let current = state::read(&file, summary::BYTES)
+        .ok()
+        .flatten()
+        .map(|mut state| {
+            craft_engine::values::normalize_numbers(&mut state);
+            state
+        })
+        .unwrap_or(Value::Null);
+    let folded = summary::fold(&current, &records, now_ms(), policy(root));
+    if state::read(&file, summary::BYTES).is_err() {
+        fs::remove_file(&file)?;
+    }
+    state::write(&file, &folded, summary::BYTES, false)
+}
+
+/// Remove every kept summary; `false` when another writer held the log past the wait.
+pub fn forget_summaries(root: &Path) -> Result<bool, Error> {
+    let file = state::file(root, LOG, true, None)?;
+    let Some(_ticket) = wait_lock(&file, LOCK_WAIT * 8)? else {
+        return Ok(false);
+    };
+    let summaries = state::file(root, SUMMARIES, false, None)?;
+    match fs::remove_file(&summaries) {
+        Ok(()) => Ok(true),
+        Err(error) if error.kind() == ErrorKind::NotFound => Ok(true),
+        Err(error) => Err(error.into()),
+    }
+}
+
+fn wait_lock(file: &Path, wait: Duration) -> Result<Option<state::Lock>, Error> {
+    let started = Instant::now();
+    loop {
+        if let Some(ticket) = state::lock(file)? {
+            return Ok(Some(ticket));
+        }
+        let Some(remaining) = wait.checked_sub(started.elapsed()).filter(|r| !r.is_zero()) else {
+            return Ok(None);
+        };
+        std::thread::sleep(remaining.min(Duration::from_millis(2)));
+    }
 }
 
 /// Append up to 32 events atomically with respect to other writers. Returns `false`,
@@ -186,16 +279,9 @@ fn write_batch(root: &Path, events: &[Value], wait: Duration) -> Result<bool, Er
         }
         text.push_str(&line);
     }
-    let file = state::file(root, "telemetry/events.jsonl", true, None)?;
-    let started = Instant::now();
-    let _ticket = loop {
-        if let Some(ticket) = state::lock(&file)? {
-            break ticket;
-        }
-        let Some(remaining) = wait.checked_sub(started.elapsed()).filter(|r| !r.is_zero()) else {
-            return Ok(false);
-        };
-        std::thread::sleep(remaining.min(Duration::from_millis(2)));
+    let file = state::file(root, LOG, true, None)?;
+    let Some(_ticket) = wait_lock(&file, wait)? else {
+        return Ok(false);
     };
     let size = regular(&file)?;
     let mut backup = file.as_os_str().to_owned();
@@ -203,6 +289,8 @@ fn write_batch(root: &Path, events: &[Value], wait: Duration) -> Result<bool, Er
     let backup = PathBuf::from(backup);
     regular(&backup)?;
     if size + text.len() as u64 > MAX_BYTES {
+        // Telemetry is advisory: a summary that cannot be kept never blocks the log.
+        let _ = fold_backup(root, &backup);
         match fs::remove_file(&backup) {
             Ok(()) => {}
             Err(error) if error.kind() == ErrorKind::NotFound => {}
@@ -296,6 +384,38 @@ mod tests {
         );
         fs::write(&log, vec![b'x'; MAX_BYTES as usize + 1]).unwrap();
         assert!(!append(&fixture.0, &[json!({ "n": 5 })]));
+    }
+
+    #[test]
+    fn a_rotation_summarizes_the_backup_it_drops_and_forget_removes_summaries() {
+        let fixture = Fixture::new();
+        let session = "a".repeat(32);
+        let event = |n: u32| {
+            json!({
+                "schemaVersion": 1, "name": "host.hook", "kind": "operation",
+                "timestamp": craft_engine::timestamp::format(now_ms()), "sessionId": session,
+                "traceId": "b".repeat(32), "operationId": format!("1234abcd-1234-4abc-8abc-{n:012}"),
+                "packVersion": "0.0.12", "attributes": { "identityScope": "session" },
+                "outcome": "success", "durationMs": 3,
+            })
+        };
+        let log = fixture.log();
+        // The backup to be dropped holds two of the session's events and one bad line.
+        let backup = format!("{}.1", log.display());
+        fs::create_dir_all(log.parent().unwrap()).unwrap();
+        fs::write(&backup, format!("{}\n{}\nnot json\n", event(1), event(2))).unwrap();
+        fs::write(&log, vec![b'x'; MAX_BYTES as usize - 4]).unwrap();
+        assert!(append(&fixture.0, &[event(3)]));
+        let (state, bytes) = summaries(&fixture.0).unwrap().unwrap();
+        assert!(bytes > 0);
+        let kept = summary::session(&state, &session).unwrap();
+        assert_eq!(kept["events"], 2);
+        assert_eq!(kept["hooks"]["totalMs"], 6);
+        // The event still in the log is not in the summary.
+        let (records, _) = snapshot(&fixture.0).unwrap();
+        assert_eq!(records.len(), 1);
+        assert!(forget_summaries(&fixture.0).unwrap());
+        assert!(summaries(&fixture.0).unwrap().is_none());
     }
 
     #[test]

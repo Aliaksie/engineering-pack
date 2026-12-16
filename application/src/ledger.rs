@@ -73,5 +73,22 @@ fn period(since: Option<&str>, now: i64) -> Result<i64, Failure> {
 /// What the ledger holds for the period `since` names, summed per count, kind and rule.
 pub fn report(root: &Path, since: Option<&str>, now: i64) -> Result<Value, Failure> {
     let since = period(since, now)?;
-    Ok(ledger::report(&read(root)?, since))
+    let mut report = ledger::report(&read(root)?, since);
+    report["activity"] = activity(root, since);
+    Ok(report)
+}
+
+/// Craft's own failures in the period, from the retained telemetry and the summaries of
+/// what the log rotated out; an unreadable store says so instead of failing the report.
+fn activity(root: &Path, since: i64) -> Value {
+    use craft_engine::telemetry::summary;
+    let root = craft_platform::telemetry::root(root);
+    let records = match craft_platform::telemetry::snapshot(&root) {
+        Ok((records, _)) => records,
+        Err(error) => return serde_json::json!({ "error": error.to_string() }),
+    };
+    match crate::telemetry::retained::summaries(&root) {
+        Ok(kept) => summary::activity(&records, &kept, &craft_engine::timestamp::format(since)),
+        Err(error) => serde_json::json!({ "error": error.message }),
+    }
 }

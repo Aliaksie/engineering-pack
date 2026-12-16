@@ -6,6 +6,7 @@ use sha2::{Digest, Sha256};
 
 pub mod otlp;
 pub mod report;
+pub mod summary;
 
 const HOSTS: &[&str] = &[
     "claude",
@@ -93,13 +94,18 @@ const ENUMS: &[(&str, &[&str])] = &[
     ),
     (
         "command",
+        // Every `craft` command; `unknown` for one Craft could not read, never its text.
         &[
+            "host-setup",
+            "permissions",
+            "host-observe",
             "workspace-open",
             "workspace-write",
             "workspace-promote",
             "workspace-release",
             "workspace-clean",
             "state-clean",
+            "grounded-context",
             "worker-status",
             "task-feature",
             "task-features",
@@ -109,31 +115,49 @@ const ENUMS: &[(&str, &[&str])] = &[
             "task-offer",
             "task-decision",
             "task-action-check",
-            "settings",
             "task-start",
             "task-adopt",
             "task-decide",
+            "keep-rule",
             "task-step",
             "plan",
             "plan-create",
             "plan-update",
+            "plan-envelope",
+            "plan-next",
+            "plan-release",
+            "plan-assign",
+            "plan-integrate",
+            "settings",
+            "config",
+            "baseline",
             "route",
+            "ticket",
+            "standards",
+            "anchors",
+            "check",
+            "doctor",
             "context-report",
             "session",
+            "report",
             "session-advice",
             "session-attempt",
             "model-advice",
             "lookup",
             "locate",
             "prepare-services",
+            "service-setup",
             "operation",
             "checkpoint-save",
             "checkpoint-read",
             "acceptance-view",
+            "acceptance-import",
             "project-evidence",
             "unknown",
         ],
     ),
+    // Where a failed command stopped: reading its name, its options, or running it.
+    ("failedAt", &["command", "options", "run"]),
     (
         "operation",
         &[
@@ -341,6 +365,13 @@ pub const REASON_CODES: &[&str] = &[
     "EXPORT_WARNING",
     "EXPORT_INVALID_RESPONSE",
 ];
+
+/// Whether an enumerated attribute `key` keeps `value`.
+pub fn enumerated(key: &str, value: &str) -> bool {
+    ENUMS
+        .iter()
+        .any(|(name, values)| *name == key && values.contains(&value))
+}
 
 /// One completed observation or operation, before sanitizing.
 #[derive(Debug, Clone, Default)]

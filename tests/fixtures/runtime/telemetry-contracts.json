@@ -147,7 +147,7 @@
       "--help"
      ],
      "status": 0,
-     "stdout": "{\n  \"usage\": \"telemetry-report [--root <dir>] [--session id | --capture id]\",\n  \"mode\": \"bounded retained observation counts, loss reports and storage limits; no semantic or native execution claims\",\n  \"output\": \"Routine receipts are compact by default; --json or --verbose returns the full structured result.\"\n}\n"
+     "stdout": "{\n  \"usage\": \"telemetry-report [--root <dir>] [--session id | --capture id]\",\n  \"mode\": \"bounded retained observation counts, loss reports and storage limits, with the session's summary of events the log rotated out; no semantic or native execution claims\",\n  \"output\": \"Routine receipts are compact by default; --json or --verbose returns the full structured result.\"\n}\n"
     },
     {
      "args": [
@@ -163,7 +163,7 @@
       "--help"
      ],
      "status": 0,
-     "stdout": "{\n  \"usage\": \"telemetry-forget --root <dir> --capture id\",\n  \"mode\": \"explicitly remove one retained report; ordinary CLI telemetry still applies\",\n  \"output\": \"Routine receipts are compact by default; --json or --verbose returns the full structured result.\"\n}\n"
+     "stdout": "{\n  \"usage\": \"telemetry-forget --root <dir> (--capture id | --summaries)\",\n  \"mode\": \"explicitly remove one retained report, or every kept session summary; ordinary CLI telemetry still applies\",\n  \"output\": \"Routine receipts are compact by default; --json or --verbose returns the full structured result.\"\n}\n"
     }
    ]
   },

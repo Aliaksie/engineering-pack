@@ -132,6 +132,7 @@ const OPTIONS: &[&str] = &[
     "spec",
     "change",
     "out",
+    "summaries",
 ];
 const FLAGS: &[&str] = &[
     "apply",
@@ -160,6 +161,7 @@ const FLAGS: &[&str] = &[
     "list",
     "update",
     "remove",
+    "summaries",
 ];
 const REPEATED: &[&str] = &[
     "repository",
@@ -242,6 +244,9 @@ pub(super) fn parse(action: &str, args: &[String]) -> Result<Options, Failure> {
     }
     if ["text", "drop", "list"].iter().any(|name| present(name)) && action != "keep-rule" {
         return Err("--text, --drop and --list are supported by keep-rule".into());
+    }
+    if present("summaries") && action != "telemetry-forget" {
+        return Err("--summaries is supported by telemetry-forget".into());
     }
     if present("since") && action != "report" {
         return Err("--since is supported by report".into());

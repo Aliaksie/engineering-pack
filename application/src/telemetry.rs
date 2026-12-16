@@ -42,11 +42,14 @@ pub fn valid_session(value: &str) -> bool {
 /// `telemetryOptions`: `{local, remote}` where remote is the accepted endpoint, if enabled.
 fn options(config: &Value) -> Result<(bool, Option<String>), ()> {
     let map = config.as_object().ok_or(())?;
-    if map.keys().any(|k| k != "local" && k != "remote")
+    if map
+        .keys()
+        .any(|k| !["local", "remote", "summaries"].contains(&k.as_str()))
         || map.get("local").is_some_and(|l| !l.is_boolean())
     {
         return Err(());
     }
+    telemetry::summary::policy(config).ok_or(())?;
     let remote = match map.get("remote") {
         None => None,
         Some(remote) => {
@@ -653,6 +656,7 @@ mod tests {
             json!({"remote": {"enabled": "yes"}}),
             json!({"remote": {"enabled": true}}),
             json!({"remote": {"enabled": true, "endpoint": "http://c.example"}}),
+            json!({"summaries": {"days": 0}}),
         ] {
             assert_eq!(options(&config), Err(()), "{config}");
         }

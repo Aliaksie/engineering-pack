@@ -2,6 +2,7 @@
 //! report after the rolling log rotates. Captures are never evicted automatically.
 use crate::failure::Failure;
 use craft_engine::telemetry::report::{self, CAPTURE_MAX_BYTES, CAPTURE_MAX_ENTRIES, Scope};
+use craft_engine::telemetry::summary;
 use craft_engine::timestamp;
 use craft_engine::values::normalize_numbers;
 use craft_platform::{state, telemetry as store};
@@ -25,7 +26,45 @@ pub fn report(root: &Path, session: Option<&str>) -> Result<Value, Failure> {
         Some(identity) => Scope::Session(identity.as_deref()),
         None => Scope::Project,
     };
-    Ok(report::summarize(&records, &storage, scope))
+    let mut report = report::summarize(&records, &storage, scope);
+    let kept = summaries(root)?;
+    match &identity {
+        // The session's events the log rotated out; the retained ones are not in it.
+        Some(identity) => {
+            let summary = identity
+                .as_deref()
+                .and_then(|id| summary::session(&kept, id))
+                .cloned();
+            let events = report["retainedEvents"].as_u64().unwrap_or(0) > 0;
+            report["source"] = json!(summary::source(events, summary.is_some()));
+            report["summary"] = summary.unwrap_or(Value::Null);
+        }
+        None => {
+            report["summaries"] = json!({
+                "entries": kept["entries"].as_array().map_or(0, Vec::len),
+                "evicted": kept["evicted"],
+            });
+        }
+    }
+    Ok(report)
+}
+
+/// The kept summaries of events the log rotated out; empty when there are none.
+pub fn summaries(root: &Path) -> Result<Value, Failure> {
+    let Some((mut state, _)) = store::summaries(root)? else {
+        return Ok(summary::empty());
+    };
+    normalize_numbers(&mut state);
+    summary::validate(&state)?;
+    Ok(state)
+}
+
+/// Remove every kept session summary.
+pub fn forget_summaries(root: &Path) -> Result<Value, Failure> {
+    if !store::forget_summaries(root)? {
+        return Err("telemetry writer is busy; try again".into());
+    }
+    Ok(json!({ "forgotten": "summaries" }))
 }
 
 fn captures(file: &Path) -> Result<Value, Failure> {

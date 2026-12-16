@@ -56,12 +56,12 @@
     "mode": "explicit private immutable report retention; eight captures / 64 KiB; no automatic eviction"
   },
   "telemetry-forget": {
-    "usage": "telemetry-forget --root <dir> --capture id",
-    "mode": "explicitly remove one retained report; ordinary CLI telemetry still applies"
+    "usage": "telemetry-forget --root <dir> (--capture id | --summaries)",
+    "mode": "explicitly remove one retained report, or every kept session summary; ordinary CLI telemetry still applies"
   },
   "telemetry-report": {
     "usage": "telemetry-report [--root <dir>] [--session id | --capture id]",
-    "mode": "bounded retained observation counts, loss reports and storage limits; no semantic or native execution claims"
+    "mode": "bounded retained observation counts, loss reports and storage limits, with the session's summary of events the log rotated out; no semantic or native execution claims"
   },
   "task-offer": {
     "usage": "task-offer --session id --action review|delegate|compact --scope scope --benefit benefit --evidence evidence-id [--data observations.json] [--prior-authorization evidence-id]",
