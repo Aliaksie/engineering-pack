@@ -317,6 +317,55 @@ fn doctor_offers_the_claude_status_line_and_finds_one_left_behind() {
         report.to_string().contains("which no longer exists"),
         "{report}"
     );
+    // Craft's own line is repaired by setup; one a user changed is theirs to edit.
+    let next = |report: &Value| report["next"].to_string();
+    assert!(
+        next(&report).contains("host-setup --host claude --package craft-delivery")
+            && next(&report).contains("--apply (points Craft's status line"),
+        "{report}"
+    );
+    write(Some(
+        "'/gone/craft-delivery/0.0.4/support/craft' statusline claude --package 'craft-delivery' --native-stdin | cat"
+            .into(),
+    ));
+    let (_, report) = doctor(&repo, &homes);
+    assert_eq!(check(&report)["status"], "problem", "{report}");
+    assert!(next(&report).contains("Set statusLine.command"), "{report}");
+
+    // Set up before the stable launcher, at the installed version: fine now, and setup again
+    // keeps it working after the next update.
+    write(Some(format!(
+        "'{}' statusline claude --package 'craft-delivery' --native-stdin",
+        installed.join("support/craft").display()
+    )));
+    let (_, report) = doctor(&repo, &homes);
+    assert_eq!(check(&report)["status"], "ok", "{report}");
+    assert!(
+        next(&report).contains("keeps working after the next update"),
+        "{report}"
+    );
+
+    // A stable launcher is followed to the package it runs.
+    let stable = Path::new(repo.path()).join("data/statusline");
+    let through = |launcher: &Path| {
+        craft_platform::host_launcher::point(&stable, launcher).unwrap();
+        write(Some(format!(
+            "'{}' statusline claude --package 'craft-delivery' --native-stdin",
+            stable.display()
+        )));
+        doctor(&repo, &homes).1
+    };
+    let report = through(&installed.join("support/craft"));
+    assert_eq!(check(&report)["status"], "ok", "{report}");
+    assert!(!next(&report).contains("next update"), "{report}");
+    let report = through(Path::new("/gone/craft-delivery/0.0.4/support/craft"));
+    assert_eq!(check(&report)["status"], "problem", "{report}");
+    assert!(
+        check(&report)["detail"].as_str().unwrap().contains(
+            "which runs /gone/craft-delivery/0.0.4/support/craft, which no longer exists"
+        ),
+        "{report}"
+    );
 
     // Another copy of the installed version (a marketplace directory) is fine; an older is not.
     for (version, status) in [("0.0.5", "ok"), ("0.0.4", "problem")] {

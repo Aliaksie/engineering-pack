@@ -24,6 +24,17 @@ impl Fixture {
     fn root(&self) -> PathBuf {
         self.0.join("project")
     }
+    /// Where Craft keeps the status line's stable launcher in this fixture.
+    fn data_home(&self) -> PathBuf {
+        self.0.join("data")
+    }
+    fn launcher(&self) -> PathBuf {
+        self.data_home()
+            .join("craft/launchers/claude/craft-engineering/statusline")
+    }
+    fn settings(&self) -> PathBuf {
+        self.root().join(".claude/settings.local.json")
+    }
     fn run(&self, command: &str, args: &[&str]) -> craft_application::Outcome {
         let mut argv = vec![
             command.into(),
@@ -43,6 +54,7 @@ impl Fixture {
             let output = std::process::Command::new(env!("CARGO_BIN_EXE_craft"))
                 .args(&argv)
                 .env("CLAUDE_CONFIG_DIR", self.0.join("user-settings"))
+                .env("XDG_DATA_HOME", self.data_home())
                 .output()
                 .unwrap();
             return craft_application::Outcome {
@@ -157,6 +169,189 @@ fn preview_apply_and_conflicts_preserve_consumer_configuration() {
     );
     assert_eq!(fs::read(&settings).unwrap(), before);
 }
+const APPLY: [&str; 5] = [
+    "--host",
+    "claude",
+    "--package",
+    "craft-engineering",
+    "--apply",
+];
+
+/// The status line `host-setup` wrote before it used a stable launcher.
+fn direct(launcher: &str, package: &str) -> Value {
+    json!({"type": "command",
+        "command": format!("'{launcher}' statusline claude --package '{package}' --native-stdin")})
+}
+
+/// A Claude hook of the package at `bundle`, as its hook command runs it.
+#[cfg(unix)]
+fn hook(f: &Fixture, bundle: &std::path::Path, lifecycle: &str) {
+    use std::io::Write;
+    let mut child = std::process::Command::new(env!("CARGO_BIN_EXE_craft"))
+        .args(["hook", "claude", lifecycle])
+        .args(["--package", "craft-engineering", "--handler", "deliver"])
+        .env("CRAFT_PACKAGE_ROOT", bundle)
+        .env("CRAFT_EVIDENCE_WARM", "0")
+        .env("CLAUDE_CONFIG_DIR", f.0.join("user-settings"))
+        .env("XDG_DATA_HOME", f.data_home())
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    let payload = json!({"session_id": "S-1", "cwd": f.root(), "source": "startup",
+        "prompt": "go on"});
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(payload.to_string().as_bytes())
+        .unwrap();
+    let output = child.wait_with_output().unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
+
+/// An update removes the package folder the status line ran. The setting names a stable
+/// launcher instead, and the next session start of the installed package points it there:
+/// the configured command keeps producing output with no edit of the settings.
+#[test]
+#[cfg(unix)]
+fn the_status_line_keeps_working_after_an_update_removes_its_package() {
+    use std::os::unix::fs::PermissionsExt;
+    let f = Fixture::new();
+    let applied = f.json("host-setup", &APPLY);
+    assert_eq!(
+        applied["display"]["application"]["status"],
+        "configured-unverified"
+    );
+    let settings = fs::read(f.settings()).unwrap();
+    let configured: Value = serde_json::from_slice(&settings).unwrap();
+    let command = configured["statusLine"]["command"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    assert_eq!(
+        command,
+        format!(
+            "'{}' statusline claude --package 'craft-engineering' --native-stdin",
+            f.launcher().display()
+        )
+    );
+    let old = fs::canonicalize(f.0.join("bundle/support/craft")).unwrap();
+    assert!(
+        fs::read_to_string(f.launcher())
+            .unwrap()
+            .contains(&format!("exec '{}' \"$@\"", old.display()))
+    );
+    let launcher = fs::read(f.launcher()).unwrap();
+
+    // Setting it up twice changes nothing.
+    assert_eq!(
+        f.json("host-setup", &APPLY)["display"]["application"]["status"],
+        "already-configured"
+    );
+    assert_eq!(fs::read(f.settings()).unwrap(), settings);
+    assert_eq!(fs::read(f.launcher()).unwrap(), launcher);
+
+    // The update: a new package folder, the old one removed. A session start of the
+    // package elsewhere leaves a launcher that still runs alone.
+    let new = f.0.join("bundle-new");
+    fs::create_dir_all(new.join("support")).unwrap();
+    let script = new.join("support/craft");
+    fs::write(&script, "#!/bin/sh\nprintf 'new %s|' \"$*\"; cat\n").unwrap();
+    fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
+    hook(&f, &new, "session-start");
+    assert_eq!(fs::read(f.launcher()).unwrap(), launcher);
+    fs::remove_dir_all(f.0.join("bundle")).unwrap();
+    hook(&f, &new, "session-start");
+    assert_eq!(fs::read(f.settings()).unwrap(), settings);
+    assert!(
+        fs::read_to_string(f.launcher())
+            .unwrap()
+            .contains("bundle-new")
+    );
+
+    // A session the update moved to the new package follows at its next prompt.
+    fs::write(f.launcher(), &launcher).unwrap();
+    hook(&f, &new, "before-prompt");
+    assert!(
+        fs::read_to_string(f.launcher())
+            .unwrap()
+            .contains("bundle-new")
+    );
+
+    let output = std::process::Command::new("sh")
+        .args(["-c", &command])
+        .stdin(std::fs::File::open(f.data("payload.json", &json!({"session_id": "S-1"}))).unwrap())
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    assert_eq!(
+        String::from_utf8(output.stdout).unwrap(),
+        r#"new statusline claude --package craft-engineering --native-stdin|{"session_id":"S-1"}"#
+    );
+}
+
+/// Setup replaces Craft's own status line whose launcher an update removed, or that serves
+/// the same package; a custom command that runs Craft among other things stays as it is.
+#[test]
+#[cfg(not(windows))]
+fn setup_replaces_its_own_stale_status_line_and_keeps_a_custom_one() {
+    let f = Fixture::new();
+    fs::create_dir_all(f.settings().parent().unwrap()).unwrap();
+    let gone = "/gone/craft-engineering/0.0.10/support/craft";
+    let custom = |display: Value| {
+        fs::write(f.settings(), json!({"statusLine": display}).to_string()).unwrap();
+        let before = fs::read(f.settings()).unwrap();
+        let refused = f.run("host-setup", &APPLY);
+        assert_ne!(refused.exit_code, 0, "{display}");
+        assert!(
+            refused.stderr.contains("merge the preview manually"),
+            "{}",
+            refused.stderr
+        );
+        assert_eq!(fs::read(f.settings()).unwrap(), before);
+        assert!(
+            !f.data_home().exists(),
+            "a refused setup writes no launcher"
+        );
+    };
+    let mut piped = direct(gone, "craft-engineering");
+    piped["command"] = json!(format!("{} | cat", piped["command"].as_str().unwrap()));
+    custom(piped);
+    let mut padded = direct(gone, "craft-engineering");
+    padded["padding"] = json!(0);
+    custom(padded);
+    let live = fs::canonicalize(f.0.join("bundle/support/craft")).unwrap();
+    custom(direct(live.to_str().unwrap(), "craft-delivery"));
+
+    let preview = f.json("host-setup", &APPLY[..4]);
+    for stale in [
+        direct(gone, "craft-engineering"),
+        direct(gone, "craft-delivery"),
+        direct(live.to_str().unwrap(), "craft-engineering"),
+    ] {
+        fs::write(
+            f.settings(),
+            json!({"statusLine": stale, "keep": true}).to_string(),
+        )
+        .unwrap();
+        let applied = f.json("host-setup", &APPLY);
+        let application = &applied["display"]["application"];
+        assert_eq!(application["status"], "configured-unverified", "{applied}");
+        assert_eq!(application["replaced"]["statusLine"], stale);
+        let actual: Value = serde_json::from_slice(&fs::read(f.settings()).unwrap()).unwrap();
+        assert_eq!(
+            actual,
+            json!({"statusLine": preview["display"]["merge"]["statusLine"], "keep": true})
+        );
+    }
+}
+
 #[test]
 #[cfg(not(windows))]
 fn inherited_displays_are_reported_and_preserved_with_native_precedence() {

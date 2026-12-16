@@ -8,6 +8,7 @@ pub mod grounding;
 pub mod guidance;
 pub mod host_hooks;
 pub mod host_install;
+pub mod host_launcher;
 pub mod host_settings;
 pub mod http;
 pub mod lease;

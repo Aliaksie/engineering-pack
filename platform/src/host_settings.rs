@@ -77,22 +77,32 @@ pub fn inspect(root: &Path) -> Result<Value, Error> {
     )
 }
 
-/// Explicit application of the display field only. Refuse replacement of a custom display.
-/// The lock serializes Craft writers; the snapshot check also detects intervening edits.
-pub fn apply(root: &Path, display: &Value) -> Result<Value, Error> {
+/// Explicit application of the display field only. An effective display is replaced only
+/// when `replaceable` accepts it (Craft's own, as the caller recognizes it); a custom one is
+/// refused. The new display goes to the local settings, which take precedence over the
+/// others. The lock serializes Craft writers; the snapshot check also detects intervening edits.
+pub fn apply(
+    root: &Path,
+    display: &Value,
+    replaceable: &dyn Fn(&Value) -> bool,
+) -> Result<Value, Error> {
     let file = target(root, true)?;
     let Some(_lock) = state::lock(&file)? else {
         return Err(Error::busy("Claude settings writer is busy"));
     };
     let before = snapshot(&file)?;
-    if let Some((_, existing)) = effective_display(&before) {
+    let mut replaced = None;
+    if let Some((source, existing)) = effective_display(&before) {
         if existing == display {
             return Ok(json!({"status":"already-configured","file":file}));
         }
-        return Err(
-            "Claude already has a statusLine; merge the preview manually to preserve your display"
-                .into(),
-        );
+        if !replaceable(existing) {
+            return Err(
+                "Claude already has a statusLine; merge the preview manually to preserve your display"
+                    .into(),
+            );
+        }
+        replaced = Some(json!({"statusLine": existing, "source": source}));
     }
     let mut after = before[0].1.clone();
     after["statusLine"] = display.clone();
@@ -100,9 +110,11 @@ pub fn apply(root: &Path, display: &Value) -> Result<Value, Error> {
         return Err("Claude settings changed during setup; preview again".into());
     }
     state::write(&file, &after, BYTES, true)?;
-    Ok(
-        json!({"status":"configured-unverified","file":file,"next":"Run an ordinary Claude turn and verify the context display; configuration alone does not prove native dispatch."}),
-    )
+    let mut result = json!({"status":"configured-unverified","file":file,"next":"Run an ordinary Claude turn and verify the context display; configuration alone does not prove native dispatch."});
+    if let Some(replaced) = replaced {
+        result["replaced"] = replaced;
+    }
+    Ok(result)
 }
 
 /// Explicit merge of `rules` into `permissions.deny` of the project's local Claude settings.

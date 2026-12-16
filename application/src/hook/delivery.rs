@@ -1100,6 +1100,17 @@ fn decide(
             decision["hookGap"] = found;
         }
     }
+    // The stable launcher of Craft's Claude status line, once setup wrote one, follows an
+    // update that removed the package it ran: at a session start, and at a prompt of a
+    // session the update moved to the new package. Best effort: the status line is optional.
+    if matches!(event.lifecycle, "session-start" | "before-prompt")
+        && event.host == "claude"
+        && !cfg!(windows)
+        && let (Some(package), Some(launcher)) = (event.package, crate::package_launcher())
+        && let Some(file) = craft_platform::host_launcher::status_line(package)
+    {
+        let _ = craft_platform::host_launcher::repoint_if_gone(&file, &launcher);
+    }
     // A resumed session restates the checked and reviewed standards of its scope: rules a
     // compaction dropped from context come back with the work they govern, whether or not
     // a task was bound to it.

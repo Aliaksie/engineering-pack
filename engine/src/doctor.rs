@@ -313,12 +313,12 @@ fn status_line(
         None => format!("{bundle}/support/craft"),
     };
     let name = package(id);
+    let setup = format!(
+        "{} host-setup --host claude --package {name} --root {}",
+        quoted(&launcher),
+        quoted(project.as_str().unwrap_or(".")),
+    );
     if found["configured"] != true {
-        let setup = format!(
-            "{} host-setup --host claude --package {name} --root {}",
-            quoted(&launcher),
-            quoted(project.as_str().unwrap_or(".")),
-        );
         report.next.push(if facts["windows"] == true {
             format!("Optional, so Craft sees context usage and can advise compaction: follow the status-line guidance of {setup}")
         } else {
@@ -340,36 +340,55 @@ fn status_line(
             ),
         ));
     };
-    let replace = format!(
-        "Set statusLine.command in {source} to: {} statusline claude --package {} --native-stdin",
-        quoted(&launcher),
-        quoted(name),
-    );
+    // Setup replaces a status line it wrote; one a user changed is theirs to edit.
+    let own = found["own"] == true && facts["windows"] != true;
+    let repair = if own {
+        format!("{setup} --apply (points Craft's status line at the installed package)")
+    } else {
+        format!(
+            "Set statusLine.command in {source} to: {} statusline claude --package {} --native-stdin",
+            quoted(&launcher),
+            quoted(name),
+        )
+    };
+    // A stable launcher names the package launcher it runs.
+    let runs = match found["runs"].as_str() {
+        Some(runs) => format!("{current}, which runs {runs}"),
+        None => current.to_string(),
+    };
     if found["present"] != true {
-        report.next.push(replace);
+        report.next.push(repair);
         return Some(check(
             "status-line",
             "problem",
             format!(
-                "the status line runs {current}, which no longer exists: Claude shows no status line and Craft sees no context usage"
+                "the status line runs {runs}, which no longer exists: Claude shows no status line and Craft sees no context usage"
             ),
         ));
     }
     // Any copy of the installed version is fine (a marketplace directory, the host's cache).
     let ran = found["packVersion"].as_str();
     match ran {
-        Some(version) if Some(version) == installed => Some(check(
-            "status-line",
-            "ok",
-            format!("Craft's status line ({source}) reports context usage"),
-        )),
+        Some(version) if Some(version) == installed => {
+            // Set up before the stable launcher: the next update removes what it runs.
+            if own && found["stable"] != true {
+                report.next.push(format!(
+                    "So Craft's status line keeps working after the next update: {setup} --apply"
+                ));
+            }
+            Some(check(
+                "status-line",
+                "ok",
+                format!("Craft's status line ({source}) reports context usage"),
+            ))
+        }
         Some(version) => {
-            report.next.push(replace);
+            report.next.push(repair);
             Some(check(
                 "status-line",
                 "problem",
                 format!(
-                    "the status line runs craft {version} from {current}, not the installed {}",
+                    "the status line runs craft {version} from {runs}, not the installed {}",
                     installed.unwrap_or("version")
                 ),
             ))
@@ -377,7 +396,7 @@ fn status_line(
         None => Some(check(
             "status-line",
             "unknown",
-            format!("the status line runs {current}, whose version cannot be read"),
+            format!("the status line runs {runs}, whose version cannot be read"),
         )),
     }
 }

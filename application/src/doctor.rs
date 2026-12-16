@@ -147,11 +147,20 @@ fn status_line(root: &Path) -> Value {
     else {
         return out;
     };
+    out["launcher"] = json!(launcher);
+    // Exactly as `host-setup` writes it, so setup may replace it.
+    out["own"] = json!(crate::setup::own_display(&found["statusLine"]).is_some());
+    // A stable launcher runs the package launcher it names.
+    let stable = craft_platform::host_launcher::target(Path::new(launcher));
+    if let Some(runs) = &stable {
+        out["stable"] = json!(true);
+        out["runs"] = json!(runs);
+    }
+    let launcher = stable.unwrap_or_else(|| launcher.into());
     // `<bundle>/support/craft` or `craft.cmd`: the bundle's runtime manifest names its version.
-    let bundle = state::physical(Path::new(launcher))
+    let bundle = state::physical(&launcher)
         .ok()
         .and_then(|path| path.parent()?.parent().map(Path::to_path_buf));
-    out["launcher"] = json!(launcher);
     out["present"] = json!(bundle.is_some());
     if let Some(bundle) = bundle {
         out["packVersion"] = host_install::bundle(&bundle)["packVersion"].clone();
