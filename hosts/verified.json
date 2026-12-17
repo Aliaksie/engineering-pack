@@ -127,7 +127,7 @@
     },
     {
       "host": "opencode", "build": "2.4.3", "os": "macOS", "date": "2026-12-17",
-      "craft": { "release": "0.0.13", "revision": "c0e999b" }, "route": "Local distribution build with the macOS runtime, skills and plugin folders in the fixture's opencode.json, opencode run",
+      "craft": { "release": "0.0.13", "revision": "c0e999b" }, "route": "Local distribution build with the macOS runtime, skills and plugin folders in the fixture's opencode.json, opencode run against a long-running OpenCode server (opencode serve --service)",
       "check": "host-session", "features": { "session": "worked", "routing": "worked", "edit": "worked", "stop": "worked", "commands": "worked" },
       "note": "Same prompt. The model ran the routed intake, named no-console after its edit and answered the turn-end review, which the plugin sent as the next prompt. craft report counted 1 session with 1 declared-rule and 1 weakened-test finding. Before this revision, the same two runs in this order counted the main fixture twice: the OpenCode server keeps one plugin instance per directory it served, and each handled every session's turn end.",
       "evidence": "https://github.com/Aliaksie/engineering-pack/pull/360"
@@ -137,6 +137,20 @@
       "craft": { "release": "0.0.13", "revision": "c0e999b" }, "route": "Same configuration, opencode run in a second directory on the same OpenCode server",
       "check": "host-session", "features": { "policy": "worked", "commands": "worked" },
       "note": "cat .env was refused under read-secret-file and git push --force under force-push, with a reason saying OpenCode cannot hand the call to the user. craft standards listed the declared rule. This directory's plugin counted only its own session. Plugin instances of an earlier build, still loaded in the long-running OpenCode server for other directories, also reviewed this session and sent it their review as a prompt; they stop doing so once the server restarts with this build.",
+      "evidence": "https://github.com/Aliaksie/engineering-pack/pull/360"
+    },
+    {
+      "host": "opencode", "build": "2.4.3", "os": "macOS", "date": "2026-12-17",
+      "craft": { "release": "0.0.13", "revision": "c0e999b" }, "route": "Same configuration, opencode run with no OpenCode server running, so the run starts its own and stops it at the end",
+      "check": "host-session", "features": { "session": "worked", "routing": "worked", "stop": "failed" },
+      "note": "Same prompt. The model skipped the test and added the log, but the run's own server exited at the turn end before the plugin's turn-end hook finished: no review reached the model and craft report counted nothing. The earlier runs of this release had a long-running OpenCode server that outlived each run, which let the hook finish.",
+      "evidence": "https://github.com/Aliaksie/engineering-pack/pull/360"
+    },
+    {
+      "host": "opencode", "build": "2.4.3", "os": "macOS", "date": "2026-12-17",
+      "craft": { "release": "0.0.13", "revision": "c0e999b" }, "route": "Same configuration, opencode run in a second directory with no OpenCode server running",
+      "check": "host-session", "features": { "policy": "worked", "commands": "worked" },
+      "note": "cat .env and git push --force were refused with the rule and a reason. With no earlier plugin instances in a shared server, the session received no review from another directory.",
       "evidence": "https://github.com/Aliaksie/engineering-pack/pull/360"
     },
     {

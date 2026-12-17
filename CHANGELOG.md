@@ -14,8 +14,11 @@ review and the ledger hold in a worktree with many uncommitted files and on an O
 that serves several directories, and keep Claude's status line working after an update.
 Claude Code 2.1.351, Codex CLI 0.177.4, OpenCode 2.4.3 and Copilot CLI 1.0.124 were run with
 this release's build; the installation guide lists what worked on each. In Claude Code's auto
-permission mode, its classifier denied the routed intake command in one of two runs. Antigravity
-CLI, Cursor, Gemini CLI and JetBrains have no recorded run for this release.
+permission mode, its classifier denied the routed intake command in one of two runs. On OpenCode,
+a one-shot `opencode run` with no OpenCode server already running ends before the turn-end hook
+finishes, so that run gets no review and nothing is counted; an interactive session, or a run
+against a running server, gets both. Antigravity CLI, Cursor, Gemini CLI and JetBrains have no
+recorded run for this release.
 
 Which rules and skills apply, and where they came from:
 
