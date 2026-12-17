@@ -487,6 +487,50 @@ test('configuration data is left unread and searched literally by a key lookup',
   assert.equal(nativeRequest('status', { root }, { binary }).sources, 1);
 });
 
+test('a call site on an unresolved receiver is cited as real syntax with a name-matched target', { skip: !binary }, t => {
+  const { root } = fixture(t);
+  const write = (file, text) => { fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true }); fs.writeFileSync(path.join(root, file), text); };
+  const locate = args => {
+    const outcome = nativeCommand(['locate', '--root', root, ...args], { binary });
+    assert.equal(outcome.exitCode, 0, outcome.stderr);
+    return outcome.stdout;
+  };
+  const ask = (...args) => JSON.parse(locate([...args, '--json']));
+  // Two same-named declarations, a call on a receiver of neither type and a method reference.
+  write('src/A.java', 'class A {\n  void ping() {}\n}\n');
+  write('src/B.java', 'class B {\n  void ping() {}\n}\n');
+  write('src/C.java', 'class C {\n  void go(Object x, A a) {\n    x.ping();\n    Runnable r = a::ping;\n  }\n}\n');
+  execFileSync('git', ['-C', root, 'add', '-A']);
+  const kinds = result => result.results.map(row => [row.line, row.kind, row.basis]);
+  const callers = ask('--callers', 'ping', '--path', 'src');
+  assert.deepEqual([callers.route.reason, callers.route.complete], ['covered', true]);
+  // The location is real: the parse found an invocation there. The target is only its name, and
+  // a reference stays a reference.
+  assert.deepEqual(kinds(callers), [[3, 'java:invokes-syntax', 'name'], [4, 'java:references-syntax', 'name']]);
+  assert.equal(callers.results[0].excerpt, 'x.ping();');
+  assert.deepEqual(ask('--declaration', 'ping', '--path', 'src').results.map(row => [row.path, row.basis]), [['src/A.java', 'parsed'], ['src/B.java', 'parsed']]);
+  const text = locate(['--callers', 'ping', '--path', 'src']);
+  assert.match(text, /\n  3:7 java:invokes-syntax ping in java:declares-method go:2 \[by name\]\n/);
+  assert.match(text, /\n  4:\d+ java:references-syntax ping in java:declares-method go:2 \[by name\]\n/);
+  // A truncated page keeps the mark on every row it shows.
+  const page = ask('--callers', 'ping', '--path', 'src', '--max-matches', '1');
+  assert.deepEqual([kinds(page), typeof page.continuation], [[[3, 'java:invokes-syntax', 'name']], 'string']);
+  assert.match(locate(['--callers', 'ping', '--path', 'src', '--max-matches', '1']), /^[^]*1 result\(s\) of 2;[^]*go:2 \[by name\]\n[^]*Continue with --after /);
+  // A qualifier does not resolve the receiver.
+  assert.match(locate(['--callers', 'A.ping', '--path', 'src']), /qualifier A not resolved, so rows are every match of that name\n/);
+  // A damaged source and a language no provider reads are gaps with their reason, searched
+  // literally; their matches never become cited call sites.
+  write('src/D.java', 'class D {\n  void run(Object y) {\n    y.ping(;\n  }\n');
+  write('src/K.kt', 'fun run(x: Any) { x.ping() }\n');
+  execFileSync('git', ['-C', root, 'add', '-A']);
+  const gaps = ask('--callers', 'ping', '--path', 'src');
+  assert.deepEqual([gaps.route.answeredBy, gaps.route.reason, gaps.route.detail],
+    ['intelligence+locate', 'gaps-searched', { partial: { count: 1, paths: ['src/D.java'] }, unindexed: { kt: 1 } }]);
+  assert.deepEqual(kinds(gaps), kinds(callers));
+  assert.deepEqual(gaps.gapSearch.matches.map(match => match.path).sort(), ['src/D.java', 'src/K.kt']);
+  assert.match(locate(['--callers', 'ping', '--path', 'src']), /; gaps: partial 1, unindexed kt 1\n/);
+});
+
 test('locate routes structural questions to verified evidence only under full scope coverage', { skip: !binary }, t => {
   const { root } = fixture(t);
   const write = (file, text) => { fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true }); fs.writeFileSync(path.join(root, file), text); };

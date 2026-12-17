@@ -1833,16 +1833,16 @@ fn search_answer(
         recorder,
         hook,
         |result, declarations| {
-            declarations
-                .and_then(|declarations| answer::usages(&value, result, declarations))
-                .or_else(|| answer::indexing(result))
+            answer::usages(&value, result, declarations)
+                .or_else(|withheld| answer::indexing(result).ok_or(withheld))
         },
     )?;
     budget.admit(answer)
 }
 
 /// Ask Project Intelligence `ask` about `value` within one `refresh_ms` budget, then the
-/// declaration when callers can answer at all, and certify the pair with `certify`.
+/// declaration when callers can answer at all, and certify the pair with `certify`. An answer
+/// it withholds is recorded with its reason and delivers nothing.
 fn evidence_answer(
     root: &Path,
     ask: &str,
@@ -1850,7 +1850,7 @@ fn evidence_answer(
     refresh_ms: u64,
     recorder: &mut Recorder,
     hook: &Operation,
-    certify: impl FnOnce(&Value, Option<&Value>) -> Option<Value>,
+    certify: impl FnOnce(&Value, Option<&Value>) -> Result<Value, answer::Withheld>,
 ) -> Option<Value> {
     let operation = recorder.start("discovery.completed", Some(hook));
     let started = std::time::Instant::now();
@@ -1879,9 +1879,11 @@ fn evidence_answer(
         ("callers", Some(result)) if answer::answerable(result) => lookup("declaration", recorder),
         _ => None,
     };
-    let answered = result
+    let certified = result
         .as_ref()
-        .and_then(|result| certify(result, declarations.as_ref()));
+        .map(|result| certify(result, declarations.as_ref()));
+    let withheld = certified.as_ref().and_then(|c| c.as_ref().err().copied());
+    let answered = certified.and_then(Result::ok);
     let rows = answered
         .as_ref()
         .and_then(|a| a["rows"].as_array())
@@ -1889,7 +1891,7 @@ fn evidence_answer(
     let indexing = answered
         .as_ref()
         .is_some_and(|a| a.get("indexing").is_some());
-    let attributes = Map::from_iter([
+    let mut attributes = Map::from_iter([
         ("evidenceCount".to_string(), json!(rows)),
         (
             "complete".to_string(),
@@ -1906,6 +1908,9 @@ fn evidence_answer(
             }),
         ),
     ]);
+    if let Some(withheld) = withheld {
+        attributes.insert("withheld".to_string(), json!(withheld));
+    }
     recorder.complete(operation, attributes, None);
     answered
 }

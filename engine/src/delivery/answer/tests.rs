@@ -133,7 +133,10 @@ fn decisions_and_keys_answer_with_status_and_value() {
         .take(DECISION_ROWS + 1)
         .cloned()
         .collect();
-    assert!(answered("decisions", "*", &result(many, None), None).is_none());
+    assert_eq!(
+        answered("decisions", "*", &result(many, None), None),
+        Err("too-many-rows")
+    );
     // Records under test or fixture directories are test data: left out, and counted.
     let fixtures: Vec<Value> = (0..DECISION_ROWS)
         .map(|n| {
@@ -164,7 +167,10 @@ fn decisions_and_keys_answer_with_status_and_value() {
     );
     // Symbol answers keep their row bound.
     let rows = vec![row("docs/a.md", 1, Some("Use")); ROWS + 1];
-    assert!(answered("mentions", "x", &result(rows, None), None).is_none());
+    assert_eq!(
+        answered("mentions", "x", &result(rows, None), None),
+        Err("too-many-rows")
+    );
 }
 
 #[test]
@@ -212,22 +218,35 @@ fn callers_answer_only_for_one_declaration_named_by_the_qualifier() {
     );
     assert_eq!(
         answered("callers", "Policy.apply", &callers, Some(&two)),
-        None
+        Err("ambiguous-declaration")
     );
     // The one declaration lives elsewhere: the qualifier may name an outside type.
     let elsewhere = result(vec![row("src/Other.java", 3, None)], Some("Policy"));
     assert_eq!(
         answered("callers", "Policy.apply", &callers, Some(&elsewhere)),
-        None
+        Err("qualifier-unresolved")
     );
-    assert_eq!(answered("callers", "Policy.apply", &callers, None), None);
+    assert_eq!(
+        answered("callers", "Policy.apply", &callers, None),
+        Err("declaration-unresolved")
+    );
+    // A name the index declares nowhere, such as a library method, has no target to cite.
+    assert_eq!(
+        answered(
+            "callers",
+            "Policy.apply",
+            &callers,
+            Some(&result(vec![], None))
+        ),
+        Err("declaration-unresolved")
+    );
     // A Rust module path names its file or its folder's mod.rs.
     let unqualified = result(
         vec![row("a/b.rs", 1, None)],
         Some("engine::delivery::prompt"),
     );
     let module = result(vec![row("src/prompt/mod.rs", 9, None)], None);
-    assert!(answered("callers", "prompt::request", &unqualified, Some(&module)).is_some());
+    assert!(answered("callers", "prompt::request", &unqualified, Some(&module)).is_ok());
 }
 
 #[test]
@@ -255,7 +274,7 @@ fn answers_state_what_their_rows_rest_on() {
         (&parsed["basis"], &parsed["use"]),
         (&json!("parsed"), &json!(USE))
     );
-    let named = usages("apply", &callers, &declaration).unwrap();
+    let named = usages("apply", &callers, Some(&declaration)).unwrap();
     assert_eq!(named["basis"], "name");
     assert!(named["use"].as_str().unwrap().ends_with(BY_NAME));
     assert_eq!(
@@ -284,10 +303,54 @@ fn answers_state_what_their_rows_rest_on() {
 }
 
 #[test]
+fn a_reference_is_never_shown_as_a_call() {
+    // Two same-named methods and an unresolved receiver: each call site is real syntax, its
+    // target a name match; a method reference stays a reference beside the calls.
+    let kind = |mut row: Value, kind: &str| {
+        row["kind"] = json!(kind);
+        row
+    };
+    let mut reference = kind(row("src/C.java", 4, Some("go")), "java:references-syntax");
+    reference["excerpt"] = json!("Runnable r = a::ping;");
+    let callers = result(
+        vec![
+            kind(row("src/C.java", 3, Some("go")), "java:invokes-syntax"),
+            reference,
+        ],
+        None,
+    );
+    let one = result(
+        vec![kind(row("src/A.java", 2, None), "java:declares-method")],
+        None,
+    );
+    let answer = usages("ping", &callers, Some(&one)).unwrap();
+    assert_eq!(
+        answer["rows"],
+        json!([
+            "src/C.java:3 in go: x = policy.apply(1);",
+            "src/C.java:4 in go: Runnable r = a::ping; [reference]"
+        ])
+    );
+    assert_eq!(answer["basis"], "name");
+    assert!(answer["use"].as_str().unwrap().ends_with(BY_NAME));
+    let two = result(
+        vec![
+            kind(row("src/A.java", 2, None), "java:declares-method"),
+            kind(row("src/B.java", 2, None), "java:declares-method"),
+        ],
+        None,
+    );
+    assert_eq!(
+        usages("ping", &callers, Some(&two)),
+        Err("ambiguous-declaration")
+    );
+}
+
+#[test]
 fn incomplete_or_oversized_answers_abstain() {
     let one = result(vec![row("src/Policy.java", 5, None)], None);
     let callers = result(vec![row("src/A.java", 1, None)], None);
-    assert!(answered("callers", "apply", &callers, Some(&one)).is_some());
+    assert!(answered("callers", "apply", &callers, Some(&one)).is_ok());
     let mut partial = callers.clone();
     partial["route"]["complete"] = json!(false);
     let mut literal = callers.clone();
@@ -304,29 +367,30 @@ fn incomplete_or_oversized_answers_abstain() {
             .collect(),
         None,
     );
-    for (name, case) in [
-        ("partial", &partial),
-        ("literal", &literal),
-        ("gaps", &gaps),
-        ("paged", &paged),
-        ("empty", &empty),
-        ("many", &many),
+    for (case, reason) in [
+        (&partial, "coverage-incomplete"),
+        (&literal, "not-indexed"),
+        (&gaps, "gaps-matched"),
+        (&paged, "too-many-rows"),
+        (&empty, "no-rows"),
+        (&many, "too-many-rows"),
     ] {
         assert_eq!(
             answered("callers", "apply", case, Some(&one)),
-            None,
-            "{name}"
+            Err(reason),
+            "{reason}"
         );
+        assert!(WITHHELD.contains(&reason));
     }
     let mut clean_gaps = gaps.clone();
     clean_gaps["gapSearch"] = json!({"matches": []});
-    assert!(answered("callers", "apply", &clean_gaps, Some(&one)).is_some());
+    assert!(answered("callers", "apply", &clean_gaps, Some(&one)).is_ok());
     let mut long = row("src/A.java", 1, Some("run"));
     long["excerpt"] = json!("y".repeat(400));
     let rows = (0..ROWS).map(|_| long.clone()).collect();
     assert_eq!(
         answered("callers", "apply", &result(rows, None), Some(&one)),
-        None
+        Err("over-budget")
     );
 }
 
@@ -342,7 +406,10 @@ fn declarations_keep_the_rows_the_qualifier_names() {
     let answer = answered("declaration", "Policy.apply", &both, None).unwrap();
     assert_eq!(answer["rows"].as_array().unwrap().len(), 1);
     let none = result(vec![row("src/Other.java", 3, None)], Some("Policy"));
-    assert_eq!(answered("declaration", "Policy.apply", &none, None), None);
+    assert_eq!(
+        answered("declaration", "Policy.apply", &none, None),
+        Err("qualifier-unresolved")
+    );
     assert!(
         answered(
             "declaration",
@@ -350,7 +417,7 @@ fn declarations_keep_the_rows_the_qualifier_names() {
             &result(vec![row("a.rs", 1, None)], None),
             None
         )
-        .is_some()
+        .is_ok()
     );
 }
 
@@ -455,7 +522,7 @@ fn a_search_answer_names_the_declaration_and_its_callers() {
         Some("Policy"),
     );
     let one = result(vec![row("src/Policy.java", 5, None)], Some("Policy"));
-    let answer = usages("Policy.apply", &callers, &one).unwrap();
+    let answer = usages("Policy.apply", &callers, Some(&one)).unwrap();
     assert!(
         answer["declaration"]
             .as_str()
@@ -471,9 +538,16 @@ fn a_search_answer_names_the_declaration_and_its_callers() {
         ],
         None,
     );
-    assert_eq!(usages("apply", &callers, &two), None);
+    assert_eq!(
+        usages("apply", &callers, Some(&two)),
+        Err("ambiguous-declaration")
+    );
+    assert_eq!(
+        usages("apply", &callers, None),
+        Err("declaration-unresolved")
+    );
     let open = json!({"results": [row("a.rs", 1, None)], "continuation": null, "route": {"answeredBy": "locate", "complete": true}});
-    assert_eq!(usages("apply", &open, &one), None);
+    assert_eq!(usages("apply", &open, Some(&one)), Err("not-indexed"));
 }
 
 #[test]
