@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- On OpenCode, each session's turn end is reviewed and counted only by the Craft plugin of
+  the directory the session runs in. One OpenCode server can serve several directories, and
+  the plugin of each heard every session's turn ends: a session in another directory was
+  reviewed against this directory's changes, sent that review as its next prompt, and counted
+  again in this directory's `craft report`.
 - The turn-end review and the value ledger work in a worktree that already holds many
   uncommitted files, such as a project overlay not yet committed. A checkpoint too large to
   save no longer fails the turn-end hook, which before left the turn with no review and

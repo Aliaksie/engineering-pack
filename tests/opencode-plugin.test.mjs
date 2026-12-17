@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { execFileSync } from 'node:child_process';
 
 // OpenCode loads Craft's plugin in its own process and calls it at its plugin hooks. Here a
 // stand-in for OpenCode's plugin context records what the plugin registers and does, and the
@@ -97,4 +98,55 @@ test('without a bundled runtime, shell policy stays closed and the session says 
   await assert.rejects(hooks['tool.execute.before'](shell('ls')), /Policy could not be evaluated: bundled native runtime unavailable/);
   await hooks['session.prompt']({ sessionID: 'ses-1', messageID: 'm1', prompt: { text: 'hello', files: [] } });
   assert.match(entries.get('ses-1 craft-craft-review-session-start') ?? '', /craft-review is inactive/);
+});
+
+// A committed repository with one test. A session that skips it is flagged at its turn end; a
+// change already there when the session starts is not that session's.
+function skippedTest(t) {
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'opencode plugin ')));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const git = (...args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', ...args], { cwd: dir, stdio: 'ignore' });
+  fs.mkdirSync(path.join(dir, 'test'));
+  fs.mkdirSync(path.join(dir, '.craft'));
+  fs.writeFileSync(path.join(dir, '.craft/project.json'), '{"formatVersion":1}');
+  fs.writeFileSync(path.join(dir, '.craft/telemetry.json'), '{"local":false}');
+  fs.writeFileSync(path.join(dir, 'test/a.test.mjs'), "import test from 'node:test';\ntest('a', () => {});\n");
+  git('init', '-q');
+  git('add', '.');
+  git('commit', '-qm', 'init');
+  return dir;
+}
+
+const settled = async (condition, what) => {
+  for (let i = 0; i < 200 && !condition(); i++) await new Promise(resolve => setTimeout(resolve, 25));
+  assert.ok(condition(), what);
+};
+
+test('on a server shared by two directories, each turn end is reviewed only where its session runs', async t => {
+  const first = skippedTest(t), second = skippedTest(t);
+  const a = await opencode(t, first), b = await opencode(t, second);
+  await a.hooks['session.prompt']({ sessionID: 'ses-a', messageID: 'm1', prompt: { text: 'Skip test a', files: [] } });
+  await b.hooks['session.prompt']({ sessionID: 'ses-b', messageID: 'm2', prompt: { text: 'Skip test a', files: [] } });
+  for (const [{ hooks }, sessionID, dir] of [[a, 'ses-a', first], [b, 'ses-b', second]]) {
+    fs.writeFileSync(path.join(dir, 'test/a.test.mjs'), "import test from 'node:test';\ntest.skip('a', () => {});\n");
+    await hooks['tool.execute.after']({ tool: 'edit', sessionID, id: 'call-1', status: 'completed',
+      input: { path: path.join(dir, 'test/a.test.mjs'), oldString: 'test(', newString: 'test.skip(' },
+      result: { output: 'Edit applied.', content: [{ type: 'text', text: 'Edit applied.' }], metadata: {} } });
+  }
+  // OpenCode sends every session's events to every instance of the plugin.
+  const ended = sessionID => { for (const { emit } of [a, b]) emit({ type: 'session.execution.succeeded', data: { sessionID } }); };
+  ended('ses-b');
+  await settled(() => b.prompts.length === 1, 'the second directory reviews its own session');
+  assert.equal(b.prompts[0].sessionID, 'ses-b');
+  assert.match(b.prompts[0].text, /skipped-test/);
+  ended('ses-a');
+  await settled(() => a.prompts.length === 1, 'the first directory reviews its own session');
+  assert.equal(a.prompts[0].sessionID, 'ses-a');
+  // Neither reviewed the other's session, and each ledger counts one session.
+  await new Promise(resolve => setTimeout(resolve, 300));
+  assert.deepEqual([a.prompts.length, b.prompts.length], [1, 1]);
+  for (const dir of [first, second]) {
+    const ledger = JSON.parse(fs.readFileSync(path.join(dir, '.craft/state/ledger.json'), 'utf8'));
+    assert.equal(ledger.sessions.length, 1, dir);
+  }
 });
