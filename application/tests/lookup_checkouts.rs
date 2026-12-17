@@ -446,7 +446,15 @@ fn lookups_follow_the_working_tree_and_keep_to_their_checkout() {
         );
         grep(&root, "linked-path", Some(&link.join("src")));
         fs::remove_file(&link).unwrap();
+        // A link inside the project to another checkout, followed by `..`, reads that
+        // checkout's folder, not this one's.
+        std::os::unix::fs::symlink(sibling.join("src"), root.join("out")).unwrap();
+        assert_eq!(bash(&root, "link-parent", "rg -n ping out/.."), "");
+        fs::remove_file(root.join("out")).unwrap();
     }
+    #[cfg(unix)]
+    assert_eq!(skipped(&root, "other-checkout"), 6);
+    #[cfg(not(unix))]
     assert_eq!(skipped(&root, "other-checkout"), 5);
 
     git(

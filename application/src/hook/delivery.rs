@@ -107,20 +107,22 @@ fn own_checkout(event: &Event) -> bool {
     let cwd = physical_place(event.cwd);
     places.is_some_and(|places| {
         places.iter().all(|place| {
-            // Lexically first, so `..` leaves the folder it names, then as the file system
-            // spells it: a short (8.3) name, a letter case or a Windows verbatim prefix
-            // must not move a place out of the root.
-            let mut lexical = PathBuf::new();
+            // As the file system spells it: a short (8.3) name, a letter case or a Windows
+            // verbatim prefix must not move a place out of the root. `..` leaves the folder
+            // the path so far resolves to, as the search reads it, so a link followed by `..`
+            // is judged where it leads.
+            let mut resolved = PathBuf::new();
             for component in cwd.join(place).components() {
                 match component {
                     Component::ParentDir => {
-                        lexical.pop();
+                        resolved = physical_place(&resolved);
+                        resolved.pop();
                     }
                     Component::CurDir => {}
-                    other => lexical.push(other),
+                    other => resolved.push(other),
                 }
             }
-            let resolved = physical_place(&lexical);
+            let resolved = physical_place(&resolved);
             resolved.strip_prefix(&root).is_ok_and(|relative| {
                 let mut folder = root.clone();
                 relative.components().all(|part| {
