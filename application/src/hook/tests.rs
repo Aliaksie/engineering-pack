@@ -106,6 +106,11 @@ fn observed_host_payloads_give_their_recorded_facts() {
                 &run["result"]
             });
             assert_eq!(run, expect.get("testRun"), "{id} testRun");
+            // A tool call's id reaches the handler, so an event sent twice counts once.
+            let call = ["tool_use_id", "toolCallId"]
+                .iter()
+                .find_map(|key| case["payload"].get(*key));
+            assert_eq!(facts.get("call"), call, "{id} call");
         }
     }
 }

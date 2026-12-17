@@ -8,6 +8,13 @@
   `withheld` attribute saying why: the name has more than one declaration, no indexed
   declaration, an unresolved qualifier, incomplete coverage, matching gap files, too many rows
   or an answer over its size bound. A withheld answer still adds nothing to the model's context.
+- `craft session` shows a `Searches:` line, and `delivered.searches` in `--json`: how many of
+  the session's searches a hook lookup answered, and why each other one got no answer (not
+  about code, not an identifier, a form Craft does not read, index not ready, over the time
+  budget, answer withheld, repeated, answer budget spent, other context, failed). Each tool
+  call counts once on Claude, Codex and Copilot, and a delivery hook that fails after a search
+  counts that search as failed. The note that the index is not ready is no longer counted as
+  an answered lookup in the session summary and the value ledger.
 
 ## 0.0.13
 

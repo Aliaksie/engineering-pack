@@ -388,6 +388,12 @@ pub fn answerable(result: &Value) -> bool {
 /// covered the scope, is not waiting on indexing and gets no note. The note is the same
 /// for every search, so a session hears it once until the index answers.
 pub fn indexing(result: &Value) -> Option<Value> {
+    waiting(result).map(|_| json!({"indexing": "not-ready"}))
+}
+
+/// Why a lookup `result` waits on indexing, as [`indexing`] decides it: `over-time` when this
+/// lookup's own refresh ran out of time and deferred sources, `index-not-ready` otherwise.
+pub fn waiting(result: &Value) -> Option<&'static str> {
     let route = &result["route"];
     let pending = route["detail"]["pending"]["count"]
         .as_u64()
@@ -397,7 +403,14 @@ pub fn indexing(result: &Value) -> Option<Value> {
         "scope-gaps" | "gaps-searched" => pending,
         _ => false,
     };
-    building.then(|| json!({"indexing": "not-ready"}))
+    let deferred = result["refresh"]["deferred"]
+        .as_u64()
+        .is_some_and(|count| count > 0);
+    building.then_some(if deferred {
+        "over-time"
+    } else {
+        "index-not-ready"
+    })
 }
 
 /// Whether the source at `path` is named by the qualifier's last segment: `Type` in
@@ -544,14 +557,42 @@ pub fn answered(
     bounded(answer, bound)
 }
 
+/// What a search the model ran asks of a hook lookup.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Search {
+    /// No search of the project: another command, or a file listing.
+    None,
+    /// A search no lookup answers, and why: one of [`SEARCH_SKIPS`].
+    Skipped(&'static str),
+    /// A search for one literal code name.
+    Name(String),
+}
+
+/// Why a search a hook recognized gets no lookup: it reads another command's output, its
+/// pattern is not one literal code name, or Craft does not read its form (a wrapper, a
+/// program path, several searches or patterns, an inverted match, a pattern file).
+pub const SEARCH_SKIPS: &[&str] = &["not-code", "not-identifier", "unsupported-form"];
+
 /// The one code name a search the model ran looks for: a Grep tool `pattern`, or the first
 /// `rg`, `grep` or `git grep` of a shell `command`. Only a literal identifier (optionally
 /// qualified with `.` or `::`, word-bounded or followed by `(`) names something; a regex,
 /// several patterns, an inverted match or a pattern file name nothing.
 pub fn searched(pattern: Option<&str>, command: Option<&str>) -> Option<String> {
+    match search(pattern, command) {
+        Search::Name(name) => Some(name),
+        _ => None,
+    }
+}
+
+/// What a Grep tool `pattern` or a shell `command` searches for, or why it names nothing a
+/// lookup answers.
+pub fn search(pattern: Option<&str>, command: Option<&str>) -> Search {
     match pattern.filter(|p| !p.is_empty()) {
-        Some(pattern) => literal_name(pattern),
-        None => shell_search(command?),
+        Some(pattern) => match literal_name(pattern) {
+            Some(name) => Search::Name(name),
+            None => Search::Skipped("not-identifier"),
+        },
+        None => command.map_or(Search::None, shell_search),
     }
 }
 
@@ -664,22 +705,81 @@ fn segments(words: &[String]) -> Vec<(bool, &[String])> {
     segments
 }
 
-fn shell_search(command: &str) -> Option<String> {
-    let words = words(command)?;
+/// Programs that search file contents. Only `rg`, `grep` and `git grep` spelled bare are read;
+/// the others, and a program path, are recognized searches of a form Craft does not read.
+const SEARCHERS: &[&str] = &["rg", "grep", "egrep", "fgrep"];
+
+/// Commands that run the command after them (with their own options first).
+const WRAPPERS: &[&str] = &[
+    "sudo", "doas", "env", "command", "exec", "time", "nice", "nohup", "xargs", "npx", "timeout",
+];
+
+/// Shells whose `-c` script is a command line of its own.
+const SHELLS: &[&str] = &["sh", "bash", "zsh", "dash"];
+
+fn base(word: &str) -> &str {
+    word.rsplit('/').next().unwrap_or(word)
+}
+
+/// How a shell segment runs a search: `Some(true)` for one Craft reads (bare `rg`, `grep` or
+/// `git grep` first), `Some(false)` for one behind a wrapper, a program path, an assignment or
+/// a shell's `-c` script, `None` for no search. `rg --files` lists files and searches nothing.
+fn segment_search(segment: &[String]) -> Option<bool> {
+    let [first, rest @ ..] = segment else {
+        return None;
+    };
+    let listing = rest.iter().any(|w| w == "--files" || w == "--type-list");
+    if SEARCHERS.contains(&base(first)) {
+        return (!listing || base(first) != "rg").then_some(first == "rg" || first == "grep");
+    }
+    if base(first) == "git" {
+        // `git grep` is read; options before `grep` (`-C dir`, `-c key=value`) are a wrapper.
+        let grep = rest.iter().position(|w| w == "grep")?;
+        let options = rest[..grep].iter().all(|w| w.starts_with('-'))
+            || rest[..grep].len() == 2 && matches!(rest[0].as_str(), "-C" | "-c");
+        return options.then_some(grep == 0 && first == "git");
+    }
+    if SHELLS.contains(&base(first)) {
+        let script = rest.iter().position(|w| w == "-c" || w == "-lc")?;
+        let wrapped = rest
+            .get(script + 1)
+            .is_some_and(|script| !matches!(shell_search(script), Search::None));
+        return wrapped.then_some(false);
+    }
+    // The wrapped command starts after the wrapper's own options and their values.
+    let wrapper = WRAPPERS.contains(&base(first)) || first.contains('=') && !first.starts_with('-');
+    let wrapped = (0..rest.len()).any(|at| segment_search(&rest[at..]).is_some());
+    (wrapper && wrapped).then_some(false)
+}
+
+fn shell_search(command: &str) -> Search {
+    let Some(words) = words(command) else {
+        // An unterminated quote: a search Craft cannot read when a word names a searcher.
+        let named = command
+            .split(|c: char| c.is_whitespace() || "|;&'\"".contains(c))
+            .any(|word| SEARCHERS.contains(&base(word)));
+        return if named {
+            Search::Skipped("unsupported-form")
+        } else {
+            Search::None
+        };
+    };
     let mut searches = segments(&words)
         .into_iter()
-        .filter_map(|(piped, segment)| match segment {
-            [program, rest @ ..] if program == "rg" => Some((piped, RG_VALUED, rest)),
-            [program, rest @ ..] if program == "grep" => Some((piped, GREP_VALUED, rest)),
-            [git, grep, rest @ ..] if git == "git" && grep == "grep" => {
-                Some((false, GREP_VALUED, rest))
-            }
-            _ => None,
-        });
-    let (piped, valued, arguments) = searches.next()?;
-    if searches.next().is_some() {
-        return None;
+        .filter_map(|(piped, segment)| Some((piped, segment, segment_search(segment)?)));
+    let Some((piped, segment, read)) = searches.next() else {
+        return Search::None;
+    };
+    if !read || searches.next().is_some() {
+        return Search::Skipped("unsupported-form");
     }
+    let (piped, valued, arguments) = match segment {
+        [program, rest @ ..] if program == "rg" => (piped, RG_VALUED, rest),
+        [program, rest @ ..] if program == "grep" => (piped, GREP_VALUED, rest),
+        [_, _, rest @ ..] => (false, GREP_VALUED, rest),
+        _ => return Search::Skipped("unsupported-form"),
+    };
+    let unsupported = Search::Skipped("unsupported-form");
     let mut patterns = Vec::new();
     let mut positional = Vec::new();
     let mut rest = arguments.iter();
@@ -687,15 +787,20 @@ fn shell_search(command: &str) -> Option<String> {
     while let Some(word) = rest.next() {
         match word.as_str() {
             "--" if options => options = false,
-            "-e" | "--regexp" if options => patterns.push(rest.next()?),
-            "-v" | "--invert-match" | "-f" | "--file" if options => return None,
+            "-e" | "--regexp" if options => match rest.next() {
+                Some(pattern) => patterns.push(pattern),
+                None => return unsupported,
+            },
+            "-v" | "--invert-match" | "-f" | "--file" if options => return unsupported,
             flag if options && valued.contains(&flag) => {
-                rest.next()?;
+                if rest.next().is_none() {
+                    return unsupported;
+                }
             }
             flag if options && flag.starts_with('-') && flag.len() > 1 => {
                 // Combined short flags: an inverted match or a pattern file names nothing.
                 if !flag.starts_with("--") && flag[1..].contains(['v', 'f', 'e']) {
-                    return None;
+                    return unsupported;
                 }
             }
             _ => positional.push(word),
@@ -704,14 +809,17 @@ fn shell_search(command: &str) -> Option<String> {
     let (pattern, operands) = match (patterns.as_slice(), positional.split_first()) {
         ([pattern], _) => (*pattern, positional.len()),
         ([], Some((pattern, files))) => (*pattern, files.len()),
-        _ => return None,
+        _ => return unsupported,
     };
     // A piped search without a file operand reads the other command's output, not the
     // repository.
     if piped && operands == 0 {
-        return None;
+        return Search::Skipped("not-code");
     }
-    literal_name(pattern)
+    match literal_name(pattern) {
+        Some(name) => Search::Name(name),
+        None => Search::Skipped("not-identifier"),
+    }
 }
 
 /// The answer a search for `value` gets: its one declaration and its callers, from complete

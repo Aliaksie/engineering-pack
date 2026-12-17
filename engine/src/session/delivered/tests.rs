@@ -511,3 +511,109 @@ fn what_the_change_record_said_is_counted_and_summarized() {
     assert_eq!(counts(&json!({"formatVersion": 1}))["evidenceStale"], 0);
     assert!(validate(&json!({"formatVersion": 1, "evidence": {"stale": "x"}})).is_err());
 }
+
+fn search<'a>(call: Option<&'a str>, skipped: Option<&'static str>) -> Searched<'a> {
+    Searched {
+        call,
+        skipped,
+        withheld: None,
+    }
+}
+
+#[test]
+fn each_search_counts_once_as_answered_or_with_one_reason() {
+    let mut record = Value::Null;
+    for (call, skipped) in [
+        (Some("toolu_1"), Some("index-not-ready")),
+        (Some("toolu_2"), Some("index-not-ready")),
+        (Some("toolu_3"), None),
+        (Some("toolu_3"), None),
+        (None, Some("not-identifier")),
+        (None, Some("not-identifier")),
+        (Some("toolu_4"), Some("over-time")),
+    ] {
+        record = searched(&record, &search(call, skipped));
+        validate(&record).expect("valid record");
+    }
+    record = searched(
+        &record,
+        &Searched {
+            call: Some("toolu_5"),
+            skipped: Some("withheld"),
+            withheld: Some("ambiguous-declaration"),
+        },
+    );
+    let view = searches(&record);
+    assert_eq!(
+        view,
+        json!({"searches": 7, "answered": 1, "skipped": 6,
+            "reasons": {"index-not-ready": 2, "not-identifier": 2, "over-time": 1, "withheld": 1},
+            "withheld": {"ambiguous-declaration": 1}})
+    );
+    assert_eq!(
+        searches_line(&view).as_deref(),
+        Some(
+            "Searches: 7 seen, 1 answered, 6 skipped: 2 index not ready, 2 not an identifier, \
+             1 over the time budget, 1 incomplete answer withheld"
+        )
+    );
+    // Only hashes of call ids are kept, never the ids or the searches.
+    let text = record.to_string();
+    assert!(!text.contains("toolu_"), "{text}");
+    assert_eq!(searches_line(&searches(&Value::Null)), None);
+}
+
+#[test]
+fn a_replayed_call_counts_once_within_the_bound() {
+    let mut record = Value::Null;
+    for n in 0..SEARCH_CALLS + 10 {
+        record = searched(&record, &search(Some(&format!("call-{n}")), None));
+    }
+    validate(&record).expect("bounded calls");
+    assert_eq!(
+        record["searches"]["calls"].as_array().unwrap().len(),
+        SEARCH_CALLS
+    );
+    let last = format!("call-{}", SEARCH_CALLS + 9);
+    assert_eq!(searched(&record, &search(Some(&last), None)), record);
+    assert_eq!(searches(&record)["answered"], SEARCH_CALLS as u64 + 10);
+}
+
+#[test]
+fn the_not_ready_note_holds_its_place_but_answers_nothing() {
+    let note = Delivery {
+        context_bytes: 30,
+        answer: Some(("k1", 30)),
+        notice: true,
+        search: Some(search(Some("c1"), Some("index-not-ready"))),
+        ..Delivery::default()
+    };
+    let record = after(&Value::Null, note);
+    assert_eq!(counts(&record)["lookupsAnswered"], 0);
+    assert_eq!(answer(&record, "k1", 30), Answer::Repeated);
+    assert_eq!(searches(&record)["reasons"]["index-not-ready"], 1);
+    assert_eq!(summary(&record), None, "a note is no lookup answered");
+    let warm = Delivery {
+        context_bytes: 300,
+        answer: Some(("k2", 300)),
+        search: Some(search(Some("c2"), None)),
+        ..Delivery::default()
+    };
+    let record = after(&record, warm);
+    assert_eq!(counts(&record)["lookupsAnswered"], 1);
+    assert_eq!(searches(&record)["answered"], 1);
+}
+
+#[test]
+fn a_malformed_searches_section_is_refused_and_an_older_record_reads() {
+    validate(&json!({"formatVersion": 1, "answers": {"delivered": 2}})).expect("older record");
+    for searches in [
+        json!([]),
+        json!({"seen": -1}),
+        json!({"skipped": {"failed": "x"}}),
+        json!({"calls": ["", "a"]}),
+    ] {
+        let record = json!({"formatVersion": 1, "searches": searches});
+        assert!(validate(&record).is_err(), "{record}");
+    }
+}
