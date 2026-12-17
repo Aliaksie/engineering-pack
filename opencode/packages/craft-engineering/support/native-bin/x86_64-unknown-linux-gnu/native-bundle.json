@@ -1,10 +1,10 @@
 {
   "formatVersion": 1,
-  "packVersion": "0.0.12",
+  "packVersion": "0.0.13",
   "target": "x86_64-unknown-linux-gnu",
   "profile": "release",
   "protocolVersion": 1,
-  "binaryVersion": "0.0.12",
+  "binaryVersion": "0.0.13",
   "schemaVersion": 5,
   "provider": "javascript-tree-sitter-0.25.0/v5",
   "providers": [
@@ -51,16 +51,19 @@
     "hook.tests": "7ea7fd9adf29d72861450ca098e394537ef913dd6747b49a41158868cebdc18b",
     "hook.delegation": "c8a73bddc84a58d8f977a5a1fac65d6f0f897e64995157b44a1bc82d286ebea3",
     "hook.stop": "39fdba062a0d92975a1022aea81d12e9480498872a4c5a757ebde65ae6b6ed56",
-    "hook.ticket": "eefc86bc620a471f46deaeb56f5409740d6b7c12699ffeaac72a57d80d47b40d",
+    "hook.ticket": "76d3a89ea300003520eb1462f4aaae675d7213224394960cc880ff0609b5bc68",
     "hook.ticket-read": "070b32af6cfcd3ebe7b9e678d3b83b23ec0f8864597448606408afc01e3962ed",
     "hook.work": "9f8694dce6bb1904d6033f749061597add75b10d7223aa7e6cf34b8c0c31a37a",
     "hook.kept-rules": "f35c081f4b330bd28122b19d8358a646864907d92c93ddff93b5d4d9c501eba0",
-    "hook.scope-standards": "e988f59196835a94d613948d0ad506cc98aef759ffc688e4fd1f85bcd838ba7b"
+    "hook.scope-standards": "e988f59196835a94d613948d0ad506cc98aef759ffc688e4fd1f85bcd838ba7b",
+    "hook.session-decisions": "4cec0184c92d96920528613aab9fc0da96a4e6934d9f623d22d861e6803262b5",
+    "hook.decision-cue": "7b7d5ca9fc92b1f962d4e2805417f5c132d4a3ab5e3c7b1145f2aa1e1e150c74",
+    "hook.plan-drift": "ad520c8b94a1dee99ddde2a412e2ee14940c438d595b912e363b28971bd01e8a"
   },
   "compiler": "rustc 1.99.1 (58cf8f9c3 2026-10-13)",
-  "sourceRevision": "617b90cdf9fa26f4cb0ff4cb8137b7acc1bd5e19",
+  "sourceRevision": "857805090cbda1a7c073ac7ab883ab0c01777052",
   "sourceDirty": false,
-  "cargoLockSha256": "84502ef55ec4d42c9b8477b0f7f34ee0ac6b9a3be2b8c7c39d79625c69346229",
+  "cargoLockSha256": "49aeac9a99e813b8583d6087ca0574abf7f166fe5794d35b26d2c1bf72398281",
   "staticLibraries": [
     {
       "package": "libsqlite3-sys@0.40.0",
@@ -132,13 +135,13 @@
     },
     {
       "path": "native-bin/craft",
-      "bytes": 31604600,
-      "sha256": "51f8de1c02b2f7f31f4f70a47d8d8772ec5c8f8cd4c11bee9d42a33383a9f40f"
+      "bytes": 32334072,
+      "sha256": "7b9a8a334d02cbe551e9f8ad0491682da051645eb7940e729e0b173397dd82e6"
     },
     {
       "path": "native-bin/runtime.json",
       "bytes": 263,
-      "sha256": "a65844fc0f183d77a50f3df5a3bf8fc12ec26787f6155d51983fe2a2e814f8e6"
+      "sha256": "46c8de190ed975aa3d6aacd1c2c30a1190fcccab8300f883d10e45df5bef6192"
     },
     {
       "path": "notices/aho-corasick-1.1.5/COPYING",
@@ -973,7 +976,7 @@
     {
       "path": "sbom.cdx.json",
       "bytes": 53192,
-      "sha256": "09e8229fd76f5939f1e76b3a55d82258791a1ada9a9061d4a731a21f60cc204f"
+      "sha256": "a8f06233578fa2e3f6d899822482d4e579ed414ce7a4d1f39b327e9030f2ed33"
     }
   ]
 }

@@ -310,6 +310,33 @@
       "const": 1,
       "description": "Configuration format. Always 1."
     },
+    "baseline": {
+      "type": "object",
+      "required": [
+        "source",
+        "digest"
+      ],
+      "description": "The team baseline the project adopted with `craft baseline`: where it came from and what its content kept in `.craft/baseline/` hashes to. Craft writes it; content that does not match the digest is refused whole.",
+      "properties": {
+        "source": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048,
+          "description": "A local folder or a Git URL. No credentials: Git's own credential helper supplies them."
+        },
+        "revision": {
+          "type": "string",
+          "pattern": "^([0-9a-f]{40}|[0-9a-f]{64})$",
+          "description": "The full commit id the content came from, for a Git source."
+        },
+        "digest": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "description": "SHA-256 over the paths and contents of the files in `.craft/baseline/`."
+        }
+      },
+      "additionalProperties": false
+    },
     "languages": {
       "type": "array",
       "description": "Languages the code is written in. Selects language guidance; nothing else is inferred from it. Default for modules that declare none.",

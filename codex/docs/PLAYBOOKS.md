@@ -13,7 +13,10 @@ entry has load targets (`skills` as `package:skill`, `references` as
 problem, contribution, inputs, result, boundaries, consumer and required evidence. The value
 record is authoring rationale and is not returned by `route`. `contextOnly: true` marks an
 identity used only for further selection. A `documentationQuestion` names something to check
-in official documentation when the change needs it.
+in official documentation when the change needs it. A `step` is one line of at most 320
+bytes: the concrete action of the entry's first reference (or, without one, its first skill)
+that a hint carries for the work at hand; it is offered only while that guidance stays in the
+route.
 
 ## Selection
 
@@ -23,7 +26,7 @@ in official documentation when the change needs it.
 - Stacks need declarations: Java/Kotlin imply JVM but never Spring; TypeScript does not imply
   Node; frameworks and agent providers must be declared (providers also need an agent layer).
 - Risk tags pick shared practices independently of stack: `debugging`, `regression`,
-  `flaky-test`, `test-data`, `concurrency`, `idempotency`, `observability`, `audit-trail`,
+  `flaky-test`, `test-data`, `replacement`, `compatibility`, `concurrency`, `idempotency`, `observability`, `audit-trail`,
   `service-boundary`, `performance`, `cache`, `distributed-system`, `consistency`,
   `infrastructure`, `deployment`, `rollout`, `rollback`, `incident`, `ci-cd`, `pipeline`.
   With the `investigate` intent, `rollout`, `rollback` or `incident` also selects the

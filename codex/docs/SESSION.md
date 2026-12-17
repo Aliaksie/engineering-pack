@@ -34,12 +34,45 @@ craft session    --root <project> --session <host-id>
 - After really fixing a permission or tool problem, record `prerequisite-resolved` for the
   same target. It reopens work; it does not pass acceptance.
 - `task-decide` records a choice later work depends on: `--decision`, `--by user|agent`,
-  optional `--why`, up to four `--rejected` alternatives, each 1..512 characters. It needs a
-  bound task (start or adopt one first) and keeps up to 32 decisions per task (`d1`, `d2`,
+  optional `--why`, up to four `--rejected` alternatives, each 1..512 characters. It records
+  on the bound task, or on the session while none is bound ([decisions without a bound
+  task](#decisions-without-a-bound-task)), and keeps up to 32 decisions per task (`d1`, `d2`,
   ...); one more is refused, not dropped. `--supersedes dN` replaces a decision: it stays in
   the record, marked `supersededBy`, but is no longer shown on resume; a superseded decision
   cannot be superseded again. A user decision records what the user said and grants no
   authorization. `task-decision` is different: it answers an [offer](#recommendations-for-review-delegation-and-compaction).
+
+### Decisions without a bound task
+
+A decision needs no prior binding. While no task is bound, `task-decide` records it on the
+session (`decisions.json`), with the same fields, ids and limits as a task's. A session has a
+task implicitly from its first change of the repository: the first file an edit tool writes,
+or a shell command names as written (`>`, `tee`, `cp`, `mv` and the like), reported by the
+host's after-tool hook while no task is bound. The file must be in the repository and not
+ignored by Git, and the request in force must be one that changes code: reads, searches, an
+answer, or a story, plan, ADR or review document start none. The implicit task names that
+first file and how it was written. It is not a binding: it routes nothing, claims no
+acceptance, and changes neither the work intake nor the commit gate.
+
+When a task is bound explicitly (`task-start`, `task-adopt`), the session's decisions move
+into it in their order: ids continue the task's numbering and `--supersedes` references
+follow. They move all together or not at all: when the task cannot hold them all within its
+32, they stay with the session and the receipt says so. Each decision is then shown once,
+on the task it now belongs to.
+
+When the user states a decision ("let's go with …", "we decided …", a line that opens with
+`decision:`, "use X instead of Y"), the prompt hint cues the agent to record it with the `task-decide` command
+for the session. The phrases are a fixed list read in the user's own words, outside fenced
+blocks, quoted lines and relayed reports; a question gets no cue. Hosts whose prompt hooks
+cannot add context (Cursor) get no cue; the command works there all the same.
+
+`craft session` lists the current decisions one line each under `Decisions`, the bound
+task's or, while none is bound, the session's with its implicit task (`decisions` in
+`--json`). Decisions the session holds that the bound task does not (more than it could
+take over, or recorded while its binding was for another checkout) are listed after them
+(`decisions.session`). When the context is rebuilt (compaction, resume), the session's own
+decisions come back after the kept rules, beside a bound task's resume. The implicit task
+does not start on a file Git could not say it ignores.
 
 ### Kept rules
 
@@ -192,6 +225,12 @@ and the shape of the result it returns:
   outside the task's paths (a parent also accepts its children's); widen them with
   `plan-update`. When the changed files cannot be told completely (no Git, more than 64
   files already changed at the claim), the step reports `scope: {checked: false, reason}`.
+- While the task runs, the prompt hook names in one line the files changed since its claim
+  outside the files it declares (its `scope.paths` and `files`, with its children's): new
+  untracked files count, an edit already there at the claim and left alone does not. The line
+  comes again only when that set changes; `craft session` shows it as `planDrift`. A task that
+  declares only `files` records the claim's source too. No line is given for a task that
+  declares no files, works in its own worktrees, or whose changes cannot be told completely.
 - `contract` is loaded as the engineering contract of `task-start --plan` unless
   `--contract` is given; [acceptance contracts](ACCEPTANCE.md) then gate completion.
 - `returns` describes the expected result; the result given at completion is what dependent
@@ -550,8 +589,8 @@ an earlier session; no authorization implied, recheck evidence when source chang
 - `state`, or `open` with the last result when the task is failed or blocked;
 - `source`: unchanged since the last checkpoint, changed (recheck evidence for changed files),
   unknown (recheck before relying on it), or steps accepted against other source;
-- `decisions`: the latest eight current ones, without timestamps; `earlierDecisions` counts
-  hidden ones;
+- `decisions`: the latest eight current ones, one line each (`d2 (user): what — because why;
+  rejected: alternative`); `earlierDecisions` counts hidden ones;
 - `steps`: the latest eight receipts as "stage target outcome (evidence)".
 
 It stays within 4096 bytes; steps, then the oldest decisions, give way first. A session
@@ -572,7 +611,7 @@ A resume the host's hook output ceiling leaves out stays pending for the next su
 `craft session --session <id>` says what became of the last one, in a `Resume after
 compaction:` line (`resume` in `--json`): delivered, with the host event and time; prepared and
 not delivered yet, with the events it waits for and how often the ceiling left it out; nothing
-to restate (no bound task, kept rule or scope standard); or, on a host that reports no
+to restate (no bound task, kept rule, scope standard or session decision); or, on a host that reports no
 compaction, that none can be prepared. `craft doctor` gives the same per host over the
 sessions its telemetry recorded ([checking an installation](INSTALL.md#checking-an-installation)).
 
@@ -588,6 +627,7 @@ sessions its telemetry recorded ([checking an installation](INSTALL.md#checking-
       checkpoint.json
       task.json             # active task binding
       activity-<id>.json    # per-task activity, lookups, attempts and decisions
+      decisions.json        # decisions while no task is bound, and the implicit task
       restore.json          # last compaction's resume: prepared, delivered by which event
       next-call.json        # context a tool hook found, held for the next model call (Antigravity)
       workers-<id>.json  control-<id>.json  routing-<id>.json(.generation)
@@ -596,7 +636,7 @@ sessions its telemetry recorded ([checking an installation](INSTALL.md#checking-
       test-runs.json  check-runs.json   # observed test runs and craft check runs, with their tree
       reviews.json          # reviews checked with review-check --session: revisions, verdict
       carried-sources.json  # contents a whole-tree commit of the session carried forward
-    telemetry/              # events.jsonl(.1), key.json, captures.json, settings.json
+    telemetry/              # events.jsonl(.1), summaries.json, key.json, captures.json, settings.json
     intelligence/           # project.sqlite(.lock), project.sqlite.backup
     workspaces/             # guard.json, <workspace-id>/{owner.json,scratch/,evidence/}
     notices/                # conventions.json: the proposals a session start last named
@@ -787,11 +827,14 @@ Explicit commands keep working under any policy.
 ## Configuration layers
 
 An organization and a user can each declare a baseline once; every project on the machine
-inherits it and overrides only what differs.
+inherits it and overrides only what differs. A team can share a baseline across projects
+through a repository or folder each project adopts at a pinned revision
+([team baseline](#a-team-baseline-shared-by-projects)).
 
 | Layer | File | Notes |
 |---|---|---|
 | Organization | The path in `CRAFT_ORGANIZATION_CONFIG`, else `/etc/craft/organization.json` (Linux), `/Library/Application Support/Craft/organization.json` (macOS). Windows has no default location: set the variable | A file an administrator or a host's managed settings distribute; Craft contacts no server. An empty variable means no organization layer |
+| Team | `.craft/baseline/layer.json`, pinned in `.craft/project.json` | Adopted with `craft baseline`; used only while its content matches the pinned digest |
 | User | `~/.config/craft/preferences.json` | The same file that held personal switches before |
 | Project | `.craft/project.json` | Everything in [project configuration](PROJECT-CONFIG.md) |
 
@@ -832,7 +875,7 @@ nothing. `--explain` adds every effective value with its layer; `--field routing
 field and what lies beneath it.
 
 ```text
-layers, later wins: bundled < detected < organization < user < project
+layers, later wins: bundled < detected < organization < team < user < project
   organization: /etc/craft/organization.json — 3 values
   user: /home/dev/.config/craft/preferences.json — absent
   project: /work/shop/.craft/project.json — 2 values
@@ -876,3 +919,72 @@ file sees the project alone; `CRAFT_ORGANIZATION_CONFIG` can also name a checked
 
 A layer file can link [`schemas/layer.schema.json`](../schemas/layer.schema.json) for
 completion in an editor: the project schema without the fields that name one repository.
+
+### A team baseline shared by projects
+
+A team keeps its rules and skills in one repository or folder: a `layer.json` with the fields a
+baseline file takes, and skill folders under `skills/`. Each project adopts it at a pinned
+revision and still overrides what differs.
+
+```text
+$ craft baseline --source git@example.com:team/baseline.git
+would adopt the team baseline from git@example.com:team/baseline.git at 4f1c…e2 (sha256:9a0b…):
+  + setting routing.debtMarkers = true
+  + standard commits (anchor conventional-commits)
+  + standard licenses (craft check runs: license-check --strict)
+  + safety.rules deploy (ask)
+  + skill team-review (carries scripts, never run on adoption: scripts/check.sh)
+  copy to .agents/skills/team-review
+  copy to .claude/skills/team-review
+run again with --apply to accept it; nothing was written
+```
+
+`--apply` writes the content to `.craft/baseline/`, the pin (`source`, `revision`, `digest`) to
+`.craft/project.json`, and each skill to `.agents/skills/` and `.claude/skills/`, the
+project skill folders every supported host reads. Commit them: CI and teammates then use the
+same layer without reaching the source. Two projects that pin the same revision share the same
+layer; each project's own values still win, and `craft config` names the layer of each value.
+
+| Step | Command | What it does |
+|---|---|---|
+| Adopt | `craft baseline --source <folder or Git URL> [--revision <branch, tag or commit>] [--digest sha256:…]` | Previews every setting, standard, safety entry and skill the content brings in, with the commands `craft check` would run and the scripts skills carry; `--digest` refuses content that does not hash to the digest another project pinned |
+| Update | `craft baseline --update [--revision …]` | Previews what changed since the pinned revision: each entry added, changed or removed |
+| Remove | `craft baseline --remove` | Previews what goes; the organization, user and project layers remain |
+| Status | `craft baseline` | Whether the kept content still matches its pin |
+
+Each writes only with `--apply`, and all at once: the new content is written beside the old
+and checked against its digest before the two change places, and a pin that cannot be written
+puts the old content back. A Git source is fetched at one commit into a scratch repository and
+never checked out, so no checkout filter, LFS download or hook runs; Git asks for no
+credentials and the pin stores none (a source URL with a token or password is refused; Git's
+credential helper supplies them). A folder source is read as it is and takes no revision.
+Every path must stay inside the baseline: a name such as `..`, `.git`, one holding `\` or `:`,
+a name Windows reserves, or two paths that differ only by case refuse the content before
+anything is written. Files an operating system drops into folders (`.DS_Store`, `Thumbs.db`,
+`desktop.ini`) are never content.
+
+Only `craft baseline` reads the source, and only when a person runs it. Hooks, routes and
+every other command use the kept copy and check it against the pinned digest on each read:
+content that is missing or does not match is an error naming the team layer, never merged in
+part. To recover, restore `.craft/baseline/` from version control, or adopt the pin again with
+`craft baseline --update --revision <pinned revision> --apply` once a Git source is reachable;
+while it is not, the committed copy keeps working.
+
+Adopting content selects guidance; it grants nothing. A team layer may add `ask` and `forbid`
+safety rules but not `allow`, which only the project decides. A skill whose front matter asks
+the host for tool permissions (`allowed-tools`) is refused, scripts a skill carries are copied
+without being made runnable and never run, and no host settings are written.
+
+A skill copy is written only where none exists or where the team's earlier copy still stands.
+A project's own skill of the same name, or a copy edited in the project, is kept and named;
+removing the baseline also keeps those. The team's `layer.json` can route its skills as a
+project would, naming each by its place in the baseline:
+
+```json
+{ "skills": { "declared": [
+  { "name": "team-review", "path": "skills/team-review",
+    "replaces": ["craft-review:review-change"] } ] } }
+```
+
+These join the project's own `skills.declared`; a project declaration of the same name wins.
+`craft route --explain` names the team as the owner of such a skill.

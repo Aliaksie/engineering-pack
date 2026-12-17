@@ -22,8 +22,10 @@ per-turn discovery and eager authentication probes for unused services.
 `<package-root>`: `../..` is the package root, relative to this skill's directory (`support\craft.cmd` on Windows).
 
 For a code host or tracker, start from `<package-root>/support/craft service-setup`: it shows the
-setup the remote and the tracker URLs named in this project support, with each fact; apply it only with the user's
-agreement. Store a supported binding in the consumer's `.craft/project.json`. For GitHub issues and pull
+setup the remote and the tracker URLs named in this project support, with each fact, or each
+remote as a choice when they disagree; apply it only with the user's agreement. After a binding
+changes, `<package-root>/support/craft doctor` reads it once and reports a stable code with its
+fix (`not-logged-in`, `access-denied`, `not-found`, …); relay the fix, since the host owns the login. Store a supported binding in the consumer's `.craft/project.json`. For GitHub issues and pull
 requests, a GitHub Project, GitLab or Jira, name the setup (`github`, `github-project`,
 `gitlab`, `jira`) with its repository, project or site; it supplies the read operations.
 Otherwise use exact CLI argv templates or a named MCP tool with structured arguments. Keep

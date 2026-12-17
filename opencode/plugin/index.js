@@ -80,7 +80,9 @@ export default {
       for (const { context } of answers) if (context && Array.isArray(event.result?.content)) event.result.content.push({ type: 'text', text: context });
     });
     // A session starts at its first prompt, before the model's first step: a subagent's session
-    // names its parent. Its context is in place before that step reads the instructions.
+    // names its parent. Its context is in place before that step reads the instructions. The
+    // prompt hook sees only this directory's sessions, so the set also names the sessions whose
+    // events this instance handles.
     const started = new Set();
     await ctx.session.hook('prompt', async event => {
       const { sessionID } = event;
@@ -98,9 +100,12 @@ export default {
     await ctx.session.hook('compaction', async event => { await at('before-compact', { sessionID: event.sessionID }); });
 
     // Events are handled as they come, so a slow hook or a continued turn holds up no other.
+    // One OpenCode server can serve several directories, each with its own instance of this
+    // plugin, and every instance hears every session's events: a session another directory
+    // started is that instance's to review, against its own working tree.
     const handle = async event => {
       const { sessionID } = event.data ?? {};
-      if (!sessionID) return;
+      if (!sessionID || !started.has(sessionID)) return;
       if (event.type === 'session.compaction.ended') {
         await keep(sessionID, 'after-compact', await at('after-compact', { sessionID }), packages('after-compact'));
       } else if (event.type === 'session.execution.succeeded') {

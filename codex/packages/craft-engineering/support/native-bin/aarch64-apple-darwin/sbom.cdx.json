@@ -5,9 +5,9 @@
   "metadata": {
     "component": {
       "type": "application",
-      "bom-ref": "engineering-pack-native-aarch64-apple-darwin@0.0.12",
+      "bom-ref": "engineering-pack-native-aarch64-apple-darwin@0.0.13",
       "name": "engineering-pack-native-aarch64-apple-darwin",
-      "version": "0.0.12",
+      "version": "0.0.13",
       "licenses": [
         {
           "expression": "MIT"
@@ -20,7 +20,7 @@
         },
         {
           "name": "craft:sourceRevision",
-          "value": "617b90cdf9fa26f4cb0ff4cb8137b7acc1bd5e19"
+          "value": "857805090cbda1a7c073ac7ab883ab0c01777052"
         }
       ]
     }
@@ -256,9 +256,9 @@
     },
     {
       "type": "application",
-      "bom-ref": "craft-application@0.0.12",
+      "bom-ref": "craft-application@0.0.13",
       "name": "craft-application",
-      "version": "0.0.12",
+      "version": "0.0.13",
       "scope": "required",
       "licenses": [
         {
@@ -268,9 +268,9 @@
     },
     {
       "type": "application",
-      "bom-ref": "craft-artifacts@0.0.12",
+      "bom-ref": "craft-artifacts@0.0.13",
       "name": "craft-artifacts",
-      "version": "0.0.12",
+      "version": "0.0.13",
       "scope": "required",
       "licenses": [
         {
@@ -280,9 +280,9 @@
     },
     {
       "type": "library",
-      "bom-ref": "craft-engine@0.0.12",
+      "bom-ref": "craft-engine@0.0.13",
       "name": "craft-engine",
-      "version": "0.0.12",
+      "version": "0.0.13",
       "scope": "required",
       "licenses": [
         {
@@ -292,9 +292,9 @@
     },
     {
       "type": "library",
-      "bom-ref": "craft-platform@0.0.12",
+      "bom-ref": "craft-platform@0.0.13",
       "name": "craft-platform",
-      "version": "0.0.12",
+      "version": "0.0.13",
       "scope": "required",
       "licenses": [
         {
@@ -304,9 +304,9 @@
     },
     {
       "type": "library",
-      "bom-ref": "craft-pptx@0.0.12",
+      "bom-ref": "craft-pptx@0.0.13",
       "name": "craft-pptx",
-      "version": "0.0.12",
+      "version": "0.0.13",
       "scope": "required",
       "licenses": [
         {
@@ -1855,10 +1855,10 @@
   ],
   "dependencies": [
     {
-      "ref": "engineering-pack-native-aarch64-apple-darwin@0.0.12",
+      "ref": "engineering-pack-native-aarch64-apple-darwin@0.0.13",
       "dependsOn": [
-        "craft-application@0.0.12",
-        "craft-artifacts@0.0.12"
+        "craft-application@0.0.13",
+        "craft-artifacts@0.0.13"
       ]
     },
     {
@@ -1924,27 +1924,27 @@
       ]
     },
     {
-      "ref": "craft-application@0.0.12",
+      "ref": "craft-application@0.0.13",
       "dependsOn": [
-        "craft-engine@0.0.12",
-        "craft-platform@0.0.12",
+        "craft-engine@0.0.13",
+        "craft-platform@0.0.13",
         "serde_json@1.0.157",
         "semantic-anchors@1fd328552aae6d70141cfbbf156c903e29987b3d"
       ]
     },
     {
-      "ref": "craft-artifacts@0.0.12",
+      "ref": "craft-artifacts@0.0.13",
       "dependsOn": [
-        "craft-engine@0.0.12",
-        "craft-platform@0.0.12",
-        "craft-pptx@0.0.12",
+        "craft-engine@0.0.13",
+        "craft-platform@0.0.13",
+        "craft-pptx@0.0.13",
         "csv@1.4.0",
         "layout-rs@0.1.3",
         "serde_json@1.0.157"
       ]
     },
     {
-      "ref": "craft-engine@0.0.12",
+      "ref": "craft-engine@0.0.13",
       "dependsOn": [
         "regex@1.13.1",
         "serde@1.0.229",
@@ -1953,9 +1953,9 @@
       ]
     },
     {
-      "ref": "craft-platform@0.0.12",
+      "ref": "craft-platform@0.0.13",
       "dependsOn": [
-        "craft-engine@0.0.12",
+        "craft-engine@0.0.13",
         "getrandom@0.4.3",
         "rusqlite@0.43.0",
         "rustix@1.1.6",
@@ -1978,7 +1978,7 @@
       ]
     },
     {
-      "ref": "craft-pptx@0.0.12",
+      "ref": "craft-pptx@0.0.13",
       "dependsOn": [
         "rust_xlsxwriter@0.105.0",
         "zip@9.9.0"

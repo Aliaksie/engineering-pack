@@ -28,6 +28,16 @@ Task overrides take the switch sections only (`routing`, `checkpoint`, `workspac
 
 `1`. Configuration format. Always 1.
 
+## `baseline`
+
+object. The team baseline the project adopted with `craft baseline`: where it came from and what its content kept in `.craft/baseline/` hashes to. Craft writes it; content that does not match the digest is refused whole.
+
+| Field | Type | Default | Description |
+|---|---|---|---|
+| `baseline.source` | string |  | A local folder or a Git URL. No credentials: Git's own credential helper supplies them. |
+| `baseline.revision` | string |  | The full commit id the content came from, for a Git source. |
+| `baseline.digest` | string |  | SHA-256 over the paths and contents of the files in `.craft/baseline/`. |
+
 ## `languages`
 
 array of `javascript`, `typescript`, `python`, `jvm`, `csharp`, `go`, `java`, `kotlin`, `rust`, `ruby`. Languages the code is written in. Selects language guidance; nothing else is inferred from it. Default for modules that declare none.

@@ -67,9 +67,10 @@ After correcting a recorded permission/tool/prerequisite blocker, use `task-step
 correction. This clears that blocker without claiming acceptance passed or granting new
 authority. Preserve quality failures and other unresolved targets, then resume the checks.
 
-When the user or you settle a choice that later work depends on, record it on the bound task
-with `task-decide`: what, why, rejected alternatives and `--by user|agent`. It is shown when
-the task resumes. To change it, record a new decision with `--supersedes <id>` instead of
+When the user or you settle a choice that later work depends on, record it with
+`task-decide`: what, why, rejected alternatives and `--by user|agent`. No task needs to be
+bound first: the session keeps it until a task is bound, which takes it over. It is shown
+when the work resumes. To change it, record a new decision with `--supersedes <id>` instead of
 contradicting it. A recorded user decision is not an authorization.
 
 When the user states a rule that should outlast the task ("never touch the migrations"), keep

@@ -221,7 +221,9 @@ CRAFT_PROJECT_EVIDENCE_BINARY="$PWD/target/debug/craft" node --test tests/projec
 The native tests are skipped unless the binary is supplied; `CRAFT_EVIDENCE_LARGE_SMOKE=1`
 adds a 10,001-file inventory case. `npm run build:native` builds a relocatable bundle for the
 current platform under `dist/project-evidence/<target>/`, with dependency notices and
-per-file checksums ([local builds](INSTALL.md#local-builds-and-project-overlays)).
+per-file checksums ([local builds](INSTALL.md#local-builds-and-project-overlays)). Its
+release build has no time limit unless `CRAFT_NATIVE_BUILD_TIMEOUT` gives one in seconds; the
+workflows set it below each job's timeout, and a build that runs out names its command.
 Dependencies are pinned in `Cargo.lock`: [rusqlite](https://docs.rs/crate/rusqlite/0.40.2),
 [Tree-sitter](https://docs.rs/crate/tree-sitter/0.27.1) with the
 [JavaScript](https://docs.rs/crate/tree-sitter-javascript/0.25.0),

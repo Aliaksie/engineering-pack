@@ -17,6 +17,20 @@ choices without another state store. Without runtime access, carry those distinc
 the local packet. Keep unsupported interpretations conditional; a blocking decision affects
 its slice while unaffected stories can proceed.
 
+When the team already keeps criteria in the repository (`specs/<name>/spec.md`, a change
+folder under `<folder>/changes/<change>`, or `.feature` files), start from them instead of
+retyping: the optional runtime's `support/craft acceptance-import --spec <path> --change
+<folder> --out <file>` returns a draft contract whose criteria keep their original text, file
+and line, lists what a change removed and what needs review, and opens a blocking decision for
+each clarification marker. Show the review items before treating any of them as agreed.
+
+Return the drafts as an engineering contract when a task should verify them: one criterion per
+observable condition citing a `request` source for the user's ask (or the specification it
+came from), and one blocking, unresolved decision per open product choice. Draft the criteria
+the decision does not affect. Starting a task with `--contract <file>` makes the product, QA
+and architecture views show the same criteria, sources and open decisions; without runtime
+access, return the same shape as a local file.
+
 Check the resulting drafts against the source intent: acceptance conditions should be
 observable, boundaries should make dependencies clear, and proposed UX or solution choices
 should not masquerade as agreed requirements. Return concise drafts with the remaining

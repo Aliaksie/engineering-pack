@@ -58,8 +58,34 @@ host's own repository, and a GitHub Project only when its owner owns that reposi
 `glab` or `acli` on `PATH`, or a read tool the host reports with `--available-mcp-tool`, picks
 the transport. An unknown host, trackers of different kinds, or no fact at all propose nothing,
 with the reason. `--apply` adds only the bindings the project lacks to `.craft/project.json`; a
-configured binding is never replaced. A session start mentions a new proposal once, and `craft
+configured binding is never replaced. Remotes that name different repositories with none
+called `origin` propose nothing: each is listed as a choice with the binding it would give, and
+one whose host is not known says why. A session start mentions a new proposal once, and `craft
 doctor` lists it while the project has no `codehost` or `tasks` binding.
+
+### Checking a service
+
+`craft doctor` reads each configured `codehost` and `tasks` binding once with its CLI, under the
+account the CLI is signed in with, using a read that needs no parameters: `gh repo view` for
+`github`, `gh project view` for `github-project`, `glab repo view` for `gitlab` and
+`acli jira project list --limit 1` for `jira`. Two services that name the same read run it once,
+and distinct reads run side by side, each for at most 15 seconds. The result is a stable code
+with the fix to make:
+
+| Code | Means | Fix |
+|---|---|---|
+| `ok` | the CLI read the repository, Project or site | — |
+| `command-missing` | the CLI is not installed or not on `PATH` | install it or set the binding's `command` |
+| `not-logged-in` | the CLI has no valid login | `gh auth login`, `glab auth login` (with `--hostname` for a host of its own) or `acli jira auth login` |
+| `access-denied` | the account may not read the target | ask for access; for a GitHub Project, `gh auth refresh -s read:project` |
+| `not-found` | the target does not exist as the account sees it | check the binding; private repositories read as missing |
+| `timeout` | the read did not finish | check the network, proxy or VPN |
+| `failed` | anything else | the command line to run and see why |
+| `not-checked` | nothing was run | an MCP binding (the host's connection, which Craft cannot open), a binding with no known read, or `--offline` |
+
+A failure also shows the first line the CLI printed, with tokens and credentials in URLs
+replaced by `[redacted]`. Hosts own the login: Craft never signs in, stores or reads a
+credential. A binding in the project file is the only one read; `--offline` makes no request.
 
 `task.read` takes `id` (an issue number, or a Jira key such as `TEAM-123`); `task.search` takes
 `query` in the tracker's own syntax: GitHub issue search, Project filters, GitLab search text or

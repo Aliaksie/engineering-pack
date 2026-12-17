@@ -40,7 +40,7 @@ them. Declare stack evidence per module in mixed repositories. Nothing is inferr
 what is declared: TypeScript does not imply Node, Java does not imply Spring.
 
 Risk tags (`--risk timeout`, `concurrency`, `flaky-test`, …) select deeper guidance; they do
-not claim a defect exists.
+not claim a defect exists. `--prompt` adds the risks the request's words name.
 
 ## Project standards
 
@@ -269,6 +269,43 @@ craft ticket --work parser-quotes --criteria clear --path src/parser.ts --host c
 A planned change of such work gets the plan `work-<name>` with no reference, and every later
 step names it again by `--work <name>`. `routing.ticketOffer: false` turns both offers off.
 
+### When no one can answer
+
+A run no one can answer, such as `claude -p` or `codex exec`, would end at the plan-first
+question with nothing done. Craft tells such a session from what the environment the host
+starts it with declares, as the session's own hooks read it at its start (or at its first
+prompt), in this order:
+
+1. `CRAFT_UNATTENDED=1`, set by the job that starts the run (`CRAFT_UNATTENDED=0` declares the
+   opposite). Codex CLI sends no fact of its own, so `codex exec` jobs declare it; the eval
+   image does.
+2. `CLAUDE_CODE_SESSION_ATTENDED=0`, which Claude Code sets in a print-mode run. It counts only
+   in a session whose hooks run on Claude Code: another host started from such a run inherits it.
+
+`craft ticket` reads what the hooks recorded for `--session`, never its own environment or a
+flag: the agent can set those on its own commands, and its word cannot make a session it shares
+with someone unattended. A session with no recorded declaration, a command without `--session`,
+or a host whose hooks do not run counts as a session someone can answer, which keeps asking as
+above. A session started again with nothing declared, as when a person resumes it, is no longer
+taken as unattended. The decision names what it went by as `attendance`.
+
+Where no one can answer, a plan-first decision is recorded as chosen and its next step asks
+nothing: the agent writes the plan, then either runs `craft ticket --ticket <ref> --proceed
+--session <id>` and carries it out task by task, or, when the work needs a decision only
+someone else can make, runs `craft ticket --ticket <ref> --stop --reason "<why>" --session
+<id>` and ends its reply with the plan, why it stopped and the decision it waits for. The
+session's ticket record keeps which, `proceeded` with the plan revision or `stopped` with the
+reason. `--proceed` is refused where someone can answer, and it records no approval: a plan
+changed afterwards holds edits again. Open questions still block: the agent edits no file and
+ends with them. Nothing here allows a commit, a push or a publication.
+
+An intake repeated in the same session for the same ticket with fewer open questions and no
+other fact changed (criteria, labels, modules, contracts, issue status) keeps the earlier
+block, says `asked again with fewer questions and nothing new` and counts the retry. An answer
+lifts it: a prompt, or an answer to the host's question tool, after the earlier intake in a
+session someone can answer. So do changed facts. On a host whose hooks report neither, an
+answer given in chat reaches Craft only as the facts it changes.
+
 ### The linked issue
 
 With a tasks [service setup](INTEGRATIONS.md) (`github`, `github-project`, `gitlab` or `jira`),
@@ -279,6 +316,23 @@ agent runs the read and hands Craft the JSON it returned:
 ```sh
 craft ticket --ticket https://github.com/acme/shop/issues/12 --issue-data issue.json --session <id>
 ```
+
+With the read configured, the prompt hook asks for it first and for only what it cannot show:
+
+```sh
+craft ticket --ticket https://github.com/acme/shop/issues/12 --issue-data issue.json \
+  --questions 0 --host claude --session <id>
+```
+
+Craft takes the issue's labels and state from the read, its acceptance criteria as clear when
+the body lists them under an acceptance heading (`Acceptance`, `Acceptance criteria`, `Done
+when`, `Definition of done`), and the paths from the files and folders the title and body name
+that Git tracks at `HEAD`. `--criteria`, `--label` and `--path` still add to them; stated
+criteria replace the read's. The result's `facts` names where each fact came from (`tracker`,
+`git`, `agent` or both) and tells a field the tracker returned empty (`"value": []`) from one it
+could not give (`"unavailable": "the tracker's read holds no labels"`, `"no tracker read"`). When
+the body lists no criteria, nothing is decided yet: the result asks for `--criteria` alone
+(`"ask": ["criteria"]`) and the issue stays linked.
 
 Craft keeps the issue's id, title, status, URL and the acceptance criteria its body lists for the session, from the same translation
 `craft operation --operation task.read --response` gives; a response for another issue is refused. The task the session starts
@@ -596,6 +650,66 @@ inject or hide them, it only decides what a route names.
   path and what it replaces, each unavailable one with the reason, and each disabled
   package skill. Telemetry records package skill names only.
 
+### Where guidance came from
+
+`craft route --explain` adds where each item of the route came from. `--prompt "<text>"`
+routes request text the way the prompt hook reads it, instead of naming `--intent`:
+
+```sh
+craft route --prompt "review the billing change" --file billing/invoice.ts --host claude --explain
+```
+
+```text
+intent review (from the prompt)
+standards:
+  commits (check) from the organization layer; every change
+  api-review (review) from the project layer over organization; scope {"paths":["billing/"]}
+  licenses: disabled by the project layer over organization
+skills:
+  craft-review:review-change: replaced by project:team-review
+    why: skills.declared team-review replaces it
+    to change: remove the declaration from skills.declared to route the package skill again
+    copy: .claude/skills/review-change (project, differs from installed package)
+    upgrade: the host's plugin installer replaces it inside the plugin; copies in skill folders stay as they are and are listed beside it
+  project:team-review: routed, listed as team-review
+    why: skills.declared team-review replaces craft-review:review-change
+    copy: .claude/skills/team-review (project)
+    copy: ~/.claude/skills/team-review (user)
+    host: claude runs the user copy ~/.claude/skills/team-review; the project copy is not used under this name
+    upgrade: the project owns it; a package upgrade does not touch it
+host rules for claude: documented (https://code.claude.com/docs/en/skills)
+```
+
+- Standards and safety entries name the layer that set them (`bundled`, `detected`,
+  `organization`, `user`, `project`) and the layers they hid, as `craft config --explain`
+  does, with the scope that selected them. A standard no layer declares is one of Craft's
+  defaults for the kind of work (`craft-default`). A standard a layer disabled is listed
+  with that layer.
+- Each skill the route names, replaced, disabled or could not use has a status (`routed`,
+  `replaced`, `disabled`, `unavailable`, `not-installed`), why, and what to change: remove
+  the `skills.declared` entry to get the package skill back, remove it from `skills.disables`
+  in the layer that set it, or declare a project skill with `replaces` to select another
+  one. A replacement the host cannot read keeps the package skill and gives the reason.
+- Copies are the `SKILL.md` files under the skill's name in the project skill folders the
+  host reads and in its user skill folders: `~/.claude/skills` for Claude Code and
+  `~/.agents/skills` for Codex. A third-party `SKILL.md` you reviewed and placed there is
+  listed like any other copy. Craft reads only these files, to name and hash them.
+- Where a host documents a rule, the explanation applies it. Claude Code runs a personal
+  skill over a project skill of the same name, and a skill named like one of its built-in
+  commands or bundled skills replaces it, while the built-in's aliases still run. Codex lists
+  every skill of the same name. Codex documents no rule for a skill named like its system
+  skills (`skill-creator`, `skill-installer`), so that resolution is unknown. Every other host
+  has no recorded rule, and its resolution is unknown.
+- A copy of a package skill is compared with the installed package. Craft finds the package
+  beside the running launcher, or at `--bundle`. The comparison is the same, differs, or
+  not compared when no installed package was found. On a host with plugin names, upgrading
+  replaces the skill inside the plugin and leaves copies in skill folders as a second skill.
+  On a host that reads a merged overlay, merging the upgraded overlay replaces the project
+  copy and any local edits in it.
+- The route is Craft's prediction from declarations. A host-owned install stays under its
+  installer. The explanation installs nothing, runs nothing and grants no permission. It
+  claims no activation the host has not shown.
+
 ## Intents with special scope
 
 - `verify` selects testing-only work. `--verification-mode manual|automation|test-code`
@@ -685,10 +799,28 @@ names `next: open <skill>` only when the route's `next` is the project's own ski
 replaces the intent's workflow; a package's workflow skill stays in `craft route`, and an edit
 hint never has a next step, since the edit is already the work. A hook answer and its `lookup` come next, ahead
 of anything the configuration can lengthen: a hint over the host's limit is cut from its end.
+Then each `step:` of the selected guidance: one concrete action a catalog entry carries, with the
+file to read for the rest, by its path in the installed package where the hook finds one. The
+prompt's own words name the risks that select it: a failure to investigate ("fails", "wrong", an
+exception) gets the check that tells two causes apart, a flaky test the comparison of a failing
+and a passing run, a replaced or rewritten implementation ("replaced", "still compatible") the
+comparison of baseline and candidate on the inputs callers send, and a verification request
+the verification step. A request that only asks to explain gets none, and a review is not
+routed by the failure it reads about. A prompt that names a skill itself (`/testing-engineering`,
+`craft-engineering:testing-engineering`, "the testing-engineering skill") chose its guidance and
+gets no step. A step leaves with its guidance: not offered when its package is not installed or
+the project's own skill replaced the one it belongs to. A step the session was shown is not
+sent again, nor its reference, until a compaction or a new session; a hint left with nothing new
+is not sent. Where hooks show no context, `craft route --prompt "<request>"` gives the same
+steps, and `--explain` says which entry and selector chose each.
 The project's own skills for the scope follow.
 Each standard is one line with what keeps it: a `run` standard's command and the
 `craft check --stage` that runs it, the anchor a `check` standard is checked against, a
-`review` standard's checklist. `read:` lists references, and the rest of the route (modules,
+`review` standard's checklist; a rule declared with `match` gives its `message` and severity,
+and a standard with no text at all is its id alone. `read:` lists references, each by its file
+in the installed packages where the hook finds one, whatever layout the host installed (a
+plugin cache, or a project overlay's `packages/<package>/skills/<package>-<skill>/`), else by
+its logical name; `craft route` gives the same files in `paths`. The rest of the route (modules,
 missing inputs, a delegated execution, the task) stays as one JSON `data` line. The package's skills and the default `main` execution are left out; `craft route`
 still reports them. A hint with nothing to say beyond its intent is not sent.
 

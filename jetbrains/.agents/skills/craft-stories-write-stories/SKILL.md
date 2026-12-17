@@ -56,6 +56,10 @@ Batch missing factual searches; an authorized
 economical worker can extract cited facts from bounded inputs, while product scope and acceptance
 judgment stay with the main reasoner. Refresh evidence affected by changed sources or scope.
 
+When verification follows, the drafts take the engineering contract shape: criteria with
+stable IDs citing their source, and each open product choice as a blocking, unresolved
+decision. Criteria imported from a specification keep its wording and their file and line.
+
 Return local drafts or write to the requested location. Keep source specifications intact and
 leave tracker publication or transitions to a separately authorized action. No particular
 tracker, template system or UI stack is required.

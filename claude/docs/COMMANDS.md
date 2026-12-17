@@ -31,6 +31,7 @@ compacts a host session or posts to a code host.
 | `route` | Intent, paths and risks → guidance loading plan, owners, checks and execution role | Reads configuration; see [routing](ROUTING.md) |
 | `standards` | Declared project standards; with `--propose`, the standards the project's existing convention files support; with `--file` or `--commit-message`, the deterministic anchor checks the hooks run (for a Git hook or CI) | Reads configuration and the named files; `--propose` reads fixed root files and writes nothing; exits non-zero when a standard is not met |
 | `config` | The organization, user and project layers the settings come from and each value one layer set over another; with `--explain`, every effective value with its layer; `--field` keeps one field. `--sync` previews copying the machine's organization file to `.craft/organization.json` for CI and teammates; `--apply` writes it | Reads the layer files; exits non-zero naming the layer and file when one cannot be used; writes only with `--sync --apply`; see [configuration layers](SESSION.md#configuration-layers) |
+| `baseline` | The team baseline a project adopts from a folder or a Git repository at a pinned revision: `--source` previews adopting it, `--update` the pinned source's changes, `--remove` taking it away, each listing every setting, standard, safety entry and skill it adds, changes or removes; without options, whether the kept copy matches its pin | Reads the source only in this command; writes `.craft/baseline/`, the pin in `.craft/project.json` and the skill copies only with `--apply`, all at once or not at all; see [team baseline](SESSION.md#a-team-baseline-shared-by-projects) |
 | `check` | The project's declared checks (`modules[].checks`, `standards[].run`, `standards[].match` rules) for the uncommitted changes, `--file` paths or `--all`, run at `--stage` (`step`, `commit` by default, `pr`, `ci`) | Starts the declared commands without a shell, each within its time bound; checks of a later stage are listed as left to it; with `--session` keeps the result in the session's records; exits non-zero when a check did not pass. `--install-hook` previews a Git pre-commit hook running the commit stage and writes it with `--apply`, never over a hook or hook manager it does not own; `--ci-snippet github\|gitlab` prints a CI job pinned to this release |
 | `lookup` | Module inventory or owners of paths | Reads configuration |
 | `locate` | Batched literal terms in scoped paths → path/line/snippet evidence | Bounded scan; optional task-scoped reuse receipts |
@@ -44,7 +45,7 @@ compacts a host session or posts to a code host.
 | `task-adopt` | Continue an earlier session's unfinished task in this session; the result includes its resume | Copies its task state and checkpoint; the earlier session is unchanged |
 | `task-step` | Record a milestone, evidence and continuation | Writes task state; advances the held plan task |
 | `keep-rule` | Keep a rule the user stated for this repository (`--text`), drop one (`--drop <id>`) or list them | Writes the repository's kept-rules record, shared by its worktrees; grants no authorization |
-| `task-decide` | Record a decision on the bound task (what, why, rejected alternatives, by user or agent), optionally superseding an earlier one | Writes task state; grants no authorization |
+| `task-decide` | Record a decision (what, why, rejected alternatives, by user or agent) on the bound task, or on the session while none is bound, optionally superseding an earlier one | Writes task or session state; grants no authorization |
 | `plan`, `plan-create`, `plan-update` | Show, create or change a work plan whose tasks sessions claim with `task-start --plan` | Writes the local plan record and its Markdown view; never reads a tracker |
 | `plan-next` | A plan's next ready task and its held, stale, orphaned, waiting, retryable and exhausted tasks | Reads the plan; claims nothing |
 | `plan-release` | Return a held plan task to pending | Writes the plan record; removes this session's binding to the task |
@@ -52,7 +53,7 @@ compacts a host session or posts to a code host.
 | `plan-integrate` | Merge a completed worktree task into the coordinator checkout, hand its conflicts back, `--escalate` or `--discard` it | Clean: one merge commit per repository, worktrees and merged branches removed, nothing pushed; conflicts: merges nothing |
 | `plan-envelope` | One plan task's small context: goal, acceptance, owned scope, dependency results, parent checkpoint reference; `--brief` as a worker brief | Reads the plan and the parent holder's checkpoint metadata |
 | `session`, `session-advice` | Status and next-action advice from task state and host observations | Reads state; recommendation only |
-| `report` | What Craft counted in this repository's sessions over a period (`--since 7d`, `30d` or a date), per kind of finding and per rule; see [Across sessions](SESSION.md#across-sessions) | Reads the repository's value ledger |
+| `report` | What Craft counted in this repository's sessions over a period (`--since 7d`, `30d` or a date), per kind of finding and per rule, and Craft's own failures by command and reason; see [Across sessions](SESSION.md#across-sessions) | Reads the repository's value ledger and local telemetry |
 | `task-decision`, `task-action-check` | Record a user decision on, and revalidate, a review, delegation or compaction | Writes receipts; dispatches nothing |
 | `task-feature`, `task-features` | Classify and list feature outcomes for evaluation | Writes/reads receipts |
 | `settings` | Effective settings, value origins and the private state directory | Reads configuration |
@@ -92,6 +93,7 @@ See [review](REVIEW.md).
 | Command | Purpose | Effects |
 |---|---|---|
 | `acceptance-view` | QA, product or architecture view of a contract and its evidence; `--view change --session <id>` the session's [change record](ACCEPTANCE.md#change-record) | Read-only |
+| `acceptance-import` | Draft contract from `spec.md`, change-folder and `.feature` [specifications](ACCEPTANCE.md#criteria-from-specifications), each criterion with its file and line | Read-only; writes only the `--out` draft |
 
 See [acceptance contracts](ACCEPTANCE.md).
 
@@ -99,8 +101,8 @@ See [acceptance contracts](ACCEPTANCE.md).
 
 | Command | Purpose | Effects |
 |---|---|---|
-| `telemetry-report` | Retained local events → counts, loss and limits | Reads the local log |
-| `telemetry-capture`, `telemetry-forget` | Retain or remove an explicit report | Writes private state |
+| `telemetry-report` | Retained local events → counts, loss and limits; with `--session`, the session's summary of rotated-out events | Reads the local log and summaries |
+| `telemetry-capture`, `telemetry-forget` | Retain or remove an explicit report; `telemetry-forget --summaries` removes every session summary | Writes private state |
 
 See [observability and privacy](OBSERVABILITY.md).
 

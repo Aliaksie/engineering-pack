@@ -40,6 +40,26 @@ state directory). The file rotates at 1 MiB with one backup. The
 correlation key is `key.json` beside it: delete the key to reset correlation, and the log
 files to remove events.
 
+When the log rotates, the events it is about to drop are condensed into `summaries.json`
+beside it, so a session stays auditable after its raw events are gone. An entry is one
+session, by its pseudonym, or one UTC day of events that carry no session. It keeps counts
+only: events by name, failures by event, `craft` command and reason code, selected skills,
+lookups, and the number, total and slowest duration of hooks. Each event is either in the
+log or in a summary, never both, so reports that read the two never count an event twice.
+
+Summaries are kept 30 days after their last event and at most 256 entries, and the file never
+exceeds 256 KiB. An entry must pass all three to stay: older than the age limit goes first,
+then the oldest past the entry count, then the oldest until the file fits. Each eviction
+records the latest instant it dropped, which reports show as the start of the gap. Change the
+age and count in `.craft/telemetry.json` (1–365 days, 1–1024 entries); the size cap is fixed:
+
+```json
+{"summaries": {"days": 90, "entries": 512}}
+```
+
+`craft doctor` shows the log and summary sizes, the limits in force and any gap.
+`craft telemetry-forget --summaries` removes every summary.
+
 Telemetry is best effort, not an audit log. Lock contention, a full disk or a bad
 configuration can drop events. Drops are reported by a later `TELEMETRY_EVENTS_DROPPED`
 diagnostic when possible. Telemetry failures never change a command's result.
@@ -76,11 +96,19 @@ craft telemetry-report  --root <project> [--session <id>]
 craft telemetry-capture --root <project> --session <id>
 craft telemetry-report  --root <project> --capture <capture-id>
 craft telemetry-forget  --root <project> --capture <capture-id>
+craft telemetry-forget  --root <project> --summaries
 ```
 
 The report counts retained observations, failures, drops, failed exports and unreadable
 records, without raw events or session identifiers. `observed` means a retained event exists.
-`unobserved` means unknown, never "not used". Complete history is never claimed.
+`unobserved` means unknown, never "not used". Complete history is never claimed. With
+`--session`, the report adds the session's `summary` of events the log rotated out and
+`source`: `events`, `summaries`, `events+summaries` or `none`.
+
+A failed `craft` command records which command failed (`command`, or `unknown` when Craft
+could not read the name), where it stopped (`failedAt`: `command`, `options` or `run`) and a
+stable reason code; never its arguments or message. `craft report` lists these failures by
+command and reason for its period, from the retained log and the summaries.
 
 A capture keeps one report snapshot for an evaluation milestone: up to eight snapshots,
 64 KiB in total, never replaced automatically. Captures hold counts only. They cannot replace
