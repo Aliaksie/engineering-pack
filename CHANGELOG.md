@@ -1,99 +1,23 @@
 # Changelog
 
-## Unreleased
+## 0.0.13
 
-- On OpenCode, each session's turn end is reviewed and counted only by the Craft plugin of
-  the directory the session runs in. One OpenCode server can serve several directories, and
-  the plugin of each heard every session's turn ends: a session in another directory was
-  reviewed against this directory's changes, sent that review as its next prompt, and counted
-  again in this directory's `craft report`.
-- The turn-end review and the value ledger work in a worktree that already holds many
-  uncommitted files, such as a project overlay not yet committed. A checkpoint too large to
-  save no longer fails the turn-end hook, which before left the turn with no review and
-  nothing for `craft report`; it is reported as unavailable. The review reads the 64 most
-  recently written changed files instead of the first 64 by name, so the session's own
-  change is among them.
-- Craft's Claude status line keeps working after a plugin update. `host-setup --host claude
-  --apply` now points `statusLine` at a stable launcher,
-  `~/.local/share/craft/launchers/claude/<package>/statusline` (or under `$XDG_DATA_HOME`),
-  which runs the installed package; a Claude session start or prompt of the package points
-  it at the installed one when an update removed the folder it ran. Setup now replaces a
-  status line it wrote earlier whose launcher is gone or that serves the same package,
-  instead of refusing; a custom one, including one that runs Craft among other commands, is
-  still preserved. `craft doctor` follows the stable launcher, offers `host-setup … --apply`
-  to repair Craft's own line, and suggests it for a line set up by an earlier version.
-- A failed `craft` command records which command failed and where it stopped (reading its
-  name, its options, or running it) with its reason code, never its arguments; a command
-  Craft cannot read is recorded as `unknown`. Commands such as `doctor`, `ticket`, `report`
-  and `standards` are now named in telemetry when they succeed too. `craft report` lists
-  Craft's own failures by command and reason for its period.
-- When the local event log rotates, the events it drops are kept as small per-session
-  summaries for 30 days, at most 256 entries and 256 KiB (`summaries` in
-  `.craft/telemetry.json` changes the age and count). `telemetry-report --session` and
-  `craft report` read them and say whether they used retained events, summaries or both;
-  `craft doctor` shows the sizes, limits and any gap; `telemetry-forget --summaries` removes
-  them.
-- `npm run eval:audit` counts a Craft command only where `craft` is the program a command
-  runs, not a word in a commit message, heredoc or path, merges a session's summary when its
-  events were rotated out, and lists failures by command and reason.
+This release explains where guidance comes from and carries it across a team. `craft route
+--explain` names the layer, team baseline or project skill behind each standard, safety entry
+and skill in a route, and `craft baseline` adopts a team's rules, standards and skills at a
+pinned revision. Prompt hints carry the concrete step of the guidance a request needs. The
+ticket intake reads the issue from the tracker, a plan task's hint names files changed outside
+its declared scope, and decisions are kept before any task is bound. `craft acceptance-import`
+turns a repository's specifications into acceptance criteria that cite their source, and `craft
+doctor` reads each configured service and names the fix for a failure. Fixes make the turn-end
+review and the ledger hold in a worktree with many uncommitted files and on an OpenCode server
+that serves several directories, and keep Claude's status line working after an update.
+Claude Code 2.1.351, Codex CLI 0.177.4, OpenCode 2.4.3 and Copilot CLI 1.0.124 were run with
+this release's build; the installation guide lists what worked on each. In Claude Code's auto
+permission mode, its classifier denied the routed intake command in one of two runs. Antigravity
+CLI, Cursor, Gemini CLI and JetBrains have no recorded run for this release.
 
-- A `--root` that does not exist or is a file is refused with the path named and exit code 2,
-  writing nothing, on every command that takes it, including the review commands, the status
-  line and `project-evidence`. Before, `craft standards --root missing` answered an empty list
-  with success. Usage lines show the placeholder as `--root <dir>`.
-- `craft acceptance-import` reads acceptance criteria from specifications a repository keeps:
-  `specs/<name>/spec.md` (Given/When/Then acceptance scenarios and `**FR-001**`-style items),
-  requirement and scenario specs, a change folder `<folder>/changes/<change>` applied to
-  `<folder>/specs/<capability>/spec.md`, and `.feature` scenarios. It returns a draft contract
-  whose criteria keep their original text and cite their file and line, keeps criteria a change
-  removed or superseded in `history` only, lists unsupported or conflicting statements for
-  review, and opens a blocking decision for each `[NEEDS CLARIFICATION]`. Against a previous
-  import it lists added, modified and removed criteria and keeps decisions a reviewer added.
-  It writes only the `--out` draft, never a specification. Contract sources take the kind
-  `specification`.
-- The QA, product and architecture views list each criterion's sources, and with
-  `revisedSources` name the specification files that changed since the contract cited them.
-- `prepare-stories` and `write-stories` return drafts for verification in the contract shape,
-  with open product choices as blocking decisions.
-- `craft doctor` reads each configured code host and tracker once with its CLI (`gh`, `glab`
-  or `acli`) and reports `ok`, `command-missing`, `not-logged-in`, `access-denied`,
-  `not-found`, `timeout` or `failed` with the fix to make and the CLI's first line, tokens
-  redacted. MCP bindings are not checked, and `--offline` makes no request. `craft
-  service-setup` lists each remote as a choice when remotes name different repositories and
-  none is `origin`.
-- A plan-first ticket intake in a run no one can answer no longer ends at its question. With
-  `CRAFT_UNATTENDED=1` set by the job, or Claude Code's print mode
-  (`CLAUDE_CODE_SESSION_ATTENDED=0`), as the session's hooks read them from the environment the
-  host started it with, the agent writes the plan, then carries it out after
-  `craft ticket --proceed` or stops with it written after `craft ticket --stop --reason`; the
-  session record keeps which. Open questions still block, sessions Craft cannot classify still
-  ask, and nothing allows a commit or publication. An intake repeated with fewer questions and
-  nothing new keeps its block until an answer or changed facts. The eval image declares
-  `CRAFT_UNATTENDED=1`.
-- A request that states new or changed behavior ("`total` becomes…", "it must compute…",
-  "compute it in …") and then asks for tests routes to `implement`, not `verify` with a
-  testing-only boundary. A request for tests of existing behavior still routes to `verify`.
-- `write-adr`: a proposed record can name an open owner decision and still be finished.
-
-- While a plan task runs, the prompt hint names in one line the files changed since its claim
-  outside the files it declares (`scope.paths` or `files`): new untracked files count, edits
-  already there at the claim do not, and the line comes again only when that set changes.
-  `craft session` shows it as `planDrift`. A task that declares only `files` now records its
-  claim's source too, so claiming it writes the plan in the format of scoped plans.
-- With a tracker read configured, the ticket intake asks for the read first: `craft ticket
-  --issue-data` takes the issue's labels, state and listed acceptance criteria from it and the
-  paths from the files the issue names that Git tracks, and asks the agent only for open
-  questions, further files and contracts, or `--criteria` when the body lists none. The result's
-  `facts` names each fact's source and tells an empty tracker field from an unavailable one. An
-  issue's acceptance list is also read under a `Done when` or `Definition of done` heading.
-
-- `craft task-decide` records a decision without a bound task: the session keeps it, and the
-  task bound next with `task-start` or `task-adopt` takes it over, so it shows once, on that
-  task. A session's first change of a repository file (an edit, or a shell command that names
-  the file it writes) starts its implicit task; reads, searches and ignored files do not. When
-  the user states a decision ("let's go with …", "we decided …"), the prompt hint gives the
-  command that records it. Resumes after compaction and `craft session` show decisions one
-  line each; the resume's `decisions` are now lines instead of objects.
+Which rules and skills apply, and where they came from:
 
 - `craft baseline` adopts a team baseline (rules, standards, safety entries and skills) from a
   folder or a Git repository at a pinned revision and digest, as a layer between the
@@ -123,6 +47,110 @@
   packages, on every host, instead of a logical name a model had to map to a path itself;
   `craft route` lists the same files in `paths`. A standard declared only as a rule shows its
   message and severity in the hint instead of an empty item.
+
+Work intake, plans and decisions:
+
+- With a tracker read configured, the ticket intake asks for the read first: `craft ticket
+  --issue-data` takes the issue's labels, state and listed acceptance criteria from it and the
+  paths from the files the issue names that Git tracks, and asks the agent only for open
+  questions, further files and contracts, or `--criteria` when the body lists none. The result's
+  `facts` names each fact's source and tells an empty tracker field from an unavailable one. An
+  issue's acceptance list is also read under a `Done when` or `Definition of done` heading.
+- While a plan task runs, the prompt hint names in one line the files changed since its claim
+  outside the files it declares (`scope.paths` or `files`): new untracked files count, edits
+  already there at the claim do not, and the line comes again only when that set changes.
+  `craft session` shows it as `planDrift`. A task that declares only `files` now records its
+  claim's source too, so claiming it writes the plan in the format of scoped plans.
+- `craft task-decide` records a decision without a bound task: the session keeps it, and the
+  task bound next with `task-start` or `task-adopt` takes it over, so it shows once, on that
+  task. A session's first change of a repository file (an edit, or a shell command that names
+  the file it writes) starts its implicit task; reads, searches and ignored files do not. When
+  the user states a decision ("let's go with …", "we decided …"), the prompt hint gives the
+  command that records it. Resumes after compaction and `craft session` show decisions one
+  line each; the resume's `decisions` are now lines instead of objects.
+- A plan-first ticket intake in a run no one can answer no longer ends at its question. With
+  `CRAFT_UNATTENDED=1` set by the job, or Claude Code's print mode
+  (`CLAUDE_CODE_SESSION_ATTENDED=0`), as the session's hooks read them from the environment the
+  host started it with, the agent writes the plan, then carries it out after
+  `craft ticket --proceed` or stops with it written after `craft ticket --stop --reason`; the
+  session record keeps which. Open questions still block, sessions Craft cannot classify still
+  ask, and nothing allows a commit or publication. An intake repeated with fewer questions and
+  nothing new keeps its block until an answer or changed facts. The eval image declares
+  `CRAFT_UNATTENDED=1`.
+- A request that states new or changed behavior ("`total` becomes…", "it must compute…",
+  "compute it in …") and then asks for tests routes to `implement`, not `verify` with a
+  testing-only boundary. A request for tests of existing behavior still routes to `verify`.
+- `write-adr`: a proposed record can name an open owner decision and still be finished.
+
+Acceptance from specifications:
+
+- `craft acceptance-import` reads acceptance criteria from specifications a repository keeps:
+  `specs/<name>/spec.md` (Given/When/Then acceptance scenarios and `**FR-001**`-style items),
+  requirement and scenario specs, a change folder `<folder>/changes/<change>` applied to
+  `<folder>/specs/<capability>/spec.md`, and `.feature` scenarios. It returns a draft contract
+  whose criteria keep their original text and cite their file and line, keeps criteria a change
+  removed or superseded in `history` only, lists unsupported or conflicting statements for
+  review, and opens a blocking decision for each `[NEEDS CLARIFICATION]`. Against a previous
+  import it lists added, modified and removed criteria and keeps decisions a reviewer added.
+  It writes only the `--out` draft, never a specification. Contract sources take the kind
+  `specification`.
+- The QA, product and architecture views list each criterion's sources, and with
+  `revisedSources` name the specification files that changed since the contract cited them.
+- `prepare-stories` and `write-stories` return drafts for verification in the contract shape,
+  with open product choices as blocking decisions.
+
+Services and commands:
+
+- `craft doctor` reads each configured code host and tracker once with its CLI (`gh`, `glab`
+  or `acli`) and reports `ok`, `command-missing`, `not-logged-in`, `access-denied`,
+  `not-found`, `timeout` or `failed` with the fix to make and the CLI's first line, tokens
+  redacted. MCP bindings are not checked, and `--offline` makes no request. `craft
+  service-setup` lists each remote as a choice when remotes name different repositories and
+  none is `origin`.
+- A `--root` that does not exist or is a file is refused with the path named and exit code 2,
+  writing nothing, on every command that takes it, including the review commands, the status
+  line and `project-evidence`. Before, `craft standards --root missing` answered an empty list
+  with success. Usage lines show the placeholder as `--root <dir>`.
+
+What Craft records about itself:
+
+- A failed `craft` command records which command failed and where it stopped (reading its
+  name, its options, or running it) with its reason code, never its arguments; a command
+  Craft cannot read is recorded as `unknown`. Commands such as `doctor`, `ticket`, `report`
+  and `standards` are now named in telemetry when they succeed too. `craft report` lists
+  Craft's own failures by command and reason for its period.
+- When the local event log rotates, the events it drops are kept as small per-session
+  summaries for 30 days, at most 256 entries and 256 KiB (`summaries` in
+  `.craft/telemetry.json` changes the age and count). `telemetry-report --session` and
+  `craft report` read them and say whether they used retained events, summaries or both;
+  `craft doctor` shows the sizes, limits and any gap; `telemetry-forget --summaries` removes
+  them.
+- `npm run eval:audit` counts a Craft command only where `craft` is the program a command
+  runs, not a word in a commit message, heredoc or path, merges a session's summary when its
+  events were rotated out, and lists failures by command and reason.
+
+Turn-end review, ledger and status line on each host:
+
+- The turn-end review and the value ledger work in a worktree that already holds many
+  uncommitted files, such as a project overlay not yet committed. A checkpoint too large to
+  save no longer fails the turn-end hook, which before left the turn with no review and
+  nothing for `craft report`; it is reported as unavailable. The review reads the 64 most
+  recently written changed files instead of the first 64 by name, so the session's own
+  change is among them.
+- On OpenCode, each session's turn end is reviewed and counted only by the Craft plugin of
+  the directory the session runs in. One OpenCode server can serve several directories, and
+  the plugin of each heard every session's turn ends: a session in another directory was
+  reviewed against this directory's changes, sent that review as its next prompt, and counted
+  again in this directory's `craft report`.
+- Craft's Claude status line keeps working after a plugin update. `host-setup --host claude
+  --apply` now points `statusLine` at a stable launcher,
+  `~/.local/share/craft/launchers/claude/<package>/statusline` (or under `$XDG_DATA_HOME`),
+  which runs the installed package; a Claude session start or prompt of the package points
+  it at the installed one when an update removed the folder it ran. Setup now replaces a
+  status line it wrote earlier whose launcher is gone or that serves the same package,
+  instead of refusing; a custom one, including one that runs Craft among other commands, is
+  still preserved. `craft doctor` follows the stable launcher, offers `host-setup … --apply`
+  to repair Craft's own line, and suggests it for a line set up by an earlier version.
 
 ## 0.0.12
 
