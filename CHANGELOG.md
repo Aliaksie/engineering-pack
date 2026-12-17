@@ -15,6 +15,15 @@
   call counts once on Claude, Codex and Copilot, and a delivery hook that fails after a search
   counts that search as failed. The note that the index is not ready is no longer counted as
   an answered lookup in the session summary and the value ledger.
+- A search the model runs in another checkout is no longer answered from the project's own
+  index, which could cite this checkout's lines for a sibling worktree. A search tool's path,
+  a `cd` before an `rg`, `grep` or `git grep` and the files or folders it names decide where
+  it reads; one that reaches a sibling worktree, a worktree or repository nested below the
+  root, a folder outside the project or a place Craft cannot tell gets no answer and counts
+  as `other-checkout` in the `Searches:` line.
+- A symlinked source file in the project no longer makes every structural lookup fail with
+  `Symlink scope is not supported`: the lookup answers and counts the link as a skipped,
+  unsearched file, so the answer is marked incomplete.
 
 ## 0.0.13
 

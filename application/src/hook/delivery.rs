@@ -42,6 +42,8 @@ pub struct Event<'a> {
     /// A search tool's pattern and a shell tool's command, for a search the model ran.
     pub pattern: Option<&'a str>,
     pub command: Option<&'a str>,
+    /// The file or folder a search tool reads, when it names one.
+    pub search_path: Option<&'a str>,
     /// The host's id of the tool call, when it gives one.
     pub call: Option<&'a str>,
     /// A file or search filter the tool call names that reaches secret files by a built-in name.
@@ -81,6 +83,76 @@ fn project_file(root: &Path, cwd: &Path, file: Option<&str>) -> Option<String> {
         .map(|c| c.as_os_str().to_string_lossy())
         .collect();
     Some(parts.join("/"))
+}
+
+/// Whether every place the search the model ran reads lies in the project's own checkout:
+/// below its root and in no checkout nested there, such as a worktree. This checkout's index
+/// knows nothing of a sibling worktree, another repository or a nested one, and a path it
+/// shares with them would cite this checkout's lines. A place Craft cannot tell is elsewhere.
+fn own_checkout(event: &Event) -> bool {
+    let places = match (event.pattern.filter(|p| !p.is_empty()), event.command) {
+        (Some(_), _) => Some(vec![
+            event
+                .search_path
+                .filter(|path| !path.is_empty())
+                .unwrap_or(".")
+                .to_string(),
+        ]),
+        (None, Some(command)) => answer::search_places(command),
+        (None, None) => None,
+    };
+    let Ok(root) = state::physical(event.root) else {
+        return false;
+    };
+    let cwd = physical_place(event.cwd);
+    places.is_some_and(|places| {
+        places.iter().all(|place| {
+            // As the file system spells it: a short (8.3) name, a letter case or a Windows
+            // verbatim prefix must not move a place out of the root. `..` leaves the folder
+            // the path so far resolves to, as the search reads it, so a link followed by `..`
+            // is judged where it leads.
+            let mut resolved = PathBuf::new();
+            for component in cwd.join(place).components() {
+                match component {
+                    Component::ParentDir => {
+                        resolved = physical_place(&resolved);
+                        resolved.pop();
+                    }
+                    Component::CurDir => {}
+                    other => resolved.push(other),
+                }
+            }
+            let resolved = physical_place(&resolved);
+            resolved.strip_prefix(&root).is_ok_and(|relative| {
+                let mut folder = root.clone();
+                relative.components().all(|part| {
+                    folder.push(part);
+                    !folder.join(".git").exists()
+                })
+            })
+        })
+    })
+}
+
+/// `path` as the file system spells it: its nearest existing ancestor resolved, the rest kept.
+fn physical_place(path: &Path) -> PathBuf {
+    let mut existing = path;
+    let mut rest = Vec::new();
+    loop {
+        if let Ok(physical) = state::physical(existing) {
+            return rest
+                .iter()
+                .rev()
+                .fold(physical, |path, part| path.join(part));
+        }
+        match (existing.parent(), existing.file_name()) {
+            (Some(parent), Some(name)) => {
+                rest.push(name);
+                existing = parent;
+            }
+            _ => return path.to_path_buf(),
+        }
+    }
 }
 
 /// Whether an edit writes a file of the project's repository: below the project root, or in
@@ -1220,6 +1292,9 @@ fn decide(
     let looked = match searching.then(|| answer::search(event.pattern, event.command)) {
         None | Some(answer::Search::None) => None,
         Some(answer::Search::Skipped(reason)) => Some(Looked::skipped(reason)),
+        Some(answer::Search::Name(_)) if !own_checkout(event) => {
+            Some(Looked::skipped("other-checkout"))
+        }
         Some(answer::Search::Name(_)) if decision.get("context").is_some() => {
             Some(Looked::skipped("context-taken"))
         }

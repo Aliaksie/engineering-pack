@@ -37,6 +37,7 @@ pub const SEARCH_SKIPS: &[(&str, &str)] = &[
     ("not-code", "not about code"),
     ("not-identifier", "not an identifier"),
     ("unsupported-form", "a form Craft does not read"),
+    ("other-checkout", "searches another checkout"),
     ("index-not-ready", "index not ready"),
     ("over-time", "over the time budget"),
     ("withheld", "incomplete answer withheld"),
