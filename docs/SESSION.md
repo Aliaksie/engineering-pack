@@ -469,13 +469,15 @@ reason it got no answer (`delivered.searches` in `--json`):
 | `repeated` | the same answer is already in this context window |
 | `answer-budget` | the window's answer budget is spent |
 | `context-taken` | other context the hook gave at that tool call took its place |
-| `failed` | the lookup or the hook failed |
+| `failed` | the lookup or the hook failed with an error |
 
 The searches seen are the answered ones plus every skip. Claude, Codex and Copilot name each
 tool call, so an event a host sends twice counts once; on other hosts each event counts. Tool
-calls that search nothing, and file-name searches such as `Glob`, are not counted. The record
+calls that search no file's contents are not counted: a `pattern` counts only from a tool named
+for a content search (`grep` or `search` in its name), not from `Glob` or another tool's argument. The record
 keeps the counts and hashes of recent call ids, never a pattern, path or command, and nothing
-of it reaches the model.
+of it reaches the model. A hook the host stops at its own timeout records nothing, so its search
+is not counted; `over-time` is the lookup's own time limit within the hook.
 
 After a `craft check --session <id>`, `craft session` also shows that run in a `Checks:`
 line: its result and stage, how many checks ran, passed, were skipped and were left to a

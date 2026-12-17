@@ -101,6 +101,11 @@ fn searches_reconcile_with_answers_and_one_reason_per_skip() {
         &repo,
         json!({"tool_name": "Glob", "tool_input": {"pattern": "apply"}, "tool_use_id": "g1"}),
     );
+    hook(
+        &repo,
+        json!({"tool_name": "mcp__files__match", "tool_input": {"pattern": "apply"},
+            "tool_use_id": "m1"}),
+    );
     bash(&repo, "b1", "ls -la");
     bash(&repo, "b2", "git commit -m 'fix grep parsing'");
     assert_eq!(searches(&repo), cold);

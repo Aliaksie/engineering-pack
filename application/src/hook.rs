@@ -569,12 +569,12 @@ fn normalized(payload: &Value, host: &str, lifecycle: &str) -> (Value, Value) {
     {
         event["call"] = json!(call);
     }
-    // A search tool's pattern (Claude `Grep`, Gemini `search_file_content`). A tool that
-    // finds files by name (`Glob`, `find_by_name`) searches no file's contents.
-    let lister = ["glob", "find"]
-        .iter()
-        .any(|kind| name.to_ascii_lowercase().contains(kind));
-    if let Some(pattern) = text(&input["pattern"]).filter(|p| !lister && js_length(p) <= 256) {
+    // A content search tool's pattern (Claude `Grep`, Gemini `search_file_content`, Antigravity
+    // `grep_search`, OpenCode `grep`). Another tool's `pattern`, such as `Glob` or an MCP
+    // tool's argument, is no search of the project's files.
+    let searcher = name.to_ascii_lowercase();
+    let searcher = searcher.contains("grep") || searcher.contains("search");
+    if let Some(pattern) = text(&input["pattern"]).filter(|p| searcher && js_length(p) <= 256) {
         event["pattern"] = json!(pattern);
     }
     // Antigravity repeats the user's last message on every event; only a prompt event reads it.
