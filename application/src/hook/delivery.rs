@@ -101,22 +101,56 @@ fn own_checkout(event: &Event) -> bool {
         (None, Some(command)) => answer::search_places(command),
         (None, None) => None,
     };
-    let canonical = |dir: &Path| std::fs::canonicalize(dir).unwrap_or_else(|_| dir.to_path_buf());
-    let (root, cwd) = (canonical(event.root), canonical(event.cwd));
+    let Ok(root) = state::physical(event.root) else {
+        return false;
+    };
+    let cwd = physical_place(event.cwd);
     places.is_some_and(|places| {
         places.iter().all(|place| {
-            project_file(&root, &cwd, Some(place)).is_some_and(|relative| {
+            // Lexically first, so `..` leaves the folder it names, then as the file system
+            // spells it: a short (8.3) name, a letter case or a Windows verbatim prefix
+            // must not move a place out of the root.
+            let mut lexical = PathBuf::new();
+            for component in cwd.join(place).components() {
+                match component {
+                    Component::ParentDir => {
+                        lexical.pop();
+                    }
+                    Component::CurDir => {}
+                    other => lexical.push(other),
+                }
+            }
+            let resolved = physical_place(&lexical);
+            resolved.strip_prefix(&root).is_ok_and(|relative| {
                 let mut folder = root.clone();
-                relative
-                    .split('/')
-                    .filter(|part| !part.is_empty())
-                    .all(|part| {
-                        folder.push(part);
-                        !folder.join(".git").exists()
-                    })
+                relative.components().all(|part| {
+                    folder.push(part);
+                    !folder.join(".git").exists()
+                })
             })
         })
     })
+}
+
+/// `path` as the file system spells it: its nearest existing ancestor resolved, the rest kept.
+fn physical_place(path: &Path) -> PathBuf {
+    let mut existing = path;
+    let mut rest = Vec::new();
+    loop {
+        if let Ok(physical) = state::physical(existing) {
+            return rest
+                .iter()
+                .rev()
+                .fold(physical, |path, part| path.join(part));
+        }
+        match (existing.parent(), existing.file_name()) {
+            (Some(parent), Some(name)) => {
+                rest.push(name);
+                existing = parent;
+            }
+            _ => return path.to_path_buf(),
+        }
+    }
 }
 
 /// Whether an edit writes a file of the project's repository: below the project root, or in

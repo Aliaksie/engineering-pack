@@ -431,6 +431,23 @@ fn lookups_follow_the_working_tree_and_keep_to_their_checkout() {
         nested_rows.iter().any(|row| row.contains("in elsewhere")),
         "{nested_rows:?}"
     );
+    // The same checkout spelled another way, above the shell's folder or through a link to
+    // it (as a Windows short name or verbatim prefix would be), is still this checkout.
+    bash(&root, "parent", "cd src && rg -n ping ..");
+    #[cfg(unix)]
+    {
+        let link = root.with_extension("link");
+        let _ = fs::remove_file(&link);
+        std::os::unix::fs::symlink(&root, &link).unwrap();
+        bash(
+            &root,
+            "linked",
+            &format!("cd '{}' && rg -n ping", link.display()),
+        );
+        grep(&root, "linked-path", Some(&link.join("src")));
+        fs::remove_file(&link).unwrap();
+    }
+    assert_eq!(skipped(&root, "other-checkout"), 5);
 
     git(
         &root,
