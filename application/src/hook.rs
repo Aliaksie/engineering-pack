@@ -576,6 +576,15 @@ fn normalized(payload: &Value, host: &str, lifecycle: &str) -> (Value, Value) {
     let searcher = searcher.contains("grep") || searcher.contains("search");
     if let Some(pattern) = text(&input["pattern"]).filter(|p| searcher && js_length(p) <= 256) {
         event["pattern"] = json!(pattern);
+        // Where it searches (Claude and OpenCode `path`, Gemini `dir_path`, Antigravity
+        // `SearchPath`), so a search of another checkout is not answered from this one's index.
+        if let Some(path) = ["path", "dir_path", "SearchPath"]
+            .iter()
+            .find_map(|key| text(&input[*key]))
+            .filter(|path| js_length(path) <= 4096)
+        {
+            event["searchPath"] = json!(path);
+        }
     }
     // Antigravity repeats the user's last message on every event; only a prompt event reads it.
     let prompt = text(&payload["prompt"]).or_else(|| {
@@ -732,6 +741,9 @@ fn facts(hook: &Hook, event: &Value, named: &Value, status: &str) -> Value {
         facts["prompt"] = event["prompt"].clone();
         // A search the model ran, which the hook may answer from verified evidence.
         facts["pattern"] = event["pattern"].clone();
+        if let Some(path) = event.get("searchPath") {
+            facts["searchPath"] = path.clone();
+        }
         if let Some(call) = event.get("call") {
             facts["call"] = call.clone();
         }

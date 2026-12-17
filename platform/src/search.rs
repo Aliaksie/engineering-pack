@@ -85,6 +85,11 @@ pub(crate) fn safe_file(root: &Path, relative: &str) -> Result<Option<PathBuf>, 
     Ok(Some(current))
 }
 
+/// Whether `relative` is, or lies below, a symlink in `root`: a path a search never reads.
+pub fn symlinked(root: &Path, relative: &str) -> bool {
+    matches!(safe_file(root, relative), Ok(None))
+}
+
 /// Refuse a final symlink or special-file replacement at open. Directory replacement
 /// races remain outside this path-based traversal contract.
 pub(crate) fn open_source(path: &Path) -> std::io::Result<File> {

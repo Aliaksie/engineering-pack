@@ -54,6 +54,8 @@ struct Facts<'a> {
     files: Vec<&'a str>,
     prompt: Option<&'a str>,
     pattern: Option<&'a str>,
+    /// The file or folder a search tool reads, when it names one.
+    search_path: Option<&'a str>,
     call: Option<&'a str>,
     /// A file or search filter the tool call names that reaches secret files by a built-in name.
     secret: Option<&'a str>,
@@ -113,6 +115,7 @@ fn facts(input: &Value) -> Result<Facts<'_>, String> {
         },
         prompt: optional("prompt")?,
         pattern: optional("pattern")?,
+        search_path: optional("searchPath")?,
         call: optional("call")?,
         secret: optional("secret")?,
         named: crate::hook::safety::Named::of(&input["named"])?,
@@ -316,6 +319,7 @@ pub fn run(input: &Value) -> Result<Value, String> {
                     files: &facts.files,
                     prompt: facts.prompt,
                     pattern: facts.pattern,
+                    search_path: facts.search_path,
                     call: facts.call,
                     secret: facts.secret,
                     named: &facts.named,

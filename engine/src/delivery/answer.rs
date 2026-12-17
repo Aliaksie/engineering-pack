@@ -753,33 +753,62 @@ fn segment_search(segment: &[String]) -> Option<bool> {
 }
 
 fn shell_search(command: &str) -> Search {
+    match shell_read(command) {
+        Ok((pattern, _)) => match literal_name(&pattern) {
+            Some(name) => Search::Name(name),
+            None => Search::Skipped("not-identifier"),
+        },
+        Err(search) => search,
+    }
+}
+
+/// Where a shell search reads, relative to the shell's directory: the folder a `cd` before it
+/// moves to, joined with each file or folder it names, or that folder alone when it names none.
+/// `None` when Craft cannot tell: `cd` with no folder or `-`, a path the shell expands (`~`,
+/// `$VAR`), or a command that is no search a lookup answers.
+pub fn search_places(command: &str) -> Option<Vec<String>> {
+    shell_read(command).ok()?.1
+}
+
+/// A path the shell rewrites before the command sees it.
+fn expanded(path: &str) -> bool {
+    path.starts_with('~') || path.contains('$') || path.contains('`')
+}
+
+/// The one search of a shell command a lookup could answer: its pattern and where it reads
+/// (see [`search_places`]), or the [`Search`] it is instead.
+fn shell_read(command: &str) -> Result<(String, Option<Vec<String>>), Search> {
     let Some(words) = words(command) else {
         // An unterminated quote: a search Craft cannot read when a word names a searcher.
         let named = command
             .split(|c: char| c.is_whitespace() || "|;&'\"".contains(c))
             .any(|word| SEARCHERS.contains(&base(word)));
-        return if named {
+        return Err(if named {
             Search::Skipped("unsupported-form")
         } else {
             Search::None
-        };
+        });
     };
-    let mut searches = segments(&words)
-        .into_iter()
-        .filter_map(|(piped, segment)| Some((piped, segment, segment_search(segment)?)));
-    let Some((piped, segment, read)) = searches.next() else {
-        return Search::None;
+    let segments = segments(&words);
+    let mut searches = segments
+        .iter()
+        .enumerate()
+        .filter_map(|(at, (piped, segment))| {
+            Some((at, *piped, *segment, segment_search(segment)?))
+        });
+    let Some((at, piped, segment, read)) = searches.next() else {
+        return Err(Search::None);
     };
     if !read || searches.next().is_some() {
-        return Search::Skipped("unsupported-form");
+        return Err(Search::Skipped("unsupported-form"));
     }
     let (piped, valued, arguments) = match segment {
         [program, rest @ ..] if program == "rg" => (piped, RG_VALUED, rest),
         [program, rest @ ..] if program == "grep" => (piped, GREP_VALUED, rest),
         [_, _, rest @ ..] => (false, GREP_VALUED, rest),
-        _ => return Search::Skipped("unsupported-form"),
+        _ => return Err(Search::Skipped("unsupported-form")),
     };
-    let unsupported = Search::Skipped("unsupported-form");
+    let unsupported = || Err(Search::Skipped("unsupported-form"));
     let mut patterns = Vec::new();
     let mut positional = Vec::new();
     let mut rest = arguments.iter();
@@ -789,36 +818,67 @@ fn shell_search(command: &str) -> Search {
             "--" if options => options = false,
             "-e" | "--regexp" if options => match rest.next() {
                 Some(pattern) => patterns.push(pattern),
-                None => return unsupported,
+                None => return unsupported(),
             },
-            "-v" | "--invert-match" | "-f" | "--file" if options => return unsupported,
+            "-v" | "--invert-match" | "-f" | "--file" if options => return unsupported(),
             flag if options && valued.contains(&flag) => {
                 if rest.next().is_none() {
-                    return unsupported;
+                    return unsupported();
                 }
             }
             flag if options && flag.starts_with('-') && flag.len() > 1 => {
                 // Combined short flags: an inverted match or a pattern file names nothing.
                 if !flag.starts_with("--") && flag[1..].contains(['v', 'f', 'e']) {
-                    return unsupported;
+                    return unsupported();
                 }
             }
             _ => positional.push(word),
         }
     }
     let (pattern, operands) = match (patterns.as_slice(), positional.split_first()) {
-        ([pattern], _) => (*pattern, positional.len()),
-        ([], Some((pattern, files))) => (*pattern, files.len()),
-        _ => return unsupported,
+        ([pattern], _) => (*pattern, &positional[..]),
+        ([], Some((pattern, files))) => (*pattern, files),
+        _ => return unsupported(),
     };
     // A piped search without a file operand reads the other command's output, not the
     // repository.
-    if piped && operands == 0 {
-        return Search::Skipped("not-code");
+    if piped && operands.is_empty() {
+        return Err(Search::Skipped("not-code"));
     }
-    match literal_name(pattern) {
-        Some(name) => Search::Name(name),
-        None => Search::Skipped("not-identifier"),
+    // Each `cd` before the search moves the folder it runs in.
+    let mut directory = Some(String::new());
+    for (_, earlier) in &segments[..at] {
+        directory = match earlier {
+            [cd, folder] if (cd == "cd" || cd == "pushd") && folder != "-" && !expanded(folder) => {
+                directory.map(|directory| joined(&directory, folder))
+            }
+            [cd, ..] if cd == "cd" || cd == "pushd" => None,
+            _ => directory,
+        };
+    }
+    let places = directory.and_then(|directory| {
+        if operands.is_empty() {
+            return Some(vec![if directory.is_empty() {
+                ".".into()
+            } else {
+                directory
+            }]);
+        }
+        operands
+            .iter()
+            .map(|operand| (!expanded(operand)).then(|| joined(&directory, operand)))
+            .collect()
+    });
+    Ok((pattern.to_string(), places))
+}
+
+/// `path` read from `directory` (empty for the shell's own); an absolute path stands alone.
+fn joined(directory: &str, path: &str) -> String {
+    let absolute = path.starts_with(['/', '\\']) || path.get(1..2) == Some(":");
+    if directory.is_empty() || absolute {
+        path.to_string()
+    } else {
+        format!("{}/{path}", directory.trim_end_matches('/'))
     }
 }
 

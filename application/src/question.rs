@@ -52,7 +52,21 @@ pub fn answer(
             (answer, false)
         }
         (Some("intelligence+locate"), Some(mut answer)) => {
-            let gaps = locate(&question::literal(&question, Some(&coverage.gaps())))?;
+            // A symlinked source is never read, so it is counted as a skipped gap rather than
+            // refused as a search scope, which would fail the whole lookup.
+            let (gaps, linked): (Vec<_>, Vec<_>) = coverage
+                .gaps()
+                .into_iter()
+                .partition(|path| !craft_platform::search::symlinked(&root, path));
+            let mut gaps = if gaps.is_empty() {
+                json!({"matches": [], "truncated": false, "skipped": {}})
+            } else {
+                locate(&question::literal(&question, Some(&gaps)))?
+            };
+            if !linked.is_empty() {
+                let skipped = gaps["skipped"]["symlink"].as_u64().unwrap_or(0);
+                gaps["skipped"]["symlink"] = json!(skipped + linked.len() as u64);
+            }
             // A skipped gap file (oversized, binary, unreadable) was not searched.
             let complete = gaps["truncated"] == false
                 && gaps["skipped"]

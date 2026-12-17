@@ -463,6 +463,7 @@ reason it got no answer (`delivered.searches` in `--json`):
 | `not-code` | it reads another command's output, not the project |
 | `not-identifier` | its pattern is not one literal code name |
 | `unsupported-form` | Craft does not read its form: a wrapper such as `sudo`, `env` or `bash -c`, a program path, several searches or patterns, an inverted match or a pattern file |
+| `other-checkout` | it reads another checkout or outside the project: a sibling worktree, a worktree or repository nested below the root, or a folder Craft cannot place, such as after `cd` with no folder or a path with `~` or `$`. A search tool's path, a `cd` before the search and the files or folders it names decide where it reads |
 | `index-not-ready` | the index is still being built; the model was told so once |
 | `over-time` | the lookup's index refresh ran out of its time first |
 | `withheld` | the answer was incomplete; `withheld` counts why, as [Project Intelligence](PROJECT-EVIDENCE.md) lists |

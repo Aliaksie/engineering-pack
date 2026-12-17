@@ -659,3 +659,44 @@ fn a_search_no_lookup_answers_says_why() {
         Search::Name("applyDiscount".into())
     );
 }
+
+#[test]
+fn a_shell_search_says_where_it_reads() {
+    let places = |command| search_places(command);
+    let at = |paths: &[&str]| Some(paths.iter().map(|p| p.to_string()).collect::<Vec<_>>());
+    assert_eq!(places("rg -n applyDiscount"), at(&["."]));
+    assert_eq!(places("rg -n applyDiscount src lib"), at(&["src", "lib"]));
+    assert_eq!(places("grep -rn applyDiscount -- src"), at(&["src"]));
+    assert_eq!(places("rg -e applyDiscount src"), at(&["src"]));
+    assert_eq!(places("git grep applyDiscount"), at(&["."]));
+    assert_eq!(
+        places("cd ../sibling && rg -n applyDiscount"),
+        at(&["../sibling"])
+    );
+    assert_eq!(
+        places("cd ../sibling; cd 'my src' && rg applyDiscount main tests/"),
+        at(&["../sibling/my src/main", "../sibling/my src/tests/"])
+    );
+    assert_eq!(
+        places("cd /tmp/x && rg applyDiscount /work/a"),
+        at(&["/work/a"])
+    );
+    assert_eq!(places("cd /tmp/x && rg applyDiscount"), at(&["/tmp/x"]));
+    for unknown in [
+        "cd && rg applyDiscount",
+        "cd - && rg applyDiscount",
+        "cd ~/work && rg applyDiscount",
+        "cd $OTHER && rg applyDiscount",
+        "rg applyDiscount ~/work",
+        "rg applyDiscount \"$DIR\"",
+        "rg -v applyDiscount",
+        "cat a.txt",
+    ] {
+        assert_eq!(places(unknown), None, "{unknown}");
+    }
+    // A search's meaning does not depend on where it reads.
+    assert_eq!(
+        search(None, Some("cd ../sibling && rg -n applyDiscount")),
+        Search::Name("applyDiscount".into())
+    );
+}

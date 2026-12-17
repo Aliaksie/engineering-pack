@@ -42,6 +42,8 @@ pub struct Event<'a> {
     /// A search tool's pattern and a shell tool's command, for a search the model ran.
     pub pattern: Option<&'a str>,
     pub command: Option<&'a str>,
+    /// The file or folder a search tool reads, when it names one.
+    pub search_path: Option<&'a str>,
     /// The host's id of the tool call, when it gives one.
     pub call: Option<&'a str>,
     /// A file or search filter the tool call names that reaches secret files by a built-in name.
@@ -81,6 +83,40 @@ fn project_file(root: &Path, cwd: &Path, file: Option<&str>) -> Option<String> {
         .map(|c| c.as_os_str().to_string_lossy())
         .collect();
     Some(parts.join("/"))
+}
+
+/// Whether every place the search the model ran reads lies in the project's own checkout:
+/// below its root and in no checkout nested there, such as a worktree. This checkout's index
+/// knows nothing of a sibling worktree, another repository or a nested one, and a path it
+/// shares with them would cite this checkout's lines. A place Craft cannot tell is elsewhere.
+fn own_checkout(event: &Event) -> bool {
+    let places = match (event.pattern.filter(|p| !p.is_empty()), event.command) {
+        (Some(_), _) => Some(vec![
+            event
+                .search_path
+                .filter(|path| !path.is_empty())
+                .unwrap_or(".")
+                .to_string(),
+        ]),
+        (None, Some(command)) => answer::search_places(command),
+        (None, None) => None,
+    };
+    let canonical = |dir: &Path| std::fs::canonicalize(dir).unwrap_or_else(|_| dir.to_path_buf());
+    let (root, cwd) = (canonical(event.root), canonical(event.cwd));
+    places.is_some_and(|places| {
+        places.iter().all(|place| {
+            project_file(&root, &cwd, Some(place)).is_some_and(|relative| {
+                let mut folder = root.clone();
+                relative
+                    .split('/')
+                    .filter(|part| !part.is_empty())
+                    .all(|part| {
+                        folder.push(part);
+                        !folder.join(".git").exists()
+                    })
+            })
+        })
+    })
 }
 
 /// Whether an edit writes a file of the project's repository: below the project root, or in
@@ -1220,6 +1256,9 @@ fn decide(
     let looked = match searching.then(|| answer::search(event.pattern, event.command)) {
         None | Some(answer::Search::None) => None,
         Some(answer::Search::Skipped(reason)) => Some(Looked::skipped(reason)),
+        Some(answer::Search::Name(_)) if !own_checkout(event) => {
+            Some(Looked::skipped("other-checkout"))
+        }
         Some(answer::Search::Name(_)) if decision.get("context").is_some() => {
             Some(Looked::skipped("context-taken"))
         }
