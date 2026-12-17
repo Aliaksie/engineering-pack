@@ -277,6 +277,8 @@ const ENUMS: &[(&str, &[&str])] = &[
             "incomplete",
         ],
     ),
+    // Why a hook withheld a lookup answer it recorded as `incomplete`.
+    ("withheld", crate::delivery::answer::WITHHELD),
     (
         "lifecycle",
         &[

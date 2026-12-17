@@ -114,8 +114,17 @@ an import statement, a Markdown section, link or decision record, a configuratio
 the row only spells the asked name (a call or reference token, a code-span mention), so it may
 mean another declaration of that name. Text output marks name rows `[by name]`. A hook answer
 states the `basis` of its rows (`parsed`, `name` or `mixed`, with each name row then marked)
-and, when any row rests on its name, says so in its `use` line. The basis follows from the row's
-kind, so stored evidence needs no new field.
+and, when any row rests on its name, says so in its `use` line. A call row's location is
+established by the parse; only its target rests on the name, so a name declared once in the
+index still does not prove which method runs. A hook answer marks a reference row (a method
+reference, a function passed as a value) `[reference]`, so it does not read as a call. The basis
+follows from the row's kind, so stored evidence needs no new field.
+
+A hook answers only when it is sure, and otherwise adds nothing to the model's context. Its
+`discovery.completed` telemetry event then has `reason` `incomplete` and a `withheld` attribute
+saying why: `not-indexed`, `coverage-incomplete`, `gaps-matched`, `no-rows`, `too-many-rows`,
+`declaration-unresolved` (no indexed declaration of the name), `ambiguous-declaration`,
+`qualifier-unresolved`, `over-budget` or `invalid-row`.
 
 Each lookup first refreshes the index for up to two seconds of extraction, then answers from
 verified evidence. In-scope sources the index cannot answer for are its gaps: pending, failed

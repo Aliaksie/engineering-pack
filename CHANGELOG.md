@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- A Project Intelligence answer delivered by a hook marks a method reference or a function
+  passed as a value `[reference]`, so it no longer reads as a call. When a hook withholds an
+  answer, its `discovery.completed` telemetry event keeps `reason` `incomplete` and adds a
+  `withheld` attribute saying why: the name has more than one declaration, no indexed
+  declaration, an unresolved qualifier, incomplete coverage, matching gap files, too many rows
+  or an answer over its size bound. A withheld answer still adds nothing to the model's context.
+
 ## 0.0.13
 
 This release explains where guidance comes from and carries it across a team. `craft route

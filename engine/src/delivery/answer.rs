@@ -327,13 +327,30 @@ pub fn question(prompt: &str) -> Option<(&'static str, String)> {
     None
 }
 
+/// Why a hook withholds an answer: recorded with the lookup, never delivered to the model.
+pub type Withheld = &'static str;
+
+/// Every reason `answered` and `usages` give, for the telemetry that records them.
+pub const WITHHELD: &[Withheld] = &[
+    "not-indexed",
+    "coverage-incomplete",
+    "gaps-matched",
+    "no-rows",
+    "too-many-rows",
+    "declaration-unresolved",
+    "ambiguous-declaration",
+    "qualifier-unresolved",
+    "over-budget",
+    "invalid-row",
+];
+
 /// The rows of a lookup result that answers for its whole scope: from verified evidence,
 /// complete coverage, no literal gap match left to interpret and no further page.
-fn complete_rows(result: &Value) -> Option<&[Value]> {
+fn complete_rows(result: &Value) -> Result<&[Value], Withheld> {
     complete_within(result, ROWS)
 }
 
-fn complete_within(result: &Value, most: usize) -> Option<&[Value]> {
+fn complete_within(result: &Value, most: usize) -> Result<&[Value], Withheld> {
     let route = &result["route"];
     let indexed = matches!(
         route["answeredBy"].as_str(),
@@ -342,20 +359,27 @@ fn complete_within(result: &Value, most: usize) -> Option<&[Value]> {
     let gaps = result["gapSearch"]["matches"]
         .as_array()
         .is_some_and(|matches| !matches.is_empty());
-    let rows = result["results"].as_array()?;
-    (indexed
-        && route["complete"] == true
-        && !gaps
-        && result["continuation"].is_null()
-        && (1..=most).contains(&rows.len()))
-    .then_some(rows.as_slice())
+    let rows = result["results"].as_array().ok_or("invalid-row")?;
+    if !indexed {
+        Err("not-indexed")
+    } else if route["complete"] != true {
+        Err("coverage-incomplete")
+    } else if gaps {
+        Err("gaps-matched")
+    } else if rows.is_empty() {
+        Err("no-rows")
+    } else if !result["continuation"].is_null() || rows.len() > most {
+        Err("too-many-rows")
+    } else {
+        Ok(rows.as_slice())
+    }
 }
 
 /// Whether a lookup `result` can answer at all, before any further lookup is spent on it:
 /// a callers result that is incomplete, empty or too large answers nothing whatever its
 /// declaration says.
 pub fn answerable(result: &Value) -> bool {
-    complete_rows(result).is_some()
+    complete_rows(result).is_ok()
 }
 
 /// The note a search gets when its lookup `result` could not be answered because the index
@@ -415,20 +439,25 @@ fn line(row: &Value) -> Option<String> {
         (Some("config:key"), Some(key)) => {
             Some(format!("{path}:{number}{within}: {key}: {excerpt}"))
         }
+        // A function passed as a value is not a call of it.
+        (Some(kind), _) if kind.ends_with("references-syntax") => {
+            Some(format!("{path}:{number}{within}: {excerpt} [reference]"))
+        }
         _ => Some(format!("{path}:{number}{within}: {excerpt}")),
     }
 }
 
 /// The cited answer a hook may deliver for `ask` about `value`, from the lookup `result` and,
 /// for callers, the `declarations` lookup of the same name. Callers answer only for a name
-/// declared exactly once, so every row calls that declaration; a qualified name must also
-/// name the declaring source. Anything less certain, larger or incomplete answers nothing.
+/// declared exactly once in the index, and a qualified name must also name the declaring
+/// source; even then a row only spells that name, its target unresolved. Anything less
+/// certain, larger or incomplete answers nothing, and says why.
 pub fn answered(
     ask: &str,
     value: &str,
     result: &Value,
     declarations: Option<&Value>,
-) -> Option<Value> {
+) -> Result<Value, Withheld> {
     let found = complete_within(result, rows(ask))?;
     let qualifier = result["route"]["qualifier"].as_str();
     let owned = |row: &Value| {
@@ -439,20 +468,39 @@ pub fn answered(
         })
     };
     let rows: Vec<&Value> = match ask {
-        "callers" => match complete_rows(declarations?)? {
-            [declaration] if owned(declaration) => found.iter().collect(),
-            _ => return None,
-        },
+        "callers" => {
+            let declared = declarations
+                .ok_or("declaration-unresolved")
+                .and_then(complete_rows)
+                .map_err(|reason| match reason {
+                    // More declarations than an answer holds.
+                    "too-many-rows" => "ambiguous-declaration",
+                    _ => "declaration-unresolved",
+                })?;
+            match declared {
+                [declaration] if owned(declaration) => found.iter().collect(),
+                [_] => return Err("qualifier-unresolved"),
+                _ => return Err("ambiguous-declaration"),
+            }
+        }
         "declaration" => found.iter().filter(|row| owned(row)).collect(),
         "mentions" | "key" => found.iter().collect(),
         "decisions" => found
             .iter()
             .filter(|row| !row["path"].as_str().is_some_and(under_tests))
             .collect(),
-        _ => return None,
+        _ => return Err("invalid-row"),
     };
-    if rows.is_empty() || ask == "decisions" && rows.len() > DECISION_ROWS {
-        return None;
+    if rows.is_empty() {
+        // Every declaration lies outside the sources the qualifier names.
+        return Err(if ask == "declaration" {
+            "qualifier-unresolved"
+        } else {
+            "no-rows"
+        });
+    }
+    if ask == "decisions" && rows.len() > DECISION_ROWS {
+        return Err("too-many-rows");
     }
     let left_out = found.len() - rows.len();
     // A row of unknown kind claims no more than its name.
@@ -472,7 +520,8 @@ pub fn answered(
                 line
             })
         })
-        .collect::<Option<Vec<_>>>()?;
+        .collect::<Option<Vec<_>>>()
+        .ok_or("invalid-row")?;
     let by_name = rows.iter().any(|row| basis(row) == "name");
     let mut answer = json!({
         "question": format!("{ask} {value}"),
@@ -492,7 +541,7 @@ pub fn answered(
     } else {
         ANSWER_BYTES
     };
-    (answer.to_string().len() <= bound).then_some(answer)
+    bounded(answer, bound)
 }
 
 /// The one code name a search the model ran looks for: a Grep tool `pattern`, or the first
@@ -666,12 +715,28 @@ fn shell_search(command: &str) -> Option<String> {
 }
 
 /// The answer a search for `value` gets: its one declaration and its callers, from complete
-/// `callers` and `declarations` lookups. Anything `answered` would not certify answers nothing.
-pub fn usages(value: &str, callers: &Value, declarations: &Value) -> Option<Value> {
-    let mut answer = answered("callers", value, callers, Some(declarations))?;
-    let declaration = line(complete_rows(declarations)?.first()?)?;
+/// `callers` and `declarations` lookups. Anything `answered` would not certify answers nothing,
+/// for the reason it gives.
+pub fn usages(
+    value: &str,
+    callers: &Value,
+    declarations: Option<&Value>,
+) -> Result<Value, Withheld> {
+    let mut answer = answered("callers", value, callers, declarations)?;
+    let declared = declarations
+        .ok_or("declaration-unresolved")
+        .and_then(complete_rows)?;
+    let declaration = declared.first().and_then(line).ok_or("invalid-row")?;
     answer["declaration"] = json!(declaration);
-    (answer.to_string().len() <= ANSWER_BYTES).then_some(answer)
+    bounded(answer, ANSWER_BYTES)
+}
+
+fn bounded(answer: Value, bound: usize) -> Result<Value, Withheld> {
+    if answer.to_string().len() <= bound {
+        Ok(answer)
+    } else {
+        Err("over-budget")
+    }
 }
 
 #[cfg(test)]
