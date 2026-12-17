@@ -584,4 +584,78 @@ fn only_an_index_still_being_built_says_it_is_not_ready() {
         assert_eq!(indexing(&routed(reason, detail)), None, "{reason}");
     }
     assert_eq!(indexing(&json!({})), None);
+    // A lookup whose own refresh deferred sources ran out of time; one held by another
+    // refresh, or waiting on sources no refresh of its own reached, is not ready.
+    let mut deferred = routed("gaps-searched", json!({"pending": {"count": 2}}));
+    deferred["refresh"] = json!({"changed": 1, "deferred": 2, "wallTimeMs": 200});
+    assert_eq!(waiting(&deferred), Some("over-time"));
+    deferred["refresh"]["deferred"] = json!(0);
+    assert_eq!(waiting(&deferred), Some("index-not-ready"));
+    assert_eq!(
+        waiting(&routed("index-busy", Value::Null)),
+        Some("index-not-ready")
+    );
+    assert_eq!(waiting(&routed("covered", Value::Null)), None);
+}
+
+#[test]
+fn a_search_no_lookup_answers_says_why() {
+    let shell = |command| search(None, Some(command));
+    let skipped = |reason| Search::Skipped(reason);
+    assert_eq!(
+        search(Some("apply.*Discount"), None),
+        skipped("not-identifier")
+    );
+    assert_eq!(shell("rg 'apply.*'"), skipped("not-identifier"));
+    assert_eq!(shell("grep -rn 'x y' src"), skipped("not-identifier"));
+    for not_code in [
+        "ls | wc -l | grep applyDiscount",
+        "cargo tree | rg serde_json",
+        "git log --oneline | grep -e applyDiscount",
+        "rg --files | grep applyDiscount",
+        "ps aux | grep node",
+    ] {
+        assert_eq!(shell(not_code), skipped("not-code"), "{not_code}");
+    }
+    for unsupported in [
+        "sudo rg applyDiscount src",
+        "sudo -u root rg applyDiscount src",
+        "env LC_ALL=C grep -rn applyDiscount .",
+        "LC_ALL=C grep -rn applyDiscount .",
+        "timeout 5 rg applyDiscount",
+        "npx rg applyDiscount",
+        "find . -name '*.java' | xargs grep -n applyDiscount",
+        "bash -c 'rg applyDiscount src'",
+        "sh -lc \"grep -rn applyDiscount .\"",
+        "git -C ../other grep applyDiscount",
+        "/usr/bin/grep -rn applyDiscount .",
+        "egrep -rn applyDiscount .",
+        "rg applyDiscount && grep total src",
+        "rg -v applyDiscount",
+        "rg -f patterns.txt",
+        "rg -e one -e two",
+        "rg -A",
+        "rg 'unterminated",
+    ] {
+        assert_eq!(
+            shell(unsupported),
+            skipped("unsupported-form"),
+            "{unsupported}"
+        );
+    }
+    for none in [
+        "cat a.txt",
+        "rg --files src",
+        "git log --grep applyDiscount",
+        "git commit -m 'fix grep parsing'",
+        "echo 'unterminated",
+        "cargo test grep_words",
+    ] {
+        assert_eq!(shell(none), Search::None, "{none}");
+    }
+    assert_eq!(search(None, None), Search::None);
+    assert_eq!(
+        shell("rg -n applyDiscount src"),
+        Search::Name("applyDiscount".into())
+    );
 }

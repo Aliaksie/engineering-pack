@@ -124,7 +124,9 @@ A hook answers only when it is sure, and otherwise adds nothing to the model's c
 `discovery.completed` telemetry event then has `reason` `incomplete` and a `withheld` attribute
 saying why: `not-indexed`, `coverage-incomplete`, `gaps-matched`, `no-rows`, `too-many-rows`,
 `declaration-unresolved` (no indexed declaration of the name), `ambiguous-declaration`,
-`qualifier-unresolved`, `over-budget` or `invalid-row`.
+`qualifier-unresolved`, `over-budget` or `invalid-row`. `craft session` counts each search
+the session ran by what became of it, these reasons included
+([session](SESSION.md#session-summary)).
 
 Each lookup first refreshes the index for up to two seconds of extraction, then answers from
 verified evidence. In-scope sources the index cannot answer for are its gaps: pending, failed

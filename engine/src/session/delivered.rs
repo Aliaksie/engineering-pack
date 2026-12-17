@@ -14,6 +14,10 @@
 //! kept and not counted, so a record a later version wrote still reads. `kept` holds the open findings an edit of their file left in place after the model
 //! was told them: the session's dismissed findings. A finding key is `<kind>:<rule><finding>`,
 //! eight hex digits each, so a fixed or kept finding still names its rule.
+//! `searches` counts the searches the model ran that a hook lookup could answer: `{seen,
+//! answered, skipped: {<reason>: n}, withheld: {<reason>: n}, calls: [key]}`, one outcome per
+//! tool call (`calls` remembers the hashes of recent call ids, so a replayed event counts once),
+//! never the search's text. `seen` is `answered` plus every skip.
 //! `hooks.failed` counts delivery hooks that failed to decide and so gave no answer. `shown` is the last
 //! summary line the user was shown and `next` the next step said last; `ledgered` identifies
 //! what the repository's value ledger was last given for the session.
@@ -24,6 +28,23 @@ use serde_json::{Map, Value, json};
 pub const ANSWER_WINDOW_BYTES: u64 = 16_384;
 /// How many delivered answers a window remembers, to keep an identical one from repeating.
 const ANSWER_KEYS: usize = 64;
+/// How many tool calls the record remembers, so an event the host replays counts once.
+const SEARCH_CALLS: usize = 64;
+/// How many reasons a record counts per map; a later version's reasons fit beside these.
+const SEARCH_REASONS: usize = 32;
+/// Why an eligible search got no answer, and how the session view says it.
+pub const SEARCH_SKIPS: &[(&str, &str)] = &[
+    ("not-code", "not about code"),
+    ("not-identifier", "not an identifier"),
+    ("unsupported-form", "a form Craft does not read"),
+    ("index-not-ready", "index not ready"),
+    ("over-time", "over the time budget"),
+    ("withheld", "incomplete answer withheld"),
+    ("repeated", "answer already given"),
+    ("answer-budget", "answer budget spent"),
+    ("context-taken", "other context took its place"),
+    ("failed", "lookup failed"),
+];
 /// How many files with open findings, and open findings per file, the record remembers.
 const OPEN_SCOPES: usize = 64;
 const OPEN_KEYS: usize = 32;
@@ -140,6 +161,7 @@ pub fn validate(record: &Value) -> Result<(), String> {
     let tests = section(record, "tests")?;
     let hooks = section(record, "hooks")?;
     let evidence = section(record, "evidence")?;
+    let searches = section(record, "searches")?;
     let counts = [
         context.get("hooks"),
         context.get("bytes"),
@@ -159,7 +181,19 @@ pub fn validate(record: &Value) -> Result<(), String> {
         evidence.get("stale"),
         record.get("resumes"),
         record.get("refused"),
+        searches.get("seen"),
+        searches.get("answered"),
     ];
+    let reasons = |name: &str| {
+        searches.get(name).is_none_or(|map| {
+            map.as_object().is_some_and(|map| {
+                map.len() <= SEARCH_REASONS
+                    && map
+                        .iter()
+                        .all(|(reason, n)| reason.len() <= 64 && n.is_u64())
+            })
+        })
+    };
     let scoped = |name: &str| match findings.get(name) {
         None => true,
         Some(Value::Object(open)) => {
@@ -180,6 +214,9 @@ pub fn validate(record: &Value) -> Result<(), String> {
     if record["formatVersion"] != 1
         || !counts.into_iter().all(valid_count)
         || !valid_keys(window.get("keys"), ANSWER_KEYS)
+        || !valid_keys(searches.get("calls"), SEARCH_CALLS)
+        || !reasons("skipped")
+        || !reasons("withheld")
         || !open
         || !shown
     {
@@ -302,6 +339,17 @@ impl Checked {
     }
 }
 
+/// The outcome of one search the model ran that a hook lookup could answer.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Searched<'a> {
+    /// The host's id of the tool call, when it gives one: an event it replays counts once.
+    pub call: Option<&'a str>,
+    /// Why it got no answer, one of [`SEARCH_SKIPS`]; `None` when it was answered.
+    pub skipped: Option<&'static str>,
+    /// Why an incomplete answer was withheld, for a `withheld` skip.
+    pub withheld: Option<&'static str>,
+}
+
 /// What one hook delivered.
 #[derive(Debug, Default)]
 pub struct Delivery<'a> {
@@ -311,6 +359,11 @@ pub struct Delivery<'a> {
     pub dropped: usize,
     /// A delivered Project Intelligence answer: its key and bytes.
     pub answer: Option<(&'a str, usize)>,
+    /// The answer is the note that the index is not ready: it takes room in the window and is
+    /// not repeated, but answered nothing.
+    pub notice: bool,
+    /// A search the model ran, and what became of it.
+    pub search: Option<Searched<'a>>,
     /// An answer held back, and why.
     pub held: Option<Answer>,
     /// Scopes whose checks ran and whose findings, if any, the model was shown.
@@ -338,7 +391,9 @@ pub fn recorded(record: &Value, delivery: &Delivery) -> Option<Value> {
     }
     add(&mut next["context"]["dropped"], delivery.dropped as u64);
     if let Some((key, bytes)) = delivery.answer {
-        add(&mut next["answers"]["delivered"], 1);
+        if !delivery.notice {
+            add(&mut next["answers"]["delivered"], 1);
+        }
         add(&mut next["answers"]["bytes"], bytes as u64);
         add(&mut next["answers"]["window"]["bytes"], bytes as u64);
         let mut seen = keys(&next["answers"]["window"]["keys"]);
@@ -406,6 +461,9 @@ pub fn recorded(record: &Value, delivery: &Delivery) -> Option<Value> {
                 scopes.shift_remove(&scope);
             }
         }
+    }
+    if let Some(search) = &delivery.search {
+        next = searched(&next, search);
     }
     if delivery.empty_test {
         add(&mut next["tests"]["empty"], 1);
@@ -504,6 +562,107 @@ pub fn new_window(record: &Value) -> Option<Value> {
         .shift_remove("window");
     pruned(&mut next);
     Some(next)
+}
+
+/// The record after one search: counted once per tool call, as answered or with the reason it
+/// was skipped.
+pub fn searched(record: &Value, search: &Searched) -> Value {
+    let mut next = if record.is_object() {
+        record.clone()
+    } else {
+        json!({"formatVersion": 1})
+    };
+    if let Some(call) = search.call {
+        let key = crate::identity(&["search-call", call])[..KEY].to_string();
+        let mut calls = keys(&next["searches"]["calls"]);
+        if calls.contains(&key) {
+            return next;
+        }
+        calls.push(key);
+        let excess = calls.len().saturating_sub(SEARCH_CALLS);
+        calls.drain(..excess);
+        next["searches"]["calls"] = json!(calls);
+    }
+    add(&mut next["searches"]["seen"], 1);
+    let fits = |map: &Value, name: &str| {
+        map.as_object()
+            .is_none_or(|map| map.contains_key(name) || map.len() < SEARCH_REASONS)
+    };
+    match search.skipped {
+        None => add(&mut next["searches"]["answered"], 1),
+        Some(reason) if fits(&next["searches"]["skipped"], reason) => {
+            add(&mut next["searches"]["skipped"][reason], 1);
+            if let Some(withheld) = search
+                .withheld
+                .filter(|w| reason == "withheld" && fits(&next["searches"]["withheld"], w))
+            {
+                add(&mut next["searches"]["withheld"][withheld], 1);
+            }
+        }
+        // Past the bound a skip still counts, under `failed`, so the totals reconcile.
+        Some(_) => add(&mut next["searches"]["skipped"]["failed"], 1),
+    }
+    next
+}
+
+/// The session's searches: `{searches, answered, skipped, reasons: {<reason>: n}, withheld:
+/// {<reason>: n}}`, where `searches` is `answered` plus `skipped` and `skipped` the sum of
+/// `reasons`.
+pub fn searches(record: &Value) -> Value {
+    let section = &record["searches"];
+    let map = |name: &str| {
+        let mut counts = Map::new();
+        for (reason, n) in section[name].as_object().into_iter().flatten() {
+            if count(n) > 0 {
+                counts.insert(reason.clone(), json!(count(n)));
+            }
+        }
+        counts
+    };
+    let reasons = map("skipped");
+    let skipped: u64 = reasons.values().map(count).sum();
+    let answered = count(&section["answered"]);
+    json!({
+        "searches": answered + skipped,
+        "answered": answered,
+        "skipped": skipped,
+        "reasons": reasons,
+        "withheld": map("withheld"),
+    })
+}
+
+/// One line on the session's searches, from [`searches`]; `None` before any search.
+pub fn searches_line(view: &Value) -> Option<String> {
+    let total = count(&view["searches"]);
+    if total == 0 {
+        return None;
+    }
+    let mut line = format!(
+        "Searches: {total} seen, {} answered, {} skipped",
+        count(&view["answered"]),
+        count(&view["skipped"])
+    );
+    let label = |reason: &str| {
+        SEARCH_SKIPS
+            .iter()
+            .find(|(r, _)| *r == reason)
+            .map_or(reason.to_string(), |(_, label)| label.to_string())
+    };
+    let mut reasons: Vec<(String, u64)> = view["reasons"]
+        .as_object()
+        .into_iter()
+        .flatten()
+        .map(|(reason, n)| (reason.clone(), count(n)))
+        .collect();
+    reasons.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+    if !reasons.is_empty() {
+        let parts: Vec<String> = reasons
+            .iter()
+            .map(|(reason, n)| format!("{n} {}", label(reason)))
+            .collect();
+        line.push_str(&format!(": {}", parts.join(", ")));
+    }
+    Some(line)
 }
 
 /// The record after the project's safety policy refused one command.

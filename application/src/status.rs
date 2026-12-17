@@ -409,6 +409,7 @@ fn observe(
                 delivered["lookupsRepeated"] = count(&record["answers"]["repeated"]);
                 delivered["lookupsOverBudget"] = count(&record["answers"]["overBudget"]);
                 delivered["summary"] = json!(craft_engine::session::delivered::summary(&record));
+                delivered["searches"] = craft_engine::session::delivered::searches(&record);
                 result["delivered"] = delivered;
             }
             Ok(_) => {}

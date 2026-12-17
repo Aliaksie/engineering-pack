@@ -54,6 +54,7 @@ struct Facts<'a> {
     files: Vec<&'a str>,
     prompt: Option<&'a str>,
     pattern: Option<&'a str>,
+    call: Option<&'a str>,
     /// A file or search filter the tool call names that reaches secret files by a built-in name.
     secret: Option<&'a str>,
     /// What the call names otherwise, for the secret-file patterns a layer declares.
@@ -112,6 +113,7 @@ fn facts(input: &Value) -> Result<Facts<'_>, String> {
         },
         prompt: optional("prompt")?,
         pattern: optional("pattern")?,
+        call: optional("call")?,
         secret: optional("secret")?,
         named: crate::hook::safety::Named::of(&input["named"])?,
         stop_active: input["stopActive"] == true,
@@ -126,6 +128,36 @@ fn facts(input: &Value) -> Result<Facts<'_>, String> {
             answers @ Value::Array(_) => Some(answers),
             _ => return Err("invalid hook answers".into()),
         },
+    })
+}
+
+/// The search a failed delivery hook left unanswered, counted as `failed`; a search no lookup
+/// would have answered keeps its own reason. `None` for no search, or where managed lookup is
+/// off; settings that cannot be read, the usual cause of the failure, leave it on as it is by
+/// default.
+fn failed_search<'a>(
+    root: &Path,
+    facts: &Facts<'a>,
+) -> Option<craft_engine::session::delivered::Searched<'a>> {
+    use craft_engine::delivery::answer::{Search, search};
+    if facts.lifecycle != "after-tool" || !facts.context_supported {
+        return None;
+    }
+    let enabled = project::settings(root, None).map_or(true, |settings| {
+        settings["efficiency"]["lookup"]["enabled"] == true
+    });
+    if !enabled {
+        return None;
+    }
+    let skipped = match search(facts.pattern, facts.command.as_str()) {
+        Search::None => return None,
+        Search::Skipped(reason) => reason,
+        Search::Name(_) => "failed",
+    };
+    Some(craft_engine::session::delivered::Searched {
+        call: facts.call,
+        skipped: Some(skipped),
+        withheld: None,
     })
 }
 
@@ -284,6 +316,7 @@ pub fn run(input: &Value) -> Result<Value, String> {
                     files: &facts.files,
                     prompt: facts.prompt,
                     pattern: facts.pattern,
+                    call: facts.call,
                     secret: facts.secret,
                     named: &facts.named,
                     command: facts.command.as_str(),
@@ -308,7 +341,13 @@ pub fn run(input: &Value) -> Result<Value, String> {
                     && project::settings(&root, None)
                         .map_or(true, |settings| craft_engine::delivery::session_records(&settings))
                     && crate::hook::delivered::update(&root, session, |record| {
-                        Some(craft_engine::session::delivered::hook_failure(record))
+                        let failed = craft_engine::session::delivered::hook_failure(record);
+                        Some(match failed_search(&root, &facts) {
+                            Some(search) => {
+                                craft_engine::session::delivered::searched(&failed, &search)
+                            }
+                            None => failed,
+                        })
                     })
                     .is_err()
                 {

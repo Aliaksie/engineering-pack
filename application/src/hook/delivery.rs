@@ -42,6 +42,8 @@ pub struct Event<'a> {
     /// A search tool's pattern and a shell tool's command, for a search the model ran.
     pub pattern: Option<&'a str>,
     pub command: Option<&'a str>,
+    /// The host's id of the tool call, when it gives one.
+    pub call: Option<&'a str>,
     /// A file or search filter the tool call names that reaches secret files by a built-in name.
     pub secret: Option<&'a str>,
     /// What the call names otherwise, for the secret-file patterns a layer declares.
@@ -562,6 +564,7 @@ fn account(
     };
     let checks = take("checked");
     let changed = take("changed");
+    let search = take("search");
     let restored = take("restore");
     let kept = |name: &str| shaped.kept.contains(&name);
     let context = &decision["context"];
@@ -571,6 +574,21 @@ fn account(
         _ => None,
     }
     .map(|answer| (delivered::answer_key(answer), answer.to_string().len()));
+    // A search's answer the host's ceiling left out did not reach the model either.
+    let search = search.is_object().then(|| {
+        let reason = |value: &Value, known: &[&'static str]| {
+            value
+                .as_str()
+                .and_then(|reason| known.iter().copied().find(|k| *k == reason))
+        };
+        let skips: Vec<&'static str> = delivered::SEARCH_SKIPS.iter().map(|(r, _)| *r).collect();
+        let skipped = reason(&search["skipped"], &skips);
+        delivered::Searched {
+            call: event.call,
+            skipped: skipped.or((answered.is_none()).then_some("context-taken")),
+            withheld: reason(&search["withheld"], answer::WITHHELD),
+        }
+    });
     // Findings the ceiling left out were not raised with the model.
     let checked: Vec<Checked> = if decision.get("standards").is_none() || kept(STANDARDS) {
         checks
@@ -604,6 +622,8 @@ fn account(
         context_bytes: shaped.bytes(),
         dropped: shaped.dropped.len(),
         answer: answered.as_ref().map(|(key, bytes)| (key.as_str(), *bytes)),
+        notice: search.is_some_and(|_| decision["context"]["data"].get("indexing").is_some()),
+        search,
         held,
         checked: &checked,
         empty_test: kept(TESTS),
@@ -661,6 +681,7 @@ fn account(
     let eventful = delivery.context_bytes > 0
         || delivery.dropped > 0
         || delivery.held.is_some()
+        || delivery.search.is_some()
         || !delivery.checked.is_empty();
     // A quiet hook touches no record; a compaction only one that holds an answer window.
     let pending = eventful
@@ -1194,24 +1215,25 @@ fn decide(
         }
     }
     // A search the model just ran gets its verified answer in the same tool result: no turn.
-    let searching = event.lifecycle == "after-tool"
-        && event.context_supported
-        && decision.get("context").is_none()
-        && answers;
-    if let Some(answer) = searching
-        .then(|| {
-            search_answer(
-                root,
-                event.pattern,
-                event.command,
-                &mut budget,
-                recorder,
-                hook,
-            )
-        })
-        .flatten()
-    {
-        decision["context"] = json!({"kind": "answer", "data": answer});
+    // Each search is counted with what became of it; the count adds nothing to the context.
+    let searching = event.lifecycle == "after-tool" && event.context_supported && answers;
+    let looked = match searching.then(|| answer::search(event.pattern, event.command)) {
+        None | Some(answer::Search::None) => None,
+        Some(answer::Search::Skipped(reason)) => Some(Looked::skipped(reason)),
+        Some(answer::Search::Name(_)) if decision.get("context").is_some() => {
+            Some(Looked::skipped("context-taken"))
+        }
+        Some(answer::Search::Name(value)) => {
+            Some(search_answer(root, &value, &mut budget, recorder, hook))
+        }
+    };
+    if let Some(looked) = looked {
+        if let Some(answer) = looked.answer {
+            decision["context"] = json!({"kind": "answer", "data": answer});
+        }
+        decision["search"] = json!({
+            "skipped": looked.skipped, "withheld": looked.withheld, "notice": looked.notice,
+        });
     }
     match budget.held {
         Some(delivered::Answer::Repeated) => decision["held"] = json!("repeated"),
@@ -1806,43 +1828,85 @@ fn prompt_answer(
         recorder,
         hook,
         |result, declarations| answer::answered(ask, &value, result, declarations),
-    )?;
+    )
+    .ok()?;
     budget.admit(answer)
 }
 
-/// The verified declaration and callers of the one name a search the model just ran looks
-/// for, a note that the index is not built yet when that is why it has no answer, or `None`:
-/// the model keeps its own search result either way.
+/// What became of the lookup a search the model ran asked for: the answer to deliver, or why
+/// there is none.
+#[derive(Default)]
+struct Looked {
+    answer: Option<Value>,
+    skipped: Option<&'static str>,
+    withheld: Option<answer::Withheld>,
+    /// The answer is the note that the index is not ready.
+    notice: bool,
+}
+
+impl Looked {
+    fn skipped(reason: &'static str) -> Self {
+        Looked {
+            skipped: Some(reason),
+            ..Looked::default()
+        }
+    }
+}
+
+/// The verified declaration and callers of the name `value` a search the model just ran looks
+/// for, or a note that the index is not built yet when that is why it has no answer: the model
+/// keeps its own search result either way.
 fn search_answer(
     root: &Path,
-    pattern: Option<&str>,
-    command: Option<&str>,
+    value: &str,
     budget: &mut Answers,
     recorder: &mut Recorder,
     hook: &Operation,
-) -> Option<Value> {
-    let value = answer::searched(pattern, command)?;
+) -> Looked {
     if budget.spent() {
-        return None;
+        return Looked::skipped("answer-budget");
     }
-    let answer = evidence_answer(
+    let mut waiting = None;
+    let looked = evidence_answer(
         root,
         "callers",
-        &value,
+        value,
         SEARCH_REFRESH_MS,
         recorder,
         hook,
         |result, declarations| {
-            answer::usages(&value, result, declarations)
-                .or_else(|withheld| answer::indexing(result).ok_or(withheld))
+            answer::usages(value, result, declarations).or_else(|withheld| {
+                waiting = answer::waiting(result);
+                answer::indexing(result).ok_or(withheld)
+            })
         },
-    )?;
-    budget.admit(answer)
+    );
+    match looked {
+        Err(None) => Looked::skipped("failed"),
+        Err(Some(withheld)) => Looked {
+            withheld: Some(withheld),
+            ..Looked::skipped("withheld")
+        },
+        // A note held back as a repeat still says why the search has no answer.
+        Ok(found) => match budget.admit(found) {
+            Some(found) => Looked {
+                answer: Some(found),
+                skipped: waiting,
+                notice: waiting.is_some(),
+                ..Looked::default()
+            },
+            None => Looked::skipped(waiting.unwrap_or(match budget.held {
+                Some(delivered::Answer::Repeated) => "repeated",
+                _ => "answer-budget",
+            })),
+        },
+    }
 }
 
 /// Ask Project Intelligence `ask` about `value` within one `refresh_ms` budget, then the
 /// declaration when callers can answer at all, and certify the pair with `certify`. An answer
-/// it withholds is recorded with its reason and delivers nothing.
+/// it withholds is recorded with its reason and delivers nothing: `Err` carries that reason,
+/// or `None` when the lookup could not run.
 fn evidence_answer(
     root: &Path,
     ask: &str,
@@ -1851,7 +1915,7 @@ fn evidence_answer(
     recorder: &mut Recorder,
     hook: &Operation,
     certify: impl FnOnce(&Value, Option<&Value>) -> Result<Value, answer::Withheld>,
-) -> Option<Value> {
+) -> Result<Value, Option<answer::Withheld>> {
     let operation = recorder.start("discovery.completed", Some(hook));
     let started = std::time::Instant::now();
     let lookup = |ask: &str, recorder: &mut Recorder| {
@@ -1912,7 +1976,7 @@ fn evidence_answer(
         attributes.insert("withheld".to_string(), json!(withheld));
     }
     recorder.complete(operation, attributes, None);
-    answered
+    answered.ok_or(withheld)
 }
 
 fn hint_file(root: &Path, session: &str, host: &str) -> Result<PathBuf, Failure> {

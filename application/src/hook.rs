@@ -552,8 +552,29 @@ fn normalized(payload: &Value, host: &str, lifecycle: &str) -> (Value, Value) {
             unjudged = json!({"files": named, "filters": filters});
         }
     }
-    // A search tool's pattern (Claude `Grep`, Gemini `search_file_content`).
-    if let Some(pattern) = text(&input["pattern"]).filter(|p| js_length(p) <= 256) {
+    // The host's id of the tool call (Claude and Codex `tool_use_id`, Copilot `toolCallId`),
+    // so an event the host sends twice is counted once.
+    if let Some(call) = first(
+        payload,
+        &[
+            "tool_use_id",
+            "toolCallId",
+            "tool_call_id",
+            "call_id",
+            "callID",
+        ],
+    )
+    .and_then(Value::as_str)
+    .filter(|id| !id.is_empty() && js_length(id) <= 256)
+    {
+        event["call"] = json!(call);
+    }
+    // A content search tool's pattern (Claude `Grep`, Gemini `search_file_content`, Antigravity
+    // `grep_search`, OpenCode `grep`). Another tool's `pattern`, such as `Glob` or an MCP
+    // tool's argument, is no search of the project's files.
+    let searcher = name.to_ascii_lowercase();
+    let searcher = searcher.contains("grep") || searcher.contains("search");
+    if let Some(pattern) = text(&input["pattern"]).filter(|p| searcher && js_length(p) <= 256) {
         event["pattern"] = json!(pattern);
     }
     // Antigravity repeats the user's last message on every event; only a prompt event reads it.
@@ -711,6 +732,9 @@ fn facts(hook: &Hook, event: &Value, named: &Value, status: &str) -> Value {
         facts["prompt"] = event["prompt"].clone();
         // A search the model ran, which the hook may answer from verified evidence.
         facts["pattern"] = event["pattern"].clone();
+        if let Some(call) = event.get("call") {
+            facts["call"] = call.clone();
+        }
         if event["tool"] == "shell" {
             facts["command"] = event["command"].clone();
         }

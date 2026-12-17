@@ -199,6 +199,10 @@ pub(super) fn session_view(status: &Value) -> String {
             shown(&delivered["droppedPieces"]),
             held
         ));
+        if let Some(line) = craft_engine::session::delivered::searches_line(&delivered["searches"])
+        {
+            lines.push(line);
+        }
     }
     if let Some(advice) = nonempty(&status["capability"]["recommendation"]) {
         lines.push(format!("Model advice: {advice}"));
