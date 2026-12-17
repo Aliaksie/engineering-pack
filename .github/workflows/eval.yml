@@ -69,6 +69,9 @@ jobs:
           path: .craft-ref
           persist-credentials: false
       - name: Build Codex export with the native runtime
+        env:
+          # Below the job's 120 minutes, so a stuck build names itself before the job is cancelled.
+          CRAFT_NATIVE_BUILD_TIMEOUT: '3600'
         run: |
           # The export is built where the evaluated Craft lives; the image takes it from dist/codex.
           source=.
