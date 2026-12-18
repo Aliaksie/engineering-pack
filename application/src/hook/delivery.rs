@@ -42,8 +42,9 @@ pub struct Event<'a> {
     /// A search tool's pattern and a shell tool's command, for a search the model ran.
     pub pattern: Option<&'a str>,
     pub command: Option<&'a str>,
-    /// The file or folder a search tool reads, when it names one.
-    pub search_path: Option<&'a str>,
+    /// The files or folders a search tool reads, when it names any; empty when Craft cannot
+    /// tell.
+    pub search_paths: Option<&'a [&'a str]>,
     /// The host's id of the tool call, when it gives one.
     pub call: Option<&'a str>,
     /// A file or search filter the tool call names that reaches secret files by a built-in name.
@@ -91,13 +92,11 @@ fn project_file(root: &Path, cwd: &Path, file: Option<&str>) -> Option<String> {
 /// shares with them would cite this checkout's lines. A place Craft cannot tell is elsewhere.
 fn own_checkout(event: &Event) -> bool {
     let places = match (event.pattern.filter(|p| !p.is_empty()), event.command) {
-        (Some(_), _) => Some(vec![
-            event
-                .search_path
-                .filter(|path| !path.is_empty())
-                .unwrap_or(".")
-                .to_string(),
-        ]),
+        (Some(_), _) => match event.search_paths {
+            None => Some(vec![".".to_string()]),
+            Some([]) => None,
+            Some(paths) => Some(paths.iter().map(|path| path.to_string()).collect()),
+        },
         (None, Some(command)) => answer::search_places(command),
         (None, None) => None,
     };

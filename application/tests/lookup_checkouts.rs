@@ -419,11 +419,23 @@ fn lookups_follow_the_working_tree_and_keep_to_their_checkout() {
         ),
         bash(&root, "operand-nested", "rg -n ping nested/src"),
         bash(&root, "cd-home", "cd && rg -n ping"),
+        // The same through a wrapper or a shell's script.
+        bash(
+            &root,
+            "git-c-sibling",
+            &format!("git -C '{}' grep -n ping", sibling.display()),
+        ),
+        bash(&root, "sudo-nested", "sudo rg -n ping nested/src"),
+        bash(
+            &root,
+            "script-sibling",
+            &format!("sh -c \"cd '{}' && rg -n ping\"", sibling.display()),
+        ),
     ];
     for said in &elsewhere {
         assert_eq!(said, "", "a search of another checkout gets no answer");
     }
-    assert_eq!(skipped(&root, "other-checkout"), 5);
+    assert_eq!(skipped(&root, "other-checkout"), 8);
     let here = answered(|n| bash(&root, &format!("here-{n}"), "cd src && rg -n ping ."));
     assert!(here.iter().any(|row| row.contains("in go")), "{here:?}");
     let nested_rows = answered(|n| grep(&nested, &format!("nested-{n}"), None));
@@ -453,9 +465,9 @@ fn lookups_follow_the_working_tree_and_keep_to_their_checkout() {
         fs::remove_file(root.join("out")).unwrap();
     }
     #[cfg(unix)]
-    assert_eq!(skipped(&root, "other-checkout"), 6);
+    assert_eq!(skipped(&root, "other-checkout"), 9);
     #[cfg(not(unix))]
-    assert_eq!(skipped(&root, "other-checkout"), 5);
+    assert_eq!(skipped(&root, "other-checkout"), 8);
 
     git(
         &root,

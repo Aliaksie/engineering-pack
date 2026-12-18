@@ -503,7 +503,9 @@ fn a_search_names_one_literal_identifier() {
 
 #[test]
 fn double_quotes_keep_a_backslash_the_way_bash_does() {
-    let word = |command: &str| words(command).and_then(|words| words.into_iter().nth(1));
+    let word = |command: &str| {
+        shell::words(command).and_then(|words| words.into_iter().nth(1).map(|word| word.text))
+    };
     assert_eq!(word(r#"grep "STANDARDS\b""#), Some(r"STANDARDS\b".into()));
     assert_eq!(word(r#"grep "one\|two""#), Some(r"one\|two".into()));
     assert_eq!(word(r#"grep "\$HOME""#), Some("$HOME".into()));
@@ -621,16 +623,20 @@ fn a_search_no_lookup_answers_says_why() {
         assert_eq!(shell(not_code), skipped("not-code"), "{not_code}");
     }
     for unsupported in [
-        "sudo rg applyDiscount src",
-        "sudo -u root rg applyDiscount src",
-        "env LC_ALL=C grep -rn applyDiscount .",
-        "LC_ALL=C grep -rn applyDiscount .",
-        "timeout 5 rg applyDiscount",
         "npx rg applyDiscount",
         "find . -name '*.java' | xargs grep -n applyDiscount",
-        "bash -c 'rg applyDiscount src'",
-        "sh -lc \"grep -rn applyDiscount .\"",
-        "git -C ../other grep applyDiscount",
+        "env -i rg applyDiscount",
+        "env -S 'rg applyDiscount'",
+        "sudo -s rg applyDiscount",
+        "command -p rg applyDiscount",
+        "PATH=/opt/bin rg applyDiscount",
+        "RIPGREP_CONFIG_PATH=x.rc rg applyDiscount",
+        "GIT_DIR=../other/.git git grep applyDiscount",
+        "git --git-dir=../other/.git grep applyDiscount",
+        "git -c grep.patternType=perl grep applyDiscount",
+        "rg \"$NAME\" src",
+        "rg $NAME src",
+        "bash -c 'rg \"$1\"' _ applyDiscount",
         "/usr/bin/grep -rn applyDiscount .",
         "egrep -rn applyDiscount .",
         "rg applyDiscount && grep total src",
@@ -653,6 +659,13 @@ fn a_search_no_lookup_answers_says_why() {
         "git commit -m 'fix grep parsing'",
         "echo 'unterminated",
         "cargo test grep_words",
+        "command -v rg",
+        "sudo -l rg",
+        "bash -c \"$SEARCH\"",
+        "$GREP applyDiscount src",
+        "bash script.sh rg",
+        "pwsh -File search.ps1",
+        "env",
     ] {
         assert_eq!(shell(none), Search::None, "{none}");
     }
@@ -701,5 +714,206 @@ fn a_shell_search_says_where_it_reads() {
     assert_eq!(
         search(None, Some("cd ../sibling && rg -n applyDiscount")),
         Search::Name("applyDiscount".into())
+    );
+}
+
+/// `text` as one single-quoted shell word.
+fn shell_quote(text: &str) -> String {
+    format!("'{}'", text.replace('\'', "'\\''"))
+}
+
+#[test]
+fn a_wrapped_search_reads_as_the_plain_one() {
+    let read = |command| (search(None, Some(command)), search_places(command));
+    let name = || Search::Name("applyDiscount".into());
+    let at = |paths: &[&str]| Some(paths.iter().map(|p| p.to_string()).collect::<Vec<_>>());
+    for (wrapped, places) in [
+        ("sudo rg applyDiscount src", at(&["src"])),
+        ("sudo -u root -E rg applyDiscount src", at(&["src"])),
+        ("sudo --user=root rg applyDiscount src", at(&["src"])),
+        ("sudo -D lib rg applyDiscount src", at(&["lib/src"])),
+        ("doas -u root grep -rn applyDiscount .", at(&["."])),
+        ("env LC_ALL=C grep -rn applyDiscount .", at(&["."])),
+        ("env -u PAGER -- rg applyDiscount", at(&["."])),
+        ("env -C ../sibling rg applyDiscount", at(&["../sibling"])),
+        (
+            "env --chdir=../sibling rg applyDiscount",
+            at(&["../sibling"]),
+        ),
+        ("env -C a -C b rg applyDiscount", at(&["a/b"])),
+        ("sudo -Dlib -uroot rg applyDiscount src", at(&["lib/src"])),
+        ("LC_ALL=C grep -rn applyDiscount .", at(&["."])),
+        ("A=1 B='two words' rg applyDiscount src", at(&["src"])),
+        ("time rg applyDiscount", at(&["."])),
+        ("time -p rg applyDiscount src", at(&["src"])),
+        ("nice -n 5 rg applyDiscount", at(&["."])),
+        ("nice -10 rg applyDiscount", at(&["."])),
+        ("nohup rg applyDiscount", at(&["."])),
+        ("timeout 5 rg applyDiscount", at(&["."])),
+        (
+            "timeout -s KILL --kill-after=2 5s rg applyDiscount",
+            at(&["."]),
+        ),
+        ("command rg applyDiscount", at(&["."])),
+        ("exec rg applyDiscount src", at(&["src"])),
+        ("sudo env LC_ALL=C time rg applyDiscount src", at(&["src"])),
+        ("git -C ../other grep applyDiscount", at(&["../other"])),
+        (
+            "git -C a -C b grep -n applyDiscount -- src",
+            at(&["a/b/src"]),
+        ),
+        ("git --no-pager grep applyDiscount", at(&["."])),
+        ("git -c color.ui=never grep applyDiscount", at(&["."])),
+        ("bash -c 'rg applyDiscount src'", at(&["src"])),
+        ("sh -lc \"grep -rn applyDiscount .\"", at(&["."])),
+        (
+            "/bin/bash -o pipefail -c 'cd lib && rg applyDiscount'",
+            at(&["lib"]),
+        ),
+        (
+            "cd app && bash -lc 'cd \"my src\" && rg applyDiscount'",
+            at(&["app/my src"]),
+        ),
+        (
+            "bash -c \"sudo bash -c 'rg applyDiscount src'\"",
+            at(&["src"]),
+        ),
+        ("rg -n applyDiscount 'my src/main'", at(&["my src/main"])),
+    ] {
+        assert_eq!(read(wrapped), (name(), places), "{wrapped}");
+    }
+    // A pipe filter, an inverted match or another command's output stays unanswered.
+    assert_eq!(read("sudo -v").0, Search::None);
+    assert_eq!(
+        read("ps aux | sudo grep applyDiscount").0,
+        Search::Skipped("not-code")
+    );
+    assert_eq!(
+        read("cat log | bash -c 'grep applyDiscount'").0,
+        Search::Skipped("not-code")
+    );
+    assert_eq!(
+        read("sudo rg -v applyDiscount").0,
+        Search::Skipped("unsupported-form")
+    );
+    // A folder the shell expands leaves the places unknown, the name still read.
+    assert_eq!(read("env -C \"$HOME/x\" rg applyDiscount"), (name(), None));
+    assert_eq!(read("git -C ~/other grep applyDiscount"), (name(), None));
+    // Shells within shells stop being read.
+    let mut deep = "rg applyDiscount".to_string();
+    for _ in 0..4 {
+        deep = format!("bash -c {}", shell_quote(&deep));
+    }
+    assert_eq!(read(&deep).0, name(), "{deep}");
+    let deeper = format!("bash -c {}", shell_quote(&deep));
+    assert_eq!(
+        read(&deeper).0,
+        Search::Skipped("unsupported-form"),
+        "{deeper}"
+    );
+}
+
+#[test]
+fn a_powershell_search_reads_its_pattern_and_paths() {
+    let read = |command| (search(None, Some(command)), search_places(command));
+    let name = |name: &str| Search::Name(name.into());
+    let at = |paths: &[&str]| Some(paths.iter().map(|p| p.to_string()).collect::<Vec<_>>());
+    for (command, places) in [
+        (
+            "Select-String -Pattern applyDiscount -Path src\\*.cs",
+            at(&["src\\*.cs"]),
+        ),
+        ("sls applyDiscount src/a.cs", at(&["src/a.cs"])),
+        (
+            "Select-String applyDiscount -Path a.cs,b.cs",
+            at(&["a.cs", "b.cs"]),
+        ),
+        (
+            "Select-String -Path:'my src\\a.cs' -Pattern:applyDiscount",
+            at(&["my src\\a.cs"]),
+        ),
+        (
+            "select-string -patt applyDiscount -lit src -CaseSensitive",
+            at(&["src"]),
+        ),
+        (
+            "Set-Location app; Select-String applyDiscount -Path src",
+            at(&["app/src"]),
+        ),
+        ("cd -Path app; sls applyDiscount *.cs", at(&["app/*.cs"])),
+        (
+            "pwsh -NoProfile -Command \"Select-String -Pattern 'applyDiscount' -Path src\"",
+            at(&["src"]),
+        ),
+        (
+            "powershell.exe -wd app -c \"sls applyDiscount src\"",
+            at(&["app/src"]),
+        ),
+        ("Select-String applyDiscount -Path \"$HOME\\src\"", None),
+    ] {
+        assert_eq!(read(command), (name("applyDiscount"), places), "{command}");
+    }
+    // A regex by default, a literal string with -SimpleMatch.
+    assert_eq!(
+        read("sls '\\bapplyDiscount\\(' src").0,
+        name("applyDiscount")
+    );
+    assert_eq!(
+        read("sls '\\bapplyDiscount\\(' src -SimpleMatch").0,
+        Search::Skipped("not-identifier")
+    );
+    assert_eq!(
+        read("sls 'applyDiscount(' src -SimpleMatch").0,
+        name("applyDiscount")
+    );
+    assert_eq!(
+        read("sls 'Cart.total' src -SimpleMatch").0,
+        name("Cart.total")
+    );
+    for (command, skipped) in [
+        (
+            "Get-ChildItem -Recurse | Select-String applyDiscount",
+            "not-code",
+        ),
+        ("Select-String applyDiscount", "unsupported-form"),
+        (
+            "Select-String applyDiscount src -NotMatch",
+            "unsupported-form",
+        ),
+        ("Select-String -Pattern one,two src", "unsupported-form"),
+        ("Select-String $name src", "unsupported-form"),
+        ("Select-String applyDiscount src -P x", "unsupported-form"),
+        (
+            "Select-String -Unknown applyDiscount src",
+            "unsupported-form",
+        ),
+        ("Select-String 'apply.*' src", "not-identifier"),
+    ] {
+        assert_eq!(read(command).0, Search::Skipped(skipped), "{command}");
+    }
+    // Backquote escapes and doubled single quotes are PowerShell's, not Bash's.
+    assert_eq!(
+        read("Select-String applyDiscount -Path 'it''s\\a.cs'").1,
+        at(&["it's\\a.cs"])
+    );
+}
+
+#[test]
+fn a_fixed_string_search_reads_its_pattern_literally() {
+    let shell = |command| search(None, Some(command));
+    let name = |name: &str| Search::Name(name.into());
+    assert_eq!(shell("rg '\\bapplyDiscount\\b' src"), name("applyDiscount"));
+    assert_eq!(
+        shell("rg -F '\\bapplyDiscount\\b' src"),
+        Search::Skipped("not-identifier")
+    );
+    assert_eq!(
+        shell("grep -rnF 'applyDiscount\\(' ."),
+        Search::Skipped("not-identifier")
+    );
+    assert_eq!(shell("grep -rnF 'applyDiscount(' ."), name("applyDiscount"));
+    assert_eq!(
+        shell("git grep --fixed-strings Cart.total"),
+        name("Cart.total")
     );
 }

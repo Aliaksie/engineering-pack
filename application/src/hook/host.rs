@@ -54,8 +54,9 @@ struct Facts<'a> {
     files: Vec<&'a str>,
     prompt: Option<&'a str>,
     pattern: Option<&'a str>,
-    /// The file or folder a search tool reads, when it names one.
-    search_path: Option<&'a str>,
+    /// The files or folders a search tool reads, when it names any; empty when Craft cannot
+    /// tell.
+    search_paths: Option<Vec<&'a str>>,
     call: Option<&'a str>,
     /// A file or search filter the tool call names that reaches secret files by a built-in name.
     secret: Option<&'a str>,
@@ -115,7 +116,16 @@ fn facts(input: &Value) -> Result<Facts<'_>, String> {
         },
         prompt: optional("prompt")?,
         pattern: optional("pattern")?,
-        search_path: optional("searchPath")?,
+        search_paths: match &input["searchPaths"] {
+            Value::Null => None,
+            Value::Array(paths) => Some(
+                paths
+                    .iter()
+                    .map(|path| path.as_str().ok_or("invalid hook searchPaths"))
+                    .collect::<Result<_, _>>()?,
+            ),
+            _ => return Err("invalid hook searchPaths".into()),
+        },
         call: optional("call")?,
         secret: optional("secret")?,
         named: crate::hook::safety::Named::of(&input["named"])?,
@@ -319,7 +329,7 @@ pub fn run(input: &Value) -> Result<Value, String> {
                     files: &facts.files,
                     prompt: facts.prompt,
                     pattern: facts.pattern,
-                    search_path: facts.search_path,
+                    search_paths: facts.search_paths.as_deref(),
                     call: facts.call,
                     secret: facts.secret,
                     named: &facts.named,
