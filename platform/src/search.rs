@@ -392,6 +392,57 @@ pub fn scan(
     )
 }
 
+/// Of `paths` under `root`, those read in full as a search reads them that do not hold `term`,
+/// in path order; `None` when they number more than `max_files` or would need more than
+/// `max_bytes` read. A source a search would not read (symlinked, private, secret, binary,
+/// oversized or unreadable) is never reported absent.
+pub fn absent(
+    root: &Path,
+    paths: &[String],
+    term: &str,
+    secrets: &Declared,
+    max_files: usize,
+    max_bytes: usize,
+) -> Option<Vec<String>> {
+    if paths.len() > max_files {
+        return None;
+    }
+    let mut paths = paths.to_vec();
+    paths.sort();
+    let mut read = 0usize;
+    let mut absent = Vec::new();
+    for path in paths {
+        if private_path(&path)
+            || secrets.secret_file(&path)
+            || path.split('/').any(|part| OMIT.contains(&part))
+        {
+            continue;
+        }
+        let Ok(Some(file)) = safe_file(root, &path) else {
+            continue;
+        };
+        let Ok(stat) = fs::metadata(&file) else {
+            continue;
+        };
+        if !stat.is_file() || stat.len() > MAX_FILE_BYTES as u64 {
+            continue;
+        }
+        read += stat.len() as usize;
+        if read > max_bytes {
+            return None;
+        }
+        let mut bytes = Vec::new();
+        let Ok(_) = open_source(&file).and_then(|f| f.take(stat.len()).read_to_end(&mut bytes))
+        else {
+            continue;
+        };
+        if !bytes.contains(&0) && !String::from_utf8_lossy(&bytes).contains(term) {
+            absent.push(path);
+        }
+    }
+    Some(absent)
+}
+
 /// A locator-only metadata identity. Unavailable or unsafe observations never certify reuse.
 /// The running artifact participates so a different implementation cannot reuse old packets.
 pub fn identity(root: &Path, scopes: &[String], max_files: usize) -> Option<String> {
@@ -547,9 +598,52 @@ mod scope_tests {
     }
 }
 
-#[cfg(all(test, unix))]
+#[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_sources_read_in_full_without_the_term_are_absent() {
+        let root = std::env::temp_dir().join(format!("craft-search-absent-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(root.join("k")).unwrap();
+        let files = [
+            ("k/a.kt", b"fun other() = 1\n".to_vec()),
+            ("k/b.kt", b"bean.determineAutowireCandidate(x)\n".to_vec()),
+            ("k/c.kt", b"val \0binary".to_vec()),
+            ("k/d.kt", vec![b'a'; MAX_FILE_BYTES + 1]),
+            ("k/e.kt", b"val token = 1\n".to_vec()),
+            ("k/f.groovy", b"def other() {}\n".to_vec()),
+        ];
+        for (path, bytes) in &files {
+            fs::write(root.join(path), bytes).unwrap();
+        }
+        let mut paths: Vec<String> = files.iter().map(|(p, _)| p.to_string()).collect();
+        paths.push("k/missing.kt".into());
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(root.join("k/a.kt"), root.join("k/link.kt")).unwrap();
+            paths.push("k/link.kt".into());
+        }
+        paths.reverse();
+        let secrets =
+            Declared::of(&json!({"safety": {"secretFiles": [{"id": "k", "pattern": "e.kt"}]}}));
+        let term = "determineAutowireCandidate";
+        // The term's holder, binary, oversized, secret, missing and symlinked sources stay gaps.
+        assert_eq!(
+            absent(&root, &paths, term, &secrets, 100, 1 << 20),
+            Some(vec!["k/a.kt".into(), "k/f.groovy".into()])
+        );
+        // Past either bound nothing is left out.
+        assert_eq!(
+            absent(&root, &paths, term, &secrets, paths.len() - 1, 1 << 20),
+            None
+        );
+        assert_eq!(absent(&root, &paths, term, &secrets, 100, 20), None);
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[cfg(unix)]
     #[test]
     fn opened_symlinks_and_special_files_are_refused_without_blocking() {
         let root = std::env::temp_dir().join(format!("craft-search-open-{}", std::process::id()));

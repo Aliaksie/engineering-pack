@@ -133,12 +133,17 @@ verified evidence. In-scope sources the index cannot answer for are its gaps: pe
 or partial extraction, a source changed since it was cited, or a candidate in a language the
 question's providers do not read (a `.kt` file for `--callers`, an `.rst` file for
 `--section`).
+When those would number more than 200, each candidate in an unread language is read (at most
+2,000 files and 16 MiB) for the spelled value; one that never spells it cannot change the
+answer, so it is no gap and is counted as `nameAbsent` in `route.detail`. A file that does
+spell it, or one that cannot be read in full (secret, binary, oversized, symlinked), stays a
+gap; past either bound every one stays a gap.
 Up to 200 gap files are searched literally for the spelled value beside the index rows
 (`route.answeredBy` `intelligence+locate`, `route.reason` `gaps-searched`, `route.detail`
 counting them). The whole scope is searched literally instead (`locate`) when the reason is
 `index-disabled`, `index-busy` (another refresh, such as the session's background
 indexing, held the index longer than the lookup waits), `index-unavailable`,
-`scope-excluded`, `inventory-incomplete` or `scope-gaps` (more than 200 gap files); an
+`scope-excluded`, `inventory-incomplete` or `scope-gaps` (still more than 200 gap files); an
 outline then searches its document for `#`.
 A `--path` scope is a directory or one source path. An exclusion inside the scope is named in
 `route.detail.excluded`; its sources are neither indexed nor searched. `route.complete` is true

@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- A lookup in a repository with more than 200 sources in a language Project Intelligence does
+  not read is answered from the index again when those sources never spell the name: such a
+  source no longer counts against the gap limit and is counted as `nameAbsent` in
+  `route.detail`. On spring-framework, whose 338 Kotlin and Groovy files made every lookup a
+  literal search and every hook answer withheld, callers of a Java method are now answered.
+  A source that spells the name is still searched beside the index and keeps a hook answer
+  withheld (`gaps-matched`).
 - A search the model runs through a wrapper or a shell's script now gets the answer the plain
   search gets: `sudo`, `doas`, `env`, `VAR=value`, `time`, `nice`, `nohup`, `timeout`,
   `command` and `exec` before an `rg`, `grep` or `git grep`, Git's `-C`, and `bash -c`, `sh -c`

@@ -157,6 +157,23 @@ fn observe(
             }
         }
     }
+    // Past the gap limit, a source in a language no provider reads counts only if it spells
+    // the name: a Kotlin file that never does cannot leave a Java answer incomplete.
+    if question::screens(coverage)
+        && let Some(absent) = craft_platform::search::absent(
+            root,
+            &coverage.unindexed,
+            question::term(question),
+            &crate::project::secret_files(root),
+            question::MAX_SCREENED_FILES,
+            question::MAX_SCREENED_BYTES,
+        )
+    {
+        coverage
+            .unindexed
+            .retain(|path| absent.binary_search(path).is_err());
+        coverage.absent = absent;
+    }
     if question::route(question, coverage)["answeredBy"] == "locate" {
         return Ok(None);
     }
