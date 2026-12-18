@@ -26,8 +26,8 @@ pub type Detail = fn(&str, Node, &str) -> Option<String>;
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Vocabulary {
     /// Craft's own queries: `@declares[.sub]`, `@invokes`, `@references`, `@references.bound`,
-    /// `@imports[.sub]`, `@dynamic-import`, `@types.sub`, `@implements`, `@extends` and
-    /// `@anonymous`, with
+    /// `@imports[.sub]`, `@dynamic-import`, `@types.sub`, `@implements`, `@extends`,
+    /// `@anonymous` and `@scope`, with
     /// `@name`, `@target`, `@container` and `@boundary`. A `@types.sub` fact is a variable
     /// written with its type; `@implements` and `@extends` cite one supertype as written; an
     /// `@anonymous` class is cited by its whole expression, named by the type it extends. `@references.bound` is a bare name used as a value, kept only where the same
@@ -61,6 +61,9 @@ enum Role {
     /// A name written with a type: a typed variable, or a type named in a supertype clause.
     /// Cited by its name token; the type as written is its target.
     Types,
+    /// The extent of a block, loop, `try`, `catch` or lambda whose own variables are visible
+    /// only inside it; named by its syntax kind.
+    Scope,
 }
 
 /// What one capture name means.
@@ -88,6 +91,7 @@ impl Language {
                 Meaning::Fact(Role::Invokes, kind("references-syntax"))
             }
             (Vocabulary::Craft, "references.bound") => Meaning::Bound(kind("references-syntax")),
+            (Vocabulary::Craft, "scope") => Meaning::Fact(Role::Scope, kind("scope")),
             // An anonymous class: a body that declares methods of no named type.
             (Vocabulary::Craft, "anonymous") => {
                 Meaning::Fact(Role::Declares, kind("anonymous-type"))
@@ -253,7 +257,13 @@ impl Language {
                     Fact {
                         role,
                         kind: kind.clone(),
-                        name: source[name.byte_range()].into(),
+                        // An anonymous class is named by its supertype's simple name, as a
+                        // supertype clause is.
+                        name: if kind.ends_with(":anonymous-type") {
+                            simple_type(&source[name.byte_range()])
+                        } else {
+                            source[name.byte_range()].into()
+                        },
                         target: self.detail.and_then(|detail| detail(kind, node, source)),
                         node,
                         anchor: node,
@@ -278,6 +288,17 @@ impl Language {
                         bound,
                     }
                 }
+                Role::Scope => Fact {
+                    role,
+                    kind: kind.clone(),
+                    name: node.kind().to_string(),
+                    target: None,
+                    node,
+                    anchor: node,
+                    container: false,
+                    pattern,
+                    bound: false,
+                },
                 Role::Types => {
                     let (Some(name), Some(target)) = (name, target) else {
                         continue;
@@ -352,7 +373,7 @@ impl Language {
             .filter(|f| match f.role {
                 Role::Declares => f.kind.ends_with("-function") || f.kind.ends_with("-method"),
                 Role::Imports => f.kind.ends_with("-name"),
-                Role::Invokes | Role::Types => false,
+                Role::Invokes | Role::Types | Role::Scope => false,
             })
             .map(|f| f.name.clone())
             .collect();

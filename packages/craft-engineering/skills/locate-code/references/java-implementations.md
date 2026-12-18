@@ -32,12 +32,13 @@ known implementations" is a resolved answer. It is not an absence when coverage 
 |---|---|
 | Type named by a qualified name, a single-type import, the same source or the same package | Resolved |
 | Type from an on-demand import (`a.b.*`) of a package the inspected sources declare | Resolved; another on-demand import of an outside package makes it ambiguous |
-| Two single-type imports or two on-demand candidates of one name | Ambiguous, with the alternatives |
-| Receiver: a field, constructor or method parameter, local, loop or resource variable written with its type; `this`; a type name for a static call | Resolved through that declaration, which is cited |
+| Two single-type imports or two on-demand candidates of one name, or one qualified name declared in two sources | Ambiguous, with the alternatives |
+| Receiver: a field, constructor or method parameter, local, loop or resource variable written with its type; `this`; a type name for a static call | Resolved through that declaration, which is cited; a local counts only inside the block, loop, `try`, `catch` or lambda that declares it |
 | Receiver: `var`, a lambda parameter, a method call or other expression, `super`, a field chain, an inherited field | Unresolved, with the reason |
-| Overloads | Chosen by arity and the argument types a literal, `new T(...)` or a cast states, with widening and boxing; otherwise ambiguous |
+| Overloads | Chosen by arity and the argument types a literal, `new T(...)` or a cast states, with widening and boxing; otherwise ambiguous. When the receiver's type has a supertype, only an exact match is unique, since the supertype may declare another overload |
+| Type variables (`T`, `E`, `K2`) | Match any argument and any concrete parameter of an implementation; they decide no overload |
 | Implementations | Direct `implements` and `extends` clauses and anonymous classes, with their method of the same erased parameter types |
-| Subtypes of subtypes, inherited method bodies, generic type arguments | Not followed: a direct subtype without its own declaration is listed as such |
+| Subtypes of subtypes, inherited method bodies, bounds and arguments of generic types | Not followed: a direct subtype without its own declaration is listed as such |
 | Framework dispatch: Spring beans and `@Primary`, Spring Data or other generated repositories, proxies, reflection, factories | Not followed: an annotation never selects an implementation, and a supertype outside the sources is listed under `limits` |
 | Other languages | Not offered: `--callers` still matches by name |
 

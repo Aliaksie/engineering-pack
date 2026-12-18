@@ -33,6 +33,14 @@
 (enhanced_for_statement type: (_) @target name: (identifier) @name) @types.local
 (resource type: (_) @target name: (identifier) @name) @types.local
 (catch_formal_parameter (catch_type) @target name: (identifier) @name) @types.local
+; Where a local is visible: the block, loop, `try`, `catch` or lambda that declares it.
+(block (local_variable_declaration)) @scope
+(switch_block_statement_group (local_variable_declaration)) @scope
+(for_statement init: (local_variable_declaration)) @scope
+(enhanced_for_statement) @scope
+(try_with_resources_statement) @scope
+(catch_clause) @scope
+(lambda_expression) @scope
 ; A lambda parameter's type is inferred: it is cited so it is not mistaken for a field.
 (lambda_expression parameters: (identifier) @name @target) @types.lambda
 (lambda_expression parameters: (inferred_parameters (identifier) @name @target)) @types.lambda

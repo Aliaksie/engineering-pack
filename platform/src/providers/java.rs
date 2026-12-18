@@ -26,6 +26,7 @@ pub const LANGUAGE: Language = Language {
         "java:imports-static",
         "java:invokes-syntax",
         "java:references-syntax",
+        "java:scope",
         "java:types-field",
         "java:types-lambda",
         "java:types-local",

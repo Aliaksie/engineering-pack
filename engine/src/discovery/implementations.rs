@@ -461,6 +461,21 @@ impl Index {
         found
     }
 
+    /// Whether a declaration of the type names a supertype in `implements` or `extends`.
+    fn inherits(&self, fqn: &str) -> bool {
+        self.types
+            .get(fqn)
+            .into_iter()
+            .flatten()
+            .any(|declaration| {
+                self.sources[&declaration.fact.path].facts.iter().any(|f| {
+                    matches!(f.evidence.kind.as_str(), "java:implements" | "java:extends")
+                        && self.owner(&f.path, &f.evidence).map(|t| &t.fact.evidence)
+                            == Some(&declaration.fact.evidence)
+                })
+            })
+    }
+
     /// Whether the type's declaring source is read in detail.
     fn detailed(&self, fqn: &str) -> bool {
         self.types
@@ -598,7 +613,21 @@ impl Index {
         if !name.contains('.') {
             let facts = &self.sources[path].facts;
             if !field_only {
-                // Parameters and locals of the method around the call, declared before it.
+                // Parameters and locals of the method around the call, declared before it and
+                // in a block, loop, `try`, `catch` or lambda that still encloses it.
+                let scopes: Vec<&Evidence> = facts
+                    .iter()
+                    .filter(|f| f.evidence.kind == "java:scope")
+                    .map(|f| &f.evidence)
+                    .collect();
+                let visible = |local: &Evidence| {
+                    local.kind == "java:types-parameter"
+                        || scopes
+                            .iter()
+                            .filter(|scope| within(local, scope))
+                            .min_by_key(|scope| scope.end_byte - scope.start_byte)
+                            .is_none_or(|scope| within(e, scope))
+                };
                 let locals: Vec<&Fact> = facts
                     .iter()
                     .filter(|f| {
@@ -609,6 +638,7 @@ impl Index {
                             && f.evidence.start_byte < e.start_byte
                             && f.evidence.container.is_some()
                             && f.evidence.container == e.container
+                            && visible(&f.evidence)
                     })
                     .collect();
                 if locals
@@ -750,11 +780,37 @@ fn widens(from: &str, to: &str) -> bool {
     }
 }
 
+/// Whether a parameter type is spelled like a type variable (`T`, `E`, `K2`): its argument is
+/// not known from the declaration, so it matches anything and decides nothing.
+fn type_variable(written: &str) -> bool {
+    let erased = erased(written);
+    let base: Vec<char> = erased
+        .trim_end_matches("...")
+        .trim_end_matches("[]")
+        .chars()
+        .collect();
+    match base.as_slice() {
+        [first] => first.is_ascii_uppercase(),
+        [first, digit] => first.is_ascii_uppercase() && digit.is_ascii_digit(),
+        _ => false,
+    }
+}
+
+/// Parameter lists that declare the same method: equal erased types, a type variable on
+/// either side matching any type.
+fn same_parameters(left: &[String], right: &[String]) -> bool {
+    left.len() == right.len()
+        && left
+            .iter()
+            .zip(right)
+            .all(|(l, r)| erased(l) == erased(r) || type_variable(l) || type_variable(r))
+}
+
 fn pass(argument: &str, parameter: &str) -> Pass {
-    let parameter = erased(parameter);
-    if argument == "?" {
+    if argument == "?" || type_variable(parameter) {
         return Pass::Unknown;
     }
+    let parameter = erased(parameter);
     let argument = erased(argument);
     if argument == parameter {
         return Pass::Exact;
@@ -810,9 +866,13 @@ fn pass(argument: &str, parameter: &str) -> Pass {
 }
 
 /// The overloads a call's arguments could select, and the reason when more than one remains.
+/// With `inherited`, the receiver type has supertypes whose overloads are not read: only an
+/// exact match on stated argument types is then unique, since no inherited overload can be
+/// more specific.
 fn select<'a>(
     overloads: &'a [Overload<'a>],
     arguments: &[String],
+    inherited: bool,
 ) -> (Vec<&'a Overload<'a>>, Option<String>) {
     let applicable = |varargs: bool| -> Vec<(&'a Overload<'a>, Vec<Pass>)> {
         overloads
@@ -852,8 +912,19 @@ fn select<'a>(
     if found.is_empty() {
         found = applicable(true);
     }
-    if found.len() <= 1 {
+    let unknown = arguments.iter().any(|a| a == "?");
+    if found.len() <= 1 && !inherited {
         return (found.into_iter().map(|(o, _)| o).collect(), None);
+    }
+    if found.len() == 1 && !unknown && found[0].1.iter().all(|p| *p == Pass::Exact) {
+        return (vec![found[0].0], None);
+    }
+    if found.len() <= 1 {
+        let reason = "a supertype of the receiver's type may declare another overload, which is not followed";
+        return (
+            found.into_iter().map(|(o, _)| o).collect(),
+            Some(reason.into()),
+        );
     }
     let exact: Vec<_> = found
         .iter()
@@ -1117,7 +1188,6 @@ pub fn report(index: &Index, entry: &Entry) -> Value {
                 subtype.fqn.clone()
             };
             // The subtype's own methods of the same name and erased parameter types.
-            let wanted: Vec<String> = parameters.iter().map(|p| erased(p)).collect();
             let matching: Vec<&Fact> = source
                 .facts
                 .iter()
@@ -1132,9 +1202,7 @@ pub fn report(index: &Index, entry: &Entry) -> Value {
                             .as_deref()
                             .and_then(|t| t.strip_prefix('(').and_then(|t| t.strip_suffix(')')))
                             .map(split_types)
-                            .is_some_and(|ps| {
-                                ps.iter().map(|p| erased(p)).collect::<Vec<_>>() == wanted
-                            })
+                            .is_some_and(|ps| same_parameters(&ps, &parameters))
                 })
                 .collect();
             match matching.first() {
@@ -1173,8 +1241,13 @@ fn declared_method<'a>(
     index: &'a Index,
     wanted: &Wanted,
 ) -> Result<(String, &'a Fact, Vec<String>), Value> {
-    let types: Vec<&TypeDecl> = if index.types.contains_key(&wanted.qualifier) {
-        index.types[&wanted.qualifier].iter().take(1).collect()
+    let types: Vec<&TypeDecl> = if let Some(declared) = index.types.get(&wanted.qualifier) {
+        if declared.len() > 1 {
+            return Err(json!({"status": "ambiguous",
+                "reason": format!("{} is declared in more than one source", wanted.qualifier),
+                "alternatives": declared.iter().map(|t| json!({"type": t.fqn, "declaration": cite(&t.fact)})).collect::<Vec<_>>()}));
+        }
+        declared.iter().collect()
     } else {
         let suffix = format!(".{}", wanted.qualifier);
         let mut found: Vec<&TypeDecl> = index
@@ -1282,7 +1355,7 @@ fn classify(index: &Index, call: &Fact, wanted: Option<(&str, &Fact)>) -> Value 
         ));
         return site;
     }
-    let (selected, reason) = select(&overloads, &arguments);
+    let (selected, reason) = select(&overloads, &arguments, index.inherits(&fqn));
     match (selected.as_slice(), reason) {
         ([(fact, parameters)], None) => {
             if let Some((_, method)) = wanted
@@ -1298,8 +1371,13 @@ fn classify(index: &Index, call: &Fact, wanted: Option<(&str, &Fact)>) -> Value 
         ([], _) => {
             site["status"] = json!("unresolved");
             site["reason"] = json!(format!(
-                "no overload of {fqn}.{} accepts these arguments",
-                call.evidence.name
+                "no overload of {fqn}.{} accepts these arguments{}",
+                call.evidence.name,
+                if index.inherits(&fqn) {
+                    "; a supertype may declare one, which is not followed"
+                } else {
+                    ""
+                }
             ));
             site["alternatives"] = json!(
                 overloads

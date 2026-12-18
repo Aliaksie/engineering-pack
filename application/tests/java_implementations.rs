@@ -197,9 +197,17 @@ fn ambiguous_unresolved_and_zero_implementation_outcomes_are_distinct() {
     // A Spring Data repository: declared, called, never given a generated implementation.
     let orders = implementations(&repo, "com.acme.shop.OrderRepository.findBySku");
     assert_eq!(orders["status"], "resolved");
+    // `sku` has no stated type and JpaRepository may declare another overload: the site is
+    // kept as ambiguous, with the declared method its only alternative.
     assert_eq!(
         callers(&orders),
-        [format!("{SHOP}/Restock.java:24 resolved")]
+        [format!("{SHOP}/Restock.java:24 ambiguous")]
+    );
+    assert!(
+        orders["callers"][0]["reason"]
+            .as_str()
+            .unwrap()
+            .contains("supertype")
     );
     assert_eq!(orders["dispatch"], "zero known implementations");
     assert_eq!(
@@ -273,4 +281,114 @@ fn text_output_names_the_declaration_callers_and_possible_implementations() {
         "{text}"
     );
     assert!(!text.contains("incomplete"), "{text}");
+}
+
+/// Cases where a name match or a narrow view would bind a call wrongly: a local outside its
+/// block, an overload a supertype may declare, an anonymous class in another file, a type
+/// variable and a type declared twice.
+#[test]
+fn scope_inheritance_anonymous_generic_and_duplicate_cases_never_bind_wrongly() {
+    let repo = Repo::new(
+        "java-implementations-edges",
+        &[
+            (
+                "a/Store.java",
+                "package a;\npublic interface Store { void save(String s); }\n",
+            ),
+            (
+                "b/Store.java",
+                "package b;\npublic interface Store { void save(String s); }\n",
+            ),
+            (
+                "a/Svc.java",
+                "package a;\nclass Svc {\n  Store store;\n  void f(boolean c) {\n    if (c) { b.Store store = null; store.save(\"1\"); }\n    store.save(\"2\");\n  }\n  void g(java.util.List<b.Store> all) {\n    for (b.Store store : all) {}\n    store.save(\"3\");\n    all.forEach(store -> store.save(\"4\"));\n    store.save(\"5\");\n  }\n}\n",
+            ),
+            (
+                "c/Child.java",
+                "package c;\nclass Parent { void put(String s) {} }\nclass Child extends Parent { void put(int i) {} }\nclass Use { void f(Child child, Object o) { child.put(o); child.put(3); } }\n",
+            ),
+            (
+                "a/Anon.java",
+                "package a;\nclass Anon { Object make() { return new a.Store() { public void save(String s) {} }; } }\n",
+            ),
+            (
+                "g/Box.java",
+                "package g;\ninterface Box<T> { void add(T t); }\nclass StrBox implements Box<String> { public void add(String s) {} }\nclass UseBox { void f(Box<String> box) { box.add(\"x\"); } }\n",
+            ),
+            (
+                "d1/Dup.java",
+                "package d;\npublic class Dup { void run() {} }\n",
+            ),
+            (
+                "d2/Dup.java",
+                "package d;\npublic class Dup { void run() {} }\n",
+            ),
+        ],
+    );
+    let site = |result: &Value, line: u64| -> String {
+        result["callers"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|s| s["call"]["path"] == "a/Svc.java" && s["call"]["line"] == line)
+            .map_or("absent".into(), |s| {
+                s["status"].as_str().unwrap().to_string()
+            })
+    };
+    // A local is visible only in the block, loop or lambda that declares it.
+    let field = implementations(&repo, "a.Store.save(String)");
+    let local = implementations(&repo, "b.Store.save(String)");
+    for (line, a, b) in [
+        (5, "absent", "resolved"),
+        (6, "resolved", "absent"),
+        (10, "resolved", "absent"),
+        (11, "unresolved", "unresolved"),
+        (12, "resolved", "absent"),
+    ] {
+        assert_eq!((line, site(&field, line).as_str()), (line, a), "{field:#}");
+        assert_eq!((line, site(&local, line).as_str()), (line, b), "{local:#}");
+    }
+    // An anonymous class spelled with its qualified type, in another file, is an implementation.
+    let relations: Vec<(String, String)> = field["implementations"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|i| {
+            (
+                i["relation"].as_str().unwrap().into(),
+                i["clause"]["path"].as_str().unwrap().into(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        relations,
+        [("anonymous".to_string(), "a/Anon.java".to_string())]
+    );
+
+    // Child extends Parent: an argument of unknown type may reach Parent.put(String).
+    let put = implementations(&repo, "c/Child.java:4:51");
+    assert_eq!(put["status"], "ambiguous", "{put:#}");
+    assert!(
+        put["reason"].as_str().unwrap().contains("supertype"),
+        "{put:#}"
+    );
+    // An exact stated match is still unique: no inherited overload is more specific.
+    let exact = implementations(&repo, "c/Child.java:4:65");
+    assert_eq!(exact["method"]["signature"], "put(int)", "{exact:#}");
+
+    // A type variable matches any argument, and the implementation's concrete parameter.
+    let add = implementations(&repo, "g.Box.add");
+    assert_eq!(add["status"], "resolved", "{add:#}");
+    assert_eq!(add["callerCounts"]["resolved"], 1, "{add:#}");
+    assert_eq!(types(&add["implementations"]), ["g.StrBox"]);
+
+    let duplicate = implementations(&repo, "d.Dup.run");
+    assert_eq!(duplicate["status"], "ambiguous");
+    assert!(
+        duplicate["reason"]
+            .as_str()
+            .unwrap()
+            .contains("more than one source")
+    );
+    assert_eq!(duplicate["alternatives"].as_array().unwrap().len(), 2);
 }
