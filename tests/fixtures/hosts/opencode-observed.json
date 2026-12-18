@@ -213,6 +213,90 @@
         "tool": "other",
         "session": "ses_dbe4d1a18ffeOKMLW3K4m6z3WT"
       }
+    },
+    {
+      "id": "after-tool-grep-path",
+      "lifecycle": "after-tool",
+      "observed": "2026-12-18",
+      "payload": {
+        "cwd": "/work/shop",
+        "sessionID": "ses_d77c25791ffe7rI3XBd8eSInTp",
+        "tool": "grep",
+        "input": {
+          "pattern": "ping",
+          "path": "src"
+        },
+        "result": {
+          "output": [
+            {
+              "entry": {
+                "path": "src/greet.mjs",
+                "type": "file"
+              },
+              "line": 1,
+              "offset": 0,
+              "text": "import { ping } from \"./ping.mjs\";\n",
+              "submatches": [
+                {
+                  "text": "ping",
+                  "start": 9,
+                  "end": 13
+                },
+                {
+                  "text": "ping",
+                  "start": 24,
+                  "end": 28
+                }
+              ]
+            },
+            {
+              "entry": {
+                "path": "src/greet.mjs",
+                "type": "file"
+              },
+              "line": 4,
+              "offset": 62,
+              "text": "  return ping();\n",
+              "submatches": [
+                {
+                  "text": "ping",
+                  "start": 9,
+                  "end": 13
+                }
+              ]
+            },
+            {
+              "entry": {
+                "path": "src/ping.mjs",
+                "type": "file"
+              },
+              "line": 1,
+              "offset": 0,
+              "text": "export function ping() {\n",
+              "submatches": [
+                {
+                  "text": "ping",
+                  "start": 16,
+                  "end": 20
+                }
+              ]
+            }
+          ],
+          "metadata": {
+            "matches": 3,
+            "truncated": false
+          }
+        }
+      },
+      "expect": {
+        "tool": "other",
+        "file": "src",
+        "session": "ses_d77c25791ffe7rI3XBd8eSInTp",
+        "pattern": "ping",
+        "searchPaths": [
+          "src"
+        ]
+      }
     }
   ]
 }

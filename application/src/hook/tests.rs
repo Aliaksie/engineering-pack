@@ -100,6 +100,11 @@ fn observed_host_payloads_give_their_recorded_facts() {
             for key in ["files", "command", "stopActive"] {
                 assert_eq!(facts.get(key), expect.get(key), "{id} {key}");
             }
+            // A content search's pattern and the places it reads, in each host's own keys.
+            for key in ["pattern", "searchPaths"] {
+                let fact = facts.get(key).filter(|value| !value.is_null());
+                assert_eq!(fact, expect.get(key), "{id} {key}");
+            }
             // The handler takes the whole verdict; the case records its result.
             let run = facts.get("testRun").map(|run| {
                 assert!(run.is_object(), "{id} testRun");

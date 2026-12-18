@@ -844,12 +844,26 @@ names (`Policy` in `Policy.apply`, `module` in `module::fn`). Two questions, two
 word or anything less certain add no answer, and then no hint.
 
 A search the model runs itself gets the same certainty without a turn. After a Grep-style
-search tool with a literal pattern, or a shell command whose one `rg`, `grep` or `git grep`
-looks for one literal identifier (word-bounded, optionally qualified or followed by `(`), the
-after-tool hook adds that name's declaration and callers to the tool result, under the same
-rules: declared exactly once, complete coverage, at most ten rows. It refreshes Project
-Intelligence for at most 200 ms, so it answers from the index the session warmed; a regex,
-several patterns, an inverted match or anything less certain adds nothing.
+search tool with a literal pattern, or a shell command whose one `rg`, `grep`, `git grep` or
+PowerShell `Select-String` looks for one literal identifier (word-bounded, optionally
+qualified or followed by `(`), the after-tool hook adds that name's declaration and callers to
+the tool result, under the same rules: declared exactly once, complete coverage, at most ten
+rows. It refreshes Project Intelligence for at most 200 ms, so it answers from the index the
+session warmed; a regex, several patterns, an inverted match or anything less certain adds
+nothing.
+
+The search is read from the command's words, never by running them. A wrapper whose options
+Craft reads (`sudo`, `doas`, `env`, `VAR=value`, `time`, `nice`, `nohup`, `timeout`,
+`command`, `exec`), Git's `-C` and a `bash -c`, `sh -c` or `pwsh -Command` script give the
+same answer as the plain search; `git -C`, `env -C` and a `cd` in the script move where it
+reads. A fixed-string search (`-F`, `Select-String -SimpleMatch`) reads its pattern
+literally, so `\b` there is no word boundary. A wrapper that may run another program (`npx`,
+`env -i`, `command -p`, a `PATH`, `GIT_*` or `RIPGREP_CONFIG_PATH` assignment), `xargs`, and a
+pattern or program the shell builds at run time (`$NAME`) are not read. A host's PowerShell tool is read with
+PowerShell quoting, so a Windows path keeps its backslashes; in Bash an unquoted backslash
+before a letter makes the place unknown. A shell call the host runs in another folder
+(OpenCode's `workdir`) reads from there. The answer is for the identifier exactly as written,
+also after a search that ignores case (`-i`, or `Select-String` without `-CaseSensitive`).
 
 A prompt also gets an answer, whatever intent it routes to (or with none), when it asks where a
 dotted configuration key is set (`` Where is `compilerOptions.strict` set? ``: `--key`), which

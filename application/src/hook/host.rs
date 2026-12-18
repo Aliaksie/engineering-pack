@@ -54,8 +54,14 @@ struct Facts<'a> {
     files: Vec<&'a str>,
     prompt: Option<&'a str>,
     pattern: Option<&'a str>,
-    /// The file or folder a search tool reads, when it names one.
-    search_path: Option<&'a str>,
+    /// The files or folders a search tool reads, when it names any; empty when Craft cannot
+    /// tell.
+    search_paths: Option<Vec<&'a str>>,
+    /// The folder a shell tool runs its command in, when the call names one: `Some(None)` when
+    /// Craft cannot read it.
+    command_directory: Option<Option<&'a str>>,
+    /// Whether a shell tool's command is PowerShell's.
+    powershell: bool,
     call: Option<&'a str>,
     /// A file or search filter the tool call names that reaches secret files by a built-in name.
     secret: Option<&'a str>,
@@ -115,7 +121,23 @@ fn facts(input: &Value) -> Result<Facts<'_>, String> {
         },
         prompt: optional("prompt")?,
         pattern: optional("pattern")?,
-        search_path: optional("searchPath")?,
+        search_paths: match &input["searchPaths"] {
+            Value::Null => None,
+            Value::Array(paths) => Some(
+                paths
+                    .iter()
+                    .map(|path| path.as_str().ok_or("invalid hook searchPaths"))
+                    .collect::<Result<_, _>>()?,
+            ),
+            _ => return Err("invalid hook searchPaths".into()),
+        },
+        command_directory: match &input["commandDirectory"] {
+            Value::Null => None,
+            Value::String(folder) => Some(Some(folder.as_str())),
+            Value::Bool(false) => Some(None),
+            _ => return Err("invalid hook commandDirectory".into()),
+        },
+        powershell: input["powershell"] == true,
         call: optional("call")?,
         secret: optional("secret")?,
         named: crate::hook::safety::Named::of(&input["named"])?,
@@ -319,7 +341,9 @@ pub fn run(input: &Value) -> Result<Value, String> {
                     files: &facts.files,
                     prompt: facts.prompt,
                     pattern: facts.pattern,
-                    search_path: facts.search_path,
+                    search_paths: facts.search_paths.as_deref(),
+                    command_directory: facts.command_directory,
+                    powershell: facts.powershell,
                     call: facts.call,
                     secret: facts.secret,
                     named: &facts.named,

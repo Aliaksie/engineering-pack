@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+- A search the model runs through a wrapper or a shell's script now gets the answer the plain
+  search gets: `sudo`, `doas`, `env`, `VAR=value`, `time`, `nice`, `nohup`, `timeout`,
+  `command` and `exec` before an `rg`, `grep` or `git grep`, Git's `-C`, and `bash -c`, `sh -c`
+  or `pwsh -Command` scripts. PowerShell's `Select-String` (and `sls`) is read too, as a
+  regular expression or, with `-SimpleMatch`, a literal string; `rg -F` and `grep -F` read
+  their pattern literally. `git -C`, `env -C` and a `cd` inside a script decide where the
+  search reads, so one that reaches another checkout counts as `other-checkout`. `npx`,
+  `xargs`, `env -i`, a `PATH`, `GIT_*` or `RIPGREP_CONFIG_PATH` assignment and a pattern the
+  shell builds at run time (`rg "$NAME"`, which was answered for the literal name `$NAME`)
+  still get no answer and count as `unsupported-form`. A PowerShell tool's command is read with PowerShell
+  quoting, a shell call's working folder (OpenCode `workdir`) and a `cd` in a subshell decide
+  where it reads, and a value-taking option such as `rg -t java` is no longer read as the
+  pattern.
+- Copilot CLI's content search tool, `rg`, is now answered and counted like other search
+  tools; before, its searches were neither. The folders it names in `paths` decide where it
+  reads, so a search of a sibling worktree or a nested checkout counts as `other-checkout`.
 - A Project Intelligence answer delivered by a hook marks a method reference or a function
   passed as a value `[reference]`, so it no longer reads as a call. When a hook withholds an
   answer, its `discovery.completed` telemetry event keeps `reason` `incomplete` and adds a

@@ -112,7 +112,7 @@ fn searches_reconcile_with_answers_and_one_reason_per_skip() {
     drop(indexing);
     // Searches no lookup answers, each with its reason.
     assert_eq!(bash(&repo, "b3", "ps aux | grep java"), "");
-    assert_eq!(bash(&repo, "b4", "sudo rg apply ."), "");
+    assert_eq!(bash(&repo, "b4", "npx rg apply ."), "");
     assert_eq!(grep(&repo, "c3", "apply.*cents"), "");
     // A warm hit: a slow runner may hear the index is not ready, or exceed the search's
     // refresh time, before the answer; each such search counts with its reason.

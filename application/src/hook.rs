@@ -464,6 +464,9 @@ fn normalize(payload: &Value, host: &str, lifecycle: &str) -> Value {
     normalized(payload, host, lifecycle).0
 }
 
+/// Most places one search tool call names that Craft reads; past it they are unknown.
+const SEARCH_PLACES: usize = 64;
+
 /// The host-neutral event in a host payload: `{event, host, tool, contextSupported, cwd,
 /// command, file?, prompt, session?}`. Beside it, what a tool call names that no built-in
 /// name marks secret (`{files, filters}`, or null): judged against the patterns a
@@ -502,6 +505,25 @@ fn normalized(payload: &Value, host: &str, lifecycle: &str) -> (Value, Value) {
         "command": text(&input["command"]).or_else(|| text(&input["cmd"]))
             .or_else(|| text(&input["CommandLine"])).unwrap_or_default(),
     });
+    if event["tool"] == "shell" {
+        // A PowerShell tool's command is PowerShell's: its quoting and escapes are not Bash's.
+        if name.eq_ignore_ascii_case("powershell") || name.eq_ignore_ascii_case("pwsh") {
+            event["powershell"] = json!(true);
+        }
+        // The folder the host runs the command in, when the call names one (OpenCode
+        // `workdir`): where a search in it reads starts there. A value Craft cannot read leaves
+        // it unknown (`false`).
+        if let Some(folder) = ["workdir", "Cwd"]
+            .iter()
+            .map(|key| &input[*key])
+            .find(|value| !value.is_null() && value != &&json!(""))
+        {
+            event["commandDirectory"] = match folder.as_str() {
+                Some(folder) if js_length(folder) <= 4096 => json!(folder),
+                _ => json!(false),
+            };
+        }
+    }
     // Antigravity types into a command it started through `manage_task`: that input reaches a
     // shell as surely as the command did, so shell policy judges it as one.
     if name.eq_ignore_ascii_case("manage_task") && input["Action"] == "send_input" {
@@ -569,21 +591,37 @@ fn normalized(payload: &Value, host: &str, lifecycle: &str) -> (Value, Value) {
     {
         event["call"] = json!(call);
     }
-    // A content search tool's pattern (Claude `Grep`, Gemini `search_file_content`, Antigravity
-    // `grep_search`, OpenCode `grep`). Another tool's `pattern`, such as `Glob` or an MCP
-    // tool's argument, is no search of the project's files.
+    // A content search tool's pattern (Claude `Grep`, Copilot `rg`, Gemini
+    // `search_file_content`, Antigravity `grep_search`, OpenCode `grep`). Another tool's
+    // `pattern`, such as `Glob` or an MCP tool's argument, is no search of the project's files.
     let searcher = name.to_ascii_lowercase();
-    let searcher = searcher.contains("grep") || searcher.contains("search");
+    let searcher = searcher.contains("grep") || searcher.contains("search") || searcher == "rg";
     if let Some(pattern) = text(&input["pattern"]).filter(|p| searcher && js_length(p) <= 256) {
         event["pattern"] = json!(pattern);
-        // Where it searches (Claude and OpenCode `path`, Gemini `dir_path`, Antigravity
-        // `SearchPath`), so a search of another checkout is not answered from this one's index.
-        if let Some(path) = ["path", "dir_path", "SearchPath"]
+        // Where it searches, so a search of another checkout is not answered from this one's
+        // index: Claude and OpenCode `path` and Copilot `paths` as recorded, Gemini `dir_path`
+        // and Antigravity `SearchPath` as their tool schemas name them (no recorded session
+        // has such a tool). A folder Craft cannot read leaves the places unknown: an empty list.
+        let named = ["path", "paths", "dir_path", "SearchPath"]
             .iter()
-            .find_map(|key| text(&input[*key]))
-            .filter(|path| js_length(path) <= 4096)
-        {
-            event["searchPath"] = json!(path);
+            .map(|key| &input[*key])
+            .find(|value| !value.is_null() && value != &&json!(""));
+        if let Some(named) = named {
+            let places: Option<Vec<&str>> = match named {
+                Value::String(path) => Some(vec![path.as_str()]),
+                Value::Array(paths) => paths.iter().map(Value::as_str).collect(),
+                _ => None,
+            };
+            let places = places
+                .filter(|places| {
+                    !places.is_empty()
+                        && places.len() <= SEARCH_PLACES
+                        && places
+                            .iter()
+                            .all(|path| !path.is_empty() && js_length(path) <= 4096)
+                })
+                .unwrap_or_default();
+            event["searchPaths"] = json!(places);
         }
     }
     // Antigravity repeats the user's last message on every event; only a prompt event reads it.
@@ -741,8 +779,10 @@ fn facts(hook: &Hook, event: &Value, named: &Value, status: &str) -> Value {
         facts["prompt"] = event["prompt"].clone();
         // A search the model ran, which the hook may answer from verified evidence.
         facts["pattern"] = event["pattern"].clone();
-        if let Some(path) = event.get("searchPath") {
-            facts["searchPath"] = path.clone();
+        for key in ["searchPaths", "commandDirectory", "powershell"] {
+            if let Some(value) = event.get(key) {
+                facts[key] = value.clone();
+            }
         }
         if let Some(call) = event.get("call") {
             facts["call"] = call.clone();

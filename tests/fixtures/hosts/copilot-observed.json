@@ -203,6 +203,36 @@
         "tool": "other",
         "session": "c261401d-47b1-471b-9cce-fa11a28e2c99"
       }
+    },
+    {
+      "id": "after-tool-rg-paths",
+      "lifecycle": "after-tool",
+      "version": "1.0.127",
+      "observed": "2026-12-18",
+      "payload": {
+        "sessionId": "e89e751e-71c9-4dc9-b3e9-9e47f4fb4d14",
+        "timestamp": 1797581980476,
+        "cwd": "/work/shop",
+        "toolCallId": "call_YUfE0cc3Ky6AZSaI52mg6fal",
+        "toolName": "rg",
+        "toolArgs": {
+          "pattern": "ping",
+          "paths": "src",
+          "output_mode": "files_with_matches"
+        },
+        "toolResult": {
+          "resultType": "success",
+          "textResultForLlm": "src/greet.mjs\nsrc/ping.mjs"
+        }
+      },
+      "expect": {
+        "tool": "other",
+        "session": "e89e751e-71c9-4dc9-b3e9-9e47f4fb4d14",
+        "pattern": "ping",
+        "searchPaths": [
+          "src"
+        ]
+      }
     }
   ]
 }

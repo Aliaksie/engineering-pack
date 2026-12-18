@@ -42,8 +42,14 @@ pub struct Event<'a> {
     /// A search tool's pattern and a shell tool's command, for a search the model ran.
     pub pattern: Option<&'a str>,
     pub command: Option<&'a str>,
-    /// The file or folder a search tool reads, when it names one.
-    pub search_path: Option<&'a str>,
+    /// The files or folders a search tool reads, when it names any; empty when Craft cannot
+    /// tell.
+    pub search_paths: Option<&'a [&'a str]>,
+    /// The folder a shell tool runs its command in, when the call names one: `Some(None)` when
+    /// Craft cannot read it.
+    pub command_directory: Option<Option<&'a str>>,
+    /// Whether a shell tool's command is PowerShell's.
+    pub powershell: bool,
     /// The host's id of the tool call, when it gives one.
     pub call: Option<&'a str>,
     /// A file or search filter the tool call names that reaches secret files by a built-in name.
@@ -91,14 +97,26 @@ fn project_file(root: &Path, cwd: &Path, file: Option<&str>) -> Option<String> {
 /// shares with them would cite this checkout's lines. A place Craft cannot tell is elsewhere.
 fn own_checkout(event: &Event) -> bool {
     let places = match (event.pattern.filter(|p| !p.is_empty()), event.command) {
-        (Some(_), _) => Some(vec![
-            event
-                .search_path
-                .filter(|path| !path.is_empty())
-                .unwrap_or(".")
-                .to_string(),
-        ]),
-        (None, Some(command)) => answer::search_places(command),
+        (Some(_), _) => match event.search_paths {
+            None => Some(vec![".".to_string()]),
+            Some([]) => None,
+            Some(paths) => Some(paths.iter().map(|path| path.to_string()).collect()),
+        },
+        // A command's places start in the folder the host runs it in.
+        (None, Some(command)) => match event.command_directory {
+            Some(None) => None,
+            folder => answer::search_places_in(command, event.powershell).map(|places| {
+                places
+                    .iter()
+                    .map(|place| match folder.flatten() {
+                        Some(folder) => {
+                            Path::new(folder).join(place).to_string_lossy().into_owned()
+                        }
+                        None => place.clone(),
+                    })
+                    .collect()
+            }),
+        },
         (None, None) => None,
     };
     let Ok(root) = state::physical(event.root) else {
@@ -1289,7 +1307,9 @@ fn decide(
     // A search the model just ran gets its verified answer in the same tool result: no turn.
     // Each search is counted with what became of it; the count adds nothing to the context.
     let searching = event.lifecycle == "after-tool" && event.context_supported && answers;
-    let looked = match searching.then(|| answer::search(event.pattern, event.command)) {
+    let looked = match searching
+        .then(|| answer::search_in(event.pattern, event.command, event.powershell))
+    {
         None | Some(answer::Search::None) => None,
         Some(answer::Search::Skipped(reason)) => Some(Looked::skipped(reason)),
         Some(answer::Search::Name(_)) if !own_checkout(event) => {
