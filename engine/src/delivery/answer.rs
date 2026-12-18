@@ -610,6 +610,52 @@ pub fn search_in(pattern: Option<&str>, command: Option<&str>, powershell: bool)
     }
 }
 
+/// How a hook reads a shell `command`, for evaluating which searches it answers: `{"search":
+/// "name" | "skipped" | "none", "name"?, "reason"?, "pattern"?, "literal"?, "places"?}`. The
+/// pattern is the one the hook would look up, kept also when it names no identifier, so a
+/// skipped search can be told apart by what it looks for. Nothing here is delivered to a model.
+pub fn reading(command: &str, powershell: bool) -> Value {
+    let read = shell::read(command, powershell);
+    let mut out = match search_in(None, Some(command), powershell) {
+        Search::Name(name) => json!({"search": "name", "name": name}),
+        Search::Skipped(reason) => json!({"search": "skipped", "reason": reason}),
+        Search::None => json!({"search": "none"}),
+    };
+    if let Ok(read) = read {
+        out["pattern"] = json!(read.pattern);
+        out["literal"] = json!(read.literal);
+        out["places"] = json!(read.places);
+    }
+    // A line of several searches is one form the hook does not read; each search in it is
+    // read on its own for what it looks for.
+    let each = if powershell {
+        Vec::new()
+    } else {
+        shell::read_each(command)
+    };
+    if each.len() > 1 {
+        out["searches"] = json!(
+            each.into_iter()
+                .map(|read| match read {
+                    Ok(read) => {
+                        let mut one = match literal_name(&read.pattern, read.literal) {
+                            Some(name) => json!({"search": "name", "name": name}),
+                            None => json!({"search": "skipped", "reason": "not-identifier"}),
+                        };
+                        one["pattern"] = json!(read.pattern);
+                        one["literal"] = json!(read.literal);
+                        one["places"] = json!(read.places);
+                        one
+                    }
+                    Err(Search::Skipped(reason)) => json!({"search": "skipped", "reason": reason}),
+                    Err(_) => json!({"search": "none"}),
+                })
+                .collect::<Vec<_>>()
+        );
+    }
+    out
+}
+
 /// The code name a pattern spells: as a regular expression an identifier optionally between
 /// `\b`s or before `\(`, as a `literal` string only the identifier, optionally before `(`.
 fn literal_name(pattern: &str, literal: bool) -> Option<String> {

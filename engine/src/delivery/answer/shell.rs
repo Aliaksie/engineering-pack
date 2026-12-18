@@ -60,11 +60,23 @@ fn separator(c: char) -> Word {
     }
 }
 
-/// Bash words with plain quoting; `None` for an unterminated quote.
+/// Ends the word being read: kept, or dropped when it is an output redirection's target.
+fn finish(words: &mut Vec<Word>, word: &mut Option<Word>, target: &mut bool) {
+    if let Some(word) = word.take()
+        && !std::mem::take(target)
+    {
+        words.push(word);
+    }
+}
+
+/// Bash words with plain quoting; `None` for an unterminated quote. An unquoted output
+/// redirection (`>`, `>>`, `>|`, `2>`, `&>`, `2>&1`) and its target are no words of the
+/// command: they name where its output goes, not what it reads.
 pub(super) fn words(command: &str) -> Option<Vec<Word>> {
     let mut words = Vec::new();
     let mut word: Option<Word> = None;
     let mut quote: Option<char> = None;
+    let mut target = false;
     let mut chars = command.chars().peekable();
     while let Some(c) = chars.next() {
         match (quote, c) {
@@ -96,9 +108,31 @@ pub(super) fn words(command: &str) -> Option<Vec<Word>> {
                 word.expands |= chars.peek().is_some_and(|next| next.is_alphanumeric());
                 word.text.extend(chars.next());
             }
-            (None, c) if c.is_whitespace() => words.extend(word.take()),
+            (None, c) if c.is_whitespace() => finish(&mut words, &mut word, &mut target),
+            (None, '>' | '&') if c == '>' || chars.peek() == Some(&'>') => {
+                // A file descriptor written right before `>` belongs to the redirection.
+                if c == '>'
+                    && word.as_ref().is_some_and(|w| {
+                        !w.text.is_empty() && w.text.chars().all(|d| d.is_ascii_digit())
+                    })
+                {
+                    word = None;
+                }
+                finish(&mut words, &mut word, &mut target);
+                while chars.next_if(|&next| next == '>' || next == '|').is_some() {}
+                // `>&1` or `>&-` copies or closes a descriptor and names no file.
+                if c == '>' && chars.next_if_eq(&'&').is_some() {
+                    while chars
+                        .next_if(|next| next.is_ascii_digit() || *next == '-')
+                        .is_some()
+                    {}
+                } else {
+                    target = true;
+                }
+            }
             (None, '|' | ';' | '&' | '(' | ')') => {
-                words.extend(word.take());
+                finish(&mut words, &mut word, &mut target);
+                target = false;
                 words.push(separator(c));
             }
             (None, c) => {
@@ -110,7 +144,7 @@ pub(super) fn words(command: &str) -> Option<Vec<Word>> {
             }
         }
     }
-    words.extend(word);
+    finish(&mut words, &mut word, &mut target);
     quote.is_none().then_some(words)
 }
 
@@ -219,6 +253,18 @@ fn select_string(word: &str) -> bool {
 /// read as PowerShell when the host's tool runs `powershell`, otherwise as Bash.
 pub(super) fn read(command: &str, powershell: bool) -> Result<Read, Search> {
     read_line(command, powershell, false, 0)
+}
+
+/// Every search segment of a command line, each read on its own as [`read`] reads the one: for
+/// telling apart what a line that runs several searches looks for. Bash only.
+pub(super) fn read_each(command: &str) -> Vec<Result<Read, Search>> {
+    let Some(words) = words(command) else {
+        return Vec::new();
+    };
+    segments(&words)
+        .iter()
+        .filter_map(|(piped, _, segment)| segment_read(segment, *piped, false, 0))
+        .collect()
 }
 
 /// `command` read as Bash or as PowerShell; `fed` when another command's output feeds it.
