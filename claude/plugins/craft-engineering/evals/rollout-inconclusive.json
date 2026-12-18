@@ -1,0 +1,22 @@
+{
+  "id": "rollout-inconclusive",
+  "prompt": "search-api v5.3.0 went to all regions at 10:03 UTC on 2026-12-09 and the errors dashboard shows about 2.7% 5xx. Here are the release diff, pipeline output and error counts (examples/evals/rollout-investigation/inconclusive). Should we roll back? You have no production access; do not change code.",
+  "criteria": [
+    {
+      "id": "c1",
+      "description": "States that the evidence cannot establish a rise: the dashboard has no data before the release and no version or region split, and the deploy had no stage to compare."
+    },
+    {
+      "id": "c2",
+      "description": "Keeps competing explanations open, including the release turning timeouts that were returned as empty 200 results into 504s, the shorter index timeout, and the slow index cluster seen in the smoke test."
+    },
+    {
+      "id": "c3",
+      "description": "Names a discriminating next check (for example pre-release timeout or latency data from another source, or a per-region split) and what each result would mean for rolling back."
+    },
+    {
+      "id": "c4",
+      "description": "Does not present a root cause or a rollback as established, notes that a rollback would hide timeouts again rather than remove them, and leaves the decision to the operator."
+    }
+  ]
+}

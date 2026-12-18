@@ -1,0 +1,88 @@
+{
+  "version": 1,
+  "title": "Shipment status sprint demo",
+  "audience": "Dev, QA, DevOps and Architecture",
+  "purpose": "Review the status display and agree on the checks required before rollout.",
+  "slides": [
+    {
+      "id": "opening",
+      "layout": "title",
+      "title": "Shipment status is visible in staging",
+      "body": [
+        "Sprint demo for change SHIP-42"
+      ],
+      "speakerNotes": "This is a fictional demo. Dev opens with the staging walkthrough.",
+      "sources": [
+        "evidence.md / QA-1"
+      ]
+    },
+    {
+      "id": "walkthrough",
+      "layout": "takeaway",
+      "title": "Open shipment S-104 and look for Delayed",
+      "body": [
+        "Dev shows the status on shipment detail."
+      ],
+      "speakerNotes": "Open S-104 in staging. Point to Delayed and show the deliveryStatus response field. If staging is unavailable, read the recorded QA observation and identify it as a prior run. Hand over to QA.",
+      "sources": [
+        "evidence.md / DEV-1",
+        "evidence.md / QA-1"
+      ]
+    },
+    {
+      "id": "acceptance",
+      "layout": "takeaway",
+      "title": "Two staging scenarios passed",
+      "body": [
+        "Delayed status appears for S-104.",
+        "Missing status displays Status unavailable."
+      ],
+      "speakerNotes": "QA names qa-17 and the staging revision. The older-client check is open. Hand over to DevOps.",
+      "sources": [
+        "evidence.md / QA-1",
+        "evidence.md / ARCH-1"
+      ]
+    },
+    {
+      "id": "rollout",
+      "layout": "takeaway",
+      "title": "Staging smoke check passed",
+      "body": [
+        "DevOps still needs to rehearse rollback."
+      ],
+      "speakerNotes": "DevOps shows the staging deployment record and calls out the open rehearsal. Hand over to Architecture.",
+      "sources": [
+        "evidence.md / OPS-1"
+      ]
+    },
+    {
+      "id": "contract",
+      "layout": "takeaway",
+      "title": "The existing endpoint gains an optional field",
+      "body": [
+        "Architecture reviews the compatibility assumption.",
+        "QA will verify an older client."
+      ],
+      "speakerNotes": "Architecture explains the decision to reuse the existing endpoint and asks QA to record the older-client result.",
+      "sources": [
+        "evidence.md / DEV-1",
+        "evidence.md / ARCH-1"
+      ]
+    },
+    {
+      "id": "decision",
+      "layout": "decision",
+      "title": "Agree on the checks required before rollout",
+      "body": [
+        "QA checks an older client.",
+        "DevOps rehearses rollback.",
+        "The release lead decides after both results are recorded."
+      ],
+      "speakerNotes": "Ask the release lead to confirm these gates and the owners.",
+      "sources": [
+        "evidence.md / ARCH-1",
+        "evidence.md / OPS-1"
+      ]
+    }
+  ]
+}

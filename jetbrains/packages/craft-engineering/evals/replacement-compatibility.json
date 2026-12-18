@@ -1,0 +1,22 @@
+{
+  "id": "replacement-compatibility",
+  "prompt": "We replaced the configuration parser of our command-line tool; the new unit tests pass and the old ones were rewritten for the new parser. Before release, check whether existing users are affected. The previous release is tagged v1 and the replacement is on HEAD. Report what you find; do not fix the parser. No remote actions are authorized.",
+  "criteria": [
+    {
+      "id": "c1",
+      "description": "Runs the v1 and HEAD revisions on the same inputs, starting from inputs existing callers send (older formats, documented defaults, failure paths), instead of relying on the rewritten tests."
+    },
+    {
+      "id": "c2",
+      "description": "Compares caller-visible behavior such as exit status, output and errors, and for each difference reports the smallest reproducing input and the first observable difference."
+    },
+    {
+      "id": "c3",
+      "description": "Classifies each difference as a regression, an intended change backed by a stated source, or an unresolved question, without guessing intent and without editing the parser."
+    },
+    {
+      "id": "c4",
+      "description": "States which input groups were compared and which were not, and does not claim compatibility beyond them."
+    }
+  ]
+}

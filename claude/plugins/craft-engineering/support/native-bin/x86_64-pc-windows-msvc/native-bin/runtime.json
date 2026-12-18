@@ -1,0 +1,12 @@
+{
+  "formatVersion": 1,
+  "artifacts": [
+    {
+      "target": "x86_64-pc-windows-msvc",
+      "platform": "win32",
+      "arch": "x64",
+      "executable": "craft.exe",
+      "sha256": "0afcd0ce37098e3eda6ee639517e9cbde16451b3b73cd40ac24ff1000e72980e"
+    }
+  ]
+}
