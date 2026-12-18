@@ -53,6 +53,7 @@
         "contextSupported": true,
         "cwd": "/fixture",
         "command": "git push",
+        "powershell": true,
         "file": "a b",
         "prompt": "",
         "session": "conversation"
@@ -499,6 +500,7 @@
         "contextSupported": true,
         "cwd": "/fixture",
         "command": "git push",
+        "powershell": true,
         "file": "a b",
         "prompt": "",
         "session": "conversation"
@@ -945,6 +947,7 @@
         "contextSupported": false,
         "cwd": "/fixture",
         "command": "git push",
+        "powershell": true,
         "file": "a b",
         "prompt": "",
         "session": "conversation"
@@ -1391,6 +1394,7 @@
         "contextSupported": false,
         "cwd": "/fixture",
         "command": "git push",
+        "powershell": true,
         "file": "a b",
         "prompt": "",
         "session": "conversation"
@@ -1837,6 +1841,7 @@
         "contextSupported": false,
         "cwd": "/fixture",
         "command": "git push",
+        "powershell": true,
         "file": "a b",
         "prompt": "",
         "session": "conversation"
@@ -2283,6 +2288,7 @@
         "contextSupported": false,
         "cwd": "/fixture",
         "command": "git push",
+        "powershell": true,
         "file": "a b",
         "prompt": "",
         "session": "conversation"

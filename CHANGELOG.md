@@ -11,7 +11,10 @@
   search reads, so one that reaches another checkout counts as `other-checkout`. `npx`,
   `xargs`, `env -i`, a `PATH`, `GIT_*` or `RIPGREP_CONFIG_PATH` assignment and a pattern the
   shell builds at run time (`rg "$NAME"`, which was answered for the literal name `$NAME`)
-  still get no answer and count as `unsupported-form`.
+  still get no answer and count as `unsupported-form`. A PowerShell tool's command is read with PowerShell
+  quoting, a shell call's working folder (OpenCode `workdir`) and a `cd` in a subshell decide
+  where it reads, and a value-taking option such as `rg -t java` is no longer read as the
+  pattern.
 - Copilot CLI's content search tool, `rg`, is now answered and counted like other search
   tools; before, its searches were neither. The folders it names in `paths` decide where it
   reads, so a search of a sibling worktree or a nested checkout counts as `other-checkout`.

@@ -589,15 +589,20 @@ pub fn searched(pattern: Option<&str>, command: Option<&str>) -> Option<String> 
 }
 
 /// What a Grep tool `pattern` or a shell `command` searches for, or why it names nothing a
-/// lookup answers.
+/// lookup answers. The command is read as Bash; see [`search_in`] for a PowerShell tool.
 pub fn search(pattern: Option<&str>, command: Option<&str>) -> Search {
+    search_in(pattern, command, false)
+}
+
+/// [`search`], with the command read as PowerShell when the host's tool runs `powershell`.
+pub fn search_in(pattern: Option<&str>, command: Option<&str>, powershell: bool) -> Search {
     let named = |pattern: &str, literal: bool| match literal_name(pattern, literal) {
         Some(name) => Search::Name(name),
         None => Search::Skipped("not-identifier"),
     };
     match (pattern.filter(|p| !p.is_empty()), command) {
         (Some(pattern), _) => named(pattern, false),
-        (None, Some(command)) => match shell::read(command) {
+        (None, Some(command)) => match shell::read(command, powershell) {
             Ok(read) => named(&read.pattern, read.literal),
             Err(search) => search,
         },
@@ -629,7 +634,12 @@ fn literal_name(pattern: &str, literal: bool) -> Option<String> {
 /// `cd` with no folder or `-`, a path the shell expands (`~`, `$VAR`), or a command that is no
 /// search a lookup answers.
 pub fn search_places(command: &str) -> Option<Vec<String>> {
-    shell::read(command).ok()?.places
+    search_places_in(command, false)
+}
+
+/// [`search_places`], with the command read as PowerShell when `powershell`.
+pub fn search_places_in(command: &str, powershell: bool) -> Option<Vec<String>> {
+    shell::read(command, powershell).ok()?.places
 }
 
 /// The answer a search for `value` gets: its one declaration and its callers, from complete

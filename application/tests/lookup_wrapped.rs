@@ -220,4 +220,64 @@ fn a_wrapped_search_gets_the_answer_of_the_plain_one() {
             "{session}"
         );
     }
+
+    // A PowerShell tool's Windows path keeps its backslash, so on Windows `nested\` is the
+    // nested checkout; elsewhere it names a file of this checkout.
+    let windows = outcome(&repo, "windows", "PowerShell", r"rg -n apply nested\");
+    #[cfg(windows)]
+    assert_eq!(windows, json!({"skipped": {"other-checkout": 1}}));
+    #[cfg(not(windows))]
+    assert_eq!(windows, plain);
+    let windows_here = outcome(&repo, "windows-here", "PowerShell", r"rg -n apply .\");
+    assert_eq!(
+        windows_here, plain,
+        "a search of this checkout through a Windows path"
+    );
+
+    // A shell call the host runs in another folder (OpenCode `workdir`) reads there.
+    let opencode = |session: &str, workdir: Value| {
+        let args: Vec<String> = [
+            "opencode",
+            "after-tool",
+            "--package",
+            "craft-delivery",
+            "--handler",
+            "deliver",
+        ]
+        .iter()
+        .map(|a| a.to_string())
+        .collect();
+        let payload = json!({"cwd": repo.path(), "sessionID": session, "tool": "bash",
+            "input": {"command": "rg -n apply", "workdir": workdir},
+            "result": {"output": ""}});
+        let (wire, _) = craft_application::hook::run(&args, &mut payload.to_string().as_bytes());
+        assert_eq!(wire.exit_code, 0, "{}", wire.stderr);
+        let file = craft_platform::state::file(
+            Path::new(repo.path()),
+            "delivered.json",
+            false,
+            Some(session),
+        )
+        .unwrap();
+        let record: Value = serde_json::from_str(&std::fs::read_to_string(file).unwrap()).unwrap();
+        craft_engine::session::delivered::searches(&record)
+    };
+    let nested = Path::new(repo.path()).join("nested");
+    for (session, workdir, expected) in [
+        ("workdir-here", json!(repo.path()), json!({"answered": 1})),
+        (
+            "workdir-nested",
+            json!(nested),
+            json!({"other-checkout": 1}),
+        ),
+        ("workdir-unread", json!(7), json!({"other-checkout": 1})),
+    ] {
+        let searches = opencode(session, workdir);
+        let got = if searches["answered"] == 1 {
+            json!({"answered": 1})
+        } else {
+            searches["reasons"].clone()
+        };
+        assert_eq!(got, expected, "{session}: {searches}");
+    }
 }

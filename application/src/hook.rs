@@ -505,6 +505,25 @@ fn normalized(payload: &Value, host: &str, lifecycle: &str) -> (Value, Value) {
         "command": text(&input["command"]).or_else(|| text(&input["cmd"]))
             .or_else(|| text(&input["CommandLine"])).unwrap_or_default(),
     });
+    if event["tool"] == "shell" {
+        // A PowerShell tool's command is PowerShell's: its quoting and escapes are not Bash's.
+        if name.eq_ignore_ascii_case("powershell") || name.eq_ignore_ascii_case("pwsh") {
+            event["powershell"] = json!(true);
+        }
+        // The folder the host runs the command in, when the call names one (OpenCode
+        // `workdir`): where a search in it reads starts there. A value Craft cannot read leaves
+        // it unknown (`false`).
+        if let Some(folder) = ["workdir", "Cwd"]
+            .iter()
+            .map(|key| &input[*key])
+            .find(|value| !value.is_null() && value != &&json!(""))
+        {
+            event["commandDirectory"] = match folder.as_str() {
+                Some(folder) if js_length(folder) <= 4096 => json!(folder),
+                _ => json!(false),
+            };
+        }
+    }
     // Antigravity types into a command it started through `manage_task`: that input reaches a
     // shell as surely as the command did, so shell policy judges it as one.
     if name.eq_ignore_ascii_case("manage_task") && input["Action"] == "send_input" {
@@ -579,9 +598,10 @@ fn normalized(payload: &Value, host: &str, lifecycle: &str) -> (Value, Value) {
     let searcher = searcher.contains("grep") || searcher.contains("search") || searcher == "rg";
     if let Some(pattern) = text(&input["pattern"]).filter(|p| searcher && js_length(p) <= 256) {
         event["pattern"] = json!(pattern);
-        // Where it searches (Claude and OpenCode `path`, Copilot `paths`, Gemini `dir_path`,
-        // Antigravity `SearchPath`), so a search of another checkout is not answered from this
-        // one's index. A folder Craft cannot read leaves the places unknown: an empty list.
+        // Where it searches, so a search of another checkout is not answered from this one's
+        // index: Claude and OpenCode `path` and Copilot `paths` as recorded, Gemini `dir_path`
+        // and Antigravity `SearchPath` as their tool schemas name them (no recorded session
+        // has such a tool). A folder Craft cannot read leaves the places unknown: an empty list.
         let named = ["path", "paths", "dir_path", "SearchPath"]
             .iter()
             .map(|key| &input[*key])
@@ -759,8 +779,10 @@ fn facts(hook: &Hook, event: &Value, named: &Value, status: &str) -> Value {
         facts["prompt"] = event["prompt"].clone();
         // A search the model ran, which the hook may answer from verified evidence.
         facts["pattern"] = event["pattern"].clone();
-        if let Some(paths) = event.get("searchPaths") {
-            facts["searchPaths"] = paths.clone();
+        for key in ["searchPaths", "commandDirectory", "powershell"] {
+            if let Some(value) = event.get(key) {
+                facts[key] = value.clone();
+            }
         }
         if let Some(call) = event.get("call") {
             facts["call"] = call.clone();

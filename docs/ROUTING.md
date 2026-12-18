@@ -859,7 +859,11 @@ same answer as the plain search; `git -C`, `env -C` and a `cd` in the script mov
 reads. A fixed-string search (`-F`, `Select-String -SimpleMatch`) reads its pattern
 literally, so `\b` there is no word boundary. A wrapper that may run another program (`npx`,
 `env -i`, `command -p`, a `PATH`, `GIT_*` or `RIPGREP_CONFIG_PATH` assignment), `xargs`, and a
-pattern or program the shell builds at run time (`$NAME`) are not read.
+pattern or program the shell builds at run time (`$NAME`) are not read. A host's PowerShell tool is read with
+PowerShell quoting, so a Windows path keeps its backslashes; in Bash an unquoted backslash
+before a letter makes the place unknown. A shell call the host runs in another folder
+(OpenCode's `workdir`) reads from there. The answer is for the identifier exactly as written,
+also after a search that ignores case (`-i`, or `Select-String` without `-CaseSensitive`).
 
 A prompt also gets an answer, whatever intent it routes to (or with none), when it asks where a
 dotted configuration key is set (`` Where is `compilerOptions.strict` set? ``: `--key`), which

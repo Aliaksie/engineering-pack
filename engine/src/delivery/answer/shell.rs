@@ -28,8 +28,9 @@ impl Read {
 }
 
 /// A shell word, and whether the shell rewrites it before the command sees it: an unquoted or
-/// double-quoted `$` or backquote, or an unquoted leading `~`. `separator` marks an unquoted
-/// `|`, `;` or `&`.
+/// double-quoted expansion (`$NAME`, `${…}`, `$(…)`, a backquote), an unquoted leading `~`, or
+/// in Bash an unquoted backslash before a letter or digit, which drops the backslash a
+/// Windows path (`..\sibling`) needs. `separator` marks an unquoted `|`, `;`, `&`, `(` or `)`.
 #[derive(Debug)]
 pub(super) struct Word {
     pub(super) text: String,
@@ -64,7 +65,7 @@ pub(super) fn words(command: &str) -> Option<Vec<Word>> {
     let mut words = Vec::new();
     let mut word: Option<Word> = None;
     let mut quote: Option<char> = None;
-    let mut chars = command.chars();
+    let mut chars = command.chars().peekable();
     while let Some(c) = chars.next() {
         match (quote, c) {
             (Some(close), c) if c == close => quote = None,
@@ -82,7 +83,7 @@ pub(super) fn words(command: &str) -> Option<Vec<Word>> {
             }
             (Some('"'), '$' | '`') => {
                 let word = open(&mut word);
-                word.expands = true;
+                word.expands |= c == '`' || expansion(chars.peek());
                 word.text.push(c);
             }
             (Some(_), c) => open(&mut word).text.push(c),
@@ -90,22 +91,33 @@ pub(super) fn words(command: &str) -> Option<Vec<Word>> {
                 quote = Some(c);
                 open(&mut word);
             }
-            (None, '\\') => open(&mut word).text.extend(chars.next()),
+            (None, '\\') => {
+                let word = open(&mut word);
+                word.expands |= chars.peek().is_some_and(|next| next.is_alphanumeric());
+                word.text.extend(chars.next());
+            }
             (None, c) if c.is_whitespace() => words.extend(word.take()),
-            (None, '|' | ';' | '&') => {
+            (None, '|' | ';' | '&' | '(' | ')') => {
                 words.extend(word.take());
                 words.push(separator(c));
             }
             (None, c) => {
                 let fresh = word.is_none();
+                let peek = chars.peek();
                 let word = open(&mut word);
-                word.expands |= c == '$' || c == '`' || c == '~' && fresh;
+                word.expands |= c == '$' && expansion(peek) || c == '`' || c == '~' && fresh;
                 word.text.push(c);
             }
         }
     }
     words.extend(word);
     quote.is_none().then_some(words)
+}
+
+/// Whether a `$` before `next` expands: before a name, a digit, `{`, `(` or a special
+/// parameter. A `$` at the end or before a space or quote stays a `$`.
+fn expansion(next: Option<&char>) -> bool {
+    next.is_some_and(|&next| next.is_alphanumeric() || next == '_' || "{(@*#?$!-".contains(next))
 }
 
 /// PowerShell words: a single-quoted string is literal (`''` is a quote), a backquote escapes
@@ -127,8 +139,9 @@ fn powershell_words(command: &str) -> Option<Vec<Word>> {
             }
             (Some('"'), '`') => open(&mut word).text.extend(chars.next()),
             (Some('"'), '$') => {
+                let peek = chars.peek();
                 let word = open(&mut word);
-                word.expands = true;
+                word.expands |= expansion(peek);
                 word.text.push(c);
             }
             (Some(_), c) => open(&mut word).text.push(c),
@@ -138,14 +151,15 @@ fn powershell_words(command: &str) -> Option<Vec<Word>> {
             }
             (None, '`') => open(&mut word).text.extend(chars.next()),
             (None, c) if c.is_whitespace() => words.extend(word.take()),
-            (None, '|' | ';' | '&') => {
+            (None, '|' | ';' | '&' | '(' | ')') => {
                 words.extend(word.take());
                 words.push(separator(c));
             }
             (None, c) => {
                 let fresh = word.is_none();
+                let peek = chars.peek();
                 let word = open(&mut word);
-                word.expands |= c == '$' || c == '~' && fresh;
+                word.expands |= c == '$' && expansion(peek) || c == '~' && fresh;
                 word.text.push(c);
             }
         }
@@ -154,16 +168,25 @@ fn powershell_words(command: &str) -> Option<Vec<Word>> {
     quote.is_none().then_some(words)
 }
 
-/// Command segments, each with whether a single `|` feeds it another command's output.
-fn segments(words: &[Word]) -> Vec<(bool, &[Word])> {
+/// Command segments, each with whether a single `|` feeds it another command's output and
+/// where it starts. A group's `{` and `}` are no command of their own.
+fn segments(words: &[Word]) -> Vec<(bool, usize, &[Word])> {
     let mut segments = Vec::new();
     let mut start = 0;
     for end in (0..=words.len()).filter(|&i| i == words.len() || words[i].separator) {
         let piped = start >= 1
             && words[start - 1].text == "|"
             && (start < 2 || !(words[start - 2].separator && words[start - 2].text == "|"));
-        if end > start {
-            segments.push((piped, &words[start..end]));
+        let mut from = start;
+        while from < end && words[from].is("{") {
+            from += 1;
+        }
+        let mut to = end;
+        while to > from && words[to - 1].is("}") {
+            to -= 1;
+        }
+        if to > from {
+            segments.push((piped, from, &words[from..to]));
         }
         start = end + 1;
     }
@@ -192,9 +215,10 @@ fn select_string(word: &str) -> bool {
     word.eq_ignore_ascii_case("select-string") || word.eq_ignore_ascii_case("sls")
 }
 
-/// The one search of a command line a lookup could answer, or the [`Search`] it is instead.
-pub(super) fn read(command: &str) -> Result<Read, Search> {
-    read_line(command, false, false, 0)
+/// The one search of a command line a lookup could answer, or the [`Search`] it is instead:
+/// read as PowerShell when the host's tool runs `powershell`, otherwise as Bash.
+pub(super) fn read(command: &str, powershell: bool) -> Result<Read, Search> {
+    read_line(command, powershell, false, 0)
 }
 
 /// `command` read as Bash or as PowerShell; `fed` when another command's output feeds it.
@@ -220,12 +244,12 @@ fn read_line(command: &str, powershell: bool, fed: bool, depth: usize) -> Result
     if !powershell
         && segments
             .iter()
-            .any(|(_, segment)| segment.first().is_some_and(|w| select_string(&w.text)))
+            .any(|(_, _, segment)| segment.first().is_some_and(|w| select_string(&w.text)))
     {
         return read_line(command, true, fed, depth);
     }
     let mut found = None;
-    for (at, (piped, segment)) in segments.iter().enumerate() {
+    for (at, (piped, _, segment)) in segments.iter().enumerate() {
         let piped = *piped || fed && at == 0;
         let Some(read) = segment_read(segment, piped, powershell, depth) else {
             continue;
@@ -239,29 +263,45 @@ fn read_line(command: &str, powershell: bool, fed: bool, depth: usize) -> Result
         return Err(Search::None);
     };
     let read = read?;
-    let directory = directory(&segments[..at]);
+    // A `cd` in a subshell that has closed, or one the search runs after only when it failed
+    // (`cd x || rg …`), leaves where the search runs unknown.
+    let before = &words[..segments[at].1];
+    let undone = before.windows(2).any(|pair| {
+        pair[0].separator && pair[1].separator && pair[0].text == "|" && pair[1].text == "|"
+    }) || before.iter().any(|word| word.separator && word.text == ")");
+    let earlier: Vec<&[Word]> = segments[..at]
+        .iter()
+        .map(|(_, _, segment)| *segment)
+        .collect();
+    let directory =
+        directory(&earlier).filter(|_| !undone || earlier.iter().all(|s| !changes_directory(s)));
     Ok(read.within(directory.as_deref()))
 }
 
-/// The folder the `cd`s of `earlier` segments move the shell to, relative to where it
-/// started; `None` for a `cd` with no folder, to `-`, or to a path the shell expands.
-fn directory(earlier: &[(bool, &[Word])]) -> Option<String> {
-    let mut directory = Some(String::new());
-    for (_, segment) in earlier {
-        let Some(first) = segment.first() else {
-            continue;
-        };
-        let cd = [
+/// Whether a segment is a `cd` or one of its PowerShell spellings.
+fn changes_directory(segment: &[Word]) -> bool {
+    segment.first().is_some_and(|first| {
+        [
             "cd",
             "pushd",
+            "popd",
             "chdir",
             "sl",
             "set-location",
             "push-location",
+            "pop-location",
         ]
         .iter()
-        .any(|cd| first.text.eq_ignore_ascii_case(cd));
-        if !cd {
+        .any(|cd| first.text.eq_ignore_ascii_case(cd))
+    })
+}
+
+/// The folder the `cd`s of `earlier` segments move the shell to, relative to where it
+/// started; `None` for a `cd` with no folder, to `-`, or to a path the shell expands.
+fn directory(earlier: &[&[Word]]) -> Option<String> {
+    let mut directory = Some(String::new());
+    for segment in earlier {
+        if !changes_directory(segment) {
             continue;
         }
         let folder = match &segment[1..] {
@@ -663,7 +703,15 @@ fn script(
         if powershell {
             match option.as_str() {
                 "-command" | "-c" | "-co" | "-com" | "-comm" | "-comma" | "-comman" => {
-                    let script: Vec<&str> = rest[at..].iter().map(|w| w.text.as_str()).collect();
+                    // PowerShell joins the words after `-Command`; a word that held spaces
+                    // inside quotes can no longer be told apart from two.
+                    let script = &rest[at..];
+                    if script.len() > 1
+                        && script.iter().any(|w| w.text.contains(char::is_whitespace))
+                    {
+                        return Some(unread());
+                    }
+                    let script: Vec<&str> = script.iter().map(|w| w.text.as_str()).collect();
                     break script.join(" ");
                 }
                 "-workingdirectory" | "-wd" => {
@@ -729,6 +777,27 @@ const RG_VALUED: &[&str] = &[
     "--color",
     "--colors",
     "--max-columns",
+    "-d",
+    "-E",
+    "--max-depth",
+    "--max-filesize",
+    "--encoding",
+    "--sortr",
+    "--pre",
+    "--pre-glob",
+    "--type-add",
+    "--type-clear",
+    "--ignore-file",
+    "--path-separator",
+    "--context-separator",
+    "--field-context-separator",
+    "--field-match-separator",
+    "--engine",
+    "--dfa-size-limit",
+    "--regex-size-limit",
+    "--hostname-bin",
+    "--hyperlink-format",
+    "--max-columns-preview",
 ];
 const GREP_VALUED: &[&str] = &[
     "-A",
@@ -744,6 +813,16 @@ const GREP_VALUED: &[&str] = &[
     "--max-depth",
     "--color",
     "--colour",
+    "--include",
+    "--exclude",
+    "--exclude-dir",
+    "--exclude-from",
+    "--label",
+    "--binary-files",
+    "--devices",
+    "--directories",
+    "--threads",
+    "--open-files-in-pager",
 ];
 
 /// The pattern and places of `rg`, `grep` or `git grep` (`program`) with `arguments`.
@@ -776,12 +855,22 @@ fn arguments(program: &str, arguments: &[Word], piped: bool) -> Result<Read, Sea
                 }
             }
             flag if options && flag.starts_with('-') && flag.len() > 1 => {
-                // Combined short flags: an inverted match or a pattern file names nothing.
-                if !flag.starts_with("--") {
-                    if flag[1..].contains(['v', 'f', 'e']) {
+                if flag.starts_with("--") {
+                    continue;
+                }
+                // Combined short flags, up to one that takes a value: the rest of the word, or
+                // the next one. An inverted match or a pattern file names nothing.
+                for (at, letter) in flag[1..].char_indices() {
+                    if matches!(letter, 'v' | 'f' | 'e') {
                         return unsupported();
                     }
-                    literal |= flag[1..].contains('F');
+                    literal |= letter == 'F';
+                    if valued.contains(&format!("-{letter}").as_str()) {
+                        if at + letter.len_utf8() == flag.len() - 1 && rest.next().is_none() {
+                            return unsupported();
+                        }
+                        break;
+                    }
                 }
             }
             _ => positional.push(word),

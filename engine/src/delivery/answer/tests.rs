@@ -917,3 +917,60 @@ fn a_fixed_string_search_reads_its_pattern_literally() {
         name("Cart.total")
     );
 }
+
+#[test]
+fn a_search_reads_where_its_shell_and_options_say() {
+    let at = |paths: &[&str]| Some(paths.iter().map(|p| p.to_string()).collect::<Vec<_>>());
+    let name = || Search::Name("applyDiscount".into());
+    // A PowerShell tool keeps a Windows path's backslashes; Bash would drop them, so there the
+    // place is unknown rather than a folder of this checkout.
+    let windows = r"rg -n applyDiscount ..\sibling";
+    assert_eq!(search_places_in(windows, true), at(&[r"..\sibling"]));
+    assert_eq!(search_in(None, Some(windows), true), name());
+    assert_eq!(search_places(windows), None);
+    assert_eq!(search_places(r"cd ..\sibling; rg -n applyDiscount"), None);
+    assert_eq!(
+        search_places_in(r"cd ..\sibling; rg -n applyDiscount", true),
+        at(&[r"..\sibling"])
+    );
+    // A value-taking option inside a cluster, or one Craft reads by name, is no pattern.
+    for (command, places) in [
+        ("rg -it java applyDiscount src", at(&["src"])),
+        ("rg -nA 2 applyDiscount src", at(&["src"])),
+        ("rg -nA2 applyDiscount src", at(&["src"])),
+        ("rg --encoding utf8 applyDiscount", at(&["."])),
+        ("rg --max-depth 3 applyDiscount", at(&["."])),
+        ("grep -rn --include '*.java' applyDiscount .", at(&["."])),
+        ("grep -rE applyDiscount .", at(&["."])),
+    ] {
+        assert_eq!(search(None, Some(command)), name(), "{command}");
+        assert_eq!(search_places(command), places, "{command}");
+    }
+    // A subshell's or group's `cd` moves the search inside it; one that has closed, or that the
+    // search runs after only when it failed, leaves the folder unknown.
+    assert_eq!(
+        search_places("(cd nested && rg -n applyDiscount .)"),
+        at(&["nested"])
+    );
+    assert_eq!(
+        search_places("{ cd lib; rg -n applyDiscount; }"),
+        at(&["lib"])
+    );
+    assert_eq!(search_places("(cd nested); rg -n applyDiscount"), None);
+    assert_eq!(search_places("cd lib || rg -n applyDiscount"), None);
+    // A `$` the shell keeps is part of the pattern, not an expansion.
+    assert_eq!(
+        search(None, Some("rg \"^applyDiscount$\" src")),
+        Search::Skipped("not-identifier")
+    );
+    assert_eq!(search_places("rg applyDiscount \"dir$\""), at(&["dir$"]));
+    // PowerShell's `-Command` words lose their quoting once joined.
+    assert_eq!(
+        search(None, Some("pwsh -Command sls applyDiscount -Path 'my src'")),
+        Search::Skipped("unsupported-form")
+    );
+    assert_eq!(
+        search(None, Some("pwsh -Command sls applyDiscount -Path src")),
+        name()
+    );
+}
