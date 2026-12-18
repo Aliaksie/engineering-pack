@@ -2,10 +2,10 @@
 
 ## Unreleased
 
-- `npm run eval:misses` replays the shell searches recorded in Claude Code transcripts through
-  the after-search hook and counts which ones it answers and what the rest look for: a code
-  name, several names, declarations of a kind, imports, text or a phrase, documentation, or a
-  command form the hook does not read.
+- `npm run eval:misses` replays the shell searches recorded in Claude Code transcripts and Codex
+  rollouts through the after-search hook and counts which ones it answers and what the rest
+  look for: a code name, several names, declarations of a kind, imports, text or a phrase,
+  documentation, or a command form the hook does not read.
 - A searched name is no longer scoped to an output redirection: in `rg name src 2>/dev/null`,
   `>out.txt` or `2>&1 | head` the search reads `src` only, where `/dev/null` used to count as a
   place outside the project.

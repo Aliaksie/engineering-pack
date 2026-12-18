@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { alone, classify, documentation, extract, outside, searchesOf, shape, summarize } from '../tooling/search-misses.mjs';
+import { alone, classify, documentation, extract, literals, outside, searchesOf, shape, summarize } from '../tooling/search-misses.mjs';
 
 const script = fileURLToPath(new URL('../tooling/search-misses.mjs', import.meta.url));
 const binary = process.env.CRAFT_NATIVE_BINARY;
@@ -79,7 +79,29 @@ test('searches are read from Claude transcripts, folded by folder and command', 
   fs.writeFileSync(file, [call(root, 'rg -n computeTotal src'), call(root, 'rg -n computeTotal src'), call(path.join(root, 'src'), 'rg -n computeTotal .'),
     call('/elsewhere', 'rg x'), call(root, 'ls -la'), 'not json'].join('\n'));
   const found = extract([file], root);
-  assert.deepEqual(found.map(({ folder, count }) => [folder, count]), [['', 2], ['src', 1], [null, 1]]);
+  assert.deepEqual(found.map(({ folder, count, host }) => [folder, count, host]), [['', 2, 'claude'], ['src', 1, 'claude'], [null, 1, 'claude']]);
+});
+
+test('JavaScript string literals are read decoded, and none built at run time', () => {
+  const code = "store('c',`async cmd=>text((await tools.exec_command({cmd})).output)`)\n"
+    + "await eval(load('c'))(`rg -n 'computeTotal' src`); // `rg skipped`\n"
+    + 'text(await tools.exec_command({cmd:"grep -rn \\"a b\\" docs",max_output_tokens:10}));\n'
+    + 'await run(`rg ${name} src`); await run(\'it\\\'s\');';
+  assert.deepEqual(literals(code), ['c', 'async cmd=>text((await tools.exec_command({cmd})).output)', 'c', "rg -n 'computeTotal' src", 'grep -rn "a b" docs', "it's"]);
+});
+
+test('Codex searches are read from exec calls of rollouts started in the checkout', t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'craft-misses-codex-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const rollout = (cwd, input) => [
+    { type: 'session_meta', payload: { cwd } },
+    { type: 'response_item', payload: { type: 'message', role: 'assistant', content: [{ type: 'output_text', text: 'Find where totals are computed.' }] } },
+    { type: 'response_item', payload: { type: 'custom_tool_call', name: 'exec', input } },
+  ].map(record => JSON.stringify(record)).join('\n');
+  fs.writeFileSync(path.join(root, 'mine.jsonl'), rollout(path.join(root, 'src'), 'text(await tools.exec_command({cmd:"rg -n computeTotal ."}));'));
+  fs.writeFileSync(path.join(root, 'other.jsonl'), rollout('/elsewhere/project', 'text(await tools.exec_command({cmd:"rg -n secretName ."}));'));
+  const found = extract([path.join(root, 'mine.jsonl'), path.join(root, 'other.jsonl')], root);
+  assert.deepEqual(found, [{ folder: 'src', command: 'rg -n computeTotal .', count: 1, host: 'codex', context: 'Find where totals are computed.' }]);
 });
 
 test('a replay answers a code name from the index and names why the others get none', { skip: !binary && 'needs CRAFT_NATIVE_BINARY' }, t => {

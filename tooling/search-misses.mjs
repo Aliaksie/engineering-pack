@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Which searches from real sessions Craft's after-search hook answers, and what kinds the rest
-// are. Reads Claude Code transcripts, folds identical searches, asks the native binary how its
+// are. Reads Claude Code transcripts and Codex rollouts (a rollout started outside `--root` is
+// skipped whole), folds identical searches, asks the native binary how its
 // hook reads each command (`search-read`), and with `--replay` runs each through the real hook
 // in a throwaway clone of `--root`, one fresh session per search, so the user's Craft state is
 // never touched. Searches are replayed against the clone's tree, not the tree each session saw.
@@ -139,22 +140,69 @@ const transcripts = place => fs.statSync(place).isDirectory()
   ? fs.readdirSync(place, { withFileTypes: true }).flatMap(entry => transcripts(path.join(place, entry.name)))
   : place.endsWith('.jsonl') ? [place] : [];
 
-/// Every shell search in Claude Code transcripts, with the folder it ran in relative to
-/// `root` (`null` outside it), folded by folder and command: `[{folder, command, count}]`.
+/// The string literals of JavaScript source, decoded: `"…"`, `'…'` and template literals
+/// without a `${…}` substitution, whose text is only known when the code runs.
+export function literals(source) {
+  const found = [];
+  for (let at = 0; at < source.length; at += 1) {
+    const quote = source[at];
+    if (quote === '/' && source[at + 1] === '/') { at = source.indexOf('\n', at); if (at < 0) break; continue; }
+    if (!`"'\``.includes(quote)) continue;
+    let text = '', dynamic = false, end = at + 1;
+    for (; end < source.length && source[end] !== quote; end += 1) {
+      const c = source[end];
+      if (c === '\\') {
+        const next = source[end += 1];
+        text += { n: '\n', t: '\t', r: '\r', 0: '\0' }[next] ?? next;
+      } else {
+        if (quote === '`' && c === '$' && source[end + 1] === '{') dynamic = true;
+        text += c;
+      }
+    }
+    if (!dynamic) found.push(text);
+    at = end;
+  }
+  return found;
+}
+
+// The last words an assistant said before a call, for telling what a search was for.
+const said = text => text.replace(/\s+/g, ' ').trim().slice(-400);
+
+/// Every shell search in Claude Code transcripts and Codex rollouts, with the folder it ran in
+/// relative to `root` (`null` outside it), the host, and what the assistant said last before
+/// it, folded by folder and command: `[{folder, command, count, host, context}]`. A Codex
+/// search is a command string its `exec` tool code passes to `exec_command`; every search is
+/// replayed as Claude's shell tool would run it, which the hook reads the same way.
 export function extract(files, root) {
   const found = new Map();
+  const add = (cwd, command, host, context) => {
+    if (typeof command !== 'string' || !SEARCH.test(command)) return;
+    const relative = cwd ? path.relative(root, cwd) : null;
+    const folder = relative === null || relative.startsWith('..') || path.isAbsolute(relative) ? null : relative.split(path.sep).join('/');
+    const key = `${folder}\0${command}`;
+    const entry = found.get(key) ?? { folder, command, count: 0, host, context };
+    entry.count += 1;
+    found.set(key, entry);
+  };
   for (const file of files) {
+    let cwd = null, context = '';
     for (const record of lines(file)) {
-      if (record.type !== 'assistant' || !Array.isArray(record.message?.content)) continue;
-      const relative = record.cwd ? path.relative(root, record.cwd) : null;
-      const folder = relative === null || relative.startsWith('..') || path.isAbsolute(relative) ? null : relative.split(path.sep).join('/');
-      for (const call of record.message.content) {
-        const command = call.type === 'tool_use' && call.name === 'Bash' ? call.input?.command : null;
-        if (typeof command !== 'string' || !SEARCH.test(command)) continue;
-        const key = `${folder}\0${command}`;
-        const entry = found.get(key) ?? { folder, command, count: 0 };
-        entry.count += 1;
-        found.set(key, entry);
+      const payload = record.payload;
+      // A Codex session of another project is none of this checkout's.
+      if (record.type === 'session_meta' && payload?.cwd && path.relative(root, payload.cwd).startsWith('..')) break;
+      if (record.type === 'assistant' && Array.isArray(record.message?.content)) {
+        for (const block of record.message.content) {
+          if (block.type === 'text' || block.type === 'thinking') context = said(block.text ?? block.thinking ?? '') || context;
+          if (block.type === 'tool_use' && block.name === 'Bash') add(record.cwd, block.input?.command, 'claude', context);
+        }
+      } else if (record.type === 'session_meta' || record.type === 'turn_context') {
+        cwd = payload?.cwd ?? cwd;
+      } else if (payload?.type === 'message' && payload.role === 'assistant') {
+        context = said((payload.content ?? []).map(part => part.text ?? '').join(' ')) || context;
+      } else if (payload?.type === 'reasoning') {
+        context = said((payload.summary ?? []).map(part => part.text ?? '').join(' ')) || context;
+      } else if (payload?.type === 'custom_tool_call' && payload.name === 'exec' && typeof payload.input === 'string') {
+        for (const command of literals(payload.input)) add(cwd, command, 'codex', context);
       }
     }
   }
@@ -242,7 +290,9 @@ export function summarize(classified) {
     if (several) kinds[kind].several += count;
     reasons[`${kind} ${reason}`] = (reasons[`${kind} ${reason}`] ?? 0) + count;
   }
-  return { searches: classified.length, runs: classified.reduce((total, c) => total + c.count, 0),
+  const hosts = {};
+  for (const { host, count } of classified) if (host) hosts[host] = (hosts[host] ?? 0) + count;
+  return { searches: classified.length, runs: classified.reduce((total, c) => total + c.count, 0), hosts,
     severalLines: new Set(classified.filter(c => c.several).map(c => `${c.folder}\0${c.command}`)).size, kinds, reasons };
 }
 
@@ -250,7 +300,7 @@ function table(summary) {
   const rows = Object.entries(summary.kinds).sort((a, b) => b[1].runs - a[1].runs)
     .map(([kind, { searches, runs, several }]) => `${kind.padEnd(15)} ${String(runs).padStart(7)} ${String(searches).padStart(8)} ${String(several).padStart(8)}  ${KINDS[kind] ?? ''}`);
   const reasons = Object.entries(summary.reasons).sort((a, b) => b[1] - a[1]).map(([reason, runs]) => `  ${reason.padEnd(40)} ${runs}`);
-  return [`${summary.runs} searches run, ${summary.searches} distinct; ${summary.severalLines} command lines ran several searches, which the hook answers none of`,
+  return [`${summary.runs} searches run (${Object.entries(summary.hosts).map(([host, n]) => `${host} ${n}`).join(', ')}), ${summary.searches} distinct; ${summary.severalLines} command lines ran several searches, which the hook answers none of`,
     `${'kind'.padEnd(15)} ${'runs'.padStart(7)} ${'distinct'.padStart(8)} ${'several'.padStart(8)}`, ...rows, 'by reason (runs):', ...reasons].join('\n') + '\n';
 }
 

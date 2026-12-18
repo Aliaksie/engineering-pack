@@ -66,7 +66,8 @@ ends, or retain its summary with `npm run telemetry:capture -- --session <id>`.
 ## Search misses
 
 `npm run eval:misses -- <transcripts...> --root <checkout> --replay` replays every shell
-search in Claude Code transcripts (files or folders) through the after-search hook, and
+search in Claude Code transcripts and Codex rollouts (files or folders; a rollout started
+outside the checkout is skipped) through the after-search hook, and
 counts which ones the hook answers and what the rest look for:
 
 | Kind | What the search looks for |
@@ -84,7 +85,8 @@ A line that runs several searches gets no answer; each of its searches is counte
 and, when it names code, replayed alone. Searches run in a throwaway clone of the checkout's
 committed tree, one fresh session each, so the project's own Craft state stays untouched; they
 see today's tree, not the one each session saw. Without `--replay` only the pattern is read.
-`--out <file>` keeps every classified search, including the sessions' own patterns: keep that
+`--out <file>` keeps every classified search with the host and what the assistant said just
+before it, which tells what the search was for. It holds the sessions' own words: keep that
 file private. Nothing calls a model or leaves the machine.
 
 ## Engineering eval
