@@ -22,6 +22,7 @@ pub const LANGUAGE: Language = Language {
         "go:references-syntax",
     ],
     import: None,
+    detail: None,
 };
 
 #[cfg(test)]

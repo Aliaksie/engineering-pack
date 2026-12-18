@@ -29,6 +29,7 @@ pub const LANGUAGE: Language = Language {
         "js:references-syntax",
     ],
     import: None,
+    detail: None,
 };
 
 pub fn extract(path: &str, bytes: &[u8]) -> Result<Extraction, String> {

@@ -21,6 +21,7 @@ pub const C: Language = Language {
         "c:invokes-syntax",
     ],
     import: None,
+    detail: None,
 };
 
 pub const CPP: Language = Language {
@@ -40,6 +41,7 @@ pub const CPP: Language = Language {
         "cpp:invokes-syntax",
     ],
     import: None,
+    detail: None,
 };
 
 pub const CSHARP: Language = Language {
@@ -64,6 +66,7 @@ pub const CSHARP: Language = Language {
         "csharp:invokes-syntax",
     ],
     import: None,
+    detail: None,
 };
 
 pub const PHP: Language = Language {
@@ -89,6 +92,7 @@ pub const PHP: Language = Language {
         "php:invokes-syntax",
     ],
     import: None,
+    detail: None,
 };
 
 pub const RUBY: Language = Language {
@@ -118,6 +122,7 @@ pub const RUBY: Language = Language {
         "ruby:invokes-syntax",
     ],
     import: None,
+    detail: None,
 };
 
 #[cfg(test)]

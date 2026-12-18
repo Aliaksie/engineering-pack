@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+- `craft locate --implementations` answers which declared Java method a call reaches and which
+  implementations it could dispatch to. Name the method with its type
+  (`com.acme.shop.Store.save(String)`) or point at a call site (`path:line[:column]`). The
+  answer cites the declaration, each caller with the field, parameter or local that types its
+  receiver, and each direct `implements`, `extends` or anonymous-class implementation with its
+  method. A site that cannot be resolved stays `ambiguous` with its alternatives or `unresolved`
+  with its reason: a local outside its block, an argument of unstated type, or an overload a
+  supertype may declare never yields a unique target. Calls on other types of the same name are
+  counted, never bound. Dispatch is
+  reported as possible, never observed: no implementation is chosen from bean annotations or
+  generated for a Spring Data repository. The Java index now also records packages, typed
+  variables, supertype clauses, method parameter types and each call's receiver and argument
+  shapes, so Java sources are re-indexed once after the update. A Java call's stored `target`
+  is now that shape (`store.save(String)`, `ping()`) instead of the bare name, and lookup rows
+  show it as `save -> store.save(String)`; `--callers` still matches by name.
 - A lookup in a repository with more than 200 sources in a language Project Intelligence does
   not read is answered from the index again when those sources never spell the name: such a
   source no longer counts against the gap limit and is counted as `nameAbsent` in

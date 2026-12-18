@@ -285,7 +285,8 @@ test('Java syntax callers are cited independently of callee resolution and coexi
   assert.ok(call && declaration);
   assert.equal(verification(schema, call), 'verified-selected-source');
   assert.equal(call.line, 3);
-  assert.equal(call.target, 'schema');
+  // A Java call's target is its shape: receiver, name and the argument types its syntax states.
+  assert.equal(call.target, 'schema(?)');
   assert.equal(call.excerpt, 'String type(Schema s) { return schema(s); }');
   // The enclosing declaration is named inline; its ID still resolves on its own.
   assert.deepEqual([call.container.kind, call.container.name, call.container.line], ['java:declares-method', 'type', 3]);
@@ -447,9 +448,9 @@ test('source-scoped queries filter before pagination and preserve exact member-r
   fs.writeFileSync(path.join(root, 'main', 'Caller.java'), 'class Caller {\n  void go() {\n    ping();\n  }\n}');
   run('refresh');
   const text = execFileSync(binary, ['project-evidence', 'query', '--enable', '--root', root, '--field', 'target',
-    '--value', 'ping', '--kind', 'java:invokes-syntax', '--under', 'main/', '--excerpt'], { encoding: 'utf8' });
+    '--value', 'ping()', '--kind', 'java:invokes-syntax', '--under', 'main/', '--excerpt'], { encoding: 'utf8' });
   assert.equal(text, '1 result(s) of kind java:invokes-syntax; stored-snapshot; inventory complete\nmain/Caller.java [verified-selected-source]\n'
-    + '  3:5 ping in java:declares-method go:2 [by name]\n    | ping();\n');
+    + '  3:5 ping -> ping() in java:declares-method go:2 [by name]\n    | ping();\n');
   const commands = readTelemetry(root).filter(event => event.name === 'cli.command');
   assert.deepEqual(commands.map(event => [event.attributes.command, event.outcome]), [['project-evidence', 'success'], ['project-evidence', 'success']]);
 });
@@ -510,7 +511,7 @@ test('a call site on an unresolved receiver is cited as real syntax with a name-
   assert.equal(callers.results[0].excerpt, 'x.ping();');
   assert.deepEqual(ask('--declaration', 'ping', '--path', 'src').results.map(row => [row.path, row.basis]), [['src/A.java', 'parsed'], ['src/B.java', 'parsed']]);
   const text = locate(['--callers', 'ping', '--path', 'src']);
-  assert.match(text, /\n  3:7 java:invokes-syntax ping in java:declares-method go:2 \[by name\]\n/);
+  assert.match(text, /\n  3:7 java:invokes-syntax ping -> x\.ping\(\) in java:declares-method go:2 \[by name\]\n/);
   assert.match(text, /\n  4:\d+ java:references-syntax ping in java:declares-method go:2 \[by name\]\n/);
   // A truncated page keeps the mark on every row it shows.
   const page = ask('--callers', 'ping', '--path', 'src', '--max-matches', '1');
