@@ -17,12 +17,20 @@ const MAX_RECORDS: usize = 20_000;
 /// An import target from the captured import node, or `None` to record nothing.
 pub type Import = fn(Node, &str) -> Option<String>;
 
+/// A declaration's or call's syntax target from its kind, its captured node and the source,
+/// such as a method's parameter types or a call's receiver and argument shapes; `None` keeps
+/// what the query gave.
+pub type Detail = fn(&str, Node, &str) -> Option<String>;
+
 /// How a query's capture names map to evidence kinds.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Vocabulary {
     /// Craft's own queries: `@declares[.sub]`, `@invokes`, `@references`, `@references.bound`,
-    /// `@imports[.sub]`, `@dynamic-import`, with `@name`, `@target`, `@container` and
-    /// `@boundary`. `@references.bound` is a bare name used as a value, kept only where the same
+    /// `@imports[.sub]`, `@dynamic-import`, `@types.sub`, `@implements`, `@extends` and
+    /// `@anonymous`, with
+    /// `@name`, `@target`, `@container` and `@boundary`. A `@types.sub` fact is a variable
+    /// written with its type; `@implements` and `@extends` cite one supertype as written; an
+    /// `@anonymous` class is cited by its whole expression, named by the type it extends. `@references.bound` is a bare name used as a value, kept only where the same
     /// source declares a function or method or imports a name spelled that way.
     Craft,
     /// A grammar's shipped tags query: `@definition.X` declares, `@reference.call` invokes,
@@ -42,6 +50,7 @@ pub struct Language {
     /// without compiling queries; a test holds it equal to the query's captures.
     pub kinds: &'static [&'static str],
     pub import: Option<Import>,
+    pub detail: Option<Detail>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
@@ -49,6 +58,9 @@ enum Role {
     Declares,
     Invokes,
     Imports,
+    /// A name written with a type: a typed variable, or a type named in a supertype clause.
+    /// Cited by its name token; the type as written is its target.
+    Types,
 }
 
 /// What one capture name means.
@@ -76,6 +88,16 @@ impl Language {
                 Meaning::Fact(Role::Invokes, kind("references-syntax"))
             }
             (Vocabulary::Craft, "references.bound") => Meaning::Bound(kind("references-syntax")),
+            // An anonymous class: a body that declares methods of no named type.
+            (Vocabulary::Craft, "anonymous") => {
+                Meaning::Fact(Role::Declares, kind("anonymous-type"))
+            }
+            (Vocabulary::Craft, capture @ ("implements" | "extends")) => {
+                Meaning::Fact(Role::Types, kind(capture))
+            }
+            (Vocabulary::Craft, capture) if capture.starts_with("types.") => {
+                Meaning::Fact(Role::Types, kind(&capture.replace('.', "-")))
+            }
             (Vocabulary::Craft, "dynamic-import") => {
                 Meaning::Fact(Role::Imports, kind("dynamic-import"))
             }
@@ -232,7 +254,7 @@ impl Language {
                         role,
                         kind: kind.clone(),
                         name: source[name.byte_range()].into(),
-                        target: None,
+                        target: self.detail.and_then(|detail| detail(kind, node, source)),
                         node,
                         anchor: node,
                         container: container || tags,
@@ -243,16 +265,33 @@ impl Language {
                 Role::Invokes => {
                     let Some(name) = name else { continue };
                     let name_text = source[name.byte_range()].to_string();
+                    let detail = self.detail.and_then(|detail| detail(kind, node, source));
                     Fact {
                         role,
                         kind: kind.clone(),
-                        target: Some(name_text.clone()),
+                        target: Some(detail.unwrap_or_else(|| name_text.clone())),
                         name: name_text,
                         node,
                         anchor: name,
                         container: false,
                         pattern,
                         bound,
+                    }
+                }
+                Role::Types => {
+                    let (Some(name), Some(target)) = (name, target) else {
+                        continue;
+                    };
+                    Fact {
+                        role,
+                        kind: kind.clone(),
+                        name: simple_type(&source[name.byte_range()]),
+                        target: Some(collapsed(&source[target.byte_range()])),
+                        node,
+                        anchor: name,
+                        container: false,
+                        pattern,
+                        bound: false,
                     }
                 }
                 Role::Imports => {
@@ -313,7 +352,7 @@ impl Language {
             .filter(|f| match f.role {
                 Role::Declares => f.kind.ends_with("-function") || f.kind.ends_with("-method"),
                 Role::Imports => f.kind.ends_with("-name"),
-                Role::Invokes => false,
+                Role::Invokes | Role::Types => false,
             })
             .map(|f| f.name.clone())
             .collect();
@@ -354,10 +393,13 @@ impl Language {
                 start_byte: f.anchor.start_byte(),
                 end_byte: f.anchor.end_byte(),
                 target: f.target.clone(),
-                container: (f.role == Role::Invokes)
-                    .then(|| owner(f.node, &containers, &boundaries))
-                    .flatten()
-                    .and_then(|node| owners.get(&node).cloned()),
+                // A typed variable belongs to the method around it; a supertype clause to its
+                // type, which the clause's own span already places.
+                container: (f.role == Role::Invokes
+                    || f.role == Role::Types && f.kind.contains(":types-"))
+                .then(|| owner(f.node, &containers, &boundaries))
+                .flatten()
+                .and_then(|node| owners.get(&node).cloned()),
             })
             .collect();
         let result = Extraction {
@@ -386,6 +428,29 @@ struct Fact<'tree> {
     pattern: usize,
     /// A `@references.bound` reference, kept only when the source binds its name.
     bound: bool,
+}
+
+/// A type's simple name as written: `shop.Store` and `Repository<Order, Long>` give `Store` and
+/// `Repository`; a plain name is itself.
+pub(crate) fn simple_type(written: &str) -> String {
+    let bare = written.split('<').next().unwrap_or(written);
+    let bare = bare.trim().trim_end_matches("[]").trim();
+    bare.rsplit('.').next().unwrap_or(bare).trim().to_string()
+}
+
+/// Source text with every run of whitespace made one space, and none beside `.`, `<`, `>`,
+/// `,`, `[`/`]`, `|` or `&`, so a type spelled across lines or with spaces stores one spelling.
+pub(crate) fn collapsed(text: &str) -> String {
+    let words: Vec<&str> = text.split_whitespace().collect();
+    let mut out = String::new();
+    for word in words {
+        let tight = |c: char| matches!(c, '.' | '<' | '>' | ',' | '[' | ']' | '|' | '&');
+        if !out.is_empty() && !out.ends_with(tight) && !word.starts_with(tight) {
+            out.push(' ');
+        }
+        out.push_str(word);
+    }
+    out
 }
 
 /// A node that is a syntax error or lies inside one: what the parser recovered there is not

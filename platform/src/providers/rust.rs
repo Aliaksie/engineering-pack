@@ -24,6 +24,7 @@ pub const LANGUAGE: Language = Language {
         "rust:references-syntax",
     ],
     import: Some(import),
+    detail: None,
 };
 
 fn text(node: Node, source: &str) -> String {

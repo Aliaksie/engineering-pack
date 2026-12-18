@@ -920,6 +920,14 @@ fn locate(
 ) -> Result<Value, Failure> {
     let task = advisory_task(options, recorder, parent);
     let session = options.get("session").filter(|s| !s.is_empty());
+    if let Some(value) = options.get("implementations") {
+        return crate::implementations::answer(
+            &root(options),
+            value,
+            &strings(options, "path"),
+            crate::question::REFRESH_MS,
+        );
+    }
     let observed =
         crate::discovery::observation(&root(options), session, task.as_deref(), recorder, parent);
     if let Some((ask, value)) = craft_engine::discovery::question::ASKS
@@ -2230,6 +2238,9 @@ fn execute(argv: &[String], structured: bool) -> Outcome {
             let text = match command.render {
                 Render::Receipt(receipt) if compact => receipt(action, value),
                 // A lookup reads as text; `--json` keeps the full receipt on one line.
+                Render::Line if compact && value["question"]["ask"] == "implementations" => {
+                    crate::implementations::text(value)
+                }
                 Render::Line if compact && value.get("route").is_some() => {
                     crate::question::text(value)
                 }

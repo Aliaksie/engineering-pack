@@ -22,6 +22,7 @@ pub const LANGUAGE: Language = Language {
         "python:references-syntax",
     ],
     import: None,
+    detail: None,
 };
 
 #[cfg(test)]

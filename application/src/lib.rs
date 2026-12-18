@@ -24,6 +24,7 @@ mod handoff;
 pub mod hook;
 mod hook_gap;
 mod host_context;
+mod implementations;
 mod integration;
 mod kept_rules;
 mod ledger;

@@ -24,6 +24,10 @@ sources it does not cover literally; otherwise it searches literally. The first 
 the route and any gaps. Treat "absent within this coverage" as absence; any other empty answer is
 not. Names are matched exactly as spelled; a qualified name (`Type.method`, `module::fn`) matches
 its last segment on any receiver. Text inside bodies or prose stays a `--term` search.
+For Java, `--implementations <pkg.Type.method(Args)>` or `--implementations <path>:<line>`
+resolves the declared method a call reaches by its receiver's type, its callers and the
+implementations it could dispatch to. Read
+[java-implementations](references/java-implementations.md) for outcomes and limits.
 
 With a task already bound by `task-start`, pass the verified `--session` id to reuse
 current packets; no per-lookup task JSON is needed. Without a binding, use explicit session

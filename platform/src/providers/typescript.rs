@@ -38,6 +38,7 @@ pub const LANGUAGE: Language = Language {
     vocabulary: Vocabulary::Craft,
     kinds: KINDS,
     import: None,
+    detail: None,
 };
 
 pub const TSX: Language = Language {
@@ -49,6 +50,7 @@ pub const TSX: Language = Language {
     vocabulary: Vocabulary::Craft,
     kinds: KINDS,
     import: None,
+    detail: None,
 };
 
 #[cfg(test)]

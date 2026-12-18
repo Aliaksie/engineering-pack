@@ -645,6 +645,91 @@ impl Store {
         Ok(result)
     }
 
+    /// Every fact of one provider's extracted sources: of the listed kinds (all when empty),
+    /// in the listed sources (all when `None`). Returns the facts and each source's hash,
+    /// provider and observation time, for verifying what an answer cites.
+    pub fn facts(
+        &self,
+        provider: &str,
+        kinds: &[&str],
+        paths: Option<&[String]>,
+    ) -> Result<
+        (
+            Vec<craft_engine::discovery::implementations::Fact>,
+            serde_json::Map<String, Value>,
+        ),
+        Error,
+    > {
+        let kinds = (!kinds.is_empty()).then(|| json!(kinds).to_string());
+        let paths = paths.map(|paths| json!(paths).to_string());
+        let mut statement = self.connection.prepare(
+            "SELECT s.path,s.hash,s.observed_at,lower(hex(e.id)),e.kind,e.name,e.target,e.line,e.col,
+                e.start_byte,e.end_byte,CASE WHEN e.container IS NULL THEN NULL ELSE lower(hex(e.container)) END
+            FROM evidence e JOIN sources s USING(sid)
+            WHERE s.provider=?1 AND s.outcome IN ('ok','partial')
+                AND (?2 IS NULL OR e.kind IN (SELECT value FROM json_each(?2)))
+                AND (?3 IS NULL OR s.path IN (SELECT value FROM json_each(?3)))
+            ORDER BY s.path,e.start_byte",
+        )?;
+        let mut rows = statement.query(params![provider, kinds, paths])?;
+        let (mut facts, mut sources) = (Vec::new(), serde_json::Map::new());
+        while let Some(r) = rows.next()? {
+            let path: String = r.get(0)?;
+            if !sources.contains_key(&path) {
+                sources.insert(
+                    path.clone(),
+                    json!({"hash":r.get::<_, String>(1)?,"provider":provider,
+                        "observedAt":r.get::<_, String>(2)?}),
+                );
+            }
+            facts.push(craft_engine::discovery::implementations::Fact {
+                path,
+                evidence: craft_engine::Evidence {
+                    id: r.get(3)?,
+                    kind: r.get(4)?,
+                    name: r.get(5)?,
+                    target: r.get(6)?,
+                    line: r.get::<_, i64>(7)? as usize,
+                    column: r.get::<_, i64>(8)? as usize,
+                    start_byte: r.get::<_, i64>(9)? as usize,
+                    end_byte: r.get::<_, i64>(10)? as usize,
+                    container: r.get(11)?,
+                },
+            });
+        }
+        Ok((facts, sources))
+    }
+
+    /// The paths of one provider's extracted sources holding a fact of these kinds with one of
+    /// these names, at most `limit` of them in path order.
+    pub fn paths_naming(
+        &self,
+        provider: &str,
+        kinds: &[&str],
+        names: &[&str],
+        limit: usize,
+    ) -> Result<Vec<String>, Error> {
+        let mut statement = self.connection.prepare(
+            "SELECT DISTINCT s.path FROM evidence e JOIN sources s USING(sid)
+            WHERE s.provider=?1 AND s.outcome IN ('ok','partial')
+                AND e.kind IN (SELECT value FROM json_each(?2))
+                AND e.name IN (SELECT value FROM json_each(?3))
+            ORDER BY s.path LIMIT ?4",
+        )?;
+        let paths = statement
+            .query_map(
+                params![
+                    provider,
+                    json!(kinds).to_string(),
+                    json!(names).to_string(),
+                    limit as i64
+                ],
+                |r| r.get(0),
+            )?
+            .collect::<Result<Vec<String>, _>>()?;
+        Ok(paths)
+    }
+
     /// Total matches by kind and by directory, for narrowing a truncated query.
     fn matches(&self, filters: &str, filter: impl rusqlite::Params) -> Result<Value, Error> {
         let mut statement = self.connection.prepare(&format!(
