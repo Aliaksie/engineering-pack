@@ -16,5 +16,5 @@ export function finish(packages, output) {
       args: hookArguments('opencode', definition, item) })));
   const targets = Object.fromEntries(nativeTargets.map(({ platform, arch, target }) => [`${platform} ${arch}`, target]));
   writeJson(output, 'plugin/package.json', { name: 'craft-opencode', private: true, type: 'module', main: 'index.js' });
-  write(output, 'plugin/index.js', plugin(hooks, targets));
+  write(output, 'plugin/index.js', plugin(hooks, targets, HOSTS.opencode.hookTimeout.seconds * 1000));
 }

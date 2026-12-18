@@ -1,6 +1,6 @@
 //! A structural lookup: refresh Project Intelligence within a short budget, answer from verified
 //! evidence for the sources it covers and search the remaining in-scope sources literally, or
-//! the whole scope when the index cannot answer.
+//! the whole scope when the index cannot answer and the caller wants that search.
 use crate::{evidence::budget::Budget, failure::Failure, project};
 use craft_engine::{
     contracts,
@@ -19,13 +19,26 @@ use std::path::Path;
 /// searched literally, and a later lookup continues the refresh.
 pub const REFRESH_MS: u64 = 2_000;
 
+/// What a lookup searches literally when the index cannot answer it alone.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Literal {
+    /// The gap sources beside indexed rows, or the whole scope when the index cannot answer.
+    Whole,
+    /// Only the gap sources beside indexed rows: a caller that delivers indexed answers alone,
+    /// such as a hook, would discard a search of the whole scope, and on a large checkout that
+    /// search alone outlasts the hook's deadline. The result then has no matches and
+    /// `literal: "not-run"`.
+    Gaps,
+}
+
 /// Answer `input` (`ask`, `value`, `paths`, optional `limit` and `after`), refreshing the
-/// index for at most `refresh_ms`. `locate` runs a literal search request. `route.complete`
-/// says whether an empty answer is an absence.
+/// index for at most `refresh_ms`. `locate` runs a literal search request, as far as `literal`
+/// allows. `route.complete` says whether an empty answer is an absence.
 pub fn answer(
     root: &Path,
     input: &Value,
     refresh_ms: u64,
+    literal: Literal,
     locate: impl FnOnce(&Value) -> Result<Value, Failure>,
 ) -> Result<Value, Failure> {
     let question = question::question(input)?;
@@ -75,6 +88,7 @@ pub fn answer(
             answer["gapSearch"] = gaps;
             (answer, complete)
         }
+        _ if literal == Literal::Gaps => (json!({"matches": [], "literal": "not-run"}), false),
         _ => (locate(&question::literal(&question, None))?, false),
     };
     route["complete"] = json!(searched && coverage.excluded_within.is_empty());

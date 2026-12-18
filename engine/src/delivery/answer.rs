@@ -359,10 +359,12 @@ fn complete_within(result: &Value, most: usize) -> Result<&[Value], Withheld> {
     let gaps = result["gapSearch"]["matches"]
         .as_array()
         .is_some_and(|matches| !matches.is_empty());
-    let rows = result["results"].as_array().ok_or("invalid-row")?;
+    // A literal search has no indexed rows to check: not being indexed is the reason.
     if !indexed {
-        Err("not-indexed")
-    } else if route["complete"] != true {
+        return Err("not-indexed");
+    }
+    let rows = result["results"].as_array().ok_or("invalid-row")?;
+    if route["complete"] != true {
         Err("coverage-incomplete")
     } else if gaps {
         Err("gaps-matched")

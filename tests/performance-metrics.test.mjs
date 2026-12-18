@@ -75,3 +75,23 @@ test('every release target has a size budget', () => {
   assert.deepEqual(Object.keys(BUDGET).toSorted(), targets.toSorted());
   assert.deepEqual(Object.keys(ARTIFACTS_BUDGET).toSorted(), targets.toSorted());
 });
+
+test('the after-search deadline is Craft\'s own unless a host stops its hooks sooner', async () => {
+  const { AFTER_SEARCH_DEADLINE_MS, deadlineFor, deadlines } = await import('../.github/benchmarks/deadline.mjs');
+  const hosts = { quick: { hookTimeout: { seconds: 0.5, setBy: 'export' } }, slow: { hookTimeout: { seconds: 10, setBy: 'export' } },
+    open: { hookTimeout: { seconds: null, setBy: 'host' } }, none: {} };
+  assert.equal(deadlineFor('quick', hosts), 500);
+  assert.equal(deadlineFor('slow', hosts), AFTER_SEARCH_DEADLINE_MS);
+  assert.equal(deadlineFor('open', hosts), AFTER_SEARCH_DEADLINE_MS);
+  assert.deepEqual(Object.keys(deadlines(hosts)), ['quick', 'slow', 'open'], 'only hosts that run hooks');
+  // Every host that runs hooks says how long it lets one run, and who set it.
+  const declared = deadlines();
+  assert.ok(['claude', 'codex', 'cursor', 'copilot', 'gemini', 'antigravity', 'opencode'].every(host => declared[host]?.setBy));
+});
+
+test('each run past the deadline fails on its own; the no-index cases are held to the matched no-op', async () => {
+  const { overDeadline, overNoop } = await import('../.github/benchmarks/deadline.mjs');
+  assert.deepEqual(overDeadline('cell', [0.2, 1.2, 0.9, 1.0], 1000), ['cell: run 2 took 1200 ms, over the 1000 ms deadline']);
+  assert.equal(overNoop('cell', [0.03, 0.04, 0.05], [0.02, 0.02, 0.03], 25), null);
+  assert.match(overNoop('cell', [0.06, 0.07, 0.08], [0.02, 0.02, 0.03], 25), /^cell: median 50 ms above the matched no-op/);
+});

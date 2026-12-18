@@ -2,7 +2,8 @@ name: Performance
 
 # Measured after merge, never as a pull request or release gate: a full run takes about half an
 # hour on Windows. Only changes that can move the runtime, packaging or the benchmark are measured;
-# manual dispatch measures any branch against main.
+# manual dispatch measures any branch against main. Timings are trends, except the after-search
+# deadline on large pinned checkouts: a run past it fails the job (docs/CONTRIBUTING.md).
 on:
   push:
     branches: [main]
@@ -31,7 +32,7 @@ jobs:
   measure:
     name: Performance (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 40
+    timeout-minutes: 60
     permissions:
       contents: read
       checks: write
@@ -69,7 +70,7 @@ jobs:
         run: cargo install hyperfine --version "$HYPERFINE_VERSION" --locked --root "$RUNNER_TEMP/hyperfine"
       - name: Build installed Claude export
         env:
-          # Below the job's 40 minutes, so a stuck build names itself before the job is cancelled.
+          # Well below the job's 60 minutes, so a stuck build names itself before the job is cancelled.
           CRAFT_NATIVE_BUILD_TIMEOUT: '1800'
         # Measure the release executable installed packages run, not a debug build.
         shell: bash
@@ -78,11 +79,19 @@ jobs:
           npm run build:claude
           npm run build:native
           node tooling/native-install.mjs dist/project-evidence dist/claude --current-target
+      - name: Cache large checkouts
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/datasets
+          key: datasets-${{ runner.os }}-${{ hashFiles('.github/benchmarks/datasets.mjs') }}
+      - name: Fetch large checkouts
+        shell: bash
+        run: node .github/benchmarks/datasets.mjs "$RUNNER_TEMP/datasets"
       - name: Measure
         shell: bash
         env:
           TESTBED: ${{ matrix.os }}
-        run: node .github/benchmarks/suite.mjs --export dist/claude --fixture . --output performance-results --hyperfine "$RUNNER_TEMP/hyperfine/bin/hyperfine"
+        run: node .github/benchmarks/suite.mjs --export dist/claude --fixture . --output performance-results --hyperfine "$RUNNER_TEMP/hyperfine/bin/hyperfine" --datasets "$RUNNER_TEMP/datasets"
       - name: Upload results
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

@@ -21,6 +21,14 @@
   it reads; one that reaches a sibling worktree, a worktree or repository nested below the
   root, a folder outside the project or a place Craft cannot tell gets no answer and counts
   as `other-checkout` in the `Searches:` line.
+- After a search, the hook no longer runs its own literal search of the whole project when the
+  index cannot answer: it delivers only indexed answers, so that search was discarded. With
+  Project Intelligence disabled, on a cold index or in a large mixed-language repository, the
+  hook now returns without searching the project, which could take seconds. The search is
+  still counted with its reason, and `craft locate` still searches literally as before. Such a
+  search's `discovery.completed` event now says `withheld` `not-indexed`; it said `invalid-row`.
+- Each host's hook timeout is recorded in `hosts/hooks.json` (`hookTimeout`) and the Gemini,
+  Copilot, Antigravity and OpenCode exports take theirs from it; the values are unchanged.
 - A symlinked source file in the project no longer makes every structural lookup fail with
   `Symlink scope is not supported`: the lookup answers and counts the link as a skipped,
   unsearched file, so the answer is marked incomplete.
