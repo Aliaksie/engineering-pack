@@ -296,10 +296,14 @@ impl Coverage {
 }
 
 /// Whether the sources no provider reads are worth reading for the term before routing: only
-/// when, counted whole, they would push the gaps past `MAX_GAP_FILES`; below it the combined
-/// answer searches them anyway.
+/// when, counted whole, they would push the gaps past `MAX_GAP_FILES`, and the other gaps alone
+/// stay within it. Below the limit the combined answer searches them anyway; when the other
+/// gaps already pass it the lookup falls back to literal search whatever the reading finds.
 pub fn screens(coverage: &Coverage) -> bool {
-    !coverage.unindexed.is_empty() && coverage.gaps().len() > MAX_GAP_FILES
+    let gaps = coverage.gaps();
+    let unindexed: std::collections::BTreeSet<_> = coverage.unindexed.iter().collect();
+    let others = gaps.iter().filter(|path| !unindexed.contains(path)).count();
+    !coverage.unindexed.is_empty() && gaps.len() > MAX_GAP_FILES && others <= MAX_GAP_FILES
 }
 
 /// How one question is answered. Project Intelligence answers whenever it is enabled, readable
@@ -629,6 +633,18 @@ mod tests {
         }));
         let over = at(kotlin(MAX_GAP_FILES + 1), Vec::new());
         assert!(screens(&over));
+        // Other gaps at the limit leave room for one unread source; past it nothing does.
+        let java = |n: usize| (0..n).map(|i| format!("j/{i:03}.java")).collect::<Vec<_>>();
+        assert!(screens(&Coverage {
+            pending: java(MAX_GAP_FILES),
+            ..at(kotlin(1), Vec::new())
+        }));
+        let crowded = Coverage {
+            pending: java(MAX_GAP_FILES + 1),
+            ..at(kotlin(1), Vec::new())
+        };
+        assert!(!screens(&crowded));
+        assert_eq!(route(&q, &crowded)["reason"], "scope-gaps");
         assert_eq!(route(&q, &over)["reason"], "scope-gaps");
         // Over it, with no unread source spelling the name, the index answers alone.
         let none = at(Vec::new(), kotlin(MAX_GAP_FILES + 1));
