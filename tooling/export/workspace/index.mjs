@@ -21,9 +21,8 @@ export function workspace(platform) {
         // Gemini runs one command with bash, or PowerShell on Windows, so it keeps the launcher,
         // which both start; PowerShell does not run a command that starts with a quoted path,
         // and kebab-case package paths need no quoting.
-        else if (platform === 'gemini') (events[mapping.name] ??= []).push({ hooks: [{ name: `craft-${manifest.name}-${definition.name}`, type: 'command', command: `./packages/${manifest.name}/support/craft ${args}`, timeout: 10000 }] });
-        else if (platform === 'copilot') (events[mapping.name] ??= []).push({ type: 'command', bash: command, powershell: powershellHook(`./packages/${manifest.name}`, args), cwd: '.', timeoutSec: 10 });
-        else (events[mapping.name] ??= []).push({ hooks: [{ name: `craft-${manifest.name}-${definition.name}`, type: 'command', command, timeout: 10000 }] });
+        else if (platform === 'gemini') (events[mapping.name] ??= []).push({ hooks: [{ name: `craft-${manifest.name}-${definition.name}`, type: 'command', command: `./packages/${manifest.name}/support/craft ${args}`, timeout: HOSTS.gemini.hookTimeout.seconds * 1000 }] });
+        else if (platform === 'copilot') (events[mapping.name] ??= []).push({ type: 'command', bash: command, powershell: powershellHook(`./packages/${manifest.name}`, args), cwd: '.', timeoutSec: HOSTS.copilot.hookTimeout.seconds });
       }
       writeJson(output, HOSTS[platform].config, platform === 'gemini' ? { hooks: events } : { version: 1, hooks: events });
       if (platform === 'gemini') write(output, 'GEMINI.md', 'Read [AGENTS.md](AGENTS.md) for the shared capability index.\n');

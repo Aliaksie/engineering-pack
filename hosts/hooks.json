@@ -38,6 +38,10 @@
       }
     },
     "contextBytes": 9000,
+    "hookTimeout": {
+      "seconds": null,
+      "setBy": "host"
+    },
     "projectDirectory": "CLAUDE_PROJECT_DIR",
     "scratchDirectory": {
       "variable": "CLAUDE_JOB_DIR",
@@ -142,6 +146,10 @@
       }
     },
     "contextBytes": 9000,
+    "hookTimeout": {
+      "seconds": null,
+      "setBy": "host"
+    },
     "failure": {
       "default": "open",
       "closed": {
@@ -224,6 +232,10 @@
     },
     "config": ".cursor/hooks.json",
     "contextBytes": 9000,
+    "hookTimeout": {
+      "seconds": null,
+      "setBy": "host"
+    },
     "failure": {
       "default": "open",
       "closed": {
@@ -296,6 +308,10 @@
     },
     "config": ".github/hooks/craft-capabilities.json",
     "contextBytes": 9000,
+    "hookTimeout": {
+      "seconds": 10,
+      "setBy": "export"
+    },
     "failure": {
       "default": "mixed",
       "detail": "a crash or non-zero exit refuses the tool call; a timeout lets it run.",
@@ -370,6 +386,10 @@
     },
     "config": ".gemini/settings.json",
     "contextBytes": 9000,
+    "hookTimeout": {
+      "seconds": 10,
+      "setBy": "export"
+    },
     "failure": {
       "default": "open",
       "closed": null,
@@ -449,6 +469,10 @@
       "evidence": "observed"
     },
     "contextBytes": 9000,
+    "hookTimeout": {
+      "seconds": 10,
+      "setBy": "export"
+    },
     "failure": {
       "default": "unknown",
       "closed": null,
@@ -508,6 +532,10 @@
       "evidence": "observed"
     },
     "contextBytes": 9000,
+    "hookTimeout": {
+      "seconds": 10,
+      "setBy": "export"
+    },
     "failure": {
       "default": "unknown",
       "closed": null,

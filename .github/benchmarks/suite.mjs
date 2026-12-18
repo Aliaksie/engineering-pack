@@ -10,19 +10,20 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
+import { afterSearch } from './after-search.mjs';
 import { bencherMetrics, testbed } from './bencher-metrics.mjs';
 import { consumer, directoryBytes, git, gitBash, measurer, quote, run, slash, version, windows } from './fixture.mjs';
 import { LANGUAGES, PROBE, languageFixture } from './languages.mjs';
 import { peakMemory } from './peak-memory.mjs';
 import { ARTIFACTS_BUDGET, sizeFailure, TOLERANCE } from './size-budget.mjs';
 
-const usage = 'usage: suite.mjs --export CLAUDE_EXPORT --fixture SOURCE_CHECKOUT --output NEW_DIRECTORY [--runs 30] [--cold-runs 10] [--hyperfine PATH] [--bash PATH] [--check-only]';
+const usage = 'usage: suite.mjs --export CLAUDE_EXPORT --fixture SOURCE_CHECKOUT --output NEW_DIRECTORY [--runs 30] [--cold-runs 10] [--hyperfine PATH] [--bash PATH] [--datasets DIRECTORY] [--check-only]';
 const options = { runs: '30', 'cold-runs': '10', hyperfine: 'hyperfine' };
 let checkOnly = false;
 for (let i = 2; i < process.argv.length; i += 2) {
   if (process.argv[i] === '--check-only') { checkOnly = true; i -= 1; continue; }
   const key = process.argv[i]?.replace(/^--/, '');
-  if (!['export', 'fixture', 'output', 'runs', 'cold-runs', 'hyperfine', 'bash'].includes(key) || process.argv[i + 1] === undefined) throw new Error(usage);
+  if (!['export', 'fixture', 'output', 'runs', 'cold-runs', 'hyperfine', 'bash', 'datasets'].includes(key) || process.argv[i + 1] === undefined) throw new Error(usage);
   options[key] = process.argv[i + 1];
 }
 const runs = Number(options.runs), coldRuns = Number(options['cold-runs']);
@@ -211,6 +212,12 @@ for (const language of Object.keys(LANGUAGES)) {
   measure(`project-intelligence/language/${language}/declaration/native`, root, ['-N', '--warmup', '2', '--runs', String(runs), declaration(root)]);
 }
 
+// The after-search hook on large pinned checkouts, fetched into --datasets; a run past the
+// deadline fails the job. Not on a pull request's check-only pass, which has no checkouts.
+if (options.datasets && !checkOnly) {
+  afterSearch({ native, directory: path.resolve(options.datasets), workspace, home, runs, coldRuns, measure, output, results });
+  save();
+}
 // Correctness, outside the timed runs: each hook exits 0 without stderr and answers with JSON or nothing.
 for (const { cell, event } of HOOKS) {
   restore();

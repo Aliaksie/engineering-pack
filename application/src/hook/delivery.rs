@@ -1999,7 +1999,10 @@ fn evidence_answer(
         // A later lookup queries the index the first one just refreshed, so it needs no
         // budget of its own; one millisecond keeps the refresh bounded rather than unlimited.
         let refresh = refresh_ms.saturating_sub(spent).max(1);
-        crate::question::answer(root, &input, refresh, |request| {
+        // Only indexed rows are delivered, so a literal search of the whole scope would be
+        // spent for nothing.
+        let literal = crate::question::Literal::Gaps;
+        crate::question::answer(root, &input, refresh, literal, |request| {
             let context = crate::discovery::Context {
                 root,
                 session: None,

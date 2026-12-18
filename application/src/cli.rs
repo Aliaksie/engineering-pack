@@ -937,6 +937,7 @@ fn locate(
             &root(options),
             &input,
             crate::question::REFRESH_MS,
+            crate::question::Literal::Whole,
             |request| {
                 crate::discovery::run(
                     request,

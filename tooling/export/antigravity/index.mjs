@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { hookMapping } from '../../../hosts/registry.mjs';
+import { HOSTS, hookMapping } from '../../../hosts/registry.mjs';
 import { files } from '../../lib/capabilities.mjs';
 import { preparePackage, report, rewriteLinks, write, writeJson } from '../export.mjs';
 import { hookArguments, portableHook } from '../launcher.mjs';
@@ -17,7 +17,7 @@ export function hooks(item) {
   for (const definition of item.manifest.hooks) {
     const mapping = hookMapping('antigravity', definition);
     if (!mapping) continue;
-    const handler = { type: 'command', command: portableHook('${PLUGIN_ROOT:-.}', hookArguments('antigravity', definition, item).join(' ')), timeout: 10 };
+    const handler = { type: 'command', command: portableHook('${PLUGIN_ROOT:-.}', hookArguments('antigravity', definition, item).join(' ')), timeout: HOSTS.antigravity.hookTimeout.seconds };
     const handlers = !GROUPED.has(mapping.name) ? [handler]
       : (definition.tool === 'shell' ? SHELL_TOOLS : ['*']).map(matcher => ({ matcher, hooks: [handler] }));
     named[`${item.manifest.name}-${definition.name}`] = { [mapping.name]: handlers };

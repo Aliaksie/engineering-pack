@@ -355,6 +355,8 @@ fn incomplete_or_oversized_answers_abstain() {
     partial["route"]["complete"] = json!(false);
     let mut literal = callers.clone();
     literal["route"]["answeredBy"] = json!("locate");
+    // A literal search's own result has matches, not indexed rows.
+    let searched = json!({"route": {"answeredBy": "locate", "complete": false}, "matches": []});
     let mut gaps = callers.clone();
     gaps["route"]["answeredBy"] = json!("intelligence+locate");
     gaps["gapSearch"] = json!({"matches": [{"path": "web/a.js", "line": 2}]});
@@ -370,6 +372,7 @@ fn incomplete_or_oversized_answers_abstain() {
     for (case, reason) in [
         (&partial, "coverage-incomplete"),
         (&literal, "not-indexed"),
+        (&searched, "not-indexed"),
         (&gaps, "gaps-matched"),
         (&paged, "too-many-rows"),
         (&empty, "no-rows"),

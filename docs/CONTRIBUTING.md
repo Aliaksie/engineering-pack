@@ -157,7 +157,8 @@ platform allows, instructions and cycles; installed binary and plugin sizes are 
 timed runs, and only failed commands or checks fail the job.
 
 [Bencher](https://bencher.dev) keeps the history, alerts on a `main` regression and compares a
-dispatched branch with `main`, reporting through a check; timings never fail the job. Raw Hyperfine
+dispatched branch with `main`, reporting through a check; these trends never fail the job, only the
+[after-search deadline](#after-search-deadline) does. Raw Hyperfine
 JSON stays in the run artifacts for 90 days. Locally, with Hyperfine installed:
 
 ```sh
@@ -173,6 +174,31 @@ so its CPU measures are the mean over the runs rather than the median. Hardware 
 only directly started processes and are tracked for `native` rows only. One runner label is
 served by several CPU models, so the Bencher testbed is the label plus the CPU model
 (`windows-latest-amd-epyc-7763`): history and thresholds compare like hardware.
+
+#### After-search deadline
+
+Every timing above is a trend: Bencher reports it and nothing fails on it. One check is a
+deadline. On large public repositories pinned to one commit (`datasets.mjs`: spring-framework
+and kubernetes, fetched without history and cached between runs), the suite times the whole
+after-search hook process: a search with Project Intelligence disabled, of a folder outside
+the project, on a cold index, on a warm index and after one uncommitted edit, beside a matched
+no-op (the same hook after a file read). The job fails when:
+
+- any single run takes longer than the deadline. That is Craft's 1 s (`deadline.mjs`), or a
+  host's own hook timeout where it is shorter. The timeouts are `hookTimeout` in
+  `hosts/hooks.json`: `setBy: export` where Craft's export sets one, `host` where the host's
+  default applies;
+- a disabled or absent index costs more than the matched no-op's median plus 25 ms, or adds
+  context;
+- a case does not record exactly one outcome for its search in the session's counts, or the
+  warm index does not answer the known name where the dataset expects an answer.
+
+The results record each dataset's commit, file count, the one full refresh that builds the
+warm index (time per phase and index bytes, kept apart from lookup time), and each case's
+delivered bytes and recorded outcome. Locally, add `--datasets <directory>`. The suite fetches
+any missing checkout into it; `node .github/benchmarks/datasets.mjs <directory>` fetches them
+ahead of time. Raise the deadline or the tolerance only in the change that needs it, with the
+reason in the pull request.
 
 ### Overhead budget
 
