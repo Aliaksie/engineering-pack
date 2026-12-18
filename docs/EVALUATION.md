@@ -63,6 +63,32 @@ Nothing leaves the machine. Transcript formats belong to each host, so values a 
 does not carry show as unknown. Craft's local log rotates, so audit a session soon after it
 ends, or retain its summary with `npm run telemetry:capture -- --session <id>`.
 
+## Search misses
+
+`npm run eval:misses -- <transcripts...> --root <checkout> --replay` replays every shell
+search in Claude Code transcripts and Codex rollouts (files or folders; a rollout started
+outside the checkout is skipped) through the after-search hook, and
+counts which ones the hook answers and what the rest look for:
+
+| Kind | What the search looks for |
+|---|---|
+| `name` | one code name or its declaration, with no complete answer |
+| `common-name` | one code name with more matches than an answer holds |
+| `several-names` | several code names in one pattern |
+| `outline` | declarations of a kind, such as every `pub fn` |
+| `cross-file` | imports or uses between files |
+| `text`, `meaning` | a string, key, flag or message; words or a phrase |
+| `docs` | only documentation |
+| `output-filter`, `form`, `file-search`, `other-checkout` | another command's output, a command form the hook does not read, file names, another folder |
+
+A line that runs several searches gets no answer; each of its searches is counted on its own
+and, when it names code, replayed alone. Searches run in a throwaway clone of the checkout's
+committed tree, one fresh session each, so the project's own Craft state stays untouched; they
+see today's tree, not the one each session saw. Without `--replay` only the pattern is read.
+`--out <file>` keeps every classified search with the host and what the assistant said just
+before it, which tells what the search was for. It holds the sessions' own words: keep that
+file private. Nothing calls a model or leaves the machine.
+
 ## Engineering eval
 
 The engineering eval (`evals/` in the source repository) runs a real coding agent in a container against

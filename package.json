@@ -33,6 +33,7 @@
     "pretest": "npm run build && npm run build:distribution",
     "eval:report": "node tooling/eval-report.mjs",
     "eval:audit": "node tooling/session-audit.mjs",
+    "eval:misses": "node tooling/search-misses.mjs",
     "eval:summary": "node tooling/eval-summary.mjs",
     "eval:probes": "node tooling/eval-probes.mjs",
     "overhead": "node tooling/overhead.mjs",

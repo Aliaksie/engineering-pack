@@ -974,3 +974,52 @@ fn a_search_reads_where_its_shell_and_options_say() {
         name()
     );
 }
+
+#[test]
+fn a_reading_keeps_what_each_search_of_a_command_looks_for() {
+    let one = reading("rg -n computeTotal src", false);
+    assert_eq!(one["search"], "name");
+    assert_eq!(one["name"], "computeTotal");
+    assert_eq!(one["places"], json!(["src"]));
+    assert!(one.get("searches").is_none());
+    // A search that names no code name keeps its pattern, so it can be told apart.
+    let phrase = reading("grep -rn 'how totals add up' docs", false);
+    assert_eq!(phrase["reason"], "not-identifier");
+    assert_eq!(phrase["pattern"], "how totals add up");
+    // A line of several searches answers none, and reads each of them on its own.
+    let several = reading("rg -n computeTotal src; git log | grep total", false);
+    assert_eq!(several["reason"], "unsupported-form");
+    assert_eq!(several["searches"][0]["name"], "computeTotal");
+    assert_eq!(several["searches"][1]["reason"], "not-code");
+    assert_eq!(reading("ls -la", false), json!({"search": "none"}));
+}
+
+#[test]
+fn an_output_redirection_is_no_place_a_search_reads() {
+    let places = |command| search_places(command);
+    let src = Some(vec!["src".to_string()]);
+    for command in [
+        "rg -n computeTotal src 2>/dev/null",
+        "rg -n computeTotal src 2> /dev/null",
+        "grep -rn computeTotal src >out.txt",
+        "rg -n computeTotal src >> log 2>&1",
+        "rg -n computeTotal src 2>&1 | head",
+        "rg -n computeTotal &>/dev/null src",
+        "rg -n computeTotal src >| out 2>&-",
+    ] {
+        assert_eq!(places(command), src, "{command}");
+        assert_eq!(
+            searched(None, Some(command)).as_deref(),
+            Some("computeTotal")
+        );
+    }
+    // A quoted `>` is part of a word, and a word ending in a digit is no descriptor.
+    assert_eq!(
+        search(None, Some("rg -n 'a>b' src")),
+        Search::Skipped("not-identifier")
+    );
+    assert_eq!(
+        places("rg -n computeTotal src2>x"),
+        Some(vec!["src2".to_string()])
+    );
+}

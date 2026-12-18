@@ -190,6 +190,7 @@ const COMMANDS: &[Command] = &[
         .hidden()
         .receipt(|_, value| attempt_receipt(value)),
     Command::run("model-advice", model_advice).hidden(),
+    Command::run("search-read", search_read).hidden(),
     Command::run("lookup", lookup),
     Command {
         render: Render::Line,
@@ -403,6 +404,33 @@ fn service_setup(
         options.values.get("available-mcp-tool"),
         options.values.contains_key("apply"),
     )
+}
+
+/// How the after-search hook reads each shell command of `--data <commands.json>`, a JSON array
+/// of strings, for replaying recorded sessions; `--powershell` reads them as PowerShell.
+fn search_read(
+    options: &Options,
+    recorder: &mut Recorder,
+    parent: &Operation,
+) -> Result<Value, Failure> {
+    let file = options
+        .get("data")
+        .ok_or("search-read requires --data <commands.json>")?;
+    let commands = read_input(recorder, parent, file)?;
+    let commands = commands
+        .as_array()
+        .filter(|list| list.iter().all(Value::is_string))
+        .ok_or("search-read --data must hold a JSON array of command strings")?;
+    let powershell = options.get("powershell").is_some();
+    Ok(json!(
+        commands
+            .iter()
+            .map(|command| craft_engine::delivery::answer::reading(
+                command.as_str().unwrap_or_default(),
+                powershell
+            ))
+            .collect::<Vec<_>>()
+    ))
 }
 
 fn model_advice(

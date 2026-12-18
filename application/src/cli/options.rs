@@ -134,6 +134,7 @@ const OPTIONS: &[&str] = &[
     "change",
     "out",
     "summaries",
+    "powershell",
 ];
 const FLAGS: &[&str] = &[
     "apply",
@@ -163,6 +164,7 @@ const FLAGS: &[&str] = &[
     "update",
     "remove",
     "summaries",
+    "powershell",
 ];
 const REPEATED: &[&str] = &[
     "repository",
