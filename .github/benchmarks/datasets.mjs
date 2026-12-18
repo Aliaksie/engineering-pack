@@ -9,10 +9,10 @@ import { fileURLToPath } from 'node:url';
 import { git } from './fixture.mjs';
 
 export const DATASETS = [
-  // Java; its 338 Kotlin and Groovy sources are more than one lookup searches beside the index,
-  // so a lookup there is not answered from the index and records why.
+  // Java beside 338 Kotlin and Groovy sources that no provider reads; none spells the name, so
+  // they do not count against the gap limit and the warm index answers.
   { name: 'spring-framework', url: 'https://github.com/spring-projects/spring-framework', tag: 'v6.2.1',
-    commit: 'b4f10d4f1d6137a90802e1cb772d40b572adf800', answers: false,
+    commit: 'b4f10d4f1d6137a90802e1cb772d40b572adf800', answers: true,
     search: { name: 'determineAutowireCandidate', file: 'spring-beans/src/main/java/org/springframework/beans/factory/support/DefaultListableBeanFactory.java' } },
   { name: 'kubernetes', url: 'https://github.com/kubernetes/kubernetes', tag: 'v1.32.0',
     commit: '70d3cc986aa8221cd1dfb1121852688902d3bf53', answers: true,

@@ -239,6 +239,12 @@ pub fn within(path: &str, scopes: &[String]) -> bool {
 /// Gap files one combined answer may search literally; more falls back to searching the scope.
 pub const MAX_GAP_FILES: usize = 200;
 
+/// Bounds of the check that, past `MAX_GAP_FILES`, reads in-scope sources no provider reads
+/// for the question's literal term: one that does not hold it cannot change the answer and no
+/// longer counts as a gap. Past either bound nothing is left out.
+pub const MAX_SCREENED_FILES: usize = 2_000;
+pub const MAX_SCREENED_BYTES: usize = 16_777_216;
+
 /// Coverage observed for one question's scope just before answering it.
 #[derive(Default)]
 pub struct Coverage {
@@ -262,6 +268,9 @@ pub struct Coverage {
     pub partial: Vec<String>,
     /// In-scope candidate sources no provider answers for.
     pub unindexed: Vec<String>,
+    /// Such sources read in full without the question's literal term: not gaps, since a
+    /// source that never spells the name can neither declare, call nor mention it.
+    pub absent: Vec<String>,
     /// Cited sources that changed after the refresh; their rows are left out.
     pub changed: Vec<String>,
 }
@@ -286,6 +295,13 @@ impl Coverage {
     }
 }
 
+/// Whether the sources no provider reads are worth reading for the term before routing: only
+/// when, counted whole, they would push the gaps past `MAX_GAP_FILES`; below it the combined
+/// answer searches them anyway.
+pub fn screens(coverage: &Coverage) -> bool {
+    !coverage.unindexed.is_empty() && coverage.gaps().len() > MAX_GAP_FILES
+}
+
 /// How one question is answered. Project Intelligence answers whenever it is enabled, readable
 /// and fully inventoried for an unexcluded scope; sources it cannot answer for (`gaps`) are
 /// searched literally beside it, up to `MAX_GAP_FILES`. Otherwise, or beyond that, literal
@@ -302,6 +318,7 @@ pub fn route(question: &Question, coverage: &Coverage) -> Value {
         ("partial", &coverage.partial),
         ("changed", &coverage.changed),
         ("excluded", &coverage.excluded_within),
+        ("nameAbsent", &coverage.absent),
     ] {
         if !paths.is_empty() {
             detail.insert(name.into(), listed(paths));
@@ -357,17 +374,23 @@ pub fn route(question: &Question, coverage: &Coverage) -> Value {
     Value::Object(route)
 }
 
-/// The literal search for a question over `paths` (the gap files of a combined answer) or,
-/// without them, over its whole scope: the spelled name, target or heading, or for an outline
-/// the heading marker in that document.
-pub fn literal(question: &Question, paths: Option<&[String]>) -> Value {
-    let term = match question.ask {
+/// The literal text every source that could answer `question` spells: the name, target or
+/// heading, or for an outline the heading marker.
+pub fn term(question: &Question) -> &str {
+    match question.ask {
         Ask::Outline => "#",
         // Every decision record has a title heading; a key is spelled by its last segment.
         Ask::Decisions if question.name == "*" => "#",
         Ask::Key => question.name.rsplit('.').next().unwrap_or(&question.name),
         _ => question.name.as_str(),
-    };
+    }
+}
+
+/// The literal search for a question over `paths` (the gap files of a combined answer) or,
+/// without them, over its whole scope: the spelled name, target or heading, or for an outline
+/// the heading marker in that document.
+pub fn literal(question: &Question, paths: Option<&[String]>) -> Value {
+    let term = term(question);
     match paths {
         Some(paths) => json!({"terms": [term], "paths": paths, "maxFiles": paths.len().max(1)}),
         None => json!({"terms": [term], "paths": question.scopes}),
@@ -510,6 +533,7 @@ mod tests {
             partial: Vec::new(),
             unindexed: paths(&["src/lib.rs", "src/x.RS", "src/a.py"]),
             changed: paths(&["src/A.java"]),
+            absent: Vec::new(),
         };
         assert_eq!(
             decided(&Coverage {
@@ -583,6 +607,49 @@ mod tests {
                 &json!({"excluded": {"count": 1, "paths": ["src/vendor"]}})
             )
         );
+    }
+
+    #[test]
+    fn unread_sources_count_against_the_limit_only_when_they_spell_the_name() {
+        let q = ask(json!({"ask": "callers", "value": "Store.save", "paths": ["."]}));
+        assert_eq!(term(&q), "save");
+        let kotlin = |n: usize| (0..n).map(|i| format!("k/{i:03}.kt")).collect::<Vec<_>>();
+        let at = |unindexed: Vec<String>, absent: Vec<String>| Coverage {
+            enabled: true,
+            inventory_complete: true,
+            unindexed,
+            absent,
+            ..Coverage::default()
+        };
+        // Under the limit the combined answer searches every gap; nothing is screened.
+        assert!(!screens(&at(kotlin(MAX_GAP_FILES), Vec::new())));
+        assert!(!screens(&Coverage {
+            pending: kotlin(MAX_GAP_FILES + 1),
+            ..at(Vec::new(), Vec::new())
+        }));
+        let over = at(kotlin(MAX_GAP_FILES + 1), Vec::new());
+        assert!(screens(&over));
+        assert_eq!(route(&q, &over)["reason"], "scope-gaps");
+        // Over it, with no unread source spelling the name, the index answers alone.
+        let none = at(Vec::new(), kotlin(MAX_GAP_FILES + 1));
+        let answered = route(&q, &none);
+        assert_eq!(
+            (&answered["answeredBy"], &answered["reason"]),
+            (&json!("intelligence"), &json!("covered"))
+        );
+        assert_eq!(answered["detail"]["nameAbsent"]["count"], MAX_GAP_FILES + 1);
+        assert!(none.gaps().is_empty());
+        // One that does spell it stays a gap and is searched beside the index.
+        let one = at(vec!["k/Use.kt".into()], kotlin(MAX_GAP_FILES + 1));
+        let searched = route(&q, &one);
+        assert_eq!(
+            (&searched["reason"], &searched["detail"]["unindexed"]),
+            (&json!("gaps-searched"), &json!({"kt": 1}))
+        );
+        assert_eq!(one.gaps(), ["k/Use.kt"]);
+        // So many do that they alone pass the limit: literal search, as before.
+        let many = at(kotlin(MAX_GAP_FILES + 1), kotlin(5));
+        assert_eq!(route(&q, &many)["reason"], "scope-gaps");
     }
 
     #[test]
