@@ -143,6 +143,7 @@ const ENUMS: &[(&str, &[&str])] = &[
             "session-advice",
             "session-attempt",
             "model-advice",
+            "search-read",
             "lookup",
             "locate",
             "prepare-services",
