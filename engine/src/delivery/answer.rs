@@ -3,7 +3,9 @@
 //! in the prompt costs more than none, and the runnable lookup stays in the hint either way.
 use super::prompt::own;
 use crate::values::js_space;
+use regex::Regex;
 use serde_json::{Value, json};
+use std::sync::LazyLock;
 
 /// Words that ask who calls something.
 const CALLERS: &[&str] = &[
@@ -568,7 +570,17 @@ pub enum Search {
     Skipped(&'static str),
     /// A search for one literal code name.
     Name(String),
+    /// A search for the declaration of one code name (`fn walk`, `class Store`).
+    Declaration(String),
+    /// A search for two to [`NAMES`] code names at once (`walk\|run`), each marked `true`
+    /// when the search asks for its declaration.
+    Names(Vec<(String, bool)>),
 }
+
+/// Most code names one search's answer looks up.
+pub const NAMES: usize = 4;
+/// Most bytes of the answers of one search for several names.
+pub const SEVERAL_BYTES: usize = 2 * ANSWER_BYTES;
 
 /// Why a search a hook recognized gets no lookup: it reads another command's output, its
 /// pattern is not one literal code name, or Craft does not read its form (a wrapper that may
@@ -583,7 +595,7 @@ pub const SEARCH_SKIPS: &[&str] = &["not-code", "not-identifier", "unsupported-f
 /// match or a pattern file name nothing.
 pub fn searched(pattern: Option<&str>, command: Option<&str>) -> Option<String> {
     match search(pattern, command) {
-        Search::Name(name) => Some(name),
+        Search::Name(name) | Search::Declaration(name) => Some(name),
         _ => None,
     }
 }
@@ -596,31 +608,83 @@ pub fn search(pattern: Option<&str>, command: Option<&str>) -> Search {
 
 /// [`search`], with the command read as PowerShell when the host's tool runs `powershell`.
 pub fn search_in(pattern: Option<&str>, command: Option<&str>, powershell: bool) -> Search {
-    let named = |pattern: &str, literal: bool| match literal_name(pattern, literal) {
-        Some(name) => Search::Name(name),
-        None => Search::Skipped("not-identifier"),
-    };
     match (pattern.filter(|p| !p.is_empty()), command) {
         (Some(pattern), _) => named(pattern, false),
         (None, Some(command)) => match shell::read(command, powershell) {
             Ok(read) => named(&read.pattern, read.literal),
+            Err(Search::Skipped("unsupported-form")) if !powershell => {
+                each_search(command).unwrap_or(Search::Skipped("unsupported-form"))
+            }
             Err(search) => search,
         },
         (None, None) => Search::None,
     }
 }
 
+/// The code names a Bash line of several searches looks for (`rg -n walk src; rg -n run
+/// lib`): every name of every search, when each search is one Craft reads and the names are
+/// at most [`NAMES`]. A search in it for no code name adds none.
+fn each_search(command: &str) -> Option<Search> {
+    let reads = shell::read_all(command).filter(|reads| reads.len() > 1)?;
+    let mut names: Vec<(String, bool)> = Vec::new();
+    for read in reads {
+        let found = match named(&read.pattern, read.literal) {
+            Search::Name(name) => vec![(name, false)],
+            Search::Declaration(name) => vec![(name, true)],
+            Search::Names(found) => found,
+            _ => Vec::new(),
+        };
+        for (name, declaration) in found {
+            match names.iter_mut().find(|(known, _)| *known == name) {
+                Some(known) => known.1 |= declaration,
+                None => names.push((name, declaration)),
+            }
+        }
+    }
+    match names.as_slice() {
+        [] => None,
+        [(name, false)] => Some(Search::Name(name.clone())),
+        [(name, true)] => Some(Search::Declaration(name.clone())),
+        _ if names.len() <= NAMES => Some(Search::Names(names)),
+        _ => None,
+    }
+}
+
+/// What a search `pattern` looks for: one name, one declaration, several names, or nothing a
+/// lookup answers.
+fn named(pattern: &str, literal: bool) -> Search {
+    let names = literal_name(pattern, literal)
+        .map(|name| vec![name])
+        .or_else(|| alternation(pattern, literal));
+    match names.as_deref() {
+        Some([(name, false)]) => Search::Name(name.clone()),
+        Some([(name, true)]) => Search::Declaration(name.clone()),
+        Some(names) if !names.is_empty() => Search::Names(names.to_vec()),
+        _ => Search::Skipped("not-identifier"),
+    }
+}
+
+/// A search as `search-read` reports it.
+fn described(search: Search) -> Value {
+    match search {
+        Search::Name(name) => json!({"search": "name", "name": name}),
+        Search::Declaration(name) => json!({"search": "name", "name": name, "declaration": true}),
+        Search::Names(names) => json!({"search": "names", "names": names
+            .iter()
+            .map(|(name, declaration)| json!({"name": name, "declaration": declaration}))
+            .collect::<Vec<_>>()}),
+        Search::Skipped(reason) => json!({"search": "skipped", "reason": reason}),
+        Search::None => json!({"search": "none"}),
+    }
+}
+
 /// How a hook reads a shell `command`, for evaluating which searches it answers: `{"search":
-/// "name" | "skipped" | "none", "name"?, "reason"?, "pattern"?, "literal"?, "places"?}`. The
+/// "name" | "names" | "skipped" | "none", "name"?, "names"?, "declaration"?, "reason"?, "pattern"?, "literal"?, "places"?}`. The
 /// pattern is the one the hook would look up, kept also when it names no identifier, so a
 /// skipped search can be told apart by what it looks for. Nothing here is delivered to a model.
 pub fn reading(command: &str, powershell: bool) -> Value {
     let read = shell::read(command, powershell);
-    let mut out = match search_in(None, Some(command), powershell) {
-        Search::Name(name) => json!({"search": "name", "name": name}),
-        Search::Skipped(reason) => json!({"search": "skipped", "reason": reason}),
-        Search::None => json!({"search": "none"}),
-    };
+    let mut out = described(search_in(None, Some(command), powershell));
     if let Ok(read) = read {
         out["pattern"] = json!(read.pattern);
         out["literal"] = json!(read.literal);
@@ -638,17 +702,13 @@ pub fn reading(command: &str, powershell: bool) -> Value {
             each.into_iter()
                 .map(|read| match read {
                     Ok(read) => {
-                        let mut one = match literal_name(&read.pattern, read.literal) {
-                            Some(name) => json!({"search": "name", "name": name}),
-                            None => json!({"search": "skipped", "reason": "not-identifier"}),
-                        };
+                        let mut one = described(named(&read.pattern, read.literal));
                         one["pattern"] = json!(read.pattern);
                         one["literal"] = json!(read.literal);
                         one["places"] = json!(read.places);
                         one
                     }
-                    Err(Search::Skipped(reason)) => json!({"search": "skipped", "reason": reason}),
-                    Err(_) => json!({"search": "none"}),
+                    Err(search) => described(search),
                 })
                 .collect::<Vec<_>>()
         );
@@ -656,9 +716,30 @@ pub fn reading(command: &str, powershell: bool) -> Value {
     out
 }
 
+/// A search for one declaration: an optional `^`, modifiers, one declaration keyword, space in
+/// any regular-expression spelling, and one name, optionally before a call's parenthesis, a
+/// generic `<` or a word bound. `pub fn walk`, `^class Store`, `export const TAX_RATE`.
+static DECLARES_ONE: LazyLock<Regex> = LazyLock::new(|| {
+    let space = r"(?:\s|\\s[+*]?|\[\[:space:\]\][+*]?)+";
+    let modifier = r"(?:pub(?:\\?\((?:crate|super|self)\\?\))?|export|default|async|static|public|private|protected|internal|final|abstract|sealed|open|override|unsafe|const|extern|data|inline)";
+    let keyword = r"(?:fn|struct|enum|trait|union|mod|type|const|static|let|var|val|class|interface|record|object|def|function|func|macro_rules!)";
+    Regex::new(&format!(
+        r"^\^?(?:{space})?(?:{modifier}{space})*{keyword}{space}(?:\\b)?([A-Za-z_$][A-Za-z0-9_$]*)(?:\\b|\\?\(|<|{space})*$"
+    ))
+    .expect("declaration pattern")
+});
+
 /// The code name a pattern spells: as a regular expression an identifier optionally between
-/// `\b`s or before `\(`, as a `literal` string only the identifier, optionally before `(`.
-fn literal_name(pattern: &str, literal: bool) -> Option<String> {
+/// `\b`s or before `\(`, as a `literal` string only the identifier, optionally before `(`;
+/// either way, the name one declaration declares (see [`DECLARES_ONE`]), marked `true`.
+fn literal_name(pattern: &str, literal: bool) -> Option<(String, bool)> {
+    let declared = DECLARES_ONE
+        .captures(pattern)
+        .filter(|_| !literal || !pattern.contains('\\'))
+        .map(|captures| captures[1].to_string());
+    if let Some(name) = declared {
+        return (name.chars().count() >= 3).then_some((name, true));
+    }
     let core = if literal {
         pattern.strip_suffix('(').unwrap_or(pattern)
     } else {
@@ -671,37 +752,177 @@ fn literal_name(pattern: &str, literal: bool) -> Option<String> {
         core.strip_suffix("\\b").unwrap_or(core)
     };
     let mut parts = core.split("::").flat_map(|part| part.split('.'));
-    (core.chars().count() >= 3 && !file(core) && parts.all(identifier)).then(|| core.to_string())
+    (core.chars().count() >= 3 && !file(core) && parts.all(identifier))
+        .then(|| (core.to_string(), false))
 }
 
 /// Where a shell search reads, relative to the shell's directory: the folder a `cd` or a
 /// wrapper (`git -C`, `env -C`, a shell's working directory) moves it to, joined with each file
 /// or folder it names, or that folder alone when it names none. `None` when Craft cannot tell:
 /// `cd` with no folder or `-`, a path the shell expands (`~`, `$VAR`), or a command that is no
-/// search a lookup answers.
+/// search a lookup answers. A line of several searches reads every place each of them reads.
 pub fn search_places(command: &str) -> Option<Vec<String>> {
     search_places_in(command, false)
 }
 
 /// [`search_places`], with the command read as PowerShell when `powershell`.
 pub fn search_places_in(command: &str, powershell: bool) -> Option<Vec<String>> {
-    shell::read(command, powershell).ok()?.places
+    match shell::read(command, powershell) {
+        Ok(read) => read.places,
+        // Several searches read every place any of them reads.
+        Err(Search::Skipped("unsupported-form")) if !powershell => {
+            let reads = shell::read_all(command).filter(|reads| reads.len() > 1)?;
+            let mut places = Vec::new();
+            for read in reads {
+                places.extend(read.places?);
+            }
+            Some(places)
+        }
+        Err(_) => None,
+    }
 }
 
+/// What an answer of a name nobody calls says of its other uses.
+const UNCALLED: &str = "no call or by-name use of it is indexed in this scope; reads of its value are not indexed, so the search's own lines show them";
+
+/// What a declaration answer says of callers more than an answer holds.
+const MANY_CALLERS: &str = "more callers than an answer holds; the search's own lines show them";
+
 /// The answer a search for `value` gets: its one declaration and its callers, from complete
-/// `callers` and `declarations` lookups. Anything `answered` would not certify answers nothing,
-/// for the reason it gives.
+/// `callers` and `declarations` lookups, or, when nothing calls it or passes it by name, its
+/// one declaration alone. A search for its `declaration` (`fn walk`) is answered with every
+/// declaration of it, with the callers only where there is one and they fit. Anything
+/// `answered` would not certify answers nothing, for the reason it gives.
 pub fn usages(
     value: &str,
+    declaration: bool,
     callers: &Value,
     declarations: Option<&Value>,
 ) -> Result<Value, Withheld> {
-    let mut answer = answered("callers", value, callers, declarations)?;
+    let called = answered("callers", value, callers, declarations);
+    if declaration && !matches!(called, Ok(_) | Err("no-rows")) {
+        return declared(value, callers, declarations);
+    }
+    let mut answer = match called {
+        Err("no-rows") => return uncalled(value, declarations),
+        answer => answer?,
+    };
     let declared = declarations
         .ok_or("declaration-unresolved")
         .and_then(complete_rows)?;
     let declaration = declared.first().and_then(line).ok_or("invalid-row")?;
     answer["declaration"] = json!(declaration);
+    bounded(answer, ANSWER_BYTES)
+}
+
+/// The code names an alternation of two to [`NAMES`] of them spells, each as
+/// [`literal_name`] reads it: `walk\|run` in grep's basic syntax, `walk|run` otherwise,
+/// optionally in one group between word bounds. A repeated name counts once; a fixed string
+/// has no alternation.
+fn alternation(pattern: &str, literal: bool) -> Option<Vec<(String, bool)>> {
+    if literal {
+        return None;
+    }
+    let core = pattern.strip_prefix("\\b").unwrap_or(pattern);
+    let core = core.strip_suffix("\\b").unwrap_or(core);
+    let core = ["(?:", "\\(", "("]
+        .iter()
+        .find_map(|open| core.strip_prefix(open))
+        .and_then(|inner| {
+            ["\\)", ")"]
+                .iter()
+                .find_map(|close| inner.strip_suffix(close))
+        })
+        .unwrap_or(core);
+    let parts: Vec<&str> = if core.contains("\\|") {
+        core.split("\\|").collect()
+    } else {
+        core.split('|').collect()
+    };
+    if !(2..=NAMES).contains(&parts.len()) {
+        return None;
+    }
+    let mut names: Vec<(String, bool)> = Vec::new();
+    for part in parts {
+        let (name, declaration) = literal_name(part, false)?;
+        match names.iter_mut().find(|(known, _)| *known == name) {
+            Some(known) => known.1 |= declaration,
+            None => names.push((name, declaration)),
+        }
+    }
+    Some(names)
+}
+
+/// The answers to a search for several names, in the order it names them, as many as fit in
+/// [`SEVERAL_BYTES`]; `unanswered` gives each name without one and why, `leftOut` the
+/// questions answered but not delivered. Nothing when no name has an answer that fits.
+pub fn several(found: Vec<Value>, unanswered: &[(String, Withheld)]) -> Result<Value, Withheld> {
+    let mut answers = Vec::new();
+    let mut left_out = Vec::new();
+    let mut bytes = 0;
+    for answer in found {
+        let size = answer.to_string().len();
+        if bytes + size <= SEVERAL_BYTES {
+            bytes += size;
+            answers.push(answer);
+        } else {
+            left_out.push(answer["question"].clone());
+        }
+    }
+    if answers.is_empty() {
+        return Err(unanswered.first().map_or("over-budget", |(_, why)| why));
+    }
+    let mut out = json!({"answers": answers});
+    if !unanswered.is_empty() {
+        out["unanswered"] = unanswered
+            .iter()
+            .map(|(name, why)| (name.clone(), json!(why)))
+            .collect::<serde_json::Map<_, _>>()
+            .into();
+    }
+    if !left_out.is_empty() {
+        out["leftOut"] = json!(left_out);
+    }
+    Ok(out)
+}
+
+/// Whether a declarations lookup could add to a `callers` lookup `result`: it is complete,
+/// whether it answers, found nothing, or found more than an answer holds.
+pub fn declarations_help(result: &Value) -> bool {
+    matches!(
+        complete_rows(result),
+        Ok(_) | Err("no-rows" | "too-many-rows")
+    )
+}
+
+/// The declarations of `value` a search for its declaration asked for, when its callers do
+/// not make one answer with them: several declarations, or more callers than fit.
+fn declared(value: &str, callers: &Value, declarations: Option<&Value>) -> Result<Value, Withheld> {
+    let declarations = declarations.ok_or("declaration-unresolved")?;
+    let mut answer = answered("declaration", value, declarations, None)?;
+    if answer["rows"]
+        .as_array()
+        .is_some_and(|rows| rows.len() == 1)
+        && matches!(complete_rows(callers), Err("too-many-rows"))
+    {
+        answer["callers"] = json!(MANY_CALLERS);
+    }
+    bounded(answer, ANSWER_BYTES)
+}
+
+/// The one declaration of a name nothing calls or passes by name, such as a constant or a
+/// type: the answer to where it is declared, saying which uses the index does not hold.
+fn uncalled(value: &str, declarations: Option<&Value>) -> Result<Value, Withheld> {
+    let declarations = declarations.ok_or("no-rows")?;
+    let mut answer =
+        answered("declaration", value, declarations, None).map_err(|reason| match reason {
+            "too-many-rows" => "ambiguous-declaration",
+            reason => reason,
+        })?;
+    if answer["rows"].as_array().is_none_or(|rows| rows.len() != 1) {
+        return Err("ambiguous-declaration");
+    }
+    answer["uses"] = json!(UNCALLED);
     bounded(answer, ANSWER_BYTES)
 }
 

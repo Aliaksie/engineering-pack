@@ -41,6 +41,10 @@ fn outcome(repo: &Repo, session: &str, tool: &str, command: &str) -> Value {
         let answer: Value = serde_json::from_str(&text[text.find('{').unwrap()..]).unwrap();
         return json!({"answer": answer});
     }
+    // A search while the index is still built hears so; the warm-up waits that out.
+    if said.contains("still indexing") {
+        return json!({"indexing": true});
+    }
     assert_eq!(said, "", "{command}");
     let file = craft_platform::state::file(
         Path::new(repo.path()),

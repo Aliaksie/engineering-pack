@@ -309,8 +309,13 @@ fn read_line(command: &str, powershell: bool, fed: bool, depth: usize) -> Result
         return Err(Search::None);
     };
     let read = read?;
-    // A `cd` in a subshell that has closed, or one the search runs after only when it failed
-    // (`cd x || rg …`), leaves where the search runs unknown.
+    Ok(read.within(folder_at(&words, &segments, at).as_deref()))
+}
+
+/// The folder the segment at `at` runs in, relative to where the line started; `None` when
+/// Craft cannot tell. A `cd` in a subshell that has closed, or one the search runs after only
+/// when it failed (`cd x || rg …`), leaves it unknown.
+fn folder_at(words: &[Word], segments: &[(bool, usize, &[Word])], at: usize) -> Option<String> {
     let before = &words[..segments[at].1];
     let undone = before.windows(2).any(|pair| {
         pair[0].separator && pair[1].separator && pair[0].text == "|" && pair[1].text == "|"
@@ -319,9 +324,30 @@ fn read_line(command: &str, powershell: bool, fed: bool, depth: usize) -> Result
         .iter()
         .map(|(_, _, segment)| *segment)
         .collect();
-    let directory =
-        directory(&earlier).filter(|_| !undone || earlier.iter().all(|s| !changes_directory(s)));
-    Ok(read.within(directory.as_deref()))
+    directory(&earlier).filter(|_| !undone || earlier.iter().all(|s| !changes_directory(s)))
+}
+
+/// Every search of a Bash command line that reads the project, each as [`read`] reads a line's
+/// one search, with where it runs. A filter of another command's output reads no project and
+/// is left out; `None` when a search in it is of a form Craft does not read.
+pub(super) fn read_all(command: &str) -> Option<Vec<Read>> {
+    let words = words(command)?;
+    let segments = segments(&words);
+    if segments
+        .iter()
+        .any(|(_, _, segment)| segment.first().is_some_and(|w| select_string(&w.text)))
+    {
+        return None;
+    }
+    let mut reads = Vec::new();
+    for (at, (piped, _, segment)) in segments.iter().enumerate() {
+        match segment_read(segment, *piped, false, 0) {
+            None | Some(Err(Search::Skipped("not-code"))) => {}
+            Some(Ok(read)) => reads.push(read.within(folder_at(&words, &segments, at).as_deref())),
+            Some(Err(_)) => return None,
+        }
+    }
+    Some(reads)
 }
 
 /// Whether a segment is a `cd` or one of its PowerShell spellings.

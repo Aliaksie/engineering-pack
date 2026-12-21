@@ -177,7 +177,7 @@ fn failed_search<'a>(
     let skipped = match search(facts.pattern, facts.command.as_str()) {
         Search::None => return None,
         Search::Skipped(reason) => reason,
-        Search::Name(_) => "failed",
+        Search::Name(_) | Search::Declaration(_) | Search::Names(_) => "failed",
     };
     Some(craft_engine::session::delivered::Searched {
         call: facts.call,

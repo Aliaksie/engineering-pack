@@ -274,7 +274,7 @@ fn answers_state_what_their_rows_rest_on() {
         (&parsed["basis"], &parsed["use"]),
         (&json!("parsed"), &json!(USE))
     );
-    let named = usages("apply", &callers, Some(&declaration)).unwrap();
+    let named = usages("apply", false, &callers, Some(&declaration)).unwrap();
     assert_eq!(named["basis"], "name");
     assert!(named["use"].as_str().unwrap().ends_with(BY_NAME));
     assert_eq!(
@@ -323,7 +323,7 @@ fn a_reference_is_never_shown_as_a_call() {
         vec![kind(row("src/A.java", 2, None), "java:declares-method")],
         None,
     );
-    let answer = usages("ping", &callers, Some(&one)).unwrap();
+    let answer = usages("ping", false, &callers, Some(&one)).unwrap();
     assert_eq!(
         answer["rows"],
         json!([
@@ -341,7 +341,7 @@ fn a_reference_is_never_shown_as_a_call() {
         None,
     );
     assert_eq!(
-        usages("ping", &callers, Some(&two)),
+        usages("ping", false, &callers, Some(&two)),
         Err("ambiguous-declaration")
     );
 }
@@ -527,7 +527,7 @@ fn a_search_answer_names_the_declaration_and_its_callers() {
         Some("Policy"),
     );
     let one = result(vec![row("src/Policy.java", 5, None)], Some("Policy"));
-    let answer = usages("Policy.apply", &callers, Some(&one)).unwrap();
+    let answer = usages("Policy.apply", false, &callers, Some(&one)).unwrap();
     assert!(
         answer["declaration"]
             .as_str()
@@ -544,15 +544,18 @@ fn a_search_answer_names_the_declaration_and_its_callers() {
         None,
     );
     assert_eq!(
-        usages("apply", &callers, Some(&two)),
+        usages("apply", false, &callers, Some(&two)),
         Err("ambiguous-declaration")
     );
     assert_eq!(
-        usages("apply", &callers, None),
+        usages("apply", false, &callers, None),
         Err("declaration-unresolved")
     );
     let open = json!({"results": [row("a.rs", 1, None)], "continuation": null, "route": {"answeredBy": "locate", "complete": true}});
-    assert_eq!(usages("apply", &open, Some(&one)), Err("not-indexed"));
+    assert_eq!(
+        usages("apply", false, &open, Some(&one)),
+        Err("not-indexed")
+    );
 }
 
 #[test]
@@ -639,7 +642,7 @@ fn a_search_no_lookup_answers_says_why() {
         "bash -c 'rg \"$1\"' _ applyDiscount",
         "/usr/bin/grep -rn applyDiscount .",
         "egrep -rn applyDiscount .",
-        "rg applyDiscount && grep total src",
+        "rg applyDiscount && sudo -s grep total src",
         "rg -v applyDiscount",
         "rg -f patterns.txt",
         "rg -e one -e two",
@@ -1022,4 +1025,290 @@ fn an_output_redirection_is_no_place_a_search_reads() {
         places("rg -n computeTotal src2>x"),
         Some(vec!["src2".to_string()])
     );
+}
+
+#[test]
+fn a_search_for_one_declaration_names_what_it_declares() {
+    for (pattern, name) in [
+        ("fn walk", "walk"),
+        ("pub fn walk(", "walk"),
+        (r"pub(crate) fn walk\(", "walk"),
+        (r"pub\(crate\) fn walk", "walk"),
+        (r"^\s*pub struct Event\b", "Event"),
+        (r"struct\s+Options", "Options"),
+        ("class Store<", "Store"),
+        ("export const TAX_RATE", "TAX_RATE"),
+        ("export default function render", "render"),
+        ("async fn refresh", "refresh"),
+        ("def extract", "extract"),
+        (r"fn [[:space:]]*walk", "walk"),
+    ] {
+        assert_eq!(
+            search(Some(pattern), None),
+            Search::Declaration(name.to_string()),
+            "{pattern}"
+        );
+    }
+    // A declaration of any name, a guessed part of a name or a short name.
+    for pattern in [
+        "pub fn ",
+        "^fn ",
+        "fn .*stop",
+        "impl Store for Cart",
+        "fn go",
+        "let x = 1",
+    ] {
+        assert_eq!(
+            search(Some(pattern), None),
+            Search::Skipped("not-identifier"),
+            "{pattern}"
+        );
+    }
+    // A fixed string reads its backslashes as written: no declaration.
+    assert_eq!(
+        search(None, Some(r"rg -F 'fn\s+walk' src")),
+        Search::Skipped("not-identifier")
+    );
+    assert_eq!(
+        search(None, Some("rg -nF 'pub fn walk(' src")),
+        Search::Declaration("walk".to_string())
+    );
+}
+
+#[test]
+fn a_name_nothing_calls_is_answered_with_its_one_declaration() {
+    let kind = |mut row: Value, kind: &str| {
+        row["kind"] = json!(kind);
+        row
+    };
+    let nobody = result(Vec::new(), None);
+    let one = result(
+        vec![kind(row("src/total.mjs", 4, None), "js:declares-const")],
+        None,
+    );
+    let answer = usages("TAX_RATE", false, &nobody, Some(&one)).unwrap();
+    assert_eq!(answer["question"], "declaration TAX_RATE");
+    assert_eq!(answer["rows"].as_array().unwrap().len(), 1);
+    assert_eq!(answer["uses"], UNCALLED);
+    assert!(answer.get("declaration").is_none());
+    assert!(declarations_help(&nobody));
+    // No declaration, several, or none looked up: no answer, each with its reason.
+    let none = result(Vec::new(), None);
+    assert_eq!(
+        usages("TAX_RATE", false, &nobody, Some(&none)),
+        Err("no-rows")
+    );
+    let two = result(
+        vec![
+            kind(row("src/a.mjs", 1, None), "js:declares-const"),
+            kind(row("src/b.mjs", 1, None), "js:declares-const"),
+        ],
+        None,
+    );
+    assert_eq!(
+        usages("TAX_RATE", false, &nobody, Some(&two)),
+        Err("ambiguous-declaration")
+    );
+    assert_eq!(usages("TAX_RATE", false, &nobody, None), Err("no-rows"));
+    // A declaration the qualifier does not name is no answer either.
+    let elsewhere = result(vec![row("src/Other.java", 2, None)], Some("Policy"));
+    assert_eq!(
+        usages(
+            "Policy.RATE",
+            false,
+            &result(Vec::new(), Some("Policy")),
+            Some(&elsewhere)
+        ),
+        Err("qualifier-unresolved")
+    );
+}
+
+#[test]
+fn a_search_for_a_declaration_is_answered_with_every_declaration() {
+    let kind = |mut row: Value, kind: &str| {
+        row["kind"] = json!(kind);
+        row
+    };
+    let declares = |path: &str| kind(row(path, 3, None), "rust:declares-fn");
+    let one = result(vec![declares("src/walk.rs")], None);
+    let two = result(vec![declares("src/a.rs"), declares("src/b.rs")], None);
+    let few = result(vec![row("src/main.rs", 9, Some("main"))], None);
+    let many = result(
+        (0..=ROWS as u64)
+            .map(|line| row("src/main.rs", line + 1, Some("main")))
+            .collect(),
+        None,
+    );
+    // One declaration and callers that fit: the usual answer.
+    let answer = usages("walk", true, &few, Some(&one)).unwrap();
+    assert_eq!(answer["question"], "callers walk");
+    assert!(answer["declaration"].is_string());
+    // More callers than fit: the declaration, saying so.
+    let answer = usages("walk", true, &many, Some(&one)).unwrap();
+    assert_eq!(answer["question"], "declaration walk");
+    assert_eq!(answer["callers"], MANY_CALLERS);
+    // Several declarations: all of them, without callers.
+    let answer = usages("walk", true, &few, Some(&two)).unwrap();
+    assert_eq!(answer["question"], "declaration walk");
+    assert_eq!(answer["rows"].as_array().unwrap().len(), 2);
+    assert!(answer.get("callers").is_none());
+    // A search for the name itself still withholds both.
+    assert_eq!(
+        usages("walk", false, &many, Some(&one)),
+        Err("too-many-rows")
+    );
+    assert_eq!(
+        usages("walk", false, &few, Some(&two)),
+        Err("ambiguous-declaration")
+    );
+    // More declarations than an answer holds, or an incomplete lookup: nothing.
+    let crowd = result(
+        (0..=ROWS)
+            .map(|n| declares(&format!("src/m{n}.rs")))
+            .collect(),
+        None,
+    );
+    assert_eq!(
+        usages("walk", true, &few, Some(&crowd)),
+        Err("too-many-rows")
+    );
+    // The declarations answer on their own complete lookup, whatever the callers' coverage;
+    // without that lookup there is no answer.
+    let open = json!({"route": {"answeredBy": "intelligence", "complete": false}, "results": []});
+    let answer = usages("walk", true, &open, Some(&one)).unwrap();
+    assert_eq!(answer["question"], "declaration walk");
+    assert!(answer.get("callers").is_none());
+    assert_eq!(
+        usages("walk", true, &open, None),
+        Err("declaration-unresolved")
+    );
+}
+
+#[test]
+fn a_search_for_several_names_names_each_of_them() {
+    let names = |list: &[(&str, bool)]| {
+        Search::Names(
+            list.iter()
+                .map(|(name, declaration)| (name.to_string(), *declaration))
+                .collect(),
+        )
+    };
+    for (pattern, expected) in [
+        (r"walk\|run", names(&[("walk", false), ("run", false)])),
+        (
+            "walk|run|stop",
+            names(&[("walk", false), ("run", false), ("stop", false)]),
+        ),
+        (r"\b(walk|run)\b", names(&[("walk", false), ("run", false)])),
+        (r"fn walk\|walk(", names(&[("walk", true)])),
+        (
+            r"pub fn walk\|fn rest",
+            names(&[("walk", true), ("rest", true)]),
+        ),
+        (
+            r"tool_use_id\|toolUseId",
+            names(&[("tool_use_id", false), ("toolUseId", false)]),
+        ),
+    ] {
+        let expected = match expected {
+            Search::Names(list) if list.len() == 1 => Search::Declaration(list[0].0.clone()),
+            other => other,
+        };
+        assert_eq!(search(Some(pattern), None), expected, "{pattern}");
+    }
+    // Five names, a phrase among names, a short name or an empty part: not names.
+    for pattern in [
+        "a1x|b2x|c3x|d4x|e5x",
+        r"walk\|how it runs",
+        "walk|go",
+        "walk|",
+    ] {
+        assert_eq!(
+            search(Some(pattern), None),
+            Search::Skipped("not-identifier"),
+            "{pattern}"
+        );
+    }
+    // A fixed string's bar is a bar.
+    assert_eq!(
+        search(None, Some("rg -F 'walk|run' src")),
+        Search::Skipped("not-identifier")
+    );
+}
+
+#[test]
+fn several_answers_come_together_as_far_as_they_fit() {
+    let answer = |name: &str, bytes: usize| json!({"question": format!("callers {name}"), "rows": ["x".repeat(bytes)]});
+    let together = several(
+        vec![answer("walk", 10), answer("run", 10)],
+        &[("stop".to_string(), "too-many-rows")],
+    )
+    .unwrap();
+    assert_eq!(together["answers"].as_array().unwrap().len(), 2);
+    assert_eq!(together["unanswered"], json!({"stop": "too-many-rows"}));
+    assert!(together.get("leftOut").is_none());
+    let crowded = several(
+        vec![answer("walk", ANSWER_BYTES), answer("run", ANSWER_BYTES)],
+        &[],
+    )
+    .unwrap();
+    assert_eq!(crowded["answers"].as_array().unwrap().len(), 1);
+    assert_eq!(crowded["leftOut"], json!(["callers run"]));
+    assert_eq!(
+        several(Vec::new(), &[("walk".to_string(), "no-rows")]),
+        Err("no-rows")
+    );
+    assert_eq!(
+        several(vec![answer("walk", SEVERAL_BYTES)], &[]),
+        Err("over-budget")
+    );
+}
+
+#[test]
+fn a_line_of_several_searches_looks_for_each_of_their_names() {
+    let names = |list: &[(&str, bool)]| {
+        Search::Names(
+            list.iter()
+                .map(|(name, declaration)| (name.to_string(), *declaration))
+                .collect(),
+        )
+    };
+    assert_eq!(
+        search(None, Some("rg -n walk src; rg -n 'fn run' lib")),
+        names(&[("walk", false), ("run", true)])
+    );
+    assert_eq!(
+        search_places("rg -n walk src; rg -n 'fn run' lib"),
+        Some(vec!["src".to_string(), "lib".to_string()])
+    );
+    // Each search runs where the `cd`s before it leave the shell.
+    assert_eq!(
+        search_places("cd engine && rg -n walk src; grep -rn run ../lib"),
+        Some(vec!["engine/src".to_string(), "engine/../lib".to_string()])
+    );
+    // One name across both, and a search for a phrase or of another command's output adds none.
+    assert_eq!(
+        search(None, Some("grep -rn walk src; grep -rn walk lib | head")),
+        Search::Name("walk".to_string())
+    );
+    assert_eq!(
+        search(
+            None,
+            Some("rg -n walk src; rg -n 'how it runs' docs; git log | grep walk")
+        ),
+        Search::Name("walk".to_string())
+    );
+    // A search of a form Craft does not read, no name at all, or more names than an answer
+    // looks up: the line stays unread.
+    for command in [
+        "rg -n walk src; sudo -s rg -n run",
+        "rg -n 'a b' src; rg -n 'c d' lib",
+        "rg -n alpha a; rg -n bravo b; rg -n charlie c; rg -n delta d; rg -n echo e",
+    ] {
+        assert_eq!(
+            search(None, Some(command)),
+            Search::Skipped("unsupported-form"),
+            "{command}"
+        );
+    }
 }
