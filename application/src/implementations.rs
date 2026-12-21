@@ -20,6 +20,8 @@ use std::path::Path;
 
 /// Sources one lookup reads in detail; past it the answer says it is incomplete.
 const MAX_DETAILED: usize = 2_000;
+/// Rounds of loading supertype and receiver-type sources: one level of the hierarchy each.
+const CONTEXT_ROUNDS: usize = 16;
 const LOOKUP_WAIT: std::time::Duration = std::time::Duration::from_millis(400);
 const EXCERPT_CHARS: usize = 160;
 
@@ -128,7 +130,25 @@ pub fn answer(
         .collect();
     let (facts, more) = store.facts(provider, &[], Some(&detailed))?;
     sources.extend(more);
-    let index = Index::new(globals, facts);
+    let mut index = Index::new(globals, facts);
+    // Context: the sources declaring supertypes and receiver types the answer follows, read
+    // but not reported, until nothing more is needed or the bound is reached.
+    let mut context = 0;
+    for _ in 0..CONTEXT_ROUNDS {
+        let needed: Vec<String> = index
+            .context_needed(needs.method.as_deref())
+            .into_iter()
+            .take(MAX_DETAILED.saturating_sub(context))
+            .collect();
+        if needed.is_empty() {
+            break;
+        }
+        context += needed.len();
+        let (facts, more) = store.facts(provider, &[], Some(&needed))?;
+        sources.extend(more);
+        index.extend(facts);
+    }
+    truncated |= !index.context_needed(needs.method.as_deref()).is_empty();
     let mut result = implementations::report(&index, &entry);
     // Coverage: Java sources the index has not read, and cited sources that changed since.
     let mut pending = Vec::new();
@@ -153,6 +173,7 @@ pub fn answer(
     result["coverage"] = json!({
         "complete": complete,
         "detailedSources": detailed.len(),
+        "contextSources": context,
         "pending": pending, "partial": partial, "failed": failed, "changed": stale,
         "truncated": truncated,
         "inventoryComplete": refreshed["coverage"]["inventoryComplete"],
