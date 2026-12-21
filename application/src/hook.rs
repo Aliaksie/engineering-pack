@@ -594,6 +594,7 @@ fn normalized(payload: &Value, host: &str, lifecycle: &str) -> (Value, Value) {
     // A content search tool's pattern (Claude `Grep`, Copilot `rg`, Gemini
     // `search_file_content`, Antigravity `grep_search`, OpenCode `grep`). Another tool's
     // `pattern`, such as `Glob` or an MCP tool's argument, is no search of the project's files.
+    // Antigravity CLI 1.5.16 has no search tool: its searches are `run_command` shell lines.
     let searcher = name.to_ascii_lowercase();
     let searcher = searcher.contains("grep") || searcher.contains("search") || searcher == "rg";
     if let Some(pattern) = text(&input["pattern"]).filter(|p| searcher && js_length(p) <= 256) {
