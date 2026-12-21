@@ -7,8 +7,9 @@ export const windows = process.platform === 'win32';
 // Hyperfine splits -N commands with shell-words, where backslashes escape: hand it forward slashes.
 export const slash = file => windows ? file.replaceAll('\\', '/') : file;
 export const quote = file => `"${slash(file)}"`;
+// Arguments go to the program as they are, never through a shell: fixture paths come from the temp folder.
 export const run = (command, args, settings = {}) => {
-  const result = spawnSync(command, args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, ...settings });
+  const result = spawnSync(command, args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, ...settings, shell: false });
   if (result.status !== 0) throw new Error(`${command} ${args.join(' ')} failed: ${result.stderr || result.error?.message || result.stdout}`);
   return result.stdout;
 };
