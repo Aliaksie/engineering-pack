@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- `craft locate --implementations` follows more of Java's rules:
+  - A private or static method lists no implementations, since neither is overridden, and a
+    subtype's private method of the same signature is no longer listed as one.
+  - Each constant body of an enum that implements the type is listed. Before, only the first
+    was.
+  - A call through a field of a source type, such as `Type.FIELD.save()`, is unresolved with
+    the reason "a field chain's type is not followed". Before, it was counted as a call on a
+    type outside the sources.
+  - Java method facts now record `private` and `static`, which lookup rows show after the
+    parameter types (`-> (Type) static`). Java sources are re-indexed once after the update.
 - The after-search hook answers more of the searches sessions run:
   - A search for a declaration (`rg "fn walk"`, `grep -n "class Store"`) gets every declaration
     of that name.

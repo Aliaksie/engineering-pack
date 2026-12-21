@@ -76,6 +76,24 @@ fn identifier(text: &str) -> bool {
 }
 
 /// Comma-separated types split outside generic arguments; an empty list has no types.
+/// A declared method's stored target, `(String,int) private static`: its parameter types and
+/// whether a subtype can override it, which a private or static method never is.
+fn parameters_of(target: Option<&str>) -> (Vec<String>, bool) {
+    let Some(target) = target else {
+        return (Vec::new(), true);
+    };
+    let close = target.rfind(')').unwrap_or(target.len());
+    let parameters = target[..close]
+        .strip_prefix('(')
+        .map(split_types)
+        .unwrap_or_default();
+    let modifiers = target.get(close + 1..).unwrap_or("");
+    let fixed = modifiers
+        .split_whitespace()
+        .any(|m| m == "private" || m == "static");
+    (parameters, !fixed)
+}
+
 fn split_types(list: &str) -> Vec<String> {
     let (mut parts, mut depth, mut current) = (Vec::new(), 0i32, String::new());
     for c in list.chars() {
@@ -448,13 +466,7 @@ impl Index {
                     && self.owner(path, e).map(|t| &t.fact.evidence)
                         == Some(&declaration.fact.evidence)
                 {
-                    let parameters = e
-                        .target
-                        .as_deref()
-                        .and_then(|t| t.strip_prefix('(').and_then(|t| t.strip_suffix(')')))
-                        .map(split_types)
-                        .unwrap_or_default();
-                    found.push((fact, parameters));
+                    found.push((fact, parameters_of(e.target.as_deref()).0));
                 }
             }
         }
@@ -720,9 +732,17 @@ impl Index {
         }
         // A type name: a static call, or a qualified type.
         if name.chars().next().is_some_and(char::is_uppercase) || name.contains('.') {
+            let chain = || unresolved("a field chain's type is not followed", "field");
             return match self.resolve(path, name, e) {
-                Resolved::Unresolved(_) if name.contains('.') => {
-                    unresolved("a field chain's type is not followed", "field")
+                Resolved::Unresolved(_) if name.contains('.') => chain(),
+                // `Type.FIELD`: a source type and then a name it does not declare as a type is
+                // a static field, not a type outside the sources.
+                Resolved::External(_)
+                    if name.match_indices('.').any(|(at, _)| {
+                        matches!(self.resolve(path, &name[..at], e), Resolved::Type(_))
+                    }) =>
+                {
+                    chain()
                 }
                 resolved => Receiver {
                     resolved,
@@ -1138,7 +1158,8 @@ pub fn report(index: &Index, entry: &Entry) -> Value {
     let mut implementations = Vec::new();
     let mut without = Vec::new();
     let mut unresolved_subtypes = Vec::new();
-    for source in index.sources.values().filter(|s| s.detailed) {
+    let overridable = parameters_of(method.evidence.target.as_deref()).1;
+    for source in index.sources.values().filter(|s| s.detailed && overridable) {
         for fact in &source.facts {
             let e = &fact.evidence;
             let (subtype, clause) = match e.kind.as_str() {
@@ -1187,36 +1208,39 @@ pub fn report(index: &Index, entry: &Entry) -> Value {
             } else {
                 subtype.fqn.clone()
             };
-            // The subtype's own methods of the same name and erased parameter types.
+            // The subtype's own overriding methods of the same name and erased parameter types:
+            // each constant body of an enum declares its own, so there may be several.
             let matching: Vec<&Fact> = source
                 .facts
                 .iter()
                 .filter(|m| {
                     let me = &m.evidence;
+                    let (theirs, overrides) = parameters_of(me.target.as_deref());
                     me.kind == "java:declares-method"
                         && me.name == method.evidence.name
+                        && overrides
                         && index.owner(&m.path, me).map(|t| &t.fact.evidence)
                             == Some(&subtype.fact.evidence)
-                        && me
-                            .target
-                            .as_deref()
-                            .and_then(|t| t.strip_prefix('(').and_then(|t| t.strip_suffix(')')))
-                            .map(split_types)
-                            .is_some_and(|ps| same_parameters(&ps, &parameters))
+                        && same_parameters(&theirs, &parameters)
                 })
                 .collect();
-            match matching.first() {
-                Some(m) => implementations.push(json!({"type": subtype_name, "relation": relation,
-                    "clause": cite(clause), "method": cite(m),
-                    "signature": signature(&method.evidence.name, &parameters)})),
-                None => without.push(json!({"type": subtype_name, "relation": relation,
+            if !matching.is_empty() {
+                for m in matching {
+                    implementations.push(json!({"type": subtype_name, "relation": relation,
+                        "clause": cite(clause), "method": cite(m),
+                        "signature": signature(&method.evidence.name, &parameters)}));
+                }
+            } else {
+                without.push(json!({"type": subtype_name, "relation": relation,
                     "clause": cite(clause),
-                    "reason": "declares no method of this signature: it inherits one, is abstract, or a subtype of it declares one, which is not followed"})),
+                    "reason": "declares no method of this signature: it inherits one, is abstract, or a subtype of it declares one, which is not followed"}));
             }
         }
     }
     out["implementations"] = json!(implementations);
-    out["dispatch"] = json!(if implementations.is_empty() {
+    out["dispatch"] = json!(if !overridable {
+        "none: a private or static method is not overridden"
+    } else if implementations.is_empty() {
         "zero known implementations"
     } else {
         "possible, by declared types only; not an observed execution"

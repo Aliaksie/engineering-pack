@@ -392,3 +392,56 @@ fn scope_inheritance_anonymous_generic_and_duplicate_cases_never_bind_wrongly() 
     );
     assert_eq!(duplicate["alternatives"].as_array().unwrap().len(), 2);
 }
+
+#[test]
+fn private_and_static_methods_enum_bodies_and_field_chains_follow_java_rules() {
+    let repo = Repo::new(
+        "java-implementations-rules",
+        &[
+            (
+                "p/Policy.java",
+                "package p;\npublic interface Policy { long apply(long cents); }\n",
+            ),
+            (
+                "p/Mode.java",
+                "package p;\npublic enum Mode implements Policy {\n  HALF {\n    public long apply(long cents) { return cents / 2; }\n  },\n  FULL {\n    public long apply(long cents) { return cents; }\n  };\n  static final Policy DEFAULT = HALF;\n}\n",
+            ),
+            (
+                "p/Base.java",
+                "package p;\nclass Base {\n  String where() { return path(1); }\n  private String path(int depth) { return \"\"; }\n  static String util() { return \"\"; }\n}\nclass Child extends Base {\n  String where() { return \"child\"; }\n  private String path(int depth) { return \"child\"; }\n  static String util() { return \"child\"; }\n}\n",
+            ),
+            (
+                "p/Use.java",
+                "package p;\nclass Use {\n  long go() {\n    return Mode.DEFAULT.apply(10);\n  }\n}\n",
+            ),
+        ],
+    );
+    // Each constant body of an enum that implements the interface is a possible target.
+    let policy = implementations(&repo, "p.Policy.apply(long)");
+    let lines: Vec<u64> = policy["implementations"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|one| one["method"]["line"].as_u64().unwrap())
+        .collect();
+    assert_eq!(lines, [4, 7], "{policy:#}");
+    // A private or static method is never overridden, nor does a private one override.
+    let where_ = implementations(&repo, "p.Base.where()");
+    assert_eq!(types(&where_["implementations"]), ["p.Child"]);
+    for fixed in ["p.Base.path(int)", "p.Base.util()"] {
+        let result = implementations(&repo, fixed);
+        assert_eq!(result["status"], "resolved", "{result:#}");
+        assert_eq!(result["implementations"], serde_json::json!([]), "{fixed}");
+        assert_eq!(
+            result["dispatch"],
+            "none: a private or static method is not overridden"
+        );
+    }
+    // `Mode.DEFAULT` is a field of a source type, not a type outside the sources.
+    let chain = implementations(&repo, "p/Use.java:4");
+    assert_eq!(chain["entry"]["status"], "unresolved", "{chain:#}");
+    assert_eq!(
+        chain["entry"]["reason"],
+        "a field chain's type is not followed"
+    );
+}

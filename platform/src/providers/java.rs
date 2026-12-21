@@ -5,7 +5,7 @@ use crate::providers::syntax::{Language, Vocabulary, collapsed};
 use craft_engine::Extraction;
 use tree_sitter::Node;
 
-pub const PROVIDER: &str = "java-tree-sitter-0.23.5/v4";
+pub const PROVIDER: &str = "java-tree-sitter-0.23.5/v5";
 
 pub const LANGUAGE: Language = Language {
     name: "java",
@@ -52,7 +52,8 @@ fn import(node: Node, source: &str) -> Option<String> {
     Some(target)
 }
 
-/// A method or constructor declaration's parameter types as written, `(String,int)`; a call's
+/// A method or constructor declaration's parameter types as written, `(String,int)`, then
+/// `private` and `static` when it is either, which no subtype overrides; a call's
 /// shape `receiver.name(String,?)`, or `name(...)` without a receiver. A receiver that is not
 /// a plain name, `this`, `super` or a dotted chain of them is `?`, as is an argument whose
 /// type its syntax does not state.
@@ -84,7 +85,22 @@ fn detail(kind: &str, node: Node, source: &str) -> Option<String> {
                     _ => None,
                 })
                 .collect();
-            Some(format!("({})", types.join(",")))
+            let mut written = format!("({})", types.join(","));
+            if kind == "java:declares-method" {
+                let mut cursor = node.walk();
+                if let Some(modifiers) =
+                    node.children(&mut cursor).find(|n| n.kind() == "modifiers")
+                {
+                    let mut inner = modifiers.walk();
+                    for modifier in modifiers.children(&mut inner) {
+                        if matches!(modifier.kind(), "private" | "static") {
+                            written.push(' ');
+                            written.push_str(modifier.kind());
+                        }
+                    }
+                }
+            }
+            Some(written)
         }
         "java:anonymous-type" => node
             .child_by_field_name("type")
@@ -197,6 +213,27 @@ mod tests {
                 )
             })
             .collect()
+    }
+
+    #[test]
+    fn a_method_records_whether_it_is_private_or_static() {
+        let source = "class A {\n  @Override\n  public String a(int x) { return \"\"; }\n  private static void b(String... s) {}\n  static int c() { return 0; }\n  private A() {}\n}\n";
+        let targets: Vec<String> = facts(
+            source,
+            &["java:declares-method", "java:declares-constructor"],
+        )
+        .into_iter()
+        .map(|(_, name, target, _)| format!("{name} {target}"))
+        .collect();
+        assert_eq!(
+            targets,
+            [
+                "a (int)",
+                "b (String...) private static",
+                "c () static",
+                "A ()"
+            ]
+        );
     }
 
     #[test]
