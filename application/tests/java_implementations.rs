@@ -365,14 +365,24 @@ fn scope_inheritance_anonymous_generic_and_duplicate_cases_never_bind_wrongly() 
         [("anonymous".to_string(), "a/Anon.java".to_string())]
     );
 
-    // Child extends Parent: an argument of unknown type may reach Parent.put(String).
+    // Child extends Parent: an argument of unknown type may reach the inherited
+    // Parent.put(String) as well as Child.put(int).
     let put = implementations(&repo, "c/Child.java:4:51");
     assert_eq!(put["status"], "ambiguous", "{put:#}");
-    assert!(
-        put["reason"].as_str().unwrap().contains("supertype"),
-        "{put:#}"
-    );
-    // An exact stated match is still unique: no inherited overload is more specific.
+    let alternatives: Vec<String> = put["alternatives"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|a| {
+            format!(
+                "{}.{}",
+                a["type"].as_str().unwrap(),
+                a["signature"].as_str().unwrap()
+            )
+        })
+        .collect();
+    assert_eq!(alternatives, ["c.Child.put(int)", "c.Parent.put(String)"]);
+    // An exact stated match is unique: no inherited overload is more specific.
     let exact = implementations(&repo, "c/Child.java:4:65");
     assert_eq!(exact["method"]["signature"], "put(int)", "{exact:#}");
 
@@ -443,5 +453,95 @@ fn private_and_static_methods_enum_bodies_and_field_chains_follow_java_rules() {
     assert_eq!(
         chain["entry"]["reason"],
         "a field chain's type is not followed"
+    );
+}
+
+#[test]
+fn methods_and_fields_inherited_from_supertypes_in_the_sources_are_followed() {
+    let repo = Repo::new(
+        "java-implementations-supertypes",
+        &[
+            (
+                "h/Repo.java",
+                "package h;\npublic interface Repo { void put(String k); }\n",
+            ),
+            (
+                "h/Base.java",
+                "package h;\npublic abstract class Base {\n  protected Repo repo;\n  public void save(String s) {}\n  public void save(Object o) {}\n  abstract void run();\n}\n",
+            ),
+            (
+                "h/Mid.java",
+                "package h;\npublic class Mid extends Base { void run() {} }\n",
+            ),
+            (
+                "h/Leaf.java",
+                "package h;\npublic class Leaf extends Mid {\n  void go() {\n    save(\"x\");\n    super.run();\n    repo.put(\"k\");\n  }\n}\n",
+            ),
+            (
+                "h/Wide.java",
+                "package h;\ninterface Saver { void save(String s); }\nabstract class Wide extends Mystery implements Saver {}\nenum Tag { A }\nclass Res implements java.io.Closeable { void put(Object o) {} public void close() {} }\n",
+            ),
+            (
+                "h/Use.java",
+                "package h;\nclass Use {\n  void f(Leaf leaf, Wide wide, Tag tag, Res res) {\n    leaf.save(\"a\");\n    leaf.toString();\n    wide.save(\"b\");\n    tag.name();\n    Mid m = new Mid() { void run() { save(\"z\"); } };\n    res.put(tag);\n  }\n}\n",
+            ),
+        ],
+    );
+    // A call on a subtype two levels down reaches the declaring supertype's method, in
+    // another source.
+    let inherited = implementations(&repo, "h/Use.java:4");
+    assert_eq!(inherited["status"], "resolved", "{inherited:#}");
+    assert_eq!(inherited["method"]["type"], "h.Base");
+    assert_eq!(inherited["method"]["signature"], "save(String)");
+    assert_eq!(inherited["entry"]["method"]["inherited"], true);
+    // The qualified name of the subtype names the same declaration.
+    let qualified = implementations(&repo, "h.Leaf.save(String)");
+    assert_eq!(qualified["method"]["type"], "h.Base", "{qualified:#}");
+    assert_eq!(
+        qualified["method"]["declaration"]["id"],
+        inherited["method"]["declaration"]["id"]
+    );
+    // Its callers: through the subtype, implicitly in a subclass and inside an anonymous
+    // subclass. A call on a type whose hierarchy does not include Base is another receiver.
+    assert_eq!(
+        callers(&qualified),
+        [
+            "h/Leaf.java:4 resolved",
+            "h/Use.java:4 resolved",
+            "h/Use.java:8 resolved"
+        ]
+    );
+    // super.run() is the direct superclass's method; an inherited field is typed where it
+    // is declared.
+    let sup = implementations(&repo, "h/Leaf.java:5");
+    assert_eq!(sup["method"]["type"], "h.Mid", "{sup:#}");
+    assert_eq!(sup["entry"]["receiver"]["via"], "super");
+    let field = implementations(&repo, "h/Leaf.java:6");
+    assert_eq!(field["method"]["type"], "h.Repo", "{field:#}");
+    assert_eq!(
+        field["entry"]["receiver"]["declaration"]["path"],
+        "h/Base.java"
+    );
+    // A method of Object, on a hierarchy entirely in the sources, is declared outside them.
+    let object = implementations(&repo, "h/Use.java:5");
+    assert_eq!(object["status"], "other", "{object:#}");
+    // An interface's method, when a superclass is outside the sources, may be implemented
+    // there; an enum's implicit methods are declared outside them.
+    let wide = implementations(&repo, "h/Use.java:6");
+    assert_eq!(wide["status"], "ambiguous", "{wide:#}");
+    assert!(
+        wide["reason"].as_str().unwrap().contains("outside"),
+        "{wide:#}"
+    );
+    // A platform supertype whose methods are known adds no other overload: Closeable
+    // declares only close().
+    let res = implementations(&repo, "h/Use.java:9");
+    assert_eq!(res["status"], "resolved", "{res:#}");
+    assert_eq!(res["method"]["type"], "h.Res");
+    let tag = implementations(&repo, "h/Use.java:7");
+    assert_eq!(tag["status"], "unresolved", "{tag:#}");
+    assert!(
+        tag["reason"].as_str().unwrap().contains("outside"),
+        "{tag:#}"
     );
 }

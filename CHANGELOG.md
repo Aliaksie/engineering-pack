@@ -10,8 +10,19 @@
   - A call through a field of a source type, such as `Type.FIELD.save()`, is unresolved with
     the reason "a field chain's type is not followed". Before, it was counted as a call on a
     type outside the sources.
+  - Methods and fields inherited from supertypes declared in the sources are followed, at any
+    depth: a call on a subtype, a call without a receiver, `super.call()` and a call through
+    an inherited field resolve to the type that declares the method. Before, these were
+    unresolved, or left ambiguous whenever the receiver's type had a supertype.
+  - A method of `Object` on a type whose supertypes are all in the sources is reported as
+    `other`. Common platform supertypes such as `Serializable`, `Closeable`, `Comparable`
+    and `Enum` declare only their known methods, so they leave every other name resolvable.
+    A method a `Record` or another supertype outside the sources may declare stays
+    unresolved, with the reason.
   - Java method facts now record `private` and `static`, which lookup rows show after the
-    parameter types (`-> (Type) static`). Java sources are re-indexed once after the update.
+    parameter types (`-> (Type) static`). Type facts record their kind, shown as
+    `-> class`, `-> interface`, `-> enum`, `-> record` or `-> annotation`. Java sources are
+    re-indexed once after the update.
 - `npm run eval:resolution` scores Java call resolution against frozen compiler labels on the
   pinned gson commit, beside `git grep` and `--callers`.
 - The after-search hook answers more of the searches sessions run:

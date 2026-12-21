@@ -130,10 +130,10 @@ methods) and 869 declared methods:
 | Measure | Result |
 |---|---|
 | Call sites resolved to the wrong method | 0 of 2,665 |
-| Call sites to gson methods resolved correctly | 952 of 1,483 (64%) |
-| Left ambiguous, with the right method among the alternatives | 359 |
-| Left unresolved, with the reason | 172 |
-| Calls to JDK methods | reported as another type (932) or unresolved (250); none bound to a gson method |
+| Call sites to gson methods resolved correctly | 1,209 of 1,483 (82%) |
+| Left ambiguous, with the right method among the alternatives | 165 |
+| Left unresolved, with the reason | 109 |
+| Calls to JDK methods | reported as another type (974) or unresolved (208); none bound to a gson method |
 | Direct implementations of 82 overridable methods | 256 of 256, none extra |
 
 Lines that call each of 399 methods:
@@ -142,24 +142,27 @@ Lines that call each of 399 methods:
 |---|---|---|
 | `git grep -w name` and `name(` | 19.8% | 100% |
 | `--callers name` (by name) | 36.3% | 100% |
-| `--implementations Type.name(Params)` (resolved callers) | 100% | 64.4% |
+| `--implementations Type.name(Params)` (resolved callers) | 100% | 81.5% |
 
-The unresolved and ambiguous calls by reason:
+Following methods and fields inherited from supertypes declared in the sources, and the known
+methods of common platform supertypes such as `Closeable` and `Enum`, raised the correct call
+sites from 952 and the recall from 64.4%. The unresolved and ambiguous calls by reason:
 
 | Reason | Calls |
 |---|---|
-| The receiver's type has a supertype that may declare another overload | 232 |
-| An argument's type is not stated by its syntax | 124 |
+| An argument's type is not stated by its syntax | 128 |
 | The receiver is an expression | 42 |
-| A method the receiver's type inherits | 49 |
-| A name an anonymous class may inherit | 41 |
-| The call is inside an anonymous class | 23 |
+| A supertype outside the sources may declare another overload | 34 |
+| A name not declared in the enclosing method, types or their supertypes in the sources | 28 |
+| A method a supertype outside the sources may declare | 17 |
 | A field chain | 17 |
 | More than one overload accepts the arguments; the most specific is not chosen | 3 |
+| A method not declared in a hierarchy entirely in the sources | 3 |
+| The call is inside an anonymous class that declares the method | 2 |
 
 Members of annotation types (`Since.value()`) are not indexed as methods: 8 qualified names are
-not found. The precision of `--implementations` holds because it abstains. Its recall is the
-measure to raise, first by following supertypes declared in the sources.
+not found. The precision of `--implementations` holds because it abstains. The largest group
+left is an argument whose type its syntax does not state, such as a variable or a call.
 
 ## Engineering eval
 

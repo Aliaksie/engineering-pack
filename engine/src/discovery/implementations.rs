@@ -75,7 +75,6 @@ fn identifier(text: &str) -> bool {
             .all(|c| c.is_alphanumeric() || c == '_' || c == '$')
 }
 
-/// Comma-separated types split outside generic arguments; an empty list has no types.
 /// A declared method's stored target, `(String,int) private static`: its parameter types and
 /// whether a subtype can override it, which a private or static method never is.
 fn parameters_of(target: Option<&str>) -> (Vec<String>, bool) {
@@ -94,6 +93,17 @@ fn parameters_of(target: Option<&str>) -> (Vec<String>, bool) {
     (parameters, !fixed)
 }
 
+/// Whether a declared method's stored target carries `modifier`.
+fn has_modifier(target: Option<&str>, modifier: &str) -> bool {
+    target.is_some_and(|t| {
+        t.get(t.rfind(')').map_or(t.len(), |c| c + 1)..)
+            .unwrap_or("")
+            .split_whitespace()
+            .any(|m| m == modifier)
+    })
+}
+
+/// Comma-separated types split outside generic arguments; an empty list has no types.
 fn split_types(list: &str) -> Vec<String> {
     let (mut parts, mut depth, mut current) = (Vec::new(), 0i32, String::new());
     for c in list.chars() {
@@ -160,6 +170,8 @@ struct TypeDecl {
     fact: Fact,
     /// An anonymous class: no name of its own, its written supertype in `name`.
     anonymous: bool,
+    /// `class`, `interface`, `enum`, `record` or `annotation`; empty when not recorded.
+    kind: String,
 }
 
 #[derive(Debug, Default)]
@@ -168,12 +180,43 @@ struct Source {
     single: Vec<String>,
     on_demand: Vec<String>,
     types: Vec<TypeDecl>,
+    /// Read for the answer: its callers and implementations are reported.
     detailed: bool,
+    /// Every fact of the source is loaded, whether or not it is reported.
+    complete: bool,
     facts: Vec<Fact>,
 }
 
+impl Source {
+    /// Order facts by position, outer before inner, and read the package and imports.
+    fn settle(&mut self) {
+        self.facts.sort_by_key(|f| {
+            (
+                f.evidence.start_byte,
+                std::cmp::Reverse(f.evidence.end_byte),
+            )
+        });
+        self.single.clear();
+        self.on_demand.clear();
+        for fact in &self.facts {
+            let e = &fact.evidence;
+            match e.kind.as_str() {
+                "java:declares-package" => self.package = e.name.clone(),
+                "java:imports" => {
+                    let target = e.target.clone().unwrap_or_default();
+                    match target.strip_suffix(".*") {
+                        Some(package) => self.on_demand.push(package.to_string()),
+                        None => self.single.push(target),
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+}
+
 /// Facts of the inspected Java sources: every source's package and type declarations, and
-/// every fact of the sources loaded in detail.
+/// every fact of the sources loaded in detail or for context.
 pub struct Index {
     sources: BTreeMap<String, Source>,
     /// Fully qualified name to its declarations; more than one is a duplicate declaration.
@@ -194,31 +237,13 @@ impl Index {
             }
             let source = sources.entry(fact.path.clone()).or_default();
             source.detailed = detailed_paths.contains(&fact.path);
+            source.complete = source.detailed;
             source.facts.push(fact);
         }
         let mut types: BTreeMap<String, Vec<TypeDecl>> = BTreeMap::new();
         let mut packages = BTreeSet::new();
         for source in sources.values_mut() {
-            source.facts.sort_by_key(|f| {
-                (
-                    f.evidence.start_byte,
-                    std::cmp::Reverse(f.evidence.end_byte),
-                )
-            });
-            for fact in &source.facts {
-                let e = &fact.evidence;
-                match e.kind.as_str() {
-                    "java:declares-package" => source.package = e.name.clone(),
-                    "java:imports" => {
-                        let target = e.target.clone().unwrap_or_default();
-                        match target.strip_suffix(".*") {
-                            Some(package) => source.on_demand.push(package.to_string()),
-                            None => source.single.push(target),
-                        }
-                    }
-                    _ => {}
-                }
-            }
+            source.settle();
             if !source.package.is_empty() || !source.facts.is_empty() {
                 packages.insert(source.package.clone());
             }
@@ -255,11 +280,17 @@ impl Index {
                     (true, false) => local,
                     (false, false) => format!("{}.{local}", source.package),
                 };
+                let kind = if anonymous {
+                    "class".to_string()
+                } else {
+                    fact.evidence.target.clone().unwrap_or_default()
+                };
                 let declaration = TypeDecl {
                     fqn: fqn.clone(),
                     name,
                     fact: (*fact).clone(),
                     anonymous,
+                    kind,
                 };
                 if !anonymous {
                     types.entry(fqn).or_default().push(declaration.clone());
@@ -272,6 +303,65 @@ impl Index {
             types,
             packages,
         }
+    }
+
+    /// Load every fact of more sources for context: supertypes and receiver types a lookup
+    /// follows. They are read, never reported.
+    pub fn extend(&mut self, context: Vec<Fact>) {
+        let mut touched = BTreeSet::new();
+        for fact in context {
+            let Some(source) = self.sources.get_mut(&fact.path) else {
+                continue;
+            };
+            touched.insert(fact.path.clone());
+            if !source
+                .facts
+                .iter()
+                .any(|f| f.evidence.id == fact.evidence.id)
+            {
+                source.facts.push(fact);
+            }
+        }
+        for path in touched {
+            let source = self.sources.get_mut(&path).unwrap();
+            source.complete = true;
+            source.settle();
+        }
+    }
+
+    /// Sources to load for context before answering: those declaring a supertype of a type
+    /// declared in a loaded source, and those declaring the receiver type of a loaded call
+    /// named `name`. Empty once everything followed is loaded.
+    pub fn context_needed(&self, name: Option<&str>) -> BTreeSet<String> {
+        let mut needed = BTreeSet::new();
+        let mut want = |fqn: &str| {
+            for declaration in self.types.get(fqn).into_iter().flatten() {
+                if !self.sources[&declaration.fact.path].complete {
+                    needed.insert(declaration.fact.path.clone());
+                }
+            }
+        };
+        for (path, source) in self.sources.iter().filter(|(_, s)| s.complete) {
+            for fact in &source.facts {
+                let e = &fact.evidence;
+                match e.kind.as_str() {
+                    "java:implements" | "java:extends" | "java:anonymous-type" => {
+                        if let Resolved::Type(fqn) =
+                            self.resolve(path, e.target.as_deref().unwrap_or(""), e)
+                        {
+                            want(&fqn);
+                        }
+                    }
+                    "java:invokes-syntax" if name.is_none_or(|n| n == e.name) => {
+                        if let Resolved::Type(fqn) = self.receiver(fact).resolved {
+                            want(&fqn);
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+        needed
     }
 
     /// The innermost type, named or anonymous, whose declaration encloses `e` in `path`.
@@ -454,57 +544,255 @@ impl Index {
         }
     }
 
-    /// Methods named `name` declared directly in the type `fqn`, in source order.
-    fn methods(&self, fqn: &str, name: &str) -> Vec<Overload<'_>> {
-        let mut found = Vec::new();
-        for declaration in self.types.get(fqn).into_iter().flatten() {
+    /// The type's supertypes declared in the inspected sources, nearest first after the type
+    /// itself; those declared outside them by qualified name; and the depth of the nearest one
+    /// not known at all: not resolved, a record's or annotation's implicit supertype, or in a
+    /// source not loaded. `java.lang.Object` is no such supertype.
+    fn hierarchy<'a>(&'a self, start: &'a TypeDecl) -> Hierarchy<'a> {
+        let mut types = vec![(start, 0)];
+        let mut outside = Vec::new();
+        let mut unknown: Option<usize> = None;
+        let mut limit = |depth: usize| unknown = Some(unknown.map_or(depth, |o| o.min(depth)));
+        let mut next = 0;
+        while next < types.len() {
+            let (declaration, depth) = types[next];
+            next += 1;
+            let path = &declaration.fact.path;
+            let source = &self.sources[path];
+            if !source.complete || depth >= MAX_DEPTH {
+                limit(depth + 1);
+                continue;
+            }
+            // An enum, record or annotation has an implicit supertype outside the sources; a
+            // record also declares an accessor for each component, which is not indexed.
+            match declaration.kind.as_str() {
+                "enum" => outside.push(("java.lang.Enum".to_string(), depth + 1)),
+                "record" | "annotation" => limit(depth + 1),
+                _ => {}
+            }
+            let clauses: Vec<&Evidence> = if declaration.anonymous {
+                vec![&declaration.fact.evidence]
+            } else {
+                source
+                    .facts
+                    .iter()
+                    .filter(|f| {
+                        matches!(f.evidence.kind.as_str(), "java:implements" | "java:extends")
+                            && self.owner(path, &f.evidence).map(|t| &t.fact.evidence)
+                                == Some(&declaration.fact.evidence)
+                    })
+                    .map(|f| &f.evidence)
+                    .collect()
+            };
+            for clause in clauses {
+                let written = clause.target.as_deref().unwrap_or("");
+                match self.resolve(path, written, clause) {
+                    Resolved::Type(fqn) => match self.types.get(&fqn).map(Vec::as_slice) {
+                        Some([one]) => {
+                            if !types.iter().any(|(t, _)| t.fqn == one.fqn) {
+                                types.push((one, depth + 1));
+                            }
+                        }
+                        _ => limit(depth + 1),
+                    },
+                    Resolved::External(fqn) if fqn == "java.lang.Object" => {}
+                    Resolved::External(fqn) => outside.push((fqn, depth + 1)),
+                    _ => limit(depth + 1),
+                }
+            }
+        }
+        Hierarchy {
+            types,
+            outside,
+            unknown,
+        }
+    }
+
+    /// Methods named `name` a type has: declared in it, then inherited from its supertypes in
+    /// the hierarchy. A supertype's private methods and an interface's static methods are not
+    /// inherited, and a nearer declaration with the same parameters overrides a farther one.
+    fn members<'a>(&'a self, hierarchy: &Hierarchy<'a>, name: &str) -> Vec<Member<'a>> {
+        let mut found: Vec<Member<'a>> = Vec::new();
+        for &(declaration, depth) in &hierarchy.types {
             let path = &declaration.fact.path;
             for fact in &self.sources[path].facts {
                 let e = &fact.evidence;
-                if e.kind == "java:declares-method"
-                    && e.name == name
-                    && self.owner(path, e).map(|t| &t.fact.evidence)
-                        == Some(&declaration.fact.evidence)
+                if e.kind != "java:declares-method"
+                    || e.name != name
+                    || self.owner(path, e).map(|t| &t.fact.evidence)
+                        != Some(&declaration.fact.evidence)
                 {
-                    found.push((fact, parameters_of(e.target.as_deref()).0));
+                    continue;
                 }
+                let target = e.target.as_deref();
+                let parameters = parameters_of(target).0;
+                if depth > 0
+                    && (has_modifier(target, "private")
+                        || (declaration.kind == "interface" && has_modifier(target, "static"))
+                        || found.iter().any(|m| {
+                            m.depth < depth && same_parameters(&m.parameters, &parameters)
+                        }))
+                {
+                    continue;
+                }
+                found.push(Member {
+                    owner: declaration,
+                    fact,
+                    parameters,
+                    depth,
+                });
             }
         }
         found
     }
 
-    /// Whether a declaration of the type names a supertype in `implements` or `extends`.
-    fn inherits(&self, fqn: &str) -> bool {
-        self.types
-            .get(fqn)
-            .into_iter()
-            .flatten()
-            .any(|declaration| {
-                self.sources[&declaration.fact.path].facts.iter().any(|f| {
-                    matches!(f.evidence.kind.as_str(), "java:implements" | "java:extends")
-                        && self.owner(&f.path, &f.evidence).map(|t| &t.fact.evidence)
-                            == Some(&declaration.fact.evidence)
-                })
-            })
+    /// The one declaration of a named type, when it has exactly one.
+    fn declaration(&self, fqn: &str) -> Option<&TypeDecl> {
+        match self.types.get(fqn).map(Vec::as_slice) {
+            Some([one]) => Some(one),
+            _ => None,
+        }
     }
 
-    /// Whether the type's declaring source is read in detail.
-    fn detailed(&self, fqn: &str) -> bool {
+    /// Methods named `name` declared directly in the type `fqn`, in source order.
+    fn methods(&self, fqn: &str, name: &str) -> Vec<Member<'_>> {
+        let mut found = Vec::new();
+        for declaration in self.types.get(fqn).into_iter().flatten() {
+            let only = Hierarchy {
+                types: vec![(declaration, 0)],
+                outside: Vec::new(),
+                unknown: None,
+            };
+            found.extend(self.members(&only, name));
+        }
+        found
+    }
+
+    /// Whether every fact of the type's declaring source is loaded.
+    fn complete(&self, fqn: &str) -> bool {
         self.types
             .get(fqn)
             .into_iter()
             .flatten()
-            .all(|t| self.sources[&t.fact.path].detailed)
+            .all(|t| self.sources[&t.fact.path].complete)
     }
 }
+
+/// How far supertypes are followed: deeper hierarchies are left open.
+const MAX_DEPTH: usize = 16;
+
+/// Methods of `java.lang.Object`, members of every class and interface.
+const OBJECT_METHODS: &[&str] = &[
+    "equals",
+    "hashCode",
+    "toString",
+    "getClass",
+    "notify",
+    "notifyAll",
+    "wait",
+    "clone",
+    "finalize",
+];
+
+/// A method a type has, declared in `owner` at `depth` supertypes above it.
+struct Member<'a> {
+    owner: &'a TypeDecl,
+    fact: &'a Fact,
+    parameters: Vec<String>,
+    depth: usize,
+}
+
+/// A type and its supertypes declared in the inspected sources, each with its depth; its
+/// supertypes declared outside them, by qualified name and depth; and the depth of the nearest
+/// supertype not known at all.
+struct Hierarchy<'a> {
+    types: Vec<(&'a TypeDecl, usize)>,
+    outside: Vec<(String, usize)>,
+    unknown: Option<usize>,
+}
+
+impl Hierarchy<'_> {
+    /// The depth of the nearest supertype outside the sources that may declare a method
+    /// `name`, or with `None` a field. A supertype in `KNOWN_OUTSIDE` declares only the methods
+    /// listed there and no field.
+    fn open(&self, name: Option<&str>) -> Option<usize> {
+        self.outside
+            .iter()
+            .filter(
+                |(fqn, _)| match KNOWN_OUTSIDE.iter().find(|(known, _)| known == fqn) {
+                    Some((_, methods)) => name.is_some_and(|name| methods.contains(&name)),
+                    None => true,
+                },
+            )
+            .map(|(_, depth)| *depth)
+            .chain(self.unknown)
+            .min()
+    }
+}
+
+/// Supertypes from the Java 21 platform whose inherited methods are known, so a hierarchy
+/// reaching them stays closed for every other name. Static interface methods are not
+/// inherited and are not listed; an enum's implicit `values` and `valueOf` are.
+const KNOWN_OUTSIDE: &[(&str, &[&str])] = &[
+    ("java.io.Serializable", &[]),
+    ("java.lang.Cloneable", &[]),
+    ("java.util.RandomAccess", &[]),
+    ("java.util.EventListener", &[]),
+    ("java.io.Closeable", &["close"]),
+    ("java.lang.AutoCloseable", &["close"]),
+    ("java.io.Flushable", &["flush"]),
+    ("java.lang.Comparable", &["compareTo"]),
+    ("java.lang.Runnable", &["run"]),
+    (
+        "java.lang.Iterable",
+        &["iterator", "forEach", "spliterator"],
+    ),
+    ("java.lang.reflect.Type", &["getTypeName"]),
+    (
+        "java.lang.reflect.ParameterizedType",
+        &[
+            "getActualTypeArguments",
+            "getRawType",
+            "getOwnerType",
+            "getTypeName",
+        ],
+    ),
+    (
+        "java.lang.reflect.GenericArrayType",
+        &["getGenericComponentType", "getTypeName"],
+    ),
+    (
+        "java.lang.reflect.WildcardType",
+        &["getUpperBounds", "getLowerBounds", "getTypeName"],
+    ),
+    (
+        "java.lang.Enum",
+        &[
+            "name",
+            "ordinal",
+            "compareTo",
+            "getDeclaringClass",
+            "describeConstable",
+            "values",
+            "valueOf",
+            "equals",
+            "hashCode",
+            "toString",
+            "clone",
+            "finalize",
+        ],
+    ),
+];
 
 /// Common `java.lang` types, imported implicitly into every source.
 const JAVA_LANG: &[&str] = &[
     "Boolean",
     "Byte",
+    "AutoCloseable",
     "CharSequence",
     "Character",
     "Class",
+    "Cloneable",
     "Comparable",
     "Double",
     "Enum",
@@ -565,7 +853,176 @@ fn shape(call: &Evidence) -> Option<(Option<String>, Vec<String>)> {
     Some((receiver, arguments))
 }
 
+/// A type's name in an answer: its qualified name, or `anonymous X` for an anonymous class.
+fn label(declaration: &TypeDecl) -> String {
+    if declaration.anonymous {
+        format!("anonymous {}", declaration.name)
+    } else {
+        declaration.fqn.clone()
+    }
+}
+
 impl Index {
+    /// The types enclosing `e` in `path`, innermost first, named or anonymous.
+    fn enclosing(&self, path: &str, e: &Evidence) -> Vec<&TypeDecl> {
+        let mut around: Vec<&TypeDecl> = self.sources[path]
+            .types
+            .iter()
+            .filter(|t| within(e, &t.fact.evidence))
+            .collect();
+        around.sort_by_key(|t| t.fact.evidence.end_byte - t.fact.evidence.start_byte);
+        around
+    }
+
+    /// The receiver of a call without one, or of `this.name(...)` with `this_only`: the
+    /// innermost enclosing type that has a method of the name, declared or inherited.
+    fn implicit(&self, path: &str, call: &Evidence, this_only: bool) -> Receiver {
+        let via = if this_only { "this" } else { "implicit" };
+        let unresolved = |reason: String| Receiver {
+            resolved: Resolved::Unresolved(reason),
+            via,
+            declaration: None,
+        };
+        let around = self.enclosing(path, call);
+        let Some(innermost) = around.first() else {
+            return unresolved("the call is outside any type declaration".into());
+        };
+        let name = call.name.as_str();
+        for declaration in around.iter().take(if this_only { 1 } else { around.len() }) {
+            let hierarchy = self.hierarchy(declaration);
+            let members = self.members(&hierarchy, name);
+            let has = !members.is_empty() || OBJECT_METHODS.contains(&name);
+            if !has && hierarchy.open(Some(name)).is_none() && !this_only {
+                // Not a member here: the next enclosing type may declare it.
+                continue;
+            }
+            if !declaration.anonymous {
+                return Receiver {
+                    resolved: Resolved::Type(declaration.fqn.clone()),
+                    via,
+                    declaration: Some(cite(&declaration.fact)),
+                };
+            }
+            // An anonymous class has no name: a method it inherits is the same member of its
+            // direct supertype; one it declares itself cannot be named.
+            if members.iter().any(|m| m.depth == 0) {
+                return unresolved(
+                    "the call is inside an anonymous class, which declares the method; its own type has no name".into(),
+                );
+            }
+            return match hierarchy.types.get(1) {
+                Some((parent, 1)) if has => Receiver {
+                    resolved: Resolved::Type(parent.fqn.clone()),
+                    via,
+                    declaration: Some(cite(&declaration.fact)),
+                },
+                _ => unresolved(format!(
+                    "the call is inside an anonymous {}, which may inherit {name} from a supertype outside the inspected sources",
+                    declaration.name
+                )),
+            };
+        }
+        // No enclosing type has it: the innermost answers why.
+        match innermost.anonymous {
+            false => Receiver {
+                resolved: Resolved::Type(innermost.fqn.clone()),
+                via,
+                declaration: Some(cite(&innermost.fact)),
+            },
+            true => unresolved(format!(
+                "no enclosing type declares or inherits {name} in the inspected sources"
+            )),
+        }
+    }
+
+    /// `super.name(...)`: the direct superclass of the enclosing class.
+    fn superclass(&self, path: &str, call: &Evidence) -> Receiver {
+        let unresolved = |reason: String| Receiver {
+            resolved: Resolved::Unresolved(reason),
+            via: "super",
+            declaration: None,
+        };
+        let Some(enclosing) = self.enclosing(path, call).into_iter().next() else {
+            return unresolved("the call is outside any type declaration".into());
+        };
+        let source = &self.sources[path];
+        let clause: Option<&Fact> = if enclosing.anonymous {
+            Some(&enclosing.fact)
+        } else {
+            source.facts.iter().find(|f| {
+                f.evidence.kind == "java:extends"
+                    && self.owner(path, &f.evidence).map(|t| &t.fact.evidence)
+                        == Some(&enclosing.fact.evidence)
+            })
+        };
+        let object = Receiver {
+            resolved: Resolved::External("java.lang.Object".into()),
+            via: "super",
+            declaration: None,
+        };
+        match (enclosing.kind.as_str(), clause) {
+            ("enum" | "record" | "interface" | "annotation", _) => unresolved(format!(
+                "super in {} {} reaches a supertype outside the inspected sources",
+                enclosing.kind,
+                label(enclosing)
+            )),
+            (_, None) => object,
+            (_, Some(clause)) => {
+                let written = clause.evidence.target.as_deref().unwrap_or("");
+                match self.resolve(path, written, &clause.evidence) {
+                    // An anonymous class of an interface has Object as its superclass.
+                    Resolved::Type(fqn)
+                        if self
+                            .declaration(&fqn)
+                            .is_some_and(|t| t.kind == "interface") =>
+                    {
+                        object
+                    }
+                    resolved => Receiver {
+                        resolved,
+                        via: "super",
+                        declaration: Some(cite(clause)),
+                    },
+                }
+            }
+        }
+    }
+
+    /// A field named `name` visible in `enclosing`, declared in it or inherited from its
+    /// supertypes in the sources; `Err` when a supertype outside the sources may declare it.
+    fn field<'a>(
+        &'a self,
+        enclosing: &'a TypeDecl,
+        name: &str,
+    ) -> Result<Option<&'a Fact>, String> {
+        let hierarchy = self.hierarchy(enclosing);
+        // Valid code names one field: the nearest declaration in the sources is it.
+        for &(declaration, _) in &hierarchy.types {
+            let path = &declaration.fact.path;
+            let found = self.sources[path].facts.iter().find(|f| {
+                f.evidence.name == name
+                    && match f.evidence.kind.as_str() {
+                        "java:types-field" => true,
+                        // A record component is a field of its record.
+                        "java:types-parameter" => f.evidence.container.is_none(),
+                        _ => false,
+                    }
+                    && self.owner(path, &f.evidence).map(|t| &t.fact.evidence)
+                        == Some(&declaration.fact.evidence)
+            });
+            if found.is_some() {
+                return Ok(found);
+            }
+        }
+        match hierarchy.open(None) {
+            Some(_) => Err(format!(
+                "{name} is not declared in {} or its supertypes in the inspected sources; a supertype outside them may declare it",
+                label(enclosing)
+            )),
+            None => Ok(None),
+        }
+    }
+
     fn receiver(&self, call: &Fact) -> Receiver {
         let path = call.path.as_str();
         let e = &call.evidence;
@@ -577,21 +1034,8 @@ impl Index {
         let Some((receiver, _)) = shape(e) else {
             return unresolved("the call's receiver was not recorded", "none");
         };
-        let enclosing = self.owner(path, e);
-        let this = |via| match enclosing {
-            Some(t) if !t.anonymous => Receiver {
-                resolved: Resolved::Type(t.fqn.clone()),
-                via,
-                declaration: Some(cite(&t.fact)),
-            },
-            Some(_) => unresolved(
-                "the call is inside an anonymous class, whose own type has no name",
-                via,
-            ),
-            None => unresolved("the call is outside any type declaration", via),
-        };
         let Some(receiver) = receiver else {
-            return this("implicit");
+            return self.implicit(path, e, false);
         };
         match receiver.as_str() {
             "?" => {
@@ -600,13 +1044,8 @@ impl Index {
                     "expression",
                 );
             }
-            "this" => return this("this"),
-            "super" => {
-                return unresolved(
-                    "a super call reaches an inherited declaration, which is not followed",
-                    "super",
-                );
-            }
+            "this" => return self.implicit(path, e, true),
+            "super" => return self.superclass(path, e),
             _ => {}
         }
         let (field_only, name) = match receiver.strip_prefix("this.") {
@@ -614,10 +1053,16 @@ impl Index {
             Some(_) => return unresolved("a field chain's type is not followed", "field"),
             None => (false, receiver.as_str()),
         };
+        // A variable's written type, resolved where the variable is declared.
         let typed = |fact: &Fact, via| {
             let written = fact.evidence.target.clone().unwrap_or_default();
+            let resolved = if fact.path == path {
+                self.resolve(path, &written, e)
+            } else {
+                self.resolve(&fact.path, &written, &fact.evidence)
+            };
             Receiver {
-                resolved: self.resolve(path, &written, e),
+                resolved,
                 via,
                 declaration: Some(cite(fact)),
             }
@@ -691,40 +1136,26 @@ impl Index {
                     }
                 }
             }
-            // Fields of the enclosing named types, innermost first; a record component is a
-            // field of its record.
-            let mut scope = enclosing;
-            while let Some(owner) = scope {
-                let field = facts.iter().find(|f| {
-                    f.evidence.name == name
-                        && match f.evidence.kind.as_str() {
-                            "java:types-field" => {
-                                self.owner(path, &f.evidence).map(|t| &t.fact.evidence)
-                                    == Some(&owner.fact.evidence)
-                            }
-                            "java:types-parameter" => {
-                                f.evidence.container.is_none()
-                                    && self.owner(path, &f.evidence).map(|t| &t.fact.evidence)
-                                        == Some(&owner.fact.evidence)
-                            }
-                            _ => false,
-                        }
-                });
-                if let Some(field) = field {
-                    return typed(field, "field");
+            // Fields of the enclosing types, innermost first, declared or inherited from their
+            // supertypes in the sources.
+            let around = self.enclosing(path, e);
+            for enclosing in around
+                .iter()
+                .take(if field_only { 1 } else { around.len() })
+            {
+                match self.field(enclosing, name) {
+                    Ok(Some(field)) => return typed(field, "field"),
+                    Ok(None) => {}
+                    // A capitalized name no source declares as a field is read as a type, as
+                    // a field named like a type outside the sources is not expected.
+                    Err(_) if !field_only && name.starts_with(char::is_uppercase) => break,
+                    Err(reason) => return unresolved(&reason, "field"),
                 }
-                if owner.anonymous {
-                    return unresolved(
-                        &format!("{name} is not declared here; an anonymous class may inherit it"),
-                        "field",
-                    );
-                }
-                scope = self.owner(path, &owner.fact.evidence);
             }
             if field_only {
                 return unresolved(
                     &format!(
-                        "this.{name} is not declared in the enclosing type; inherited fields are not followed"
+                        "this.{name} is not declared in the enclosing type or its supertypes in the inspected sources"
                     ),
                     "field",
                 );
@@ -753,15 +1184,12 @@ impl Index {
         }
         unresolved(
             &format!(
-                "{name} is not declared in the enclosing method or type; inherited fields are not followed"
+                "{name} is not declared in the enclosing method, the enclosing types or their supertypes in the inspected sources"
             ),
             "none",
         )
     }
 }
-
-/// A declared method and its parameter types as written.
-type Overload<'a> = (&'a Fact, Vec<String>);
 
 /// How an argument of this stated type passes to a parameter.
 #[derive(PartialEq, Clone, Copy)]
@@ -890,15 +1318,15 @@ fn pass(argument: &str, parameter: &str) -> Pass {
 /// exact match on stated argument types is then unique, since no inherited overload can be
 /// more specific.
 fn select<'a>(
-    overloads: &'a [Overload<'a>],
+    overloads: &'a [Member<'a>],
     arguments: &[String],
     inherited: bool,
-) -> (Vec<&'a Overload<'a>>, Option<String>) {
-    let applicable = |varargs: bool| -> Vec<(&'a Overload<'a>, Vec<Pass>)> {
+) -> (Vec<&'a Member<'a>>, Option<String>) {
+    let applicable = |varargs: bool| -> Vec<(&'a Member<'a>, Vec<Pass>)> {
         overloads
             .iter()
             .filter_map(|overload| {
-                let parameters = &overload.1;
+                let parameters = &overload.parameters;
                 let spread = parameters.last().is_some_and(|p| p.ends_with("..."));
                 let passes: Vec<Pass> = if varargs && spread {
                     if arguments.len() + 1 < parameters.len() {
@@ -940,7 +1368,7 @@ fn select<'a>(
         return (vec![found[0].0], None);
     }
     if found.len() <= 1 {
-        let reason = "a supertype of the receiver's type may declare another overload, which is not followed";
+        let reason = "a supertype outside the inspected sources may declare another overload";
         return (
             found.into_iter().map(|(o, _)| o).collect(),
             Some(reason.into()),
@@ -1072,8 +1500,8 @@ pub fn report(index: &Index, entry: &Entry) -> Value {
                             index
                                 .methods(&fqn, &call.evidence.name)
                                 .into_iter()
-                                .find(|(f, _)| f.evidence.id == id)
-                                .map(|(f, p)| (fqn, f, p))
+                                .find(|m| m.fact.evidence.id == id)
+                                .map(|m| (fqn, m.fact, m.parameters))
                                 .ok_or_else(|| json!({"status": "not-found", "reason": "the resolved declaration is no longer loaded"}))
                         }
                         _ => Err(json!({"status": site["status"], "reason": site["reason"],
@@ -1254,7 +1682,7 @@ pub fn report(index: &Index, entry: &Entry) -> Value {
     if !limits.is_empty() {
         out["limits"] = json!(limits);
     }
-    if !index.detailed(&fqn) {
+    if !index.complete(&fqn) {
         out["incomplete"] = json!("the declaring source was not read in detail");
     }
     out
@@ -1295,28 +1723,37 @@ fn declared_method<'a>(
                 "alternatives": many.iter().map(|t| json!({"type": t.fqn, "declaration": cite(&t.fact)})).collect::<Vec<_>>()}));
         }
     };
+    // A type's own methods and those it inherits from supertypes in the sources: an inherited
+    // one is answered with the type that declares it.
+    let hierarchy = index.hierarchy(declaration);
+    let overloads = index.members(&hierarchy, &wanted.name);
     let fqn = declaration.fqn.clone();
-    let overloads = index.methods(&fqn, &wanted.name);
-    let matching: Vec<&(&Fact, Vec<String>)> = match &wanted.parameters {
+    let matching: Vec<&Member> = match &wanted.parameters {
         None => overloads.iter().collect(),
         Some(asked) => {
             let asked: Vec<String> = asked.iter().map(|p| erased(p)).collect();
             overloads
                 .iter()
-                .filter(|(_, ps)| ps.iter().map(|p| erased(p)).collect::<Vec<_>>() == asked)
+                .filter(|m| m.parameters.iter().map(|p| erased(p)).collect::<Vec<_>>() == asked)
                 .collect()
         }
     };
+    let value = |m: &&Member| method_value(&label(m.owner), m.fact, &m.parameters);
     match matching.as_slice() {
-        [(fact, parameters)] => Ok((fqn, *fact, parameters.clone())),
+        [member] => Ok((
+            member.owner.fqn.clone(),
+            member.fact,
+            member.parameters.clone(),
+        )),
         [] => Err(json!({"status": "not-found",
-            "reason": format!("{fqn} declares no method {}{}; inherited methods are not followed",
+            "reason": format!("{fqn} declares or inherits no method {}{}{}",
                 wanted.name,
-                wanted.parameters.as_ref().map(|p| format!("({})", p.join(","))).unwrap_or_default()),
-            "alternatives": overloads.iter().map(|(f, p)| method_value(&fqn, f, p)).collect::<Vec<_>>()})),
+                wanted.parameters.as_ref().map(|p| format!("({})", p.join(","))).unwrap_or_default(),
+                if hierarchy.open(Some(&wanted.name)).is_some() { " from the inspected sources; a supertype outside them may declare it" } else { "" }),
+            "alternatives": overloads.iter().map(|m| value(&m)).collect::<Vec<_>>()})),
         many => Err(json!({"status": "ambiguous",
-            "reason": format!("{fqn} declares more than one {}; give its parameter types", wanted.name),
-            "alternatives": many.iter().map(|(f, p)| method_value(&fqn, f, p)).collect::<Vec<_>>()})),
+            "reason": format!("{fqn} has more than one {}; give its parameter types", wanted.name),
+            "alternatives": many.iter().map(value).collect::<Vec<_>>()})),
     }
 }
 
@@ -1358,74 +1795,104 @@ fn classify(index: &Index, call: &Fact, wanted: Option<(&str, &Fact)>) -> Value 
         }
     };
     site["receiver"]["type"] = json!(fqn);
+    let name = call.evidence.name.as_str();
+    let Some(declaration) = index.declaration(&fqn) else {
+        site["status"] = json!("unresolved");
+        site["reason"] = json!(format!("{fqn} is declared in more than one source"));
+        return site;
+    };
+    let hierarchy = index.hierarchy(declaration);
+    // A call on another type, or on a supertype of the wanted one, reaches another declaration.
     if let Some((wanted, _)) = wanted
-        && wanted != fqn
+        && !hierarchy.types.iter().any(|(t, _)| t.fqn == wanted)
     {
         site["status"] = json!("other");
         return site;
     }
     let arguments = shape(&call.evidence).map(|(_, a)| a).unwrap_or_default();
-    let overloads = index.methods(&fqn, &call.evidence.name);
+    let overloads = index.members(&hierarchy, name);
+    let open = hierarchy.open(Some(name));
     if overloads.is_empty() {
+        if open.is_none() && OBJECT_METHODS.contains(&name) {
+            site["status"] = json!("other");
+            site["receiver"]["declaredBy"] = json!("java.lang.Object");
+            return site;
+        }
         site["status"] = json!("unresolved");
-        site["reason"] = json!(format!(
-            "{fqn} declares no method {}{}",
-            call.evidence.name,
-            if index.detailed(&fqn) {
-                "; inherited methods are not followed"
-            } else {
-                " in the sources read"
-            }
-        ));
+        site["reason"] = json!(if open.is_some() {
+            format!(
+                "{fqn} and its supertypes in the inspected sources declare no method {name}; a supertype outside them may"
+            )
+        } else {
+            format!("{fqn} and its supertypes declare no method {name}")
+        });
         return site;
     }
-    let (selected, reason) = select(&overloads, &arguments, index.inherits(&fqn));
+    let (selected, reason) = select(&overloads, &arguments, open.is_some());
+    let values = |members: &[&Member]| -> Vec<Value> {
+        members
+            .iter()
+            .map(|m| method_value(&label(m.owner), m.fact, &m.parameters))
+            .collect()
+    };
     match (selected.as_slice(), reason) {
-        ([(fact, parameters)], None) => {
+        ([member], None)
+            if open.is_some() && member.depth > 0 && member.owner.kind == "interface" =>
+        {
+            // A class outside the sources may implement the interface's method, and a class
+            // method is chosen before an interface's.
             if let Some((_, method)) = wanted
-                && fact.evidence.id != method.evidence.id
+                && member.fact.evidence.id != method.evidence.id
             {
                 site["status"] = json!("other");
-                site["receiver"]["overload"] = json!(signature(&fact.evidence.name, parameters));
+                return site;
+            }
+            site["status"] = json!("ambiguous");
+            site["reason"] = json!(format!(
+                "{} declares it, but a supertype of {fqn} outside the inspected sources may implement it",
+                label(member.owner)
+            ));
+            site["alternatives"] = json!(values(&selected));
+        }
+        ([member], None) => {
+            if let Some((_, method)) = wanted
+                && member.fact.evidence.id != method.evidence.id
+            {
+                site["status"] = json!("other");
+                site["receiver"]["overload"] = json!(signature(name, &member.parameters));
                 return site;
             }
             site["status"] = json!("resolved");
-            site["method"] = method_value(&fqn, fact, parameters);
+            site["method"] = method_value(&label(member.owner), member.fact, &member.parameters);
+            if member.depth > 0 {
+                site["method"]["inherited"] = json!(true);
+            }
         }
         ([], _) => {
             site["status"] = json!("unresolved");
             site["reason"] = json!(format!(
-                "no overload of {fqn}.{} accepts these arguments{}",
-                call.evidence.name,
-                if index.inherits(&fqn) {
-                    "; a supertype may declare one, which is not followed"
+                "no overload of {fqn}.{name} accepts these arguments{}",
+                if open.is_some() {
+                    "; a supertype outside the inspected sources may declare one"
                 } else {
                     ""
                 }
             ));
-            site["alternatives"] = json!(
-                overloads
-                    .iter()
-                    .map(|(f, p)| method_value(&fqn, f, p))
-                    .collect::<Vec<_>>()
-            );
+            let all: Vec<&Member> = overloads.iter().collect();
+            site["alternatives"] = json!(values(&all));
         }
         (many, reason) => {
             if let Some((_, method)) = wanted
                 && !many
                     .iter()
-                    .any(|(f, _)| f.evidence.id == method.evidence.id)
+                    .any(|m| m.fact.evidence.id == method.evidence.id)
             {
                 site["status"] = json!("other");
                 return site;
             }
             site["status"] = json!("ambiguous");
             site["reason"] = json!(reason);
-            site["alternatives"] = json!(
-                many.iter()
-                    .map(|(f, p)| method_value(&fqn, f, p))
-                    .collect::<Vec<_>>()
-            );
+            site["alternatives"] = json!(values(many));
         }
     }
     site

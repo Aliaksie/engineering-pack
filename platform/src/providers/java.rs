@@ -5,7 +5,7 @@ use crate::providers::syntax::{Language, Vocabulary, collapsed};
 use craft_engine::Extraction;
 use tree_sitter::Node;
 
-pub const PROVIDER: &str = "java-tree-sitter-0.23.5/v5";
+pub const PROVIDER: &str = "java-tree-sitter-0.23.5/v6";
 
 pub const LANGUAGE: Language = Language {
     name: "java",
@@ -56,7 +56,7 @@ fn import(node: Node, source: &str) -> Option<String> {
 /// `private` and `static` when it is either, which no subtype overrides; a call's
 /// shape `receiver.name(String,?)`, or `name(...)` without a receiver. A receiver that is not
 /// a plain name, `this`, `super` or a dotted chain of them is `?`, as is an argument whose
-/// type its syntax does not state.
+/// type its syntax does not state. A type declaration's target is its kind.
 fn detail(kind: &str, node: Node, source: &str) -> Option<String> {
     match kind {
         "java:declares-method" | "java:declares-constructor" => {
@@ -102,6 +102,11 @@ fn detail(kind: &str, node: Node, source: &str) -> Option<String> {
             }
             Some(written)
         }
+        // A type declaration's kind: class, interface, enum, record or annotation.
+        "java:declares-type" => node
+            .kind()
+            .strip_suffix("_declaration")
+            .map(|kind| kind.strip_suffix("_type").unwrap_or(kind).to_string()),
         "java:anonymous-type" => node
             .child_by_field_name("type")
             .map(|written| collapsed(&source[written.byte_range()])),
@@ -232,6 +237,26 @@ mod tests {
                 "b (String...) private static",
                 "c () static",
                 "A ()"
+            ]
+        );
+    }
+
+    #[test]
+    fn a_type_declaration_records_its_kind() {
+        let source =
+            "class A {}\ninterface B {}\nenum C { X }\nrecord D(int n) {}\n@interface E {}\n";
+        let found: Vec<String> = facts(source, &["java:declares-type"])
+            .into_iter()
+            .map(|(_, name, target, _)| format!("{name} {target}"))
+            .collect();
+        assert_eq!(
+            found,
+            [
+                "A class",
+                "B interface",
+                "C enum",
+                "D record",
+                "E annotation"
             ]
         );
     }
