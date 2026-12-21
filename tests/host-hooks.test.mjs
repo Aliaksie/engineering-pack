@@ -186,7 +186,7 @@ test('a callers prompt gets cited rows only when the name has one declaration', 
   }
 });
 
-test('a search the model ran gets the verified declaration and callers in the same result', (t) => {
+test('a search the model ran gets the verified declaration and callers, or the declaration alone, in the same result', (t) => {
   const dir = fixture(t);
   const java = (name, body) => fs.writeFileSync(path.join(dir, `${name}.java`), `class ${name} {\n${body}\n}\n`);
   java('Policy', '  long apply(long cents) { return cents; }');
@@ -215,7 +215,11 @@ test('a search the model ran gets the verified declaration and callers in the sa
     assert.deepEqual(answer(text).rows, answer(grep).rows, host);
   }
   assert.equal(context('claude', { tool_name: 'Grep', tool_input: { pattern: 'app.*' } }), '', 'a regex names no symbol');
-  assert.equal(context('claude', { tool_name: 'Grep', tool_input: { pattern: 'finish' } }), '', 'a name nothing calls gets no answer');
+  // A name nothing calls is answered with its one declaration, saying which uses are not indexed.
+  const uncalled = answer(context('claude', { tool_name: 'Grep', tool_input: { pattern: 'finish' } }));
+  assert.equal(uncalled.question, 'declaration finish');
+  assert.deepEqual(uncalled.rows, ['Checkout.java:2: long finish(Policy p) {']);
+  assert.match(uncalled.uses, /reads of its value are not indexed/);
   const copilot = invoke('copilot', 'craft-delivery', 'milestone', { sessionId: 'search-copilot', cwd: dir, toolName: 'bash', toolArgs: { command: 'rg -n apply' } }, dir);
   assert.equal(copilot.status, 0, copilot.stderr);
   assert.deepEqual(answer(JSON.parse(copilot.stdout).additionalContext).rows, answer(grep).rows, 'copilot appends the answer to the tool result');

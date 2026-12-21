@@ -347,6 +347,40 @@
     "command": "hello\n",
     "session": "79ae9023-77c5-4fec-a95b-5f232c9bfb90"
    }
+  },
+  {
+   "id": "after-tool-run-command-search",
+   "observed": "2026-12-18",
+   "version": "1.5.16",
+   "lifecycle": "after-tool",
+   "payload": {
+    "artifactDirectoryPath": "/home/user/.gemini/antigravity-cli/brain/c605a72e-625b-4a3e-bca4-9a06be1d000a",
+    "conversationId": "c605a72e-625b-4a3e-bca4-9a06be1d000a",
+    "cwd": "/work/shop",
+    "error": "",
+    "hookEventName": "PostToolUse",
+    "lastUserInput": "Use rg (ripgrep) through your shell tool to find every use of computeTotal in src, then every use of TAX_RATE in src. Then tell me: did you receive any extra context from a tool or hook naming where computeTotal is declared? Quote it if so. Do not edit anything.",
+    "modelName": "gemini-4-hydrogen-low",
+    "stepIdx": 4,
+    "toolCall": {
+     "args": {
+      "CommandLine": "rg -n \"computeTotal\" src",
+      "WaitMsBeforeAsync": 5000,
+      "toolSummary": "Search computeTotal in src"
+     },
+     "id": "call_17965688390114885924",
+     "name": "run_command"
+    },
+    "transcriptPath": "/home/user/.gemini/antigravity-cli/brain/c605a72e-625b-4a3e-bca4-9a06be1d000a/.system_generated/logs/transcript_full.jsonl",
+    "workspacePaths": [
+     "/work/shop"
+    ]
+   },
+   "expect": {
+    "tool": "shell",
+    "command": "rg -n \"computeTotal\" src",
+    "session": "c605a72e-625b-4a3e-bca4-9a06be1d000a"
+   }
   }
  ]
 }

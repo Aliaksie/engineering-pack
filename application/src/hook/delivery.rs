@@ -1312,14 +1312,24 @@ fn decide(
     {
         None | Some(answer::Search::None) => None,
         Some(answer::Search::Skipped(reason)) => Some(Looked::skipped(reason)),
-        Some(answer::Search::Name(_)) if !own_checkout(event) => {
-            Some(Looked::skipped("other-checkout"))
-        }
-        Some(answer::Search::Name(_)) if decision.get("context").is_some() => {
-            Some(Looked::skipped("context-taken"))
-        }
-        Some(answer::Search::Name(value)) => {
-            Some(search_answer(root, &value, &mut budget, recorder, hook))
+        Some(_) if !own_checkout(event) => Some(Looked::skipped("other-checkout")),
+        Some(_) if decision.get("context").is_some() => Some(Looked::skipped("context-taken")),
+        Some(answer::Search::Name(value)) => Some(search_answer(
+            root,
+            &[(value, false)],
+            &mut budget,
+            recorder,
+            hook,
+        )),
+        Some(answer::Search::Declaration(value)) => Some(search_answer(
+            root,
+            &[(value, true)],
+            &mut budget,
+            recorder,
+            hook,
+        )),
+        Some(answer::Search::Names(names)) => {
+            Some(search_answer(root, &names, &mut budget, recorder, hook))
         }
     };
     if let Some(looked) = looked {
@@ -1948,12 +1958,14 @@ impl Looked {
     }
 }
 
-/// The verified declaration and callers of the name `value` a search the model just ran looks
-/// for, or a note that the index is not built yet when that is why it has no answer: the model
-/// keeps its own search result either way.
+/// The verified answer for each name a search the model just ran looks for (marked `true` when
+/// it asks for the declaration): its declaration and callers, or the one declaration of a
+/// name nothing calls; or, for one name, a note that the index is not built yet when that is
+/// why it has no answer. The answers of several names come together, as many as fit. The
+/// model keeps its own search result either way.
 fn search_answer(
     root: &Path,
-    value: &str,
+    names: &[(String, bool)],
     budget: &mut Answers,
     recorder: &mut Recorder,
     hook: &Operation,
@@ -1962,20 +1974,40 @@ fn search_answer(
         return Looked::skipped("answer-budget");
     }
     let mut waiting = None;
-    let looked = evidence_answer(
-        root,
-        "callers",
-        value,
-        SEARCH_REFRESH_MS,
-        recorder,
-        hook,
-        |result, declarations| {
-            answer::usages(value, result, declarations).or_else(|withheld| {
-                waiting = answer::waiting(result);
-                answer::indexing(result).ok_or(withheld)
-            })
-        },
-    );
+    let mut found = Vec::new();
+    let mut unanswered = Vec::new();
+    let mut failed = false;
+    for (value, declaration) in names {
+        let looked = evidence_answer(
+            root,
+            "callers",
+            value,
+            SEARCH_REFRESH_MS,
+            recorder,
+            hook,
+            |result, declarations| {
+                answer::usages(value, *declaration, result, declarations).or_else(|withheld| {
+                    waiting = waiting.or(answer::waiting(result));
+                    // One note that the index is not ready stands for the whole search.
+                    match names.len() {
+                        1 => answer::indexing(result).ok_or(withheld),
+                        _ => Err(withheld),
+                    }
+                })
+            },
+        );
+        match looked {
+            Ok(answer) => found.push(answer),
+            Err(Some(withheld)) => unanswered.push((value.clone(), withheld)),
+            Err(None) => failed = true,
+        }
+    }
+    let looked = match (names.len(), found.len()) {
+        (1, 1) => Ok(found.remove(0)),
+        (_, 0) if unanswered.is_empty() && failed => Err(None),
+        (_, 0) => Err(unanswered.first().map(|(_, withheld)| *withheld)),
+        _ => answer::several(found, &unanswered).map_err(Some),
+    };
     match looked {
         Err(None) => Looked::skipped("failed"),
         Err(Some(withheld)) => Looked {
@@ -2038,7 +2070,11 @@ fn evidence_answer(
     // A cold or partial index cannot answer callers, so the declaration lookup would only
     // add latency to an event that gets no answer.
     let declarations = match (ask, &result) {
-        ("callers", Some(result)) if answer::answerable(result) => lookup("declaration", recorder),
+        // A complete callers lookup: its declarations answer with it, or alone for a name
+        // nothing calls or a search for the declaration of a name with many callers.
+        ("callers", Some(result)) if answer::declarations_help(result) => {
+            lookup("declaration", recorder)
+        }
         _ => None,
     };
     let certified = result

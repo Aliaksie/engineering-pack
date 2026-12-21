@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+- The after-search hook answers more of the searches sessions run:
+  - A search for a declaration (`rg "fn walk"`, `grep -n "class Store"`) gets every declaration
+    of that name.
+  - A name that nothing calls gets its one declaration, with a note that reads of its value
+    are not indexed, where it used to get no answer.
+  - A pattern of up to four names (`rg "walk|visit"`) and a command line of several searches
+    (`rg walk src; grep -n visit lib`) get one answer for each name as far as they fit.
+  - The answer header now reads "verified rows" instead of "verified declaration and callers".
+- `npm run eval:misses -- --replay --verify` checks each answer against a word search of the
+  same tree.
+- `npm run eval:misses` replays the shell searches recorded in Claude Code transcripts and Codex
+  rollouts through the after-search hook and counts which ones it answers and what the rest
+  look for: a code name, several names, declarations of a kind, imports, text or a phrase,
+  documentation, or a command form the hook does not read.
+- A searched name is no longer scoped to an output redirection: in `rg name src 2>/dev/null`,
+  `>out.txt` or `2>&1 | head` the search reads `src` only, where `/dev/null` used to count as a
+  place outside the project.
 - `craft locate --implementations` answers which declared Java method a call reaches and which
   implementations it could dispatch to. Name the method with its type
   (`com.acme.shop.Store.save(String)`) or point at a call site (`path:line[:column]`). The

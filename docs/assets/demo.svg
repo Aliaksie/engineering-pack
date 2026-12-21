@@ -24,7 +24,7 @@ text{font:12.5px ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",mo
 <text x="24" y="50" class="sub">Craft 0.0.10 answering Claude Code's hooks: its lines are its own output, no model involved.</text>
 <g class="scene" style="animation-name:s0">
 <text x="24" y="78"><tspan class="who">agent  </tspan><tspan x="84" class="act">Grep "total"</tspan></text>
-<text x="24" y="96"><tspan class="who">craft  </tspan><tspan x="84" class="info">Project Intelligence for the search just run (verified declaration and callers, complete</tspan></text>
+<text x="24" y="96"><tspan class="who">craft  </tspan><tspan x="84" class="info">Project Intelligence for the search just run (verified rows, complete</tspan></text>
 <text x="24" y="114"><tspan class="who"></tspan><tspan x="84" class="info">coverage; no authorization implied): {"question":"callers total","scopes":["."],</tspan></text>
 <text x="24" y="132"><tspan class="who"></tspan><tspan x="84" class="info">"complete":true,"rows":["src/adapters/invoice.ts:2 in invoice: export const invoice =</tspan></text>
 <text x="24" y="150"><tspan class="who"></tspan><tspan x="84" class="info">(lines: number[]) =&gt; ({ amount: total(lines) });"],"basis":"name","use":"Verified Project</tspan></text>

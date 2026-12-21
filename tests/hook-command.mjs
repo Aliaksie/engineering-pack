@@ -36,7 +36,11 @@ export function registeredHook(text) {
   if (!plain) throw new Error(`unrecognized hook command: ${text}`);
   return { root: plain[1], args: plain[2], direct: false };
 }
-export function runHook(packageRoot, host, hook, { input = '', cwd, env = process.env } = {}) {
+// Whether a person attends the session that runs the tests is no fact of a test's session.
+const ATTENDANCE = ['CLAUDE_CODE_SESSION_ATTENDED', 'CRAFT_UNATTENDED'];
+const unattended = Object.fromEntries(Object.entries(process.env).filter(([name]) => !ATTENDANCE.includes(name)));
+
+export function runHook(packageRoot, host, hook, { input = '', cwd, env = unattended } = {}) {
   const { launcher, args } = hookCommand(packageRoot, host, hook);
   const options = { cwd, env, input, encoding: 'utf8' };
   // Windows runs the cmd launcher; Node starts .cmd files only through a shell.
