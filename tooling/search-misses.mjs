@@ -88,10 +88,17 @@ export function documentation(place) {
     || /(?:^|\/)(?:README|CHANGELOG|AGENTS|CLAUDE|SKILL)(?:\.[a-z]+)?$/i.test(place);
 }
 
+/// Whether an absolute path lies outside `root`: above it, or on another Windows drive, where
+/// the relative path is itself absolute.
+function away(root, place) {
+  const relative = path.relative(root, place);
+  return relative.startsWith('..') || path.isAbsolute(relative);
+}
+
 /// Whether a searched place lies outside the folder the search ran in and its checkout:
 /// an absolute path not under `root`, or a path that climbs out of it.
 export function outside(place, folder, root) {
-  if (path.isAbsolute(place)) return path.relative(root, place).startsWith('..');
+  if (path.isAbsolute(place)) return away(root, place);
   return path.posix.normalize(path.posix.join(folder ?? '', place)).startsWith('..');
 }
 
@@ -189,7 +196,7 @@ export function extract(files, root) {
     for (const record of lines(file)) {
       const payload = record.payload;
       // A Codex session of another project is none of this checkout's.
-      if (record.type === 'session_meta' && payload?.cwd && path.relative(root, payload.cwd).startsWith('..')) break;
+      if (record.type === 'session_meta' && payload?.cwd && away(root, payload.cwd)) break;
       if (record.type === 'assistant' && Array.isArray(record.message?.content)) {
         for (const block of record.message.content) {
           if (block.type === 'text' || block.type === 'thinking') context = said(block.text ?? block.thinking ?? '') || context;
