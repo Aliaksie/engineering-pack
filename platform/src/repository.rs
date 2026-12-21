@@ -44,9 +44,33 @@ pub fn database_guard(path: &Path) -> Result<File, Error> {
     database_guard_within(path, std::time::Duration::ZERO)
 }
 
-/// The database lock, waiting up to `wait` while another Craft process holds it, so a lookup
-/// can take its turn between the chunks of a background refresh.
+/// The database lock held alone, to write the store, waiting up to `wait` while another Craft
+/// process holds it, so a lookup can take its turn between the chunks of a background refresh.
 pub fn database_guard_within(path: &Path, wait: std::time::Duration) -> Result<File, Error> {
+    database_lock(path, wait, Hold::Write)
+}
+
+/// The database lock shared with other readers, waiting up to `wait` while a refresh holds it
+/// alone to write: readers never see a refresh's writes in progress.
+pub fn database_reader_within(path: &Path, wait: std::time::Duration) -> Result<File, Error> {
+    database_lock(path, wait, Hold::Read)
+}
+
+/// The turn to refresh the database, one process at a time, waiting up to `wait`. It is apart
+/// from the database lock, so processes waiting to refresh hold no reader lock that would keep
+/// the one refreshing from writing.
+pub fn refresh_guard_within(path: &Path, wait: std::time::Duration) -> Result<File, Error> {
+    database_lock(path, wait, Hold::Refresh)
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Hold {
+    Read,
+    Write,
+    Refresh,
+}
+
+fn database_lock(path: &Path, wait: std::time::Duration, hold: Hold) -> Result<File, Error> {
     for ancestor in path.ancestors() {
         if let Ok(meta) = fs::symlink_metadata(ancestor)
             && meta.file_type().is_symlink()
@@ -54,7 +78,7 @@ pub fn database_guard_within(path: &Path, wait: std::time::Duration) -> Result<F
             return Err("database path contains symlink".into());
         }
     }
-    for suffix in ["", "-journal", "-wal", "-shm", ".lock"] {
+    for suffix in ["", "-journal", "-wal", "-shm", ".lock", ".refresh.lock"] {
         let file = format!("{}{suffix}", path.display());
         if let Ok(meta) = fs::symlink_metadata(&file) {
             if !meta.is_file() || meta.file_type().is_symlink() {
@@ -63,7 +87,8 @@ pub fn database_guard_within(path: &Path, wait: std::time::Duration) -> Result<F
             #[cfg(unix)]
             {
                 use std::os::unix::fs::MetadataExt;
-                if meta.nlink() != 1 {
+                // A count of 0 is a companion SQLite removed after it was listed.
+                if meta.nlink() > 1 {
                     return Err("database companion is hard linked".into());
                 }
             }
@@ -87,11 +112,27 @@ pub fn database_guard_within(path: &Path, wait: std::time::Duration) -> Result<F
     options.create(true).truncate(false).read(true).write(true);
     #[cfg(unix)]
     std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
-    let file = options.open(format!("{}.lock", path.display()))?;
+    let suffix = if hold == Hold::Refresh {
+        ".refresh.lock"
+    } else {
+        ".lock"
+    };
+    let file = options.open(format!("{}{suffix}", path.display()))?;
     let started = std::time::Instant::now();
-    while file.try_lock().is_err() {
+    let take = |file: &File| {
+        if hold == Hold::Read {
+            file.try_lock_shared()
+        } else {
+            file.try_lock()
+        }
+    };
+    while take(&file).is_err() {
         if started.elapsed() >= wait {
-            return Err(Error::busy("project evidence is busy"));
+            return Err(Error::busy(if hold == Hold::Write {
+                "project evidence is busy: another Craft process is reading or refreshing the index"
+            } else {
+                "project evidence is busy: another Craft process is refreshing the index"
+            }));
         }
         std::thread::sleep(std::time::Duration::from_millis(10));
     }

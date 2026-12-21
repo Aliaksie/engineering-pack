@@ -186,6 +186,73 @@ fn an_inventory_that_changes_nothing_writes_nothing() {
 }
 
 #[test]
+fn a_reading_store_checks_an_inventory_and_refuses_every_write() {
+    let database =
+        std::env::temp_dir().join(format!("craft-store-reader-{}.sqlite", std::process::id()));
+    let remove = || {
+        for suffix in ["", "-wal", "-shm"] {
+            let _ = std::fs::remove_file(format!("{}{suffix}", database.display()));
+        }
+    };
+    remove();
+    assert!(
+        Store::open_reader(&database).unwrap().is_none(),
+        "no store yet"
+    );
+    let (a, b) = (
+        extract("a.js", b"const a = 1;").unwrap(),
+        extract("b.js", b"const b = 1;").unwrap(),
+    );
+    let mut writer = Store::open(&database).unwrap();
+    let epoch = writer.begin_inventory().unwrap();
+    writer.replace(&a, "1", epoch, Some("s1")).unwrap();
+    writer.replace(&b, "1", epoch, None).unwrap();
+    writer
+        .finish_inventory(epoch, &json!({"kind": "git"}), &[], 0)
+        .unwrap();
+    let generation = writer.generation().unwrap();
+
+    // The same inventory again: the reader finds nothing to write and stays clean.
+    let mut reader = Store::open_reader(&database).unwrap().unwrap();
+    assert_eq!(reader.retain_providers(&[PROVIDER]).unwrap(), 0);
+    let epoch = reader.begin_inventory().unwrap();
+    assert!(reader.reuse_stamped("a.js", PROVIDER, "s1").unwrap());
+    assert!(reader.reuse("b.js", PROVIDER, &b.hash, None).unwrap());
+    assert_eq!(
+        reader
+            .finish_inventory(epoch, &json!({"kind": "git"}), &[], 0)
+            .unwrap(),
+        0
+    );
+    assert!(!reader.needs_writing());
+
+    // Each change a refresh would write is refused and recorded instead.
+    type Refusal<'a> = &'a dyn Fn(&mut Store, i64) -> Result<(), Error>;
+    let refusals: [Refusal; 6] = [
+        &|s, _| s.retain_providers(&[]).map(drop),
+        &|s, e| s.replace(&a, "2", e, None),
+        &|s, e| s.defer("c.js", PROVIDER, e),
+        &|s, e| s.fail("c.js", PROVIDER, "", "unreadable", "2", e, None),
+        &|s, _| s.reuse("b.js", PROVIDER, &b.hash, Some("s2")).map(drop),
+        &|s, e| {
+            s.reuse("a.js", PROVIDER, &a.hash, None)?;
+            s.finish_inventory(e, &json!({"kind": "git"}), &[], 0)
+                .map(drop)
+        },
+    ];
+    for (n, refused) in refusals.iter().enumerate() {
+        let mut reader = Store::open_reader(&database).unwrap().unwrap();
+        let epoch = reader.begin_inventory().unwrap();
+        assert!(refused(&mut reader, epoch).is_err(), "write {n}");
+        assert!(reader.needs_writing(), "write {n}");
+    }
+    assert_eq!(writer.generation().unwrap(), generation);
+    assert_eq!(writer.status().unwrap()["sources"], 2);
+    drop((reader, writer));
+    remove();
+}
+
+#[test]
 fn a_settled_stamp_reuses_a_source_without_its_content() {
     let mut store = Store::initialize(Connection::open_in_memory().unwrap()).unwrap();
     let a = extract("a.js", b"const a = 1;").unwrap();

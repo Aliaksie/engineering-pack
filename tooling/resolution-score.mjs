@@ -212,8 +212,8 @@ async function main(args) {
   const env = { ...process.env, HOME: home, USERPROFILE: home, CRAFT_EVIDENCE_WARM: '0' };
   const { work, clone } = checkout(binary, repository, env);
   try {
-    // One lookup at a time by default: each holds the index while it runs.
-    const jobs = Number(value('--jobs') ?? 1);
+    // Lookups over the unchanged index read it side by side.
+    const jobs = Number(value('--jobs') ?? 4);
     const scope = labels.scope.flatMap(prefix => ['--path', prefix.replace(/\/$/, '')]);
     const sample = Number(value('--sample') ?? 0);
     if (sample) labels.calls = labels.calls.filter((_, at) => at % sample === 0);

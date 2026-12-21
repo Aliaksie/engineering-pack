@@ -2,18 +2,13 @@
 //! implementations it could dispatch to, from the refreshed Project Intelligence index. Every
 //! cited span is checked against the file as it is now; a source that changed since it was
 //! indexed, or one still pending, leaves the answer incomplete rather than guessed.
-use crate::{evidence::budget::Budget, failure::Failure, project};
+use crate::{failure::Failure, project};
 use craft_engine::{
     contracts,
     discovery::implementations::{self, Entry, GLOBAL_KINDS, Index, Needs},
     discovery::question,
 };
-use craft_platform::{
-    providers::java,
-    repository::{database_guard_within, read_source},
-    state,
-    store::Store,
-};
+use craft_platform::{providers::java, repository::read_source, state};
 use serde_json::{Map, Value, json};
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -69,10 +64,9 @@ pub fn answer(
         );
     }
     let database = state::shared(&root, "intelligence", true)?.join("project.sqlite");
-    let _guard = database_guard_within(&database, LOOKUP_WAIT)?;
-    let mut store = Store::open(&database)?;
-    let mut budget = Budget::from_input(&json!({"maxDurationMs": refresh_ms}))?;
-    let refreshed = crate::evidence::refresh(&root, &mut store, &mut budget, &mut |_, _| {})?;
+    let current =
+        crate::evidence::current(&root, &database, LOOKUP_WAIT, refresh_ms, &mut |_, _| {})?;
+    let (store, refreshed) = (&current.store, &current.refreshed);
     let provider = java::PROVIDER;
     let (globals, mut sources) = store.facts(provider, GLOBAL_KINDS, None)?;
     // Names to read in detail: the type and method asked for, or those of the call site.

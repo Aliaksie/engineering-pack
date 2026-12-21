@@ -22,7 +22,14 @@ pub struct Store {
     batching: bool,
     batch: Option<Batch>,
     inventory: Option<Pass>,
+    /// Opened to read beside other readers: a refresh checks the store is current and stops
+    /// at its first write, recording that one was needed.
+    reading: bool,
+    needs_writing: bool,
 }
+
+/// Why a reading store refused a write.
+const NEEDS_WRITING: &str = "the evidence store needs a refresh that writes";
 
 /// An inventory in progress. It is recorded in the store (incomplete, next epoch, new
 /// generation) with its first change; until then the store still holds the last complete
@@ -61,6 +68,61 @@ impl Store {
             connection = Self::connect(path)?;
         }
         Self::initialize(connection)
+    }
+
+    /// Open an existing store of this schema to read beside other readers, without creating,
+    /// discarding or converting anything; `None` when only a writer could use it.
+    pub fn open_reader(path: &Path) -> Result<Option<Self>, Error> {
+        use rusqlite::OpenFlags;
+        if !path.is_file() {
+            return Ok(None);
+        }
+        let connection = Connection::open_with_flags(
+            path,
+            OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+        )?;
+        connection.busy_timeout(Duration::from_secs(2))?;
+        let mode: String = connection.pragma_query_value(None, "journal_mode", |r| r.get(0))?;
+        let version: u32 = connection.pragma_query_value(None, "user_version", |r| r.get(0))?;
+        if !mode.eq_ignore_ascii_case("wal") || version != SCHEMA_VERSION {
+            return Ok(None);
+        }
+        connection.execute_batch("PRAGMA foreign_keys=ON;")?;
+        Ok(Some(Self {
+            connection,
+            batching: false,
+            batch: None,
+            inventory: None,
+            reading: true,
+            needs_writing: false,
+        }))
+    }
+
+    /// The store's generation, raised by every refresh that writes.
+    pub fn generation(&self) -> Result<i64, Error> {
+        Ok(self.connection.query_row(
+            "SELECT value FROM metadata WHERE key='generation'",
+            [],
+            |r| r.get(0),
+        )?)
+    }
+
+    /// Whether a reading store refused a write: the refresh found something to change.
+    pub fn needs_writing(&self) -> bool {
+        self.needs_writing
+    }
+
+    pub fn reading(&self) -> bool {
+        self.reading
+    }
+
+    /// Refuse a write on a reading store, recording that one was needed.
+    pub fn writable(&mut self) -> Result<(), Error> {
+        if self.reading {
+            self.needs_writing = true;
+            return Err(NEEDS_WRITING.into());
+        }
+        Ok(())
     }
 
     fn connect(path: &Path) -> Result<Connection, Error> {
@@ -118,6 +180,8 @@ impl Store {
             batching: false,
             batch: None,
             inventory: None,
+            reading: false,
+            needs_writing: false,
         })
     }
 
@@ -211,6 +275,19 @@ impl Store {
 
     /// Retire contributions before acquisition, including after provider upgrades.
     pub fn retain_providers(&mut self, active: &[&str]) -> Result<usize, Error> {
+        if self.reading {
+            let mut statement = self
+                .connection
+                .prepare("SELECT DISTINCT provider FROM sources")?;
+            let mut providers = statement.query_map([], |row| row.get::<_, String>(0))?;
+            let retired = providers.any(|p| p.is_ok_and(|p| !active.contains(&p.as_str())));
+            drop(providers);
+            drop(statement);
+            if !retired {
+                return Ok(0);
+            }
+            self.writable()?;
+        }
         let tx = self.connection.transaction()?;
         let providers = {
             let mut statement = tx.prepare("SELECT DISTINCT provider FROM sources")?;
@@ -322,6 +399,7 @@ impl Store {
 
     /// Open the batch and record the inventory before its first change.
     fn before_write(&mut self) -> Result<(), Error> {
+        self.writable()?;
         if self.batching && self.batch.is_none() {
             self.connection.execute_batch("BEGIN IMMEDIATE")?;
             self.batch = Some(Batch {
@@ -375,6 +453,23 @@ impl Store {
             .ok_or("no inventory in progress for this epoch")?;
         let inventory = inventory.to_string();
         let exclusions = serde_json::to_string(exclusions).expect("strings serialize");
+        let unchanged = |connection: &Connection| -> Result<bool, Error> {
+            Ok(connection.query_row(
+                "SELECT count(*) FROM metadata WHERE (key='inventory' AND value=?1) OR (key='exclusions' AND value=?2)
+                    OR (key='excluded_sources' AND value=?3) OR (key='inventory_complete' AND value=1)",
+                params![inventory, exclusions, excluded as i64],
+                |r| r.get::<_, i64>(0),
+            )? == 4)
+        };
+        if self.reading {
+            let sources: i64 =
+                self.connection
+                    .query_row("SELECT count(*) FROM sources", [], |r| r.get(0))?;
+            if sources as usize == pass.seen.len() && unchanged(&self.connection)? {
+                return Ok(0);
+            }
+            self.writable()?;
+        }
         let tx = self.connection.transaction()?;
         let sources: i64 = tx.query_row("SELECT count(*) FROM sources", [], |r| r.get(0))?;
         let mut removed = 0;
@@ -392,17 +487,9 @@ impl Store {
                 removed += delete.execute([sid])?;
             }
         }
-        if !pass.recorded && removed == 0 {
-            let same: i64 = tx.query_row(
-                "SELECT count(*) FROM metadata WHERE (key='inventory' AND value=?1) OR (key='exclusions' AND value=?2)
-                    OR (key='excluded_sources' AND value=?3) OR (key='inventory_complete' AND value=1)",
-                params![inventory, exclusions, excluded as i64],
-                |r| r.get(0),
-            )?;
-            if same == 4 {
-                tx.commit()?;
-                return Ok(0);
-            }
+        if !pass.recorded && removed == 0 && unchanged(&tx)? {
+            tx.commit()?;
+            return Ok(0);
         }
         tx.execute(
             "UPDATE metadata SET value=?1 WHERE key='inventory_epoch'",

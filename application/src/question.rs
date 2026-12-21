@@ -1,16 +1,15 @@
 //! A structural lookup: refresh Project Intelligence within a short budget, answer from verified
 //! evidence for the sources it covers and search the remaining in-scope sources literally, or
 //! the whole scope when the index cannot answer and the caller wants that search.
-use crate::{evidence::budget::Budget, failure::Failure, project};
+use crate::{failure::Failure, project};
 use craft_engine::{
     contracts,
     discovery::question::{self, Coverage, Question},
 };
 use craft_platform::{
     providers::{ACTIVE, for_path, kinds},
-    repository::database_guard_within,
     state,
-    store::{Query, Store},
+    store::Query,
 };
 use serde_json::{Value, json};
 use std::path::Path;
@@ -96,11 +95,11 @@ pub fn answer(
     Ok(result)
 }
 
-/// Refresh and record the scope's coverage; when the index can answer, query it and verify the
-/// cited sources, leaving out rows from sources that changed since the refresh.
 /// How long a lookup waits for the store while another process refreshes it.
 const LOOKUP_WAIT: std::time::Duration = std::time::Duration::from_millis(400);
 
+/// Refresh and record the scope's coverage; when the index can answer, query it and verify the
+/// cited sources, leaving out rows from sources that changed since the refresh.
 fn observe(
     root: &Path,
     question: &Question,
@@ -108,9 +107,6 @@ fn observe(
     coverage: &mut Coverage,
 ) -> Result<Option<Value>, Failure> {
     let database = state::shared(root, "intelligence", true)?.join("project.sqlite");
-    // A background refresh releases the store between short chunks; wait for its turn.
-    let _guard = database_guard_within(&database, LOOKUP_WAIT)?;
-    let mut store = Store::open(&database)?;
     let (field, answers) = question.ask.evidence();
     let wanted: Vec<&str> = ACTIVE
         .iter()
@@ -122,18 +118,24 @@ fn observe(
         .copied()
         .filter(|provider| kinds(provider).iter().any(|kind| answers(kind)))
         .collect();
-    let mut budget = Budget::from_input(&json!({"maxDurationMs": refresh_ms}))?;
     // A source is unindexed for this question when no answering provider reads it, or when the
-    // refresh leaves it unread as data (`unread`).
-    let refreshed =
-        crate::evidence::refresh(root, &mut store, &mut budget, &mut |path, unread| {
+    // refresh leaves it unread as data (`unread`). A background refresh releases the store
+    // between short chunks; the lookup waits for its turn.
+    let current = crate::evidence::current(
+        root,
+        &database,
+        LOOKUP_WAIT,
+        refresh_ms,
+        &mut |path, unread| {
             if question::within(path, &question.scopes)
                 && question.ask.candidate(path)
                 && (unread || !for_path(path).is_some_and(|provider| answering.contains(&provider)))
             {
                 coverage.unindexed.push(path.to_string());
             }
-        })?;
+        },
+    )?;
+    let (store, refreshed) = (&current.store, &current.refreshed);
     let status = &refreshed["coverage"];
     coverage.inventory_complete = status["inventoryComplete"] == true;
     let exclusions: Vec<String> = serde_json::from_value(status["exclusions"].clone())

@@ -23,8 +23,14 @@
     parameter types (`-> (Type) static`). Type facts record their kind, shown as
     `-> class`, `-> interface`, `-> enum`, `-> record` or `-> annotation`. Java sources are
     re-indexed once after the update.
+- Lookups that run at the same time no longer fail with "project evidence is busy" when the
+  index is current: `craft locate --implementations`, `--callers` and the after-search hook's
+  answers read the index side by side. A lookup that finds a changed source still refreshes
+  the index alone, and the others wait for it. The busy message now appears only while a
+  refresh writes, and says so: "another Craft process is refreshing the index".
 - `npm run eval:resolution` scores Java call resolution against frozen compiler labels on the
-  pinned gson commit, beside `git grep` and `--callers`.
+  pinned gson commit, beside `git grep` and `--callers`. It runs four lookups at a time by
+  default.
 - The after-search hook answers more of the searches sessions run:
   - A search for a declaration (`rg "fn walk"`, `grep -n "class Store"`) gets every declaration
     of that name.
