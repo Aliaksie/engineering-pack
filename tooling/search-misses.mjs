@@ -323,7 +323,7 @@ export function verify(answer, hits) {
     result.cited += cited.length;
     result.wrong.push(...cited.filter(place => !at.has(place)).map(place => `${name} ${place}`));
     if (part.question.startsWith('declaration ') && !part.uses) continue;
-    const calls = new RegExp(`(?:^|[^A-Za-z0-9_$])${word.replace(/[$]/g, '\\$')}\\s*\\(`);
+    const calls = new RegExp(`(?:^|[^A-Za-z0-9_$])${word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\(`);
     const own = new Set(cited);
     result.missed.push(...found.filter(hit => calls.test(hit.text) && !own.has(`${hit.path}:${hit.line}`)
       && !DECLARES_LINE.test(hit.text)).map(hit => `${name} ${hit.path}:${hit.line}`));

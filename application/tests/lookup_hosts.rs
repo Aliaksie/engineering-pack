@@ -22,9 +22,11 @@ fn recorded(repo: &Repo, host: &str, id: &str, session: &str) -> Value {
         .find(|case| case["id"] == id)
         .unwrap_or_else(|| panic!("{host} has no case {id}"));
     let recorded_session = case["expect"]["session"].as_str().unwrap();
+    // The path goes into JSON text: escaped, so a Windows path's backslashes stay valid.
+    let path = serde_json::to_string(repo.path()).unwrap();
     let text = case["payload"]
         .to_string()
-        .replace("/work/shop", repo.path())
+        .replace("/work/shop", &path[1..path.len() - 1])
         .replace(recorded_session, session);
     serde_json::from_str(&text).unwrap()
 }
