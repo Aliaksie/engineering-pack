@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- `craft locate --reach <method|path:line>` walks from one declared Java method over resolved
+  calls and possible dispatch. In reverse (the default) it reaches the methods that call it and
+  the callers above them. `--direction forward` reaches the methods it calls and the
+  implementations a call could dispatch to. Each step cites its call site or `implements`
+  clause and says whether it is a call, a call from a test, or a dispatch possible by declared
+  types. Ambiguous and unresolved calls are listed with their reason and not followed.
+  `--depth`, `--max-nodes` and `--max-steps` bound the walk, and an answer cut short by a bound
+  or by time says so.
 - `craft locate --implementations` follows more of Java's rules:
   - A private or static method lists no implementations, since neither is overridden, and a
     subtype's private method of the same signature is no longer listed as one.

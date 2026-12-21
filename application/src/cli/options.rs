@@ -89,6 +89,11 @@ const OPTIONS: &[&str] = &[
     "decisions",
     "key",
     "implementations",
+    "reach",
+    "direction",
+    "depth",
+    "max-nodes",
+    "max-steps",
     "after",
     "why",
     "by",
@@ -235,9 +240,16 @@ pub(super) fn parse(action: &str, args: &[String]) -> Result<Options, Failure> {
     if (asked > 0 || present("after")) && action != "locate" {
         return Err("structural questions and --after are supported by locate".into());
     }
-    let asked = asked + usize::from(present("implementations"));
+    let asked = asked + usize::from(present("implementations")) + usize::from(present("reach"));
     if present("implementations") && action != "locate" {
         return Err("--implementations is supported by locate".into());
+    }
+    if let Some(name) = ["direction", "depth", "max-nodes", "max-steps"]
+        .iter()
+        .find(|name| present(name))
+        .filter(|_| !present("reach"))
+    {
+        return Err(format!("--{name} is supported by locate --reach").into());
     }
     if asked > 1 || asked == 1 && (present("term") || present("data")) {
         return Err("locate takes one structural question or literal --term values".into());

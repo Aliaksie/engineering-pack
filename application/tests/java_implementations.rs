@@ -93,6 +93,7 @@ fn a_qualified_method_and_a_call_on_an_injected_field_resolve_the_same_declarati
     assert_eq!(
         callers(&qualified),
         [
+            format!("{SHOP}/Handler.java:11 resolved"),
             format!("{restock}:18 resolved"),
             format!("{restock}:20 ambiguous"),
             format!("{restock}:25 unresolved"),
@@ -100,7 +101,7 @@ fn a_qualified_method_and_a_call_on_an_injected_field_resolve_the_same_declarati
             format!("{controller}:13 resolved"),
         ]
     );
-    let sites = qualified["callers"].as_array().unwrap();
+    let sites = &qualified["callers"].as_array().unwrap()[1..];
     // The field the call goes through, and the constructor that injects it, are cited.
     assert_eq!(sites[0]["receiver"]["via"], "field");
     assert_eq!(sites[0]["receiver"]["declaration"]["line"], 4);
@@ -273,7 +274,7 @@ fn text_output_names_the_declaration_callers_and_possible_implementations() {
         )),
         "{text}"
     );
-    assert!(text.contains("callers: 5\n"), "{text}");
+    assert!(text.contains("callers: 6\n"), "{text}");
     assert!(
         text.contains(
             "implementations (possible, by declared types only; not an observed execution): 2\n"

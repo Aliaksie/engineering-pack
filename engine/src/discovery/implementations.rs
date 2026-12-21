@@ -329,6 +329,18 @@ impl Index {
         }
     }
 
+    /// Read the sources at `paths` in detail, with every fact of theirs in `facts`: their
+    /// callers and implementations are reported from then on.
+    pub fn detail(&mut self, paths: &[String], facts: Vec<Fact>) {
+        self.extend(facts);
+        for path in paths {
+            if let Some(source) = self.sources.get_mut(path) {
+                source.detailed = true;
+                source.complete = true;
+            }
+        }
+    }
+
     /// Sources to load for context before answering: those declaring a supertype of a type
     /// declared in a loaded source, and those declaring the receiver type of a loaded call
     /// named `name`. Empty once everything followed is loaded.
@@ -1550,10 +1562,53 @@ pub fn report(index: &Index, entry: &Entry) -> Value {
             }
         }
     }
-    // Callers: every recorded call of the method's name in the sources read in detail.
+    let (callers, excluded) = callers_of(index, &fqn, method);
+    let mut counts: BTreeMap<String, u64> = BTreeMap::new();
+    for site in &callers {
+        *counts
+            .entry(site["status"].as_str().unwrap_or("").to_string())
+            .or_default() += 1;
+    }
+    out["callers"] = json!(callers);
+    out["callerCounts"] = json!(counts);
+    if !excluded.is_empty() {
+        out["otherReceivers"] = json!(excluded);
+    }
+    let overridable = parameters_of(method.evidence.target.as_deref()).1;
+    let subtypes = subtypes_of(index, declaration, &fqn, method, &parameters);
+    let (implementations, without, unresolved_subtypes) = (
+        subtypes.implementations,
+        subtypes.without,
+        subtypes.unresolved,
+    );
+    out["implementations"] = json!(implementations);
+    out["dispatch"] = json!(if !overridable {
+        "none: a private or static method is not overridden"
+    } else if implementations.is_empty() {
+        "zero known implementations"
+    } else {
+        "possible, by declared types only; not an observed execution"
+    });
+    if !without.is_empty() {
+        out["subtypesWithoutDeclaration"] = json!(without);
+    }
+    if !unresolved_subtypes.is_empty() {
+        out["unresolvedSubtypes"] = json!(unresolved_subtypes);
+    }
+    if !limits.is_empty() {
+        out["limits"] = json!(limits);
+    }
+    if !index.complete(&fqn) {
+        out["incomplete"] = json!("the declaring source was not read in detail");
+    }
+    out
+}
+
+/// Every recorded call of `method`, declared in `fqn`, in the sources read in detail, and the
+/// count of calls of its name on other receiver types or overloads, by type.
+fn callers_of(index: &Index, fqn: &str, method: &Fact) -> (Vec<Value>, BTreeMap<String, u64>) {
     let mut callers = Vec::new();
     let mut excluded: BTreeMap<String, u64> = BTreeMap::new();
-    let mut counts: BTreeMap<String, u64> = BTreeMap::new();
     for source in index.sources.values().filter(|s| s.detailed) {
         for fact in &source.facts {
             let e = &fact.evidence;
@@ -1561,28 +1616,39 @@ pub fn report(index: &Index, entry: &Entry) -> Value {
                 continue;
             }
             let site = match e.kind.as_str() {
-                "java:invokes-syntax" => classify(index, fact, Some((&fqn, method))),
+                "java:invokes-syntax" => classify(index, fact, Some((fqn, method))),
                 "java:references-syntax" => json!({"status": "unresolved", "call": cite(fact),
                     "reason": "a method reference's receiver is not resolved"}),
                 _ => continue,
             };
-            let status = site["status"].as_str().unwrap_or("").to_string();
-            if status == "other" {
+            if site["status"] == "other" {
                 let other = site["receiver"]["type"].as_str().unwrap_or("unknown type");
                 *excluded.entry(other.to_string()).or_default() += 1;
                 continue;
             }
-            *counts.entry(status).or_default() += 1;
             callers.push(site);
         }
     }
-    out["callers"] = json!(callers);
-    out["callerCounts"] = json!(counts);
-    if !excluded.is_empty() {
-        out["otherReceivers"] = json!(excluded);
-    }
-    // Direct subtypes: classes and interfaces that name the type in `implements` or
-    // `extends`, and anonymous classes of it.
+    (callers, excluded)
+}
+
+/// A method's direct subtypes in the sources read in detail: those that declare it, those that
+/// do not, and those whose supertype clause names the type without resolving to it.
+struct Subtypes {
+    implementations: Vec<Value>,
+    without: Vec<Value>,
+    unresolved: Vec<Value>,
+}
+
+/// Direct subtypes of `declaration`: classes and interfaces that name the type in `implements`
+/// or `extends`, and anonymous classes of it, with their methods overriding `method`.
+fn subtypes_of(
+    index: &Index,
+    declaration: &TypeDecl,
+    fqn: &str,
+    method: &Fact,
+    parameters: &[String],
+) -> Subtypes {
     let mut implementations = Vec::new();
     let mut without = Vec::new();
     let mut unresolved_subtypes = Vec::new();
@@ -1649,14 +1715,14 @@ pub fn report(index: &Index, entry: &Entry) -> Value {
                         && overrides
                         && index.owner(&m.path, me).map(|t| &t.fact.evidence)
                             == Some(&subtype.fact.evidence)
-                        && same_parameters(&theirs, &parameters)
+                        && same_parameters(&theirs, parameters)
                 })
                 .collect();
             if !matching.is_empty() {
                 for m in matching {
                     implementations.push(json!({"type": subtype_name, "relation": relation,
                         "clause": cite(clause), "method": cite(m),
-                        "signature": signature(&method.evidence.name, &parameters)}));
+                        "signature": signature(&method.evidence.name, parameters)}));
                 }
             } else {
                 without.push(json!({"type": subtype_name, "relation": relation,
@@ -1665,27 +1731,11 @@ pub fn report(index: &Index, entry: &Entry) -> Value {
             }
         }
     }
-    out["implementations"] = json!(implementations);
-    out["dispatch"] = json!(if !overridable {
-        "none: a private or static method is not overridden"
-    } else if implementations.is_empty() {
-        "zero known implementations"
-    } else {
-        "possible, by declared types only; not an observed execution"
-    });
-    if !without.is_empty() {
-        out["subtypesWithoutDeclaration"] = json!(without);
+    Subtypes {
+        implementations,
+        without,
+        unresolved: unresolved_subtypes,
     }
-    if !unresolved_subtypes.is_empty() {
-        out["unresolvedSubtypes"] = json!(unresolved_subtypes);
-    }
-    if !limits.is_empty() {
-        out["limits"] = json!(limits);
-    }
-    if !index.complete(&fqn) {
-        out["incomplete"] = json!("the declaring source was not read in detail");
-    }
-    out
 }
 
 /// The one declared method a qualified name names, or ambiguous or not-found with the reason.
@@ -1897,6 +1947,8 @@ fn classify(index: &Index, call: &Fact, wanted: Option<(&str, &Fact)>) -> Value 
     }
     site
 }
+
+pub mod reach;
 
 #[cfg(test)]
 mod tests;

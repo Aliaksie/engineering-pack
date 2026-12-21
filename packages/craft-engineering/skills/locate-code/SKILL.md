@@ -25,7 +25,8 @@ the route and any gaps. Treat "absent within this coverage" as absence; any othe
 not. Names are matched exactly as spelled; a qualified name (`Type.method`, `module::fn`) matches
 its last segment on any receiver. Text inside bodies or prose stays a `--term` search.
 Java: `--implementations <pkg.Type.method(Args)|path:line>` resolves receivers to the declared
-method and its implementations; see [java-implementations](references/java-implementations.md).
+method and its implementations; `--reach` walks callers in reverse or calls forward from it, a
+few bounded steps deep; see [java-implementations](references/java-implementations.md).
 
 With a task bound by `task-start`, pass its verified `--session` to reuse current packets; no
 per-lookup task JSON is needed. Otherwise give known session and task identities, or run a bounded

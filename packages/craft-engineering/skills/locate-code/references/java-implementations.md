@@ -52,3 +52,38 @@ known implementations" is a resolved answer. It is not an absence when coverage 
 The answer reads the refreshed index and checks each cited line against the file as it is now.
 A Java source that is pending, only partly parsed, failed or changed since indexing marks the
 answer `incomplete`.
+
+## Walking calls and dispatch
+
+`--reach` walks from one declared method over the same resolved calls and possible dispatch, a
+few steps at a time. In reverse (the default) it answers "what calls this, and what calls
+those?". `--direction forward` answers "what does this call, and what could each call dispatch
+to?":
+
+```text
+<package-root>/support/craft locate --root <project> --reach com.acme.shop.Store.save(String)
+<package-root>/support/craft locate --root <project> --reach com.acme.shop.Store.save(String) --direction forward
+```
+
+The entry is the same as for `--implementations`: a qualified method or a call site. Each step
+names the method it starts from and the one it reaches, in the direction of the call, with the
+call site or the `implements`/`extends` clause it rests on:
+
+- `calls`: a resolved call. Its basis is the receiver's declaration.
+- `test-calls`: a resolved call from a test source. It suggests a test to run, not that one
+  ran.
+- `may-dispatch`: from a method to a direct implementation or override. It is possible by the
+  declared types, never observed. Walking in reverse from an implementation reaches the
+  interface method, then that method's callers.
+
+Ambiguous and unresolved calls stay under `open` with their reason and are never followed.
+`boundaries` name where the walk stops: zero known implementations, a supertype or a generated
+implementation outside the sources, calls on outside types, a constructor's `new` sites or an
+initializer. A method reached twice is expanded once; a recursive or mutual call is kept as a
+step.
+
+`--depth` (default 3, at most 16), `--max-nodes` (default 50) and `--max-steps` (default 200)
+bound the walk. It is breadth first in a stable order, so a smaller bound answers a prefix of a
+larger one. Reaching a bound sets `truncated` with the bound and, for depth, the methods not
+expanded. Running out of time sets `interrupted`. Either one makes `coverage.complete` false:
+what is listed is correct, but more may lie past it.

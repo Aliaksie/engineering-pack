@@ -1,9 +1,11 @@
 package com.acme.shop;
 
 import org.springframework.context.annotation.Primary;
+import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
 
 @Primary
+@Profile("memory")
 @Component
 public class MemoryStore implements Store {
     @Override

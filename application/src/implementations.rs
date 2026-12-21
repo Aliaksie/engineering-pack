@@ -5,19 +5,20 @@
 use crate::{failure::Failure, project};
 use craft_engine::{
     contracts,
-    discovery::implementations::{self, Entry, GLOBAL_KINDS, Index, Needs},
+    discovery::implementations::{self, Entry, GLOBAL_KINDS, Index, Needs, reach},
     discovery::question,
 };
 use craft_platform::{providers::java, repository::read_source, state};
 use serde_json::{Map, Value, json};
 use std::collections::BTreeSet;
 use std::path::Path;
+use std::time::{Duration, Instant};
 
 /// Sources one lookup reads in detail; past it the answer says it is incomplete.
 const MAX_DETAILED: usize = 2_000;
 /// Rounds of loading supertype and receiver-type sources: one level of the hierarchy each.
 const CONTEXT_ROUNDS: usize = 16;
-const LOOKUP_WAIT: std::time::Duration = std::time::Duration::from_millis(400);
+const LOOKUP_WAIT: Duration = Duration::from_millis(400);
 const EXCERPT_CHARS: usize = 160;
 
 /// A call site `path/To.java:line[:column]`, or a method named with its type.
@@ -42,13 +43,136 @@ fn entry(value: &str) -> Result<Entry, Failure> {
     }
 }
 
-pub fn answer(
-    root: &Path,
-    value: &str,
-    paths: &[String],
-    refresh_ms: u64,
-) -> Result<Value, Failure> {
-    let entry = entry(value)?;
+/// Sources a lookup reads in detail, by the names it needs, and the context they need: the
+/// sources declaring the supertypes and receiver types it follows.
+struct Loader<'a> {
+    store: &'a craft_platform::store::Store,
+    index: Index,
+    sources: Map<String, Value>,
+    scopes: Vec<String>,
+    /// Qualified names of every declared type, to keep a declaring source outside the scopes.
+    declaring: Vec<(String, String)>,
+    detailed: BTreeSet<String>,
+    context: usize,
+    truncated: bool,
+    deadline: Option<Instant>,
+}
+
+impl Loader<'_> {
+    fn read(&mut self, needs: &[Needs], paths: &[String]) -> Result<(), Failure> {
+        let provider = java::PROVIDER;
+        let mut wanted: BTreeSet<String> = paths.iter().cloned().collect();
+        let mut types = BTreeSet::new();
+        for need in needs {
+            let mut naming = |kinds: &[&str], name: &Option<String>| -> Result<(), Failure> {
+                if let Some(name) = name.as_deref().filter(|n| !n.is_empty()) {
+                    let found =
+                        self.store
+                            .paths_naming(provider, kinds, &[name], MAX_DETAILED + 1)?;
+                    self.truncated |= found.len() > MAX_DETAILED;
+                    wanted.extend(found.into_iter().take(MAX_DETAILED));
+                }
+                Ok(())
+            };
+            naming(
+                &[
+                    "java:declares-type",
+                    "java:implements",
+                    "java:extends",
+                    "java:anonymous-type",
+                ],
+                &need.type_name,
+            )?;
+            naming(
+                &["java:invokes-syntax", "java:references-syntax"],
+                &need.method,
+            )?;
+            types.extend(need.type_name.clone());
+        }
+        // Scopes narrow the callers and implementations reported, never a declaring type.
+        let new: Vec<String> = wanted
+            .into_iter()
+            .filter(|path| !self.detailed.contains(path))
+            .filter(|path| {
+                paths.contains(path)
+                    || question::within(path, &self.scopes)
+                    || self
+                        .declaring
+                        .iter()
+                        .any(|(p, name)| p == path && types.contains(name))
+            })
+            .collect();
+        let room = MAX_DETAILED.saturating_sub(self.detailed.len());
+        self.truncated |= new.len() > room;
+        let new: Vec<String> = new.into_iter().take(room).collect();
+        if !new.is_empty() {
+            let (facts, more) = self.store.facts(provider, &[], Some(&new))?;
+            self.sources.extend(more);
+            self.index.detail(&new, facts);
+            self.detailed.extend(new);
+        }
+        Ok(())
+    }
+
+    /// Load the sources declaring supertypes and receiver types the loaded sources follow,
+    /// for calls of `names` (every call with `None`), one level of the hierarchy a round.
+    fn follow(&mut self, names: Option<&BTreeSet<String>>) -> Result<(), Failure> {
+        let needed = |index: &Index| -> BTreeSet<String> {
+            match names {
+                None => index.context_needed(None),
+                Some(names) => names
+                    .iter()
+                    .flat_map(|name| index.context_needed(Some(name)))
+                    .collect(),
+            }
+        };
+        for _ in 0..CONTEXT_ROUNDS {
+            let next: Vec<String> = needed(&self.index)
+                .into_iter()
+                .take(MAX_DETAILED.saturating_sub(self.context))
+                .collect();
+            if next.is_empty() {
+                break;
+            }
+            self.context += next.len();
+            let (facts, more) = self.store.facts(java::PROVIDER, &[], Some(&next))?;
+            self.sources.extend(more);
+            self.index.extend(facts);
+        }
+        self.truncated |= !needed(&self.index).is_empty();
+        Ok(())
+    }
+}
+
+impl reach::Load for Loader<'_> {
+    fn index(&self) -> &Index {
+        &self.index
+    }
+
+    fn ensure(&mut self, needs: &[Needs], paths: &[String]) -> Result<bool, String> {
+        if self.deadline.is_some_and(|d| Instant::now() >= d) {
+            return Ok(false);
+        }
+        self.read(needs, paths).map_err(|e| e.to_string())?;
+        // A forward step follows every call of the sources it reads.
+        let names: Option<BTreeSet<String>> = if needs.iter().any(|n| n.method.is_none()) {
+            None
+        } else {
+            Some(needs.iter().filter_map(|n| n.method.clone()).collect())
+        };
+        self.follow(names.as_ref()).map_err(|e| e.to_string())?;
+        Ok(true)
+    }
+}
+
+/// The refreshed store, the scopes asked for and the lookup's entry.
+struct Lookup {
+    root: std::path::PathBuf,
+    current: crate::evidence::Current,
+    scopes: Vec<String>,
+}
+
+fn lookup(root: &Path, paths: &[String], refresh_ms: u64) -> Result<Lookup, Failure> {
     let mut scopes = Vec::new();
     for path in paths {
         scopes.push(craft_engine::discovery::scope(&json!(path))?);
@@ -66,17 +190,80 @@ pub fn answer(
     let database = state::shared(&root, "intelligence", true)?.join("project.sqlite");
     let current =
         crate::evidence::current(&root, &database, LOOKUP_WAIT, refresh_ms, &mut |_, _| {})?;
-    let (store, refreshed) = (&current.store, &current.refreshed);
-    let provider = java::PROVIDER;
-    let (globals, mut sources) = store.facts(provider, GLOBAL_KINDS, None)?;
+    Ok(Lookup {
+        root,
+        current,
+        scopes,
+    })
+}
+
+fn loader<'a>(lookup: &'a Lookup, deadline: Option<Instant>) -> Result<Loader<'a>, Failure> {
+    let store = &lookup.current.store;
+    let (globals, sources) = store.facts(java::PROVIDER, GLOBAL_KINDS, None)?;
+    let declaring = globals
+        .iter()
+        .filter(|f| f.evidence.kind == "java:declares-type")
+        .map(|f| (f.path.clone(), f.evidence.name.clone()))
+        .collect();
+    Ok(Loader {
+        store,
+        index: Index::new(globals, Vec::new()),
+        sources,
+        scopes: lookup.scopes.clone(),
+        declaring,
+        detailed: BTreeSet::new(),
+        context: 0,
+        truncated: false,
+        deadline,
+    })
+}
+
+/// Check the answer's citations and state what it covers: Java sources the index has not
+/// read in the scopes, cited sources that changed since, and the loading bounds reached.
+fn cover(lookup: &Lookup, loader: &Loader, result: &mut Value) -> Result<bool, Failure> {
+    let (mut pending, mut partial, mut failed) = (Vec::new(), Vec::new(), Vec::new());
+    for (path, source_provider, outcome) in lookup.current.store.unextracted()? {
+        if source_provider == java::PROVIDER && question::within(&path, &lookup.scopes) {
+            match outcome.as_str() {
+                "failed" => failed.push(path),
+                "partial" => partial.push(path),
+                _ => pending.push(path),
+            }
+        }
+    }
+    let stale = verify(&lookup.root, result, &loader.sources);
+    let complete = pending.is_empty()
+        && failed.is_empty()
+        && partial.is_empty()
+        && stale.is_empty()
+        && !loader.truncated
+        && result.get("incomplete").is_none();
+    result["coverage"] = json!({
+        "complete": complete,
+        "detailedSources": loader.detailed.len(),
+        "contextSources": loader.context,
+        "pending": pending, "partial": partial, "failed": failed, "changed": stale,
+        "truncated": loader.truncated,
+        "inventoryComplete": lookup.current.refreshed["coverage"]["inventoryComplete"],
+    });
+    Ok(complete)
+}
+
+pub fn answer(
+    root: &Path,
+    value: &str,
+    paths: &[String],
+    refresh_ms: u64,
+) -> Result<Value, Failure> {
+    let entry = entry(value)?;
+    let lookup = lookup(root, paths, refresh_ms)?;
+    let mut loader = loader(&lookup, None)?;
     // Names to read in detail: the type and method asked for, or those of the call site.
     let needs = match &entry {
         Entry::Method(wanted) => implementations::needs(wanted),
         Entry::Call { path, line, column } => {
-            let (facts, more) = store.facts(provider, &[], Some(std::slice::from_ref(path)))?;
-            sources.extend(more);
-            let index = Index::new(globals.clone(), facts);
-            match implementations::call_needs(&index, path, *line, *column) {
+            loader.read(&[], std::slice::from_ref(path))?;
+            match implementations::call_needs(&loader.index, path, *line, *column) {
                 Ok(needs) => needs,
                 // The report states why the call site is not resolved.
                 Err(_) => Needs {
@@ -86,93 +273,42 @@ pub fn answer(
             }
         }
     };
-    let mut detailed = BTreeSet::new();
-    if let Entry::Call { path, .. } = &entry {
-        detailed.insert(path.clone());
-    }
-    let mut truncated = false;
-    let mut read = |kinds: &[&str], name: &Option<String>| -> Result<(), Failure> {
-        if let Some(name) = name.as_deref().filter(|n| !n.is_empty()) {
-            let found = store.paths_naming(provider, kinds, &[name], MAX_DETAILED + 1)?;
-            truncated |= found.len() > MAX_DETAILED;
-            detailed.extend(found.into_iter().take(MAX_DETAILED));
-        }
-        Ok(())
-    };
-    read(
-        &[
-            "java:declares-type",
-            "java:implements",
-            "java:extends",
-            "java:anonymous-type",
-        ],
-        &needs.type_name,
-    )?;
-    read(
-        &["java:invokes-syntax", "java:references-syntax"],
-        &needs.method,
-    )?;
-    // Scopes narrow the callers and implementations reported, never the declaring type.
-    let declaring = |path: &String| {
-        globals
-            .iter()
-            .any(|f| &f.path == path && Some(&f.evidence.name) == needs.type_name.as_ref())
-    };
-    let detailed: Vec<String> = detailed
-        .into_iter()
-        .filter(|path| question::within(path, &scopes) || declaring(path))
-        .collect();
-    let (facts, more) = store.facts(provider, &[], Some(&detailed))?;
-    sources.extend(more);
-    let mut index = Index::new(globals, facts);
-    // Context: the sources declaring supertypes and receiver types the answer follows, read
-    // but not reported, until nothing more is needed or the bound is reached.
-    let mut context = 0;
-    for _ in 0..CONTEXT_ROUNDS {
-        let needed: Vec<String> = index
-            .context_needed(needs.method.as_deref())
-            .into_iter()
-            .take(MAX_DETAILED.saturating_sub(context))
-            .collect();
-        if needed.is_empty() {
-            break;
-        }
-        context += needed.len();
-        let (facts, more) = store.facts(provider, &[], Some(&needed))?;
-        sources.extend(more);
-        index.extend(facts);
-    }
-    truncated |= !index.context_needed(needs.method.as_deref()).is_empty();
-    let mut result = implementations::report(&index, &entry);
-    // Coverage: Java sources the index has not read, and cited sources that changed since.
-    let mut pending = Vec::new();
-    let mut partial = Vec::new();
-    let mut failed = Vec::new();
-    for (path, source_provider, outcome) in store.unextracted()? {
-        if source_provider == provider && question::within(&path, &scopes) {
-            match outcome.as_str() {
-                "failed" => failed.push(path),
-                "partial" => partial.push(path),
-                _ => pending.push(path),
-            }
-        }
-    }
-    let stale = verify(&root, &mut result, &sources);
-    let complete = pending.is_empty()
-        && failed.is_empty()
-        && partial.is_empty()
-        && stale.is_empty()
-        && !truncated
-        && result.get("incomplete").is_none();
-    result["coverage"] = json!({
-        "complete": complete,
-        "detailedSources": detailed.len(),
-        "contextSources": context,
-        "pending": pending, "partial": partial, "failed": failed, "changed": stale,
-        "truncated": truncated,
-        "inventoryComplete": refreshed["coverage"]["inventoryComplete"],
-    });
-    result["question"] = json!({"ask": "implementations", "value": value, "scopes": scopes});
+    let method = needs.method.clone();
+    loader.read(std::slice::from_ref(&needs), &[])?;
+    loader.follow(Some(&method.into_iter().collect()))?;
+    let mut result = implementations::report(&loader.index, &entry);
+    cover(&lookup, &loader, &mut result)?;
+    result["question"] = json!({"ask": "implementations", "value": value, "scopes": lookup.scopes});
+    Ok(result)
+}
+
+/// How far `craft locate --reach` walks unless asked otherwise.
+pub const REACH_DEPTH: usize = 3;
+pub const REACH_NODES: usize = 50;
+pub const REACH_STEPS: usize = 200;
+/// The time a walk reads the index for; past it the answer says it was interrupted.
+const REACH_TIME: Duration = Duration::from_secs(20);
+
+/// `craft locate --reach`: a bounded walk from one declared Java method over resolved calls
+/// and possible dispatch, forward or in reverse.
+pub fn reach(
+    root: &Path,
+    value: &str,
+    direction: reach::Direction,
+    limits: reach::Limits,
+    paths: &[String],
+    refresh_ms: u64,
+) -> Result<Value, Failure> {
+    let entry = entry(value)?;
+    let lookup = lookup(root, paths, refresh_ms)?;
+    let mut loader = loader(&lookup, Some(Instant::now() + REACH_TIME))?;
+    let mut result = reach::walk(&mut loader, &entry, direction, limits)?;
+    let complete = cover(&lookup, &loader, &mut result)?;
+    // A walk cut short by a bound or by time answers a prefix, not every step.
+    result["coverage"]["complete"] =
+        json!(complete && result.get("truncated").is_none() && result.get("interrupted").is_none());
+    result["question"] = json!({"ask": "reach", "value": value,
+        "direction": direction.name(), "scopes": lookup.scopes});
     Ok(result)
 }
 
@@ -383,6 +519,121 @@ pub fn text(result: &Value) -> String {
         if let Some(incomplete) = result["incomplete"].as_str() {
             gaps.push(incomplete.to_string());
         }
+        text.push_str(&format!(
+            "incomplete: {}; not proof of absence\n",
+            gaps.join(", ")
+        ));
+    }
+    text
+}
+
+/// A walk as text: each step in the direction of the call with where it is written, then the
+/// calls left open, where the walk stops and what it leaves out.
+pub fn reach_text(result: &Value) -> String {
+    let shown = crate::render::shown;
+    let mut text = String::new();
+    if result["status"] != "resolved" {
+        text.push_str(&format!(
+            "{}: {}\n",
+            result["status"].as_str().unwrap_or("unanswered"),
+            shown(&result["reason"])
+        ));
+        for alternative in result["alternatives"].as_array().into_iter().flatten() {
+            match alternative.get("declaration") {
+                Some(declaration) => text.push_str(&format!(
+                    "  {}{} at {}\n",
+                    alternative["type"].as_str().unwrap_or(""),
+                    alternative["signature"]
+                        .as_str()
+                        .map(|s| format!(".{s}"))
+                        .unwrap_or_default(),
+                    at(declaration)
+                )),
+                None => text.push_str(&format!("  {}\n", shown(alternative))),
+            }
+        }
+        return text;
+    }
+    let nodes = result["nodes"].as_array().map_or(&[][..], Vec::as_slice);
+    let steps = result["steps"].as_array().map_or(&[][..], Vec::as_slice);
+    text.push_str(&format!(
+        "{} from {}: {} methods, {} steps; possible by declared types, not observed\n",
+        shown(&result["direction"]),
+        shown(&result["start"]),
+        nodes.len(),
+        steps.len()
+    ));
+    if let Some(declaration) = nodes.first().map(|n| &n["declaration"]) {
+        text.push_str(&format!("declared at {}\n", at(declaration)));
+    }
+    for step in steps {
+        text.push_str(&format!(
+            "{} {} -{}-> {} at {}\n",
+            step["depth"],
+            shown(&step["from"]),
+            shown(&step["kind"]),
+            shown(&step["to"]),
+            at(&step["at"])
+        ));
+    }
+    for open in result["open"].as_array().into_iter().flatten() {
+        let place = open
+            .get("call")
+            .or(open.get("clause"))
+            .or(open.get("declaration"))
+            .map(at)
+            .unwrap_or_default();
+        text.push_str(&format!(
+            "open {} {} in {}: {}\n",
+            shown(&open["status"]),
+            place,
+            shown(&open["at"]),
+            shown(&open["reason"])
+        ));
+    }
+    for boundary in result["boundaries"].as_array().into_iter().flatten() {
+        let types = boundary["types"]
+            .as_object()
+            .map(|types| {
+                let listed: Vec<String> = types.iter().map(|(t, n)| format!("{t} {n}")).collect();
+                format!(" ({})", listed.join(", "))
+            })
+            .unwrap_or_default();
+        text.push_str(&format!(
+            "stops at {}: {}{types}\n",
+            shown(&boundary["at"]),
+            shown(&boundary["reason"])
+        ));
+    }
+    if let Some(truncated) = result.get("truncated") {
+        let unexpanded = truncated["unexpanded"]
+            .as_array()
+            .map(|u| {
+                let names: Vec<String> = u.iter().map(shown).collect();
+                format!("; not expanded: {}", names.join(", "))
+            })
+            .unwrap_or_default();
+        text.push_str(&format!(
+            "truncated at the {} limit {}{unexpanded}\n",
+            shown(&truncated["reason"]),
+            truncated["limit"]
+        ));
+    }
+    if let Some(interrupted) = result.get("interrupted") {
+        text.push_str(&format!("interrupted: {}\n", shown(interrupted)));
+    }
+    let coverage = &result["coverage"];
+    let mut gaps = Vec::new();
+    for field in ["pending", "partial", "failed", "changed"] {
+        let count = coverage[field].as_array().map_or(0, Vec::len);
+        if count > 0 {
+            gaps.push(format!("{field} {count}"));
+        }
+    }
+    if coverage["truncated"] == true {
+        gaps.push(format!("more than {MAX_DETAILED} sources"));
+    }
+    if !gaps.is_empty() {
         text.push_str(&format!(
             "incomplete: {}; not proof of absence\n",
             gaps.join(", ")

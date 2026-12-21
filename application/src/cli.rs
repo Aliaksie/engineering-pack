@@ -941,6 +941,42 @@ fn context_report(
     Ok(report)
 }
 
+/// `locate --reach`: the walk's direction and bounds from the options.
+fn reach(options: &Options, value: &str) -> Result<Value, Failure> {
+    use crate::implementations::{REACH_DEPTH, REACH_NODES, REACH_STEPS};
+    use craft_engine::discovery::implementations::reach::{Direction, Limits};
+    let direction = match options.get("direction").unwrap_or("reverse") {
+        "reverse" | "callers" => Direction::Reverse,
+        "forward" | "callees" => Direction::Forward,
+        other => {
+            return Err(format!("--direction is forward or reverse, not {other}").into());
+        }
+    };
+    let bound = |name: &str, default: usize, most: usize| -> Result<usize, Failure> {
+        match options.get(name) {
+            None => Ok(default),
+            Some(text) => text
+                .parse::<usize>()
+                .ok()
+                .filter(|n| (1..=most).contains(n))
+                .ok_or_else(|| format!("--{name} is a whole number from 1 to {most}").into()),
+        }
+    };
+    let limits = Limits {
+        depth: bound("depth", REACH_DEPTH, 16)?,
+        nodes: bound("max-nodes", REACH_NODES, 2_000)?,
+        steps: bound("max-steps", REACH_STEPS, 10_000)?,
+    };
+    crate::implementations::reach(
+        &root(options),
+        value,
+        direction,
+        limits,
+        &strings(options, "path"),
+        crate::question::REFRESH_MS,
+    )
+}
+
 fn locate(
     options: &Options,
     recorder: &mut Recorder,
@@ -948,6 +984,9 @@ fn locate(
 ) -> Result<Value, Failure> {
     let task = advisory_task(options, recorder, parent);
     let session = options.get("session").filter(|s| !s.is_empty());
+    if let Some(value) = options.get("reach") {
+        return reach(options, value);
+    }
     if let Some(value) = options.get("implementations") {
         return crate::implementations::answer(
             &root(options),
@@ -2268,6 +2307,9 @@ fn execute(argv: &[String], structured: bool) -> Outcome {
                 // A lookup reads as text; `--json` keeps the full receipt on one line.
                 Render::Line if compact && value["question"]["ask"] == "implementations" => {
                     crate::implementations::text(value)
+                }
+                Render::Line if compact && value["question"]["ask"] == "reach" => {
+                    crate::implementations::reach_text(value)
                 }
                 Render::Line if compact && value.get("route").is_some() => {
                     crate::question::text(value)
