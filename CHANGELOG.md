@@ -12,6 +12,8 @@
     type outside the sources.
   - Java method facts now record `private` and `static`, which lookup rows show after the
     parameter types (`-> (Type) static`). Java sources are re-indexed once after the update.
+- `npm run eval:resolution` scores Java call resolution against frozen compiler labels on the
+  pinned gson commit, beside `git grep` and `--callers`.
 - The after-search hook answers more of the searches sessions run:
   - A search for a declaration (`rg "fn walk"`, `grep -n "class Store"`) gets every declaration
     of that name.

@@ -92,6 +92,75 @@ see today's tree, not the one each session saw. Without `--replay` only the patt
 before it, which tells what the search was for. It holds the sessions' own words: keep that
 file private. Nothing calls a model or leaves the machine.
 
+Result on this repository's own Claude Code and Codex sessions: 12,175 searches, replayed on the
+commit of 21 December 2026 with the answer limits of that build (10 rows, 1,600 bytes for one
+answer, four names in 3,200 bytes, 200 ms to refresh the index):
+
+| Kind | Runs | Answered by the hook | What answers it instead |
+|---|---|---|---|
+| A code name or several, or a declaration | 2,461 | 1,024 | the search itself when a name has no rows, too many or several declarations |
+| `outline`, `cross-file` | 469 | 0 | grep or the language's own tools |
+| `text`, `meaning`, `docs` | 3,448 | 0 | grep: a string, phrase or prose |
+| `output-filter`, `file-search`, `form`, `other-checkout`, `gone` | 5,797 | 0 | the command itself: not a search of this project's code |
+
+Every line the 1,015 distinct answers cite is a `git grep -w` hit of its name: 4,603 lines,
+none wrong. The 115 calls the check lists as left out of answers that claim every call are
+comments, enum variants and code in string literals, not calls the index misses. Phrases
+(`meaning`) are 5% of the searches: no other approach has been compared on them yet.
+
+## Java resolution score
+
+`npm run eval:resolution` scores `craft locate --implementations` against frozen labels. The
+labels come from the Java compiler's own attribution (javac) at the gson commit the probes pin,
+in `evals/resolution/gson-java.json`. For every call site in gson's main sources they hold the
+method javac binds the call to. For every declared method they hold the overriding methods of
+types that name its type as a direct supertype. The tool clones that commit, builds the index
+and runs three lookups on the same tree:
+
+- `--implementations` from every call site;
+- `--implementations` from the qualified name of every method that is called or can be
+  overridden;
+- `--callers` and `git grep` for the method's name.
+
+Nothing calls a model. A run takes a few minutes, one lookup at a time.
+
+Result at the pinned commit, on 2,665 call sites (1,483 to methods gson declares, 1,182 to JDK
+methods) and 869 declared methods:
+
+| Measure | Result |
+|---|---|
+| Call sites resolved to the wrong method | 0 of 2,665 |
+| Call sites to gson methods resolved correctly | 952 of 1,483 (64%) |
+| Left ambiguous, with the right method among the alternatives | 359 |
+| Left unresolved, with the reason | 172 |
+| Calls to JDK methods | reported as another type (932) or unresolved (250); none bound to a gson method |
+| Direct implementations of 82 overridable methods | 256 of 256, none extra |
+
+Lines that call each of 399 methods:
+
+| Tool | Precision | Recall |
+|---|---|---|
+| `git grep -w name` and `name(` | 19.8% | 100% |
+| `--callers name` (by name) | 36.3% | 100% |
+| `--implementations Type.name(Params)` (resolved callers) | 100% | 64.4% |
+
+The unresolved and ambiguous calls by reason:
+
+| Reason | Calls |
+|---|---|
+| The receiver's type has a supertype that may declare another overload | 232 |
+| An argument's type is not stated by its syntax | 124 |
+| The receiver is an expression | 42 |
+| A method the receiver's type inherits | 49 |
+| A name an anonymous class may inherit | 41 |
+| The call is inside an anonymous class | 23 |
+| A field chain | 17 |
+| More than one overload accepts the arguments; the most specific is not chosen | 3 |
+
+Members of annotation types (`Since.value()`) are not indexed as methods: 8 qualified names are
+not found. The precision of `--implementations` holds because it abstains. Its recall is the
+measure to raise, first by following supertypes declared in the sources.
+
 ## Engineering eval
 
 The engineering eval (`evals/` in the source repository) runs a real coding agent in a container against
