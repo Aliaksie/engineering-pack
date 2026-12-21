@@ -104,7 +104,7 @@ export function score(labels, answers) {
     const result = answers.methods[method.index];
     if (!labeled.length || !result) continue;
     scored += 1;
-    const calling = new RegExp(`(?:^|[^\\w$])${method.name.replace(/[$]/g, '\\$')}\\s*\\(`);
+    const calling = new RegExp(`(?:^|[^\\w$])${method.name.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&')}\\s*\\(`);
     const grep = (answers.grep[method.name] ?? []).filter(hit => calling.test(hit.text)).map(hit => line(hit.path, hit.line));
     add(lines.grep, compare(labeled, grep));
     const named = (answers.callers[method.name]?.results ?? []).filter(row => inScope(scope, row.path)).map(row => line(row.path, row.line));
