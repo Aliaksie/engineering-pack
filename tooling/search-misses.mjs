@@ -102,13 +102,16 @@ export function outside(place, folder, root) {
   return path.posix.normalize(path.posix.join(folder ?? '', place)).startsWith('..');
 }
 
+/// Whether the hook reads a search as looking for one or several code names.
+const named = reading => reading.search === 'name' || reading.search === 'names';
+
 /// The kind of one search from how the hook reads its command and, when replayed, what the
 /// hook recorded: `{answered}` or `{skipped, withheld?}`. `away` marks a search of a place
 /// outside the checkout.
 export function classify(reading, outcome, away = false) {
   if (reading.search === 'none') return { kind: 'file-search', reason: 'none' };
   if (outcome?.answered) return { kind: 'answered', reason: 'answered' };
-  const reason = outcome?.skipped ?? reading.reason ?? (reading.search === 'name' ? 'unreplayed' : 'unknown');
+  const reason = outcome?.skipped ?? reading.reason ?? (named(reading) ? 'unreplayed' : 'unknown');
   const withheld = outcome?.withheld;
   const why = withheld ? `${reason}:${withheld}` : reason;
   if (outcome?.gone) return { kind: 'gone', reason: why };
@@ -122,16 +125,20 @@ export function classify(reading, outcome, away = false) {
     case 'repeated': case 'answer-budget': case 'context-taken': case 'index-not-ready': case 'over-time': case 'failed':
       return { kind: 'replay-limit', reason };
     case 'withheld':
+      if (reading.search === 'names') return { kind: 'several-names', reason: why };
       return { kind: ['too-many-rows', 'over-budget'].includes(withheld) ? 'common-name' : 'name', reason: why };
     case 'not-identifier': return { kind: shape(reading.pattern ?? '', reading.literal), reason };
     default: return { kind: 'name', reason };
   }
 }
 
-/// The searches one command line runs, each with its own reading: the line itself, or each
-/// search of a line that runs several (`several: true`), which the hook answers none of.
+/// The searches one command line runs, each with its own reading: the line itself, which
+/// the hook answers whole when it reads its code names, or else each search of a line that
+/// runs several (`several: true`), which the hook answers none of.
 export function searchesOf(reading) {
-  return reading.searches?.length > 1 ? reading.searches.map(one => ({ reading: one, several: true })) : [{ reading, several: false }];
+  return reading.searches?.length > 1 && !named(reading)
+    ? reading.searches.map(one => ({ reading: one, several: true }))
+    : [{ reading, several: false }];
 }
 
 /// A command that runs one search the way a line of several ran it, for replaying it alone.
@@ -269,22 +276,70 @@ function replayer(binary, root) {
       const cwd = path.join(clone, folder ?? '');
       const input = { session_id: `misses-${next}`, cwd: fs.existsSync(cwd) ? cwd : clone, hook_event_name: 'PostToolUse',
         tool_name: 'Bash', tool_input: { command: command.split(root).join(clone) }, tool_response: { stdout: '', stderr: '' }, tool_use_id: `toolu_misses_${next}` };
-      spawnSync(binary, ['hook', 'claude', 'after-tool', '--package', 'craft-delivery', '--handler', 'deliver', '--scope', 'any'],
-        { cwd: clone, input: JSON.stringify(input), encoding: 'utf8', env, timeout: 30000 });
+      const said = spawnSync(binary, ['hook', 'claude', 'after-tool', '--package', 'craft-delivery', '--handler', 'deliver', '--scope', 'any'],
+        { cwd: clone, input: JSON.stringify(input), encoding: 'utf8', env, timeout: 30000 }).stdout ?? '';
       const records = fs.existsSync(sessions) ? fs.readdirSync(sessions).map(dir => path.join(sessions, dir, 'delivered.json')).filter(fs.existsSync) : [];
       const searches = records.length === 1 ? JSON.parse(fs.readFileSync(records[0], 'utf8')).searches ?? {} : {};
       fs.rmSync(sessions, { recursive: true, force: true });
-      if (searches.answered) return { answered: true };
+      if (searches.answered) return { answered: true, answer: delivered(said) };
       const skipped = Object.entries(searches.skipped ?? {}).find(([, n]) => n > 0)?.[0];
       const withheld = Object.entries(searches.withheld ?? {}).find(([, n]) => n > 0)?.[0];
       if (!skipped) return { skipped: 'failed' };
       // A name no file holds any more was renamed or removed since the session searched it.
-      const word = name.split(/\.|::/).pop();
-      const gone = withheld === 'no-rows' && spawnSync('git', ['grep', '-q', '-w', '-F', '-e', word], { cwd: clone }).status === 1;
+      const word = name?.split(/\.|::/).pop();
+      const gone = withheld === 'no-rows' && name && spawnSync('git', ['grep', '-q', '-w', '-F', '-e', word], { cwd: clone }).status === 1;
       return { skipped, withheld, gone };
+    },
+    // Every line of the replayed tree that holds `word` as a word.
+    hits(word) {
+      const found = spawnSync('git', ['grep', '-n', '-w', '-F', '-I', '-e', word], { cwd: clone, encoding: 'utf8', maxBuffer: 1 << 28 }).stdout ?? '';
+      return found.split('\n').filter(Boolean).map(line => {
+        const [, file, at, text] = line.match(/^(.*?):(\d+):(.*)$/) ?? [];
+        return { path: file, line: Number(at), text };
+      }).filter(hit => hit.path);
     },
     close() { fs.rmSync(work, { recursive: true, force: true }); },
   };
+}
+
+/// The answers one hook answer holds: itself, or each of a search for several names.
+const parts = answer => answer?.answers ?? (answer ? [answer] : []);
+
+/// How one hook answer compares with a word search of the replayed tree, given each name's
+/// hits as `{path, line, text}`: `cited` lines the answer names, `wrong` the cited lines no
+/// hit backs (it must be empty), and `missed` the hits that call the name (`name(`) the answer
+/// leaves out though it claims its callers complete. A callers answer claims them all, and
+/// the declaration of a name nothing calls (`uses`) claims there are none; other declaration
+/// answers claim no callers.
+export function verify(answer, hits) {
+  const located = text => text.match(/^(.+?):(\d+)\b/)?.slice(1, 3).join(':');
+  const result = { cited: 0, wrong: [], missed: [] };
+  for (const part of parts(answer)) {
+    const name = part.question.split(' ').slice(1).join(' ');
+    const word = name.split(/\.|::/).pop();
+    const found = hits[word] ?? [];
+    const at = new Set(found.map(hit => `${hit.path}:${hit.line}`));
+    const cited = [...part.rows, ...(part.declaration ? [part.declaration] : [])].map(located).filter(Boolean);
+    result.cited += cited.length;
+    result.wrong.push(...cited.filter(place => !at.has(place)).map(place => `${name} ${place}`));
+    if (part.question.startsWith('declaration ') && !part.uses) continue;
+    const calls = new RegExp(`(?:^|[^A-Za-z0-9_$])${word.replace(/[$]/g, '\\$')}\\s*\\(`);
+    const own = new Set(cited);
+    result.missed.push(...found.filter(hit => calls.test(hit.text) && !own.has(`${hit.path}:${hit.line}`)
+      && !DECLARES_LINE.test(hit.text)).map(hit => `${name} ${hit.path}:${hit.line}`));
+  }
+  return result;
+}
+
+// A hit that declares rather than calls: `fn walk(`, `function walk(`, `def walk(`, a method.
+const DECLARES_LINE = /^\s*(?:(?:pub(?:\([a-z]+\))?|export|default|async|static|public|private|protected|final|abstract|override|const|unsafe)\s+)*(?:fn|function|def|func|class|interface|record|struct|enum|trait|impl|(?!(?:return|new|throw|await|yield|else|case|in|of|typeof|void|delete|assert|print)\b)[A-Za-z_$][\w$<>,.?\[\]]*(?:\s+[A-Za-z_$][\w$<>,.?\[\]]*)*\s+[A-Za-z_$][\w$]*\s*\()/;
+
+/// The answer a hook's output delivers, or null.
+function delivered(output) {
+  try {
+    const context = JSON.parse(output).hookSpecificOutput?.additionalContext ?? '';
+    return context.startsWith('Project Intelligence for the search just run') ? JSON.parse(context.slice(context.indexOf('{'))) : null;
+  } catch { return null; }
 }
 
 /// Counts per kind and reason, by distinct search and by every time it ran.
@@ -307,8 +362,9 @@ function table(summary) {
   const rows = Object.entries(summary.kinds).sort((a, b) => b[1].runs - a[1].runs)
     .map(([kind, { searches, runs, several }]) => `${kind.padEnd(15)} ${String(runs).padStart(7)} ${String(searches).padStart(8)} ${String(several).padStart(8)}  ${KINDS[kind] ?? ''}`);
   const reasons = Object.entries(summary.reasons).sort((a, b) => b[1] - a[1]).map(([reason, runs]) => `  ${reason.padEnd(40)} ${runs}`);
-  return [`${summary.runs} searches run (${Object.entries(summary.hosts).map(([host, n]) => `${host} ${n}`).join(', ')}), ${summary.searches} distinct; ${summary.severalLines} command lines ran several searches, which the hook answers none of`,
-    `${'kind'.padEnd(15)} ${'runs'.padStart(7)} ${'distinct'.padStart(8)} ${'several'.padStart(8)}`, ...rows, 'by reason (runs):', ...reasons].join('\n') + '\n';
+  return [`${summary.runs} searches run (${Object.entries(summary.hosts).map(([host, n]) => `${host} ${n}`).join(', ')}), ${summary.searches} distinct; ${summary.severalLines} command lines of several searches were split, as the hook reads not all their names`,
+    `${'kind'.padEnd(15)} ${'runs'.padStart(7)} ${'distinct'.padStart(8)} ${'several'.padStart(8)}`, ...rows, 'by reason (runs):', ...reasons,
+    ...(summary.verified ? [`verified against grep: ${summary.verified.answers} answers, ${summary.verified.cited} cited lines, ${summary.verified.wrong} not backed by a hit, ${summary.verified.missed} calls left out`] : [])].join('\n') + '\n';
 }
 
 function main(args) {
@@ -316,7 +372,7 @@ function main(args) {
   const root = path.resolve(value('--root') ?? process.cwd());
   const places = args.filter((arg, i) => !arg.startsWith('--') && !['--root', '--binary', '--out', '--limit'].includes(args[i - 1]));
   if (!places.length) {
-    process.stderr.write('usage: search-misses <transcripts...> [--root checkout] [--replay] [--limit n] [--out file.json] [--binary craft] [--json]\n');
+    process.stderr.write('usage: search-misses <transcripts...> [--root checkout] [--replay [--verify]] [--limit n] [--out file.json] [--binary craft] [--json]\n');
     return 2;
   }
   const binary = value('--binary') ?? nativeBinary();
@@ -330,19 +386,37 @@ function main(args) {
   const read = readings(binary, searches.map(s => s.command));
   const hook = args.includes('--replay') ? replayer(binary, root) : null;
   const classified = [];
+  const checks = { answers: 0, cited: 0, wrong: [], missed: [] };
+  const words = new Map();
   try {
     searches.forEach((search, i) => {
       for (const { reading, several } of searchesOf(read[i])) {
-        const command = several ? (reading.search === 'name' ? alone(reading) : null) : search.command;
+        const command = several ? (named(reading) ? alone(reading) : null) : search.command;
         const away = (reading.places ?? []).some(place => outside(place, search.folder, checkout));
         // Only a code name can get an answer; every other search's outcome is its reading.
-        const outcome = hook && command && reading.search === 'name' && !away ? hook.replay(search.folder, command, reading.name) : null;
+        const outcome = hook && command && named(reading) && !away ? hook.replay(search.folder, command, reading.name) : null;
+        if (args.includes('--verify') && outcome?.answer) {
+          const hits = {};
+          for (const part of parts(outcome.answer)) {
+            const word = part.question.split(' ').slice(1).join(' ').split(/\.|::/).pop();
+            if (!words.has(word)) words.set(word, hook.hits(word));
+            hits[word] = words.get(word);
+          }
+          const checked = verify(outcome.answer, hits);
+          checks.answers += 1;
+          checks.cited += checked.cited;
+          checks.wrong.push(...checked.wrong.map(at => `${at} <- ${search.command.slice(0, 120)}`));
+          checks.missed.push(...checked.missed.map(at => `${at} <- ${search.command.slice(0, 120)}`));
+          outcome.checked = checked;
+        }
         classified.push({ ...search, several, reading, outcome, ...classify(reading, outcome, away) });
       }
     });
   } finally { hook?.close(); }
   for (const search of elsewhere) classified.push({ ...search, kind: 'other-checkout', reason: 'outside-root' });
   const summary = summarize(classified);
+  if (args.includes('--verify')) summary.verified = { answers: checks.answers, cited: checks.cited, wrong: checks.wrong.length, missed: checks.missed.length,
+    examples: { wrong: checks.wrong.slice(0, 20), missed: checks.missed.slice(0, 20) } };
   if (value('--out')) fs.writeFileSync(value('--out'), JSON.stringify({ root, replayed: Boolean(hook), summary, searches: classified }, null, 1) + '\n');
   process.stdout.write(args.includes('--json') ? JSON.stringify(summary) + '\n' : table(summary));
   return 0;

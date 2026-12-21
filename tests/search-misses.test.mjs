@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { alone, classify, documentation, extract, literals, outside, searchesOf, shape, summarize } from '../tooling/search-misses.mjs';
+import { alone, classify, documentation, extract, literals, outside, searchesOf, shape, summarize, verify } from '../tooling/search-misses.mjs';
 
 const script = fileURLToPath(new URL('../tooling/search-misses.mjs', import.meta.url));
 const binary = process.env.CRAFT_NATIVE_BINARY;
@@ -66,9 +66,28 @@ test('a line of several searches counts each, and each code name can be replayed
   assert.deepEqual(each.map(one => one.several), [true, true]);
   assert.equal(alone(each[0].reading), "rg -n -F -e 'compute'\\''Total' 'src dir'");
   assert.deepEqual(searchesOf({ search: 'name' }), [{ reading: { search: 'name' }, several: false }]);
+  // A line the hook reads whole is replayed whole.
+  assert.deepEqual(searchesOf({ ...reading, search: 'names' }).map(one => one.several), [false]);
   const summary = summarize([{ kind: 'name', reason: 'r', count: 3, several: true, folder: '', command: 'x' }, { kind: 'name', reason: 'r', count: 1, folder: '', command: 'y' }]);
   assert.deepEqual(summary.kinds.name, { searches: 2, runs: 4, several: 3 });
   assert.equal(summary.severalLines, 1);
+});
+
+test('an answer is checked against a word search: every cited line a hit, every call cited where it claims them', () => {
+  const hits = { walk: [
+    { path: 'src/w.rs', line: 1, text: 'pub fn walk() {' },
+    { path: 'src/a.rs', line: 3, text: '    walk();' },
+    { path: 'src/b.rs', line: 7, text: '    return walk();' },
+    { path: 'src/c.rs', line: 2, text: '// walk the tree' },
+  ] };
+  const callers = { question: 'callers walk', rows: ['src/a.rs:3 in go: walk();', 'src/z.rs:1 in x: walk();'], declaration: 'src/w.rs:1: pub fn walk() {' };
+  assert.deepEqual(verify(callers, hits), { cited: 3, wrong: ['walk src/z.rs:1'], missed: ['walk src/b.rs:7'] });
+  // Declarations alone claim no callers; a name nothing calls claims there are none.
+  assert.deepEqual(verify({ question: 'declaration walk', rows: ['src/w.rs:1: pub fn walk() {'] }, hits).missed, []);
+  assert.deepEqual(verify({ question: 'declaration walk', rows: ['src/w.rs:1: pub fn walk() {'], uses: 'none' }, hits).missed,
+    ['walk src/a.rs:3', 'walk src/b.rs:7']);
+  // A search for several names checks each answer.
+  assert.equal(verify({ answers: [callers, { question: 'declaration walk', rows: ['src/w.rs:1: x'] }] }, hits).cited, 4);
 });
 
 test('searches are read from Claude transcripts, folded by folder and command', t => {
@@ -115,7 +134,7 @@ test('a replay answers a code name from the index and names why the others get n
   const call = command => JSON.stringify({ type: 'assistant', cwd: root, message: { content: [{ type: 'tool_use', name: 'Bash', input: { command } }] } });
   const transcript = path.join(root, '.transcript.jsonl');
   fs.writeFileSync(transcript, ['rg -n computeTotal src', 'grep -rn "how totals add up" src', 'git log | grep total', 'rg -n computeTotal src; rg -n missingName src',
-    'rg -n "unknownTotal" src'].map(call).join('\n'));
+    'rg -n computeTotal src; sudo -s rg -n missingName src', 'rg -n "unknownTotal" src', 'rg -n missingName src'].map(call).join('\n'));
   fs.writeFileSync(path.join(root, 'src/notes.mjs'), '// unknownTotal is only named here\n');
   git('add', 'src'); git('commit', '-qm', 'notes');
   const out = path.join(root, '.misses.json');
@@ -127,9 +146,12 @@ test('a replay answers a code name from the index and names why the others get n
     'rg -n computeTotal src': 'answered',
     'grep -rn "how totals add up" src': 'meaning',
     'git log | grep total': 'output-filter',
-    'rg -n computeTotal src; rg -n missingName src #computeTotal': 'answered',
-    'rg -n computeTotal src; rg -n missingName src #missingName': 'gone',
+    // A line of searches the hook reads is answered whole; one it does not is split.
+    'rg -n computeTotal src; rg -n missingName src': 'answered',
+    'rg -n computeTotal src; sudo -s rg -n missingName src #computeTotal': 'answered',
+    'rg -n computeTotal src; sudo -s rg -n missingName src #unsupported-form': 'form',
     'rg -n "unknownTotal" src': 'name',
+    'rg -n missingName src': 'gone',
   });
   // The replay leaves the project's own Craft state alone.
   assert.ok(!fs.existsSync(path.join(root, '.craft')));

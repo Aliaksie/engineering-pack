@@ -10,6 +10,8 @@
   - A pattern of up to four names (`rg "walk|visit"`) and a command line of several searches
     (`rg walk src; grep -n visit lib`) get one answer for each name as far as they fit.
   - The answer header now reads "verified rows" instead of "verified declaration and callers".
+- `npm run eval:misses -- --replay --verify` checks each answer against a word search of the
+  same tree.
 - `npm run eval:misses` replays the shell searches recorded in Claude Code transcripts and Codex
   rollouts through the after-search hook and counts which ones it answers and what the rest
   look for: a code name, several names, declarations of a kind, imports, text or a phrase,
