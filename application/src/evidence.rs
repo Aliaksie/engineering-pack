@@ -6,7 +6,10 @@ use craft_engine::hash;
 use craft_platform::{
     files,
     providers::{self, ACTIVE, extract, for_path},
-    repository::{Inventory, database_guard, database_guard_within, eligible, now, read_source},
+    repository::{
+        Inventory, database_guard, database_guard_within, database_reader_within, eligible, now,
+        read_source, refresh_guard_within,
+    },
     state,
     store::{Query, Store},
 };
@@ -144,6 +147,79 @@ pub fn warm(root: &Path) -> Result<Value, Failure> {
     )
 }
 
+/// The store a lookup reads, current as of its refresh, with the lock that keeps it so.
+pub(crate) struct Current {
+    pub store: Store,
+    pub refreshed: Value,
+    _guard: std::fs::File,
+}
+
+/// Open the store for a lookup and bring it up to date within `refresh_ms`. Over an unchanged
+/// tree, lookups share the store: each checks it under the shared lock and reads it there. A
+/// lookup whose check finds something to write waits for its turn to refresh, then checks
+/// again, since the refresh before it may have written the same change; only if one is still
+/// needed does it take the store alone to write. Every wait together is bounded by `wait`.
+pub(crate) fn current(
+    root: &Path,
+    database: &Path,
+    wait: Duration,
+    refresh_ms: u64,
+    observe: &mut dyn FnMut(&str, bool),
+) -> Result<Current, Failure> {
+    let deadline = Instant::now() + wait;
+    let budget = || budget::Budget::from_input(&json!({"maxDurationMs": refresh_ms}));
+    // The turn to refresh, taken after a check finds something to write, and the store's
+    // generation that check saw.
+    let (mut turn, mut stale_at) = (None, None);
+    loop {
+        let reader =
+            database_reader_within(database, deadline.saturating_duration_since(Instant::now()))?;
+        let opened = Store::open_reader(database)?;
+        let generation = opened.as_ref().map(Store::generation).transpose()?;
+        // With the turn and no refresh written since the check, this lookup writes. Otherwise
+        // the turn goes back at once and the lookup checks again beside the others.
+        if turn.is_none() || generation != stale_at {
+            drop(turn.take());
+            if let Some(mut store) = opened {
+                let mut seen = Vec::new();
+                let checked = refresh(root, &mut store, &mut budget()?, &mut |path, unread| {
+                    seen.push((path.to_string(), unread))
+                });
+                match checked {
+                    Ok(refreshed) => {
+                        for (path, unread) in &seen {
+                            observe(path, *unread);
+                        }
+                        return Ok(Current {
+                            store,
+                            refreshed,
+                            _guard: reader,
+                        });
+                    }
+                    Err(_) if store.needs_writing() => {}
+                    Err(error) => return Err(error),
+                }
+            }
+            stale_at = generation;
+            drop(reader);
+            let left = deadline.saturating_duration_since(Instant::now());
+            turn = Some(refresh_guard_within(database, left)?);
+            continue;
+        }
+        drop(opened);
+        drop(reader);
+        let left = deadline.saturating_duration_since(Instant::now());
+        let writer = database_guard_within(database, left)?;
+        let mut store = Store::open(database)?;
+        let refreshed = refresh(root, &mut store, &mut budget()?, observe)?;
+        return Ok(Current {
+            store,
+            refreshed,
+            _guard: writer,
+        });
+    }
+}
+
 /// One bounded refresh of the store from the root's inventory. `observe` sees each inventoried
 /// path outside the consumer's exclusions, eligible or not, before it is read (`false`), and
 /// again (`true`) when it is left unread as data its provider does not index.
@@ -236,6 +312,8 @@ pub(crate) fn refresh(
             reused += 1;
             continue;
         }
+        // A store opened to read stops here: changed content needs extracting and writing.
+        store.writable()?;
         if let Err(reason) = budget.start(content.len() as u64, started.elapsed()) {
             store.defer(&path, provider, epoch)?;
             *reasons.entry(reason).or_default() += 1;
