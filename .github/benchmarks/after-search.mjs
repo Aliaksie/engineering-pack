@@ -60,7 +60,7 @@ export function afterSearch({ native, directory, workspace, home, runs, coldRuns
           .map(({ time_wall_clock: wall }) => wall.unit === 'second' ? wall.value : NaN);
         results.failures.push(...overDeadline(cell, times[name], deadline));
       }
-      run(process.execPath, [prepare, root, state, dataset.search.file]);
+      run(process.execPath, [prepare, '.', state, dataset.search.file], { cwd: root });
       const result = spawnSync(native, ARGS.split(' '), { cwd: root, env, input: fs.readFileSync(input), encoding: 'utf8' });
       let valid = result.stdout === '';
       try { valid ||= JSON.parse(result.stdout) !== null; } catch { valid = false; }
@@ -86,7 +86,7 @@ export function afterSearch({ native, directory, workspace, home, runs, coldRuns
     // Cold: each run starts without an index and may only say it is not ready.
     timed('cold', search, 'cold', coldRuns, (_, outcome) => once(outcome));
     // Indexing, separate from lookups: one full refresh, as the session's background warm-up builds it.
-    const refreshed = JSON.parse(run(native, ['project-evidence', 'refresh', '--enable', '--root', slash(root), '--json'], { env }));
+    const refreshed = JSON.parse(run(native, ['project-evidence', 'refresh', '--enable', '--root', '.', '--json'], { cwd: root, env }));
     report.index = { files: refreshed.files, failed: refreshed.failed, wallTimeMs: refreshed.wallTimeMs, phasesMs: refreshed.phasesMs,
       bytes: directoryBytes(path.join(root, '.craft/state/intelligence')) };
     const known = (out, outcome) => once(outcome) ?? (!dataset.answers ? null
