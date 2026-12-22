@@ -37,6 +37,9 @@
 - Answers beside a search arrive sooner in large repositories. The lookups behind one search
   check the project's files once instead of once each, read file metadata in parallel, and
   after an edit write only the index entries that changed.
+- A turn ends sooner. The checkpoint, the stop review and the change record of one stop share one
+  reading of the working tree instead of asking Git for it again each: a stop after an edit
+  starts 4 Git processes instead of 14, and one with nothing changed 3 instead of 5.
 
 ## 0.0.14
 

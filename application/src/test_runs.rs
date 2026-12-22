@@ -4,7 +4,7 @@
 use crate::failure::Failure;
 use crate::session::read_record;
 use craft_engine::session::{self, test_runs};
-use craft_platform::{files, repository::snapshot, state};
+use craft_platform::{files, repository::snapshot::Reading, state};
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 
@@ -20,15 +20,14 @@ fn file(root: &Path, session: &str, create: bool) -> Result<PathBuf, Failure> {
 
 /// The source digest of the tree as it is now (`null` when it cannot be fingerprinted), over
 /// the repositories a task names, as acceptance evidence binds to it.
-pub fn source(root: &Path, repositories: Option<&Value>) -> Result<Value, Failure> {
-    let repository = snapshot::workspace(root, repositories, false)?;
-    Ok(session::source(&repository))
+pub fn source(tree: &Reading, repositories: Option<&Value>) -> Result<Value, Failure> {
+    Ok(session::source(&tree.workspace(repositories)?))
 }
 
 /// The [`craft_engine::checks::content`] of the tree as it is now over the same
 /// repositories, and whether a file is unstaged or untracked, so a commit takes other content.
-pub fn content(root: &Path, repositories: Option<&Value>) -> Result<(Value, bool), Failure> {
-    let found = snapshot::task_changes(root, repositories, &|_| None)?;
+pub fn content(tree: &Reading, repositories: Option<&Value>) -> Result<(Value, bool), Failure> {
+    let found = tree.task_changes(repositories, &|_| None)?;
     let unstaged = found.iter().any(|(_, changes)| changes.unstaged);
     let checkouts: Vec<Value> = found
         .into_iter()
@@ -60,7 +59,7 @@ pub fn record(
     verdict: &Value,
     repositories: Option<&Value>,
 ) -> Result<Value, Failure> {
-    let source = source(root, repositories)?;
+    let source = source(&Reading::of(root), repositories)?;
     record_at(root, session, ran, verdict, &source)
 }
 
@@ -101,7 +100,7 @@ pub fn started(
     background: &Value,
     repositories: Option<&Value>,
 ) -> Result<(), Failure> {
-    let source = source(root, repositories)?;
+    let source = source(&Reading::of(root), repositories)?;
     let target = file(root, session, true)?;
     let Some(_lock) = state::lock(&target)? else {
         return Ok(());
@@ -271,19 +270,19 @@ pub fn fill_evidence(
 /// `sources` (the tree now first, then each one a whole-tree commit carried to it) a run was
 /// observed on.
 pub fn status_carried(
-    root: &Path,
+    tree: &Reading,
     session: &str,
     repositories: Option<&Value>,
     sources: &[Value],
 ) -> Result<Option<Value>, Failure> {
-    let status = status(root, session, repositories)?;
+    let status = status(tree, session, repositories)?;
     if !status
         .as_ref()
         .is_some_and(|status| status["status"] == "not-run")
     {
         return Ok(status);
     }
-    let history = read_record(&file(root, session, false)?, RUNS_BYTES)?;
+    let history = read_record(&file(tree.root(), session, false)?, RUNS_BYTES)?;
     for source in sources.iter().skip(1) {
         if test_runs::current(&history, source).is_some() {
             return Ok(Some(test_runs::status(&history, source)));
@@ -295,18 +294,18 @@ pub fn status_carried(
 /// The test status of the current tree in `session`: `{status, …}` by the run that decides
 /// it, or `None` when the session observed no test run at all.
 pub fn status(
-    root: &Path,
+    tree: &Reading,
     session: &str,
     repositories: Option<&Value>,
 ) -> Result<Option<Value>, Failure> {
-    let history = read_record(&file(root, session, false)?, RUNS_BYTES)?;
+    let history = read_record(&file(tree.root(), session, false)?, RUNS_BYTES)?;
     if history.is_null() {
         return Ok(None);
     }
-    let status = test_runs::status(&history, &source(root, repositories)?);
+    let status = test_runs::status(&history, &source(tree, repositories)?);
     // Runs an earlier release recorded carry the source as it fingerprinted the tree.
     if status["status"] == "not-run" {
-        let earlier = session::source(&snapshot::earlier(root, repositories)?);
+        let earlier = session::source(&tree.earlier(repositories)?);
         if test_runs::current(&history, &earlier).is_some() {
             return Ok(Some(test_runs::status(&history, &earlier)));
         }

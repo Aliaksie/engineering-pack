@@ -175,7 +175,7 @@ pub fn adopt(
         &state,
         &repository,
         &crate::change_record::observed(
-            root,
+            &snapshot::Reading::of(root),
             session,
             &repository,
             state["taskRecord"].get("repositories"),
