@@ -516,8 +516,10 @@ tree the run checked, so a run with the same `content` counts. A partly staged t
 needs a run on it. A command counts as a commit when one of its simple commands is `git
 commit`; text in quotes or a here-document only names it. A commit runs in the project's
 repository unless an earlier `cd` or `pushd`, or its `git -C`, names another one: a scratch
-clone's commit is not held. A directory the text does not name, such as an unset variable,
-`cd -` or a change inside a subshell, counts as the project's. A commit that runs only after
+clone's commit is not held. A variable the command sets once to plain text
+(`S=/scratch/repo; cd $S`) is read, and a directory change inside a subshell ends with it. A
+directory the text does not name, such as an unset variable, one set by a command
+(`S=$(mktemp -d)`) or `cd -`, counts as the project's. A commit that runs only after
 `craft check` passes, joined to it by `&&` in the same directory, such as `craft check
 --stage commit && git commit`, is not held: the check's exit stops it. A check of an earlier
 stage, of named files only (`--file`) or of another root does not count. The hook only reads the changed

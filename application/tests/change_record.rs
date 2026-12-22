@@ -150,7 +150,7 @@ fn a_completion_report_names_the_steps_still_unmet_and_says_it_overstates_them()
     assert!(
         again
             .stdout
-            .contains("reported complete while these steps are unmet"),
+            .contains("reported complete while 1 of the steps the project requires is not met: check:lint, required by standard:lint"),
         "{}",
         again.stdout
     );
@@ -168,7 +168,7 @@ fn a_completion_report_names_the_steps_still_unmet_and_says_it_overstates_them()
     );
     assert!(
         done.stdout
-            .contains("reported complete while these steps are unmet"),
+            .contains("reported complete while 1 of the steps the project requires is not met: check:lint, required by standard:lint"),
         "{}",
         done.stdout
     );
