@@ -21,6 +21,9 @@ fn one_issue_read_is_a_pickup_whatever_tool_reads_it() {
         ("acli jira workitem view SHOP-12 --json", "SHOP-12"),
         ("jira issue view SHOP-12", "SHOP-12"),
         ("az boards work-item show --id 7", "7"),
+        ("timeout 30 gh issue view 371", "371"),
+        ("nice -n 5 gh issue view 371", "371"),
+        ("gh issue develop 371 --checkout", "371"),
         (
             "gh api graphql -f 'query=query($number:Int!){repository{issue(number:$number){title}}}' -F number=371",
             "371",
@@ -95,7 +98,8 @@ fn a_new_branch_or_worktree_starts_work_and_a_detached_copy_does_not() {
         ("switch", &["--create=fix/x"]),
         ("checkout", &["-qb", "fix/x"]),
         ("worktree", &["add", "-b", "perf/x", "../x", "origin/main"]),
-        ("worktree", &["add", "../x", "existing"]),
+        ("worktree", &["add", "../x"]),
+        ("branch", &["fix/x", "main"]),
     ] {
         assert!(starts_work(subcommand, rest), "{subcommand} {rest:?}");
     }
@@ -104,6 +108,8 @@ fn a_new_branch_or_worktree_starts_work_and_a_detached_copy_does_not() {
         ("checkout", &["--", "a.rs"]),
         ("worktree", &["add", "-q", "--detach", "/tmp/base", "main"]),
         ("worktree", &["list"]),
+        ("worktree", &["add", "../review", "origin/main"]),
+        ("branch", &["-D", "old"]),
         ("branch", &["--show-current"]),
     ] {
         assert!(!starts_work(subcommand, rest), "{subcommand} {rest:?}");
@@ -119,12 +125,12 @@ fn the_choice_is_read_by_number_in_any_language() {
         )
     };
     let spanish = ["1. Planificar primero", "2. Implementar directamente"];
-    let ask = "Craft sugiere planificar #371. ¿Planificar primero?";
+    let ask = "¿Planificar primero? [deliver 371]";
     assert_eq!(answered(ask, spanish, spanish[0]), Some(Choice::Plan));
     assert_eq!(answered(ask, spanish, spanish[1]), Some(Choice::Direct));
     let russian = ["1. Сначала план (Рекомендуется)", "2. Сразу делать"];
     assert_eq!(
-        answered("Задача #371?", russian, russian[1]),
+        answered("Задача #371? [deliver 371]", russian, russian[1]),
         Some(Choice::Direct)
     );
     // The user's own words are an answer the agent reads.
@@ -140,7 +146,16 @@ fn the_choice_is_read_by_number_in_any_language() {
         answered("#371: which repository?", ["spring", "guava"], "guava"),
         None
     );
-    assert_eq!(answered("#1371?", spanish, spanish[1]), None);
+    for (question, options) in [
+        ("¿Planificar? [deliver 1371]", spanish),
+        ("371: which format?", ["1. JSON", "2. CSV"]),
+        (
+            "Approve plan issue-371 revision 1? [issue-371@1]",
+            ["1. Approve", "2. Change the plan"],
+        ),
+    ] {
+        assert_eq!(answered(question, options, options[1]), None, "{question}");
+    }
 }
 
 #[test]
@@ -163,5 +178,23 @@ fn programs_whose_writes_are_not_named_are_known() {
         "cat a.py",
     ] {
         assert!(!writes_unseen(command), "{command}");
+    }
+}
+
+#[test]
+fn the_projects_own_read_is_a_pickup() {
+    let args = ["read".to_owned(), "90071".to_owned()];
+    let read = |command: &str| configured_reads(command, "team-task-cli", &args, "90071");
+    assert_eq!(
+        read("cd x && team-task-cli read 371"),
+        Some(vec!["371".into()])
+    );
+    assert_eq!(read("team-task-cli read $i"), Some(Vec::new()));
+    for other in [
+        "team-task-cli search 371",
+        "team-task-cli read",
+        "other read 371",
+    ] {
+        assert_eq!(read(other), None, "{other}");
     }
 }

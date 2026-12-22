@@ -826,7 +826,7 @@ fn the_users_answer_to_the_hosts_question_approves_the_plan_revision_it_showed()
     let next = accepted["next"].as_str().unwrap();
     assert!(
         next.contains(
-            "ask with AskUserQuestion the question \"Approve plan issue-145 revision <revision>?\""
+            "ask with AskUserQuestion the question \"Approve plan issue-145 revision <revision>? [issue-145@<revision>]\""
         ),
         "{next}"
     );

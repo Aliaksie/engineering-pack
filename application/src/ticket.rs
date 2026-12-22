@@ -60,6 +60,20 @@ fn record_file(root: &Path, session: &str, create: bool) -> Result<std::path::Pa
     Ok(state::file(root, "ticket.json", create, Some(session))?)
 }
 
+/// The session record's writer lock, waited for briefly: hooks of parallel tool calls and the
+/// agent's command change it at once. Without it the change is still made, as a lost lock must
+/// not stop a session.
+fn locked(file: &Path) -> Option<state::Lock> {
+    for _ in 0..40 {
+        match state::lock(file) {
+            Ok(Some(lock)) => return Some(lock),
+            Ok(None) => std::thread::sleep(std::time::Duration::from_millis(5)),
+            Err(_) => return None,
+        }
+    }
+    None
+}
+
 /// The decision for a ticket, or with `accept`, the user's choice recorded for the session.
 pub fn run(root: &Path, settings: &Value, request: &Request) -> Result<Value, Failure> {
     let named = match request.work {
@@ -233,6 +247,9 @@ pub fn run(root: &Path, settings: &Value, request: &Request) -> Result<Value, Fa
         contracts: &kinds,
         status: linked.as_ref().and_then(|issue| issue["status"].as_str()),
     };
+    let picked = request
+        .session
+        .is_some_and(|session| pickup::waits(root, session));
     let mut decision = ticket::decide(&stated);
     if let Some(session) = request.session {
         decision = remember_intake(
@@ -288,21 +305,23 @@ pub fn run(root: &Path, settings: &Value, request: &Request) -> Result<Value, Fa
             )?
         }
         (Some("plan"), Some(tool)) => format!(
-            "Ask the user with {tool} before editing any file: question \"{}\", options \"{} (Recommended)\" (plan, implement, then a review offer) and \"{}\", in the user's language with the option numbers kept. {}",
+            "Ask the user with {tool} before editing any file: question \"{}\", options \"{} (Recommended)\" (plan, implement, then a review offer) and \"{}\", in the user's language with the question's last mark and the option numbers kept. {}",
             question(reference, &line),
             ticket::pickup::PLAN_FIRST,
             ticket::pickup::DIRECT,
             keep("With their answer,")
         ),
         // Work on a tracker's issue is the user's to choose, however small it looks.
-        (Some("direct"), tool) if request.work.is_none() && !attendance.unattended => format!(
-            "Ask the user{} before editing any file: question \"{}\", options \"{}\" and \"{} (Recommended)\", in the user's language with the option numbers kept. {}",
-            tool.map_or(" in your reply".to_owned(), |tool| format!(" with {tool}")),
-            question(reference, &line),
-            ticket::pickup::PLAN_FIRST,
-            ticket::pickup::DIRECT,
-            keep("With their answer,")
-        ),
+        (Some("direct"), tool) if (request.work.is_none() || picked) && !attendance.unattended => {
+            format!(
+                "Ask the user{} before editing any file: question \"{}\", options \"{}\" and \"{} (Recommended)\", in the user's language with the question's last mark and the option numbers kept. {}",
+                tool.map_or(" in your reply".to_owned(), |tool| format!(" with {tool}")),
+                question(reference, &line),
+                ticket::pickup::PLAN_FIRST,
+                ticket::pickup::DIRECT,
+                keep("With their answer,")
+            )
+        }
         (Some("plan"), None) => format!(
             "Tell the user this line as is and ask in your reply whether to plan first: {line}. Edit no file until they answer. {}",
             keep("With their answer,")
@@ -641,11 +660,10 @@ const BY_CRAFT: &str = "craft";
 
 /// The question that asks how to deliver `reference`, naming it so its answer is known.
 fn question(reference: &str, line: &str) -> String {
-    let name = ticket::work_name(reference)
-        .map(str::to_owned)
-        .or_else(|| ticket::issue_id(reference))
-        .unwrap_or_else(|| reference.to_owned());
-    format!("{name}: {line}. Plan first or implement directly?")
+    format!(
+        "{line}. Plan first or implement directly? {}",
+        ticket::pickup::delivery_mark(reference)
+    )
 }
 
 /// The session's last intake: its ticket, decision, the digest of the facts it decided on,
@@ -666,6 +684,7 @@ fn remember_intake(
     attendance: &ticket::Attendance,
 ) -> Result<Value, Failure> {
     let file = record_file(root, session, true)?;
+    let _lock = locked(&file);
     let mut record = read_record(&file, RECORD_BYTES)?;
     if record.is_null() {
         record = json!({"formatVersion": 1});
@@ -777,6 +796,7 @@ fn proceed(
         .into());
     }
     let file = record_file(root, session, false)?;
+    let _lock = locked(&file);
     let mut record = read_record(&file, RECORD_BYTES)?;
     if record["ticket"] != reference || record["delivery"] != "plan" {
         return Err(format!(
@@ -822,6 +842,7 @@ fn stop(
         .filter(|reason| !reason.is_empty() && craft_engine::values::line_text(reason, 512))
         .ok_or("--stop requires --reason with one line saying why")?;
     let file = record_file(root, session, true)?;
+    let _lock = locked(&file);
     let mut record = read_record(&file, RECORD_BYTES)?;
     if record.is_null() {
         record = json!({"formatVersion": 1});
@@ -921,6 +942,7 @@ pub(crate) fn heard(root: &Path, session: &str, prompt: bool) -> Result<(), Fail
     let Ok(file) = record_file(root, session, false) else {
         return Ok(());
     };
+    let _lock = locked(&file);
     let mut record = read_record(&file, RECORD_BYTES)?;
     if !record[INTAKE].is_object() {
         return Ok(());
@@ -962,7 +984,7 @@ fn approval_step(
             ),
         };
         return format!(
-            "show the user the plan and ask with {tool} the question \"{question}\"{named}, options \"1. {}\" and \"2. Change the plan\", in the user's language with the plan's name, revision and option numbers kept, unless they already approved this revision. Craft records the approval from their answer; run no approval command. Once it is approved: {}",
+            "show the user the plan and ask with {tool} the question \"{question}\"{named}, options \"1. {}\" and \"2. Change the plan\", in the user's language with the question's last mark and the option numbers kept, unless they already approved this revision. Craft records the approval from their answer; run no approval command. Once it is approved: {}",
             ticket::APPROVE,
             implement_step(session, plan, host)
         );
@@ -997,6 +1019,7 @@ fn approve(
         .filter(|session| !session.is_empty())
         .ok_or("--approve requires --session")?;
     let file = record_file(root, session, false)?;
+    let _lock = locked(&file);
     let mut record = read_record(&file, RECORD_BYTES)?;
     if record["ticket"] != reference || record["delivery"] != "plan" {
         return Err(format!(
@@ -1098,6 +1121,7 @@ pub(crate) fn answered(root: &Path, session: &str, answers: &Value) -> Result<()
     let Ok(file) = record_file(root, session, false) else {
         return Ok(());
     };
+    let _lock = locked(&file);
     let mut record = read_record(&file, RECORD_BYTES)?;
     let Some(plan) = record["plan"]
         .as_str()
@@ -1213,6 +1237,7 @@ pub(crate) fn work_offer_due(
     again: bool,
 ) -> Result<bool, Failure> {
     let file = record_file(root, session, true)?;
+    let _lock = locked(&file);
     let mut record = read_record(&file, RECORD_BYTES)?;
     if !again && (record.get("ticket").is_some() || record[WORK_OFFERED] == true) || !applies() {
         return Ok(false);
@@ -1259,6 +1284,7 @@ pub(crate) fn review_due(
         return Ok(None);
     };
     let file = record_file(root, session, false)?;
+    let _lock = locked(&file);
     let mut record = read_record(&file, RECORD_BYTES)?;
     if record["reviewDue"] != true {
         if !changed {
@@ -1273,6 +1299,7 @@ pub(crate) fn review_due(
 /// The review was offered to the user: it is not offered again.
 pub(crate) fn review_offered(root: &Path, session: &str) -> Result<(), Failure> {
     let file = record_file(root, session, false)?;
+    let _lock = locked(&file);
     let mut record = read_record(&file, RECORD_BYTES)?;
     record["reviewOffered"] = json!(true);
     Ok(state::write(&file, &record, RECORD_BYTES, false)?)

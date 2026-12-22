@@ -331,7 +331,7 @@ fn an_approval_saved_without_a_source_reads_as_unknown_never_the_users() {
 #[test]
 fn only_an_approve_answer_to_this_plans_question_is_an_observed_approval() {
     let question = approval_question("issue-7", 3);
-    assert_eq!(question, "Approve plan issue-7 revision 3?");
+    assert_eq!(question, "Approve plan issue-7 revision 3? [issue-7@3]");
     let seen = |question: &str, answer: &str| {
         observed_approval(
             &json!([{"question": question, "answer": answer}]),
@@ -354,6 +354,27 @@ fn only_an_approve_answer_to_this_plans_question_is_an_observed_approval() {
         ("Plan first?", "Approve"),
     ] {
         assert_eq!(seen(question, answer), None, "{question} / {answer}");
+    }
+    // In the user's language the question is known by its mark and the answer by its number.
+    let numbered = |question: &str, answer: &str| {
+        observed_approval(
+            &json!([{"question": question, "answer": answer,
+                "options": ["1. Aprobar", "2. Cambiar el plan"]}]),
+            "issue-7",
+        )
+    };
+    let spanish = "¿Aprobar el plan issue-7, revisión 3? [issue-7@3]";
+    assert_eq!(numbered(spanish, "1. Aprobar"), Some(3));
+    for (question, answer) in [
+        (spanish, "2. Cambiar el plan"),
+        (spanish, "1. otra cosa"),
+        (
+            "Plan issue-7: 1 step is unclear. Which first?",
+            "1. Aprobar",
+        ),
+        ("¿Aprobar? [issue-70@3]", "1. Aprobar"),
+    ] {
+        assert_eq!(numbered(question, answer), None, "{question} / {answer}");
     }
     // Another pair in the same question tool call may carry the approval.
     let pairs = json!([{"question": "Scope?", "answer": "All"},

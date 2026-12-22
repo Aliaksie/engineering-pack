@@ -155,7 +155,12 @@ fn a_small_issue_is_asked_about_too_and_only_the_users_answer_makes_it_direct() 
         "1. Planificar primero",
         "2. Implementar directamente (Recomendado)",
     ];
-    answer(&repo, "371: ¿planificar primero?", options, options[1]);
+    answer(
+        &repo,
+        "¿Planificar primero? [deliver 371]",
+        options,
+        options[1],
+    );
     ticket(&repo, &["--ticket", "371", "--accept", "direct"]).unwrap();
     assert!(!held(&bash(&repo, start)));
 
@@ -191,29 +196,151 @@ fn a_tracker_read_through_mcp_is_a_pickup() {
     );
 }
 
+const WORK: [&str; 6] = [
+    "--work",
+    "typo",
+    "--criteria",
+    "clear",
+    "--path",
+    "engine/a.rs",
+];
+
 #[test]
-fn work_that_is_no_issue_goes_on_by_its_name() {
+fn another_name_for_the_work_does_not_skip_the_question() {
     let repo = repo("pickup-other");
+    let start = "git switch -c chore/typo";
     bash(&repo, LOOP);
-    assert!(held(&bash(&repo, "git switch -c chore/typo")));
-    let simple = ticket(
-        &repo,
-        &[
-            "--work",
-            "typo",
-            "--criteria",
-            "clear",
-            "--path",
-            "engine/a.rs",
-        ],
-    )
-    .unwrap();
+    assert!(held(&bash(&repo, start)));
+    let asked = ticket(&repo, &WORK).unwrap();
+    assert!(
+        asked["next"].as_str().unwrap().contains("[deliver typo]"),
+        "{asked}"
+    );
+    assert!(held(&bash(&repo, start)));
+    assert!(ticket(&repo, &["--work", "typo", "--accept", "direct"]).is_err());
+    let options = ["1. Plan first", "2. Implement directly"];
+    answer(&repo, "Typo? [deliver typo]", options, options[1]);
+    ticket(&repo, &["--work", "typo", "--accept", "direct"]).unwrap();
+    assert!(!held(&bash(&repo, start)));
+}
+
+#[test]
+fn small_work_that_grows_into_another_module_is_offered_a_plan_once() {
+    let repo = repo("pickup-grown");
+    let simple = ticket(&repo, &WORK).unwrap();
     assert!(!simple["next"].as_str().unwrap().contains("Ask the user"));
     assert!(!held(&bash(&repo, "git switch -c chore/typo")));
-    // It grows into another module: said once.
     let grown = bash(&repo, "sed -i '' s/b/c/ application/b.rs");
     assert!(grown.contains("now also changes application"), "{grown}");
     assert!(!bash(&repo, "sed -i '' s/b/c/ application/b.rs").contains("work intake"));
+}
+
+#[test]
+fn an_answer_to_another_question_neither_approves_a_plan_nor_makes_it_direct() {
+    let repo = repo("pickup-answers");
+    bash(&repo, "gh issue view 371");
+    ticket(&repo, &["--ticket", "371", "--criteria", "clear"]).unwrap();
+    let choice = ["1. Plan first", "2. Implement directly"];
+    answer(&repo, "Plan? [deliver 371]", choice, choice[0]);
+    ticket(&repo, &["--ticket", "371", "--accept", "plan"]).unwrap();
+    let file = json!({"file_path": format!("{}/engine/a.rs", repo.path())});
+    let waits = || tool(&repo, "Edit", file.clone()).contains("\"deny\"");
+    assert!(waits());
+    let parts = ["1. engine", "2. application"];
+    answer(
+        &repo,
+        "Plan issue-371: 1 step is unclear. Which first?",
+        parts,
+        parts[0],
+    );
+    assert!(waits(), "another question approves nothing");
+    let approval = ["1. Approve", "2. Change the plan"];
+    answer(
+        &repo,
+        "Approve plan issue-371 revision 1? [issue-371@1]",
+        approval,
+        approval[1],
+    );
+    assert!(ticket(&repo, &["--ticket", "371", "--accept", "direct"]).is_err());
+    assert!(waits());
+}
+
+#[test]
+fn the_projects_own_tracker_command_is_a_pickup() {
+    let repo = Repo::new(
+        "pickup-configured",
+        &[(
+            ".craft/project.json",
+            r#"{"formatVersion":1,"services":{"tasks":{"provider":"team-tracker","transport":"cli",
+                "command":"team-task-cli","operations":{"task.read":{"args":["read","{id}"]}}}}}"#,
+        )],
+    );
+    hook(
+        "claude",
+        "session-start",
+        &repo,
+        json!({"source": "startup"}),
+    );
+    bash(&repo, "team-task-cli search 371");
+    assert!(!held(&bash(&repo, "git switch -c other")));
+    bash(&repo, "team-task-cli read 371");
+    let start = bash(&repo, "git switch -c f");
+    assert!(held(&start) && start.contains("--ticket 371"), "{start}");
+}
+
+#[test]
+fn reading_reviewing_and_writing_about_an_issue_are_never_held() {
+    let repo = repo("pickup-reading");
+    for command in [
+        "gh issue view 371 --json title,body > issue.json",
+        "git worktree add ../review origin/main",
+        "echo notes > stories.md",
+    ] {
+        let answer = bash(&repo, command);
+        assert!(!held(&answer), "{command}: {answer}");
+    }
+    let file = json!({"file_path": format!("{}/stories.md", repo.path())});
+    assert!(!held(&tool(&repo, "Write", file)));
+    assert!(held(&bash(&repo, "git branch fix/x && git switch fix/x")));
+}
+
+#[test]
+fn what_a_subagent_reads_and_a_run_with_no_one_to_answer_hold_nothing() {
+    let sub = repo("pickup-subagent");
+    hook(
+        "claude",
+        "before-tool",
+        &sub,
+        json!({"agent_id": "a1", "tool_name": "Bash",
+            "tool_input": {"command": "gh issue view 371"}}),
+    );
+    assert!(!held(&bash(&sub, "git switch -c f")));
+
+    // A host with no question tool Craft reads: held until the choice, which the agent records.
+    let codex = repo("pickup-codex");
+    let call = |command: &str| {
+        let input = json!({"tool_name": "Bash", "tool_input": {"command": command}});
+        hook("codex", "before-tool", &codex, input).to_string()
+    };
+    call("gh issue view 371");
+    assert!(held(&call("git switch -c f")));
+    let run = |args: &[&str]| {
+        let mut all = vec![
+            "ticket",
+            "--ticket",
+            "371",
+            "--host",
+            "codex",
+            "--session",
+            "S1",
+        ];
+        all.extend_from_slice(args);
+        codex.cli(&all)
+    };
+    run(&["--criteria", "clear"]).unwrap();
+    assert!(held(&call("git switch -c f")));
+    run(&["--accept", "direct"]).unwrap();
+    assert!(!held(&call("git switch -c f")));
 }
 
 #[test]

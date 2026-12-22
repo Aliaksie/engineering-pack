@@ -4,7 +4,7 @@
 //! change is refused with the step that asks them.
 use super::{
     ANSWER, ANSWERS_SEEN, BRANCHED, INTAKE, PICKUP, RECORD_BYTES, SAID, SCOPE, STOPPED,
-    WORK_OFFERED, attended, modules, record_file,
+    WORK_OFFERED, attended, locked, modules, record_file,
 };
 use crate::failure::Failure;
 use crate::session::read_record;
@@ -16,10 +16,63 @@ use std::path::Path;
 /// How many issue ids a session keeps between two decisions.
 const ISSUES: usize = 8;
 
+/// The issues `command` reads: with a known tracker CLI, or as the project's configured
+/// `task.read` does. `None` when it reads none.
+pub(crate) fn reads(settings: &Value, command: &str) -> Option<Vec<String>> {
+    pickup::reads(command).or_else(|| {
+        let (marker, plan) = configured(settings)?;
+        let args: Vec<String> = plan["args"]
+            .as_array()?
+            .iter()
+            .filter_map(|arg| arg.as_str().map(str::to_owned))
+            .collect();
+        pickup::configured_reads(command, plan["command"].as_str()?, &args, marker)
+    })
+}
+
+/// The issue a tool call reads, as [`reads`] says of a command; empty when it names none.
+pub(crate) fn tool_read(settings: &Value, call: &Value) -> Option<String> {
+    let (tool, input) = (call["tool"].as_str()?, &call["input"]);
+    pickup::tool_read(tool, input).or_else(|| {
+        let (marker, plan) = configured(settings)?;
+        if !tool.ends_with(plan["tool"].as_str()?) {
+            return None;
+        }
+        let field = plan["arguments"].as_object()?.iter().find(|(_, value)| {
+            value.as_str() == Some(marker)
+                || value.as_u64().is_some_and(|id| marker.parse() == Ok(id))
+        });
+        let id = field.map(|(name, _)| &input[name.as_str()]);
+        Some(id.map_or_else(String::new, |id| {
+            id.as_str().map_or_else(|| id.to_string(), str::to_owned)
+        }))
+    })
+}
+
+/// The project's own `task.read`, planned for a stand-in issue so its place is known.
+fn configured(settings: &Value) -> Option<(&'static str, Value)> {
+    ["90071", "CRAFT-90071"].into_iter().find_map(|marker| {
+        craft_engine::services::plan(settings, "task.read", &json!({"id": marker}))
+            .ok()
+            .map(|plan| (marker, plan))
+    })
+}
+
+/// Whether a tracker's issue still waits for the user's choice in this session: one read or
+/// taken in, and no delivery chosen since. Work named otherwise is then asked about too, so
+/// another name does not skip the question.
+pub(super) fn waits(root: &Path, session: &str) -> bool {
+    let record = record_file(root, session, false)
+        .and_then(|file| read_record(&file, RECORD_BYTES))
+        .unwrap_or(Value::Null);
+    record[PICKUP].is_object() || undecided(&record).is_some()
+}
+
 /// The session read issues `ids`; none when the read did not name one. Issues of the work
 /// already decided are not picked up again.
 pub(crate) fn note(root: &Path, session: &str, ids: &[String]) -> Result<(), Failure> {
     let file = record_file(root, session, true)?;
+    let _lock = locked(&file);
     let mut record = read_record(&file, RECORD_BYTES)?;
     let decided = record["ticket"].as_str().and_then(ticket::issue_id);
     let ids: Vec<&String> = ids.iter().filter(|id| !id.is_empty()).collect();
@@ -97,7 +150,7 @@ pub(crate) fn due(root: &Path, session: &str, host: &str, starting: bool) -> Opt
             _ => "the user has not chosen how to deliver it",
         };
         return Some(format!(
-            "Craft holds this change: {reference} was taken in and {choice}. Ask the user as the intake's `next` said. To see it again, run `{}`. {alone}.",
+            "Craft holds this change: {reference} was taken in and {choice}. Ask the user as the intake's `next` said. To see it again, run `{}`. If the user moved on to other work, name that with `--ticket` or `--work <name>` instead. {alone}.",
             command(&ticket::selector(reference))
         ));
     }
@@ -111,7 +164,7 @@ pub(crate) fn due(root: &Path, session: &str, host: &str, starting: bool) -> Opt
         ),
     };
     Some(format!(
-        "Craft holds this change: this session read a tracker issue{named} and the user was not asked how to deliver the work. For the issue this change is for, run `{}`. For work that belongs to no issue, name it with `--work <name>` in place of `--ticket`. {alone}: it asks the user whether to plan first or implement directly.",
+        "Craft holds this change: this session read a tracker issue{named} and the user was not asked how to deliver the work. For the issue this change is for, run `{}`. For work that belongs to no issue, name it with `--work <name>` in place of `--ticket`. {alone}: it says how to ask the user whether to plan first or implement directly. A subagent that cannot ask reports this to the session that started it.",
         command(&selector)
     ))
 }
@@ -122,6 +175,7 @@ pub(crate) fn chosen(root: &Path, session: &str, answers: &Value) -> Result<(), 
     let Ok(file) = record_file(root, session, false) else {
         return Ok(());
     };
+    let _lock = locked(&file);
     let mut record = read_record(&file, RECORD_BYTES)?;
     let Some(reference) = record[INTAKE]["ticket"].as_str().map(str::to_owned) else {
         return Ok(());
@@ -155,9 +209,9 @@ pub(super) fn direct_source(
     {
         return Ok("agent");
     }
-    let name = ticket::issue_id(reference).unwrap_or_else(|| reference.to_owned());
     Err(format!(
-        "the user has not chosen to implement {reference} directly; ask them with the host's question tool, naming {name} in the question, with the options \"{}\" and \"{}\" (in the user's language, numbers kept), then record their choice",
+        "the user has not chosen to implement {reference} directly; ask them with the host's question tool, the question ending with \"{}\", options \"{}\" and \"{}\" (in the user's language, mark and numbers kept), then record their choice",
+        pickup::delivery_mark(reference),
         pickup::PLAN_FIRST,
         pickup::DIRECT
     )
@@ -169,6 +223,7 @@ pub(super) fn direct_source(
 /// while its plan is open.
 pub(crate) fn branched(root: &Path, session: &str) -> Result<bool, Failure> {
     let file = record_file(root, session, true)?;
+    let _lock = locked(&file);
     let mut record = read_record(&file, RECORD_BYTES)?;
     if record.is_null() {
         record = json!({"formatVersion": 1});
@@ -197,6 +252,7 @@ pub(crate) fn outgrown(
     let Ok(file) = record_file(root, session, false) else {
         return Ok(Vec::new());
     };
+    let _lock = locked(&file);
     let mut record = read_record(&file, RECORD_BYTES)?;
     let Some(decided) = record[SCOPE].as_array().filter(|scope| !scope.is_empty()) else {
         return Ok(Vec::new());

@@ -606,13 +606,6 @@ fn normalized(payload: &Value, host: &str, lifecycle: &str) -> (Value, Value) {
             unjudged = json!({"files": named, "filters": filters});
         }
     }
-    // A tracker's MCP tool that reads one issue: work may be picked up from it.
-    if lifecycle == "before-tool"
-        && !matches!(event["tool"].as_str(), Some("shell" | "edit"))
-        && let Some(issue) = craft_engine::ticket::pickup::tool_read(&name, &input)
-    {
-        event["issueRead"] = json!(issue);
-    }
     // The host's id of the tool call (Claude and Codex `tool_use_id`, Copilot `toolCallId`),
     // so an event the host sends twice is counted once.
     if let Some(call) = first(
@@ -829,8 +822,10 @@ fn facts(hook: &Hook, event: &Value, named: &Value, status: &str) -> Value {
                 facts[key] = value.clone();
             }
         }
-        if let Some(issue) = event.get("issueRead") {
-            facts["issueRead"] = issue.clone();
+        for key in ["toolCall", "subagent"] {
+            if let Some(value) = event.get(key) {
+                facts[key] = value.clone();
+            }
         }
         if let Some(call) = event.get("call") {
             facts["call"] = call.clone();
@@ -1586,6 +1581,31 @@ fn hook_facts(hook: &Hook, payload: &Value, status: &str) -> Value {
         && let Some(answers) = answers(payload)
     {
         event["answers"] = answers;
+    }
+    if hook.handler == "deliver" && hook.lifecycle == "before-tool" {
+        // Claude names the subagent a hook ran in: what it reads is not the session's pickup.
+        if payload["agent_id"].is_string() {
+            event["subagent"] = json!(true);
+        }
+        // A tool that is no shell, edit or file read may be a tracker's.
+        let call = &payload["toolCall"];
+        let name = first(payload, &["tool_name", "toolName"]).or_else(|| call.get("name"));
+        let input = first(payload, &["tool_input", "toolArgs"]).or_else(|| call.get("args"));
+        if let (Some(Value::String(name)), Some(Value::Object(input))) = (name, input)
+            && !matches!(event["tool"].as_str(), Some("shell" | "edit"))
+            && event.get("file").is_none()
+            && event.get("pattern").is_none()
+        {
+            let short: serde_json::Map<String, Value> = input
+                .iter()
+                .filter(|(_, value)| {
+                    value.is_u64() || value.as_str().is_some_and(|text| js_length(text) <= 512)
+                })
+                .take(16)
+                .map(|(key, value)| (key.clone(), value.clone()))
+                .collect();
+            event["toolCall"] = json!({"tool": name, "input": short});
+        }
     }
     facts(hook, &event, &named, status)
 }

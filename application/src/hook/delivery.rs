@@ -52,8 +52,10 @@ pub struct Event<'a> {
     pub powershell: bool,
     /// The host's id of the tool call, when it gives one.
     pub call: Option<&'a str>,
-    /// The issue a tracker's tool call reads; empty when the call does not name it.
-    pub issue_read: Option<&'a str>,
+    /// A tool call that may be a tracker's: `{tool, input}`.
+    pub tool_call: &'a Value,
+    /// The call is a subagent's.
+    pub subagent: bool,
     /// A file or search filter the tool call names that reaches secret files by a built-in name.
     pub secret: Option<&'a str>,
     /// What the call names otherwise, for the secret-file patterns a layer declares.
@@ -372,19 +374,19 @@ pub fn run(event: &Event, recorder: &mut Recorder, hook: &Operation) -> Result<V
         event.session.filter(|s| !s.is_empty()),
         craft_engine::ticket::enabled(&settings) && delivery::session_records(&settings),
     ) {
-        let read = match (event.issue_read, event.command) {
-            (Some(id), _) => Some(vec![id.to_owned()]),
-            (None, Some(command)) => craft_engine::ticket::pickup::reads(command),
-            (None, None) => None,
+        let read = match event.command.filter(|command| !command.is_empty()) {
+            Some(command) => crate::ticket::pickup::reads(&settings, command),
+            None => crate::ticket::pickup::tool_read(&settings, event.tool_call).map(|id| vec![id]),
         };
-        if let Some(ids) = read
-            && crate::ticket::pickup::note(event.root, session, &ids).is_err()
+        // What a subagent reads is background until the session itself picks it up.
+        if let Some(ids) = read.as_ref().filter(|_| !event.subagent)
+            && crate::ticket::pickup::note(event.root, session, ids).is_err()
         {
             recorder.report("state", "STATE_UNAVAILABLE", Map::new(), hook);
         }
         let starting = starts_branch(event);
         if let Some(reason) = crate::ticket::pickup::due(event.root, session, event.host, starting)
-            && (starting || changes_project(event, session))
+            && (starting || changes_project(event, session, read.is_some()))
         {
             return Ok(json!({"decision": "deny", "rule": "plan-question", "reason": reason}));
         }
@@ -707,8 +709,9 @@ fn written_files(event: &Event) -> Vec<String> {
 }
 
 /// Whether a tool call about to run changes the project's repository: an edit, a commit, or a
-/// shell command that names a file it writes there.
-fn changes_project(event: &Event, session: &str) -> bool {
+/// shell command that names a file it writes there. A command that reads an issue may save
+/// what it read, and a document may be about an issue rather than its work.
+fn changes_project(event: &Event, session: &str, reads: bool) -> bool {
     if event
         .command
         .is_some_and(|command| project_commit(event, command))
@@ -716,6 +719,14 @@ fn changes_project(event: &Event, session: &str) -> bool {
         return true;
     }
     let written = written_files(event);
+    if reads
+        || !written.is_empty()
+            && written
+                .iter()
+                .all(|f| craft_engine::ticket::pickup::document(f))
+    {
+        return false;
+    }
     (event.edit && repository_edit(event) || !written.is_empty())
         && changes(event, session, &written)
 }

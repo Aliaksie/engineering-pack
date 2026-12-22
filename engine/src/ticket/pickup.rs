@@ -30,14 +30,26 @@ pub fn reads(command: &str) -> Option<Vec<String>> {
     found.then_some(ids)
 }
 
-/// The command a segment runs: compound openers, assignments and wrapper words removed.
+/// The command a segment runs: compound openers, assignments, wrapper words and the runners
+/// `timeout`, `nice` and `sudo` with their options removed.
 fn simple(words: &[String]) -> &[String] {
     let mut rest = crate::safety::command(words);
-    while rest
-        .first()
-        .is_some_and(|word| COMPOUND.contains(&word.as_str()))
-    {
-        rest = crate::safety::command(&rest[1..]);
+    while let Some((first, after)) = rest.split_first() {
+        let name = first.rsplit('/').next().unwrap_or(first);
+        rest = if COMPOUND.contains(&name) {
+            after
+        } else if matches!(name, "timeout" | "gtimeout" | "nice" | "sudo") {
+            let options = after
+                .iter()
+                .position(|word| {
+                    !word.starts_with('-') && !word.starts_with(|c: char| c.is_ascii_digit())
+                })
+                .unwrap_or(after.len());
+            &after[options..]
+        } else {
+            return rest;
+        };
+        rest = crate::safety::command(rest);
     }
     rest
 }
@@ -53,7 +65,7 @@ fn read(words: &[String]) -> Option<Option<String>> {
     };
     let named = || args.iter().find_map(|word| named_issue(word));
     match executable {
-        "gh" | "glab" if has(&["issue", "view"]) => Some(named()),
+        "gh" | "glab" if has(&["issue", "view"]) || has(&["issue", "develop"]) => Some(named()),
         "gh" | "glab" if args.iter().any(|word| word == "api") && !api_writes(args) => {
             if let Some(id) = args.iter().find_map(|word| api_issue(word)) {
                 return Some(id);
@@ -131,7 +143,8 @@ pub fn tool_read(tool: &str, input: &Value) -> Option<String> {
 }
 
 /// Whether `git <subcommand> <rest>` starts work on a change: a new branch, or a worktree for
-/// one. A detached worktree is a copy to compare with, not work.
+/// one. A detached worktree, or one at a commit or branch that exists, is a copy to read or
+/// review, not work.
 pub fn starts_work(subcommand: &str, rest: &[&str]) -> bool {
     let short = |flags: &str| {
         rest.iter().any(|word| {
@@ -147,7 +160,12 @@ pub fn starts_work(subcommand: &str, rest: &[&str]) -> bool {
     match subcommand {
         "switch" => short("cC") || long(&["--create", "--force-create", "--orphan"]),
         "checkout" => short("bB") || long(&["--orphan"]),
-        "worktree" => rest.first() == Some(&"add") && !short("d") && !long(&["--detach"]),
+        "branch" => rest.first().is_some_and(|word| !word.starts_with('-')),
+        "worktree" if rest.first() == Some(&"add") => {
+            let places = rest[1..].iter().filter(|word| !word.starts_with('-'));
+            // Without a commit Git makes a branch named after the folder.
+            short("bB") || !short("d") && !long(&["--detach"]) && places.count() == 1
+        }
         _ => false,
     }
 }
@@ -222,61 +240,106 @@ pub fn option_number(label: &str) -> Option<u32> {
         .flatten()
 }
 
-/// The user's answer to the delivery question about `reference` among the
-/// `[{question, answer, options}]` a hook saw. A question is that one when its options are
-/// numbered `1.` and `2.` and it names the work, or when an option is Craft's own English one.
-pub fn observed_choice(answers: &Value, reference: &str) -> Option<Choice> {
+/// The mark the delivery question about `reference` ends with, so it is known in any language
+/// and no other question is taken for it.
+pub fn delivery_mark(reference: &str) -> String {
     let id = issue_id(reference);
     let name = super::work_name(reference)
         .or(id.as_deref())
         .unwrap_or(reference);
+    format!("[deliver {name}]")
+}
+
+/// The option labels of one question a hook saw, when they are numbered `1.` and `2.`.
+pub(super) fn numbered(pair: &Value) -> Option<Vec<&str>> {
+    let options: Vec<&str> = pair["options"]
+        .as_array()?
+        .iter()
+        .filter_map(Value::as_str)
+        .collect();
+    [1, 2]
+        .iter()
+        .all(|n| options.iter().any(|o| option_number(o) == Some(*n)))
+        .then_some(options)
+}
+
+/// The user's answer to the delivery question about `reference` among the
+/// `[{question, answer, options}]` a hook saw: a question with numbered options that carries
+/// its [`delivery_mark`], or one that offers both of Craft's English options.
+pub fn observed_choice(answers: &Value, reference: &str) -> Option<Choice> {
+    let mark = delivery_mark(reference);
     let english = |label: &str| {
         let words = label
             .trim_start_matches(|c: char| c.is_ascii_digit() || ".): ".contains(c))
-            .to_ascii_lowercase();
-        if words.starts_with("implement directly") {
-            Some(Choice::Direct)
-        } else if words.starts_with("plan first") {
-            Some(Choice::Plan)
-        } else {
-            None
+            .trim_end_matches(" (Recommended)");
+        match words {
+            "Plan first" => Some(Choice::Plan),
+            "Implement directly" => Some(Choice::Direct),
+            _ => None,
         }
     };
     answers.as_array()?.iter().find_map(|pair| {
-        let options: Vec<&str> = pair["options"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(Value::as_str)
-            .collect();
-        let numbered = [1, 2]
-            .iter()
-            .all(|n| options.iter().any(|o| option_number(o) == Some(*n)))
-            && mentions(pair["question"].as_str()?, name);
-        if !numbered && !options.iter().any(|label| english(label).is_some()) {
-            return None;
-        }
         let answer = pair["answer"].as_str()?;
-        if !options.contains(&answer) {
-            return Some(Choice::Other);
+        if pair["question"].as_str()?.contains(&mark)
+            && let Some(options) = numbered(pair)
+        {
+            return Some(
+                match option_number(answer).filter(|_| options.contains(&answer)) {
+                    Some(1) => Choice::Plan,
+                    Some(2) => Choice::Direct,
+                    _ => Choice::Other,
+                },
+            );
         }
-        Some(
-            english(answer).unwrap_or(match option_number(answer).filter(|_| numbered) {
-                Some(1) => Choice::Plan,
-                Some(2) => Choice::Direct,
-                _ => Choice::Other,
-            }),
-        )
+        let offered: Vec<Choice> = pair["options"]
+            .as_array()?
+            .iter()
+            .filter_map(|option| english(option.as_str()?))
+            .collect();
+        (offered.contains(&Choice::Plan) && offered.contains(&Choice::Direct))
+            .then(|| english(answer).unwrap_or(Choice::Other))
     })
 }
 
-/// Whether `text` names `name` as a word of its own: `371` in `#371`, not in `1371`.
-pub fn mentions(text: &str, name: &str) -> bool {
-    let word = |c: char| c.is_alphanumeric();
-    !name.is_empty()
-        && text.match_indices(name).any(|(at, found)| {
-            !text[..at].ends_with(word) && !text[at + found.len()..].starts_with(word)
-        })
+/// The issues `command` reads with the project's own read, given as the `executable` and
+/// `args` it takes for the issue `marker`: the words before the issue must match.
+pub fn configured_reads(
+    command: &str,
+    executable: &str,
+    args: &[String],
+    marker: &str,
+) -> Option<Vec<String>> {
+    let at = args.iter().position(|arg| arg.contains(marker))?;
+    let (before, after) = args[at].split_once(marker)?;
+    let mut found = None;
+    walk(command, &mut |words| {
+        let Some((name, given)) = simple(words).split_first() else {
+            return false;
+        };
+        if name.rsplit('/').next() != executable.rsplit('/').next()
+            || given.len() <= at
+            || given[..at] != args[..at]
+        {
+            return false;
+        }
+        if let Some(id) = given[at]
+            .strip_prefix(before)
+            .and_then(|rest| rest.strip_suffix(after))
+        {
+            let ids: &mut Vec<String> = found.get_or_insert_default();
+            ids.extend(named_issue(id));
+        }
+        false
+    });
+    found
+}
+
+/// Whether `path` is a document: written about an issue as often as for it, so it waits for
+/// no delivery choice until it is committed or gets a branch.
+pub fn document(path: &str) -> bool {
+    [".md", ".mdx", ".txt", ".rst", ".adoc"]
+        .iter()
+        .any(|extension| path.to_ascii_lowercase().ends_with(extension))
 }
 
 #[cfg(test)]
