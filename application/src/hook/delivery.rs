@@ -1992,13 +1992,13 @@ fn prompt_answer(
     }
     let answer = evidence_answer(
         root,
-        ask,
-        &value,
+        (ask, &value),
         Scope {
             paths: &[],
             declaration: false,
             refresh_ms: PROMPT_REFRESH_MS,
         },
+        &mut crate::question::Lookups::default(),
         recorder,
         hook,
         |result, declarations, _| answer::answered(ask, &value, result, declarations),
@@ -2043,6 +2043,8 @@ fn search_answer(
     if budget.spent() {
         return Looked::skipped("answer-budget");
     }
+    // Every name and place this search asks about, over one check of the project's sources.
+    let mut lookups = crate::question::Lookups::default();
     let mut waiting = None;
     let mut found = Vec::new();
     let mut unanswered = Vec::new();
@@ -2065,9 +2067,9 @@ fn search_answer(
             };
             looked = evidence_answer(
                 root,
-                "callers",
-                value,
+                ("callers", value),
                 scope,
+                &mut lookups,
                 recorder,
                 hook,
                 |result, declarations, scoped| {
@@ -2128,16 +2130,16 @@ fn search_answer(
 /// or `None` when the lookup could not run.
 fn evidence_answer(
     root: &Path,
-    ask: &str,
-    value: &str,
+    (ask, value): (&str, &str),
     scope: Scope,
+    lookups: &mut crate::question::Lookups,
     recorder: &mut Recorder,
     hook: &Operation,
     certify: impl FnOnce(&Value, Option<&Value>, Option<&Value>) -> Result<Value, answer::Withheld>,
 ) -> Result<Value, Option<answer::Withheld>> {
     let operation = recorder.start("discovery.completed", Some(hook));
     let started = std::time::Instant::now();
-    let lookup = |ask: &str, paths: &[String], recorder: &mut Recorder| {
+    let mut lookup = |ask: &str, paths: &[String], recorder: &mut Recorder| {
         let input = json!({"ask": ask, "value": value, "paths": paths, "limit": answer::rows(ask)});
         let spent = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
         // A later lookup queries the index the first one just refreshed, so it needs no
@@ -2146,7 +2148,7 @@ fn evidence_answer(
         // Only indexed rows are delivered, so a literal search of the whole scope would be
         // spent for nothing.
         let literal = crate::question::Literal::Gaps;
-        crate::question::answer(root, &input, refresh, literal, |request| {
+        crate::question::answer(root, &input, refresh, lookups, literal, |request| {
             let context = crate::discovery::Context {
                 root,
                 session: None,

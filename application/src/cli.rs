@@ -1014,6 +1014,7 @@ fn locate(
             &root(options),
             &input,
             crate::question::REFRESH_MS,
+            &mut crate::question::Lookups::default(),
             crate::question::Literal::Whole,
             |request| {
                 crate::discovery::run(

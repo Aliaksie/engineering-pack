@@ -82,17 +82,44 @@ pub fn temporary_directories() -> Vec<String> {
 /// as a read could leave the metadata unchanged; a file changed this recently is read.
 const SETTLED: std::time::Duration = std::time::Duration::from_secs(2);
 
+/// A file's size and its settled stamp, as [`stamp`] reads them.
+pub type Stamp = (u64, Option<String>);
+
 /// A file's size and, once it has settled, a stamp of the metadata any write changes: the
 /// size, modification and status-change times, device and inode on Unix; the size, last
 /// write and creation times on Windows. `None` when the file does not exist.
-pub fn stamp(path: &Path) -> io::Result<Option<(u64, Option<String>)>> {
+pub fn stamp(path: &Path) -> io::Result<Option<Stamp>> {
     stamp_settled(path, SETTLED)
 }
 
-fn stamp_settled(
-    path: &Path,
-    settled: std::time::Duration,
-) -> io::Result<Option<(u64, Option<String>)>> {
+/// Files one thread reads metadata for before another is worth starting.
+const STAMPS_PER_THREAD: usize = 512;
+const MAX_STAMP_THREADS: usize = 8;
+
+/// A [`stamp`] per path under `root`, in the order given. Reading metadata is mostly waiting
+/// for the filesystem, above all on Windows, so many paths are read on several threads.
+pub fn stamps(root: &Path, paths: &[&str]) -> Vec<io::Result<Option<Stamp>>> {
+    let read = |paths: &[&str]| -> Vec<_> { paths.iter().map(|p| stamp(&root.join(p))).collect() };
+    let threads = std::thread::available_parallelism()
+        .map_or(1, usize::from)
+        .min(MAX_STAMP_THREADS)
+        .min(paths.len().div_ceil(STAMPS_PER_THREAD));
+    if threads < 2 {
+        return read(paths);
+    }
+    std::thread::scope(|scope| {
+        let parts: Vec<_> = paths
+            .chunks(paths.len().div_ceil(threads))
+            .map(|part| scope.spawn(|| read(part)))
+            .collect();
+        parts
+            .into_iter()
+            .flat_map(|part| part.join().expect("reading metadata does not panic"))
+            .collect()
+    })
+}
+
+fn stamp_settled(path: &Path, settled: std::time::Duration) -> io::Result<Option<Stamp>> {
     let metadata = match fs::metadata(path) {
         Ok(metadata) => metadata,
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
@@ -344,6 +371,26 @@ mod tests {
         #[cfg(not(unix))]
         drop(second);
         fs::remove_dir_all(&directory).unwrap();
+    }
+    #[test]
+    fn stamps_of_many_paths_keep_their_order_and_missing_files() {
+        let fixture = Fixture::new();
+        let names: Vec<String> = (0..STAMPS_PER_THREAD * 2 + 7)
+            .map(|n| format!("f{n}"))
+            .collect();
+        for (n, name) in names.iter().enumerate().filter(|(n, _)| n % 100 != 0) {
+            fs::write(fixture.0.join(name), "x".repeat(n % 50)).unwrap();
+        }
+        let paths: Vec<&str> = names.iter().map(String::as_str).collect();
+        let sizes: Vec<Option<u64>> = stamps(&fixture.0, &paths)
+            .into_iter()
+            .map(|stamp| stamp.unwrap().map(|(size, _)| size))
+            .collect();
+        let expected: Vec<Option<u64>> = (0..names.len())
+            .map(|n| (n % 100 != 0).then_some(n as u64 % 50))
+            .collect();
+        assert_eq!(sizes, expected);
+        assert!(stamps(&fixture.0, &[]).is_empty());
     }
     use super::*;
     use std::sync::atomic::{AtomicU64, Ordering};

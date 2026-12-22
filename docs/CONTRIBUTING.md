@@ -176,9 +176,12 @@ wall time (median, range and 95th percentile), user and system CPU, peak memory 
 platform allows, instructions and cycles; installed binary and plugin sizes are tracked too. Hook outputs are checked outside the
 timed runs, and only failed commands or checks fail the job.
 
-[Bencher](https://bencher.dev) keeps the history, alerts on a `main` regression and compares a
-dispatched branch with `main`, reporting through a check; these trends never fail the job, only the
-[after-search deadline](#after-search-deadline) does. Raw Hyperfine
+[Bencher](https://bencher.dev) keeps the history of every measure and compares a dispatched branch
+with `main`, reporting through a check. It alerts on one thing: the fastest run of a cell in
+`ALERTED` (`bencher-metrics.mjs`) taking over 40% longer than the mean of its last five results on
+the same testbed. A smaller slowdown, or one in another cell, shows only in the charts. An alert
+never fails the job, only the [after-search deadline](#after-search-deadline) does; dismiss it once
+it is explained or fixed, so an open alert means something to look at. Raw Hyperfine
 JSON stays in the run artifacts for 90 days. Locally, with Hyperfine installed:
 
 ```sh

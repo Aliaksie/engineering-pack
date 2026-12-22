@@ -20,6 +20,9 @@
   resume, as it already did in the change record.
 - An evidence record may say a criterion is `not-applicable`, with its reason: it stays visible and
   never counts as a pass.
+- Answers beside a search arrive sooner in large repositories. The lookups behind one search
+  check the project's files once instead of once each, read file metadata in parallel, and
+  after an edit write only the index entries that changed.
 
 ## 0.0.14
 
