@@ -187,6 +187,9 @@ The plugin runs each package's hooks through its bundled `craft`:
   server do. The review waits for the session's own background shells and subagents. An
   OpenCode build without that hook gets the review as the next prompt after the turn ends, and
   a one-shot run there ends before it.
+- OpenCode does not tell Craft whether anyone can answer. For a scripted `opencode run` that
+  starts its own server, set `CRAFT_UNATTENDED=1`, so the work intake does not stop at a
+  question no one can answer ([when no one can answer](ROUTING.md#when-no-one-can-answer)).
 
 OpenCode runs the plugin in its own process, so it needs no Node.js. Without a bundled runtime
 for the platform, shell policy stays closed and the session context says the package is
@@ -264,7 +267,7 @@ where a host build is known to be required.
 ### Supported versions
 
 - **Claude Code:** No minimum known. Plugin manifests can state one in `engines` from Claude Code 2.1.323, but builds 2.0.15 to 2.1.75 reject a manifest that carries it, and no checked build has failed, so Craft declares none.
-- **Codex CLI:** No minimum known. Before 0.164 hook trust is not bound to plugin content; 0.163.0 skips hooks for a root Agent Plugins manifest, which Craft does not ship.
+- **Codex CLI:** No minimum known. Before 0.164 hook trust is not bound to plugin content; 0.163.0 skips hooks for a root Agent Plugins manifest and 0.175.0 loads them; Craft ships only the native Codex manifest.
 - **Copilot CLI:** No minimum known: the overlay declares no host version. Prompt routing reaches the model from 1.0.65, and from every package only from 1.0.111; before that, only the last prompt hook's context arrived.
 - **Cursor:** No minimum known: the overlay declares no host version.
 - **Gemini CLI:** No minimum known: neither the extension nor the overlay declares a host version.

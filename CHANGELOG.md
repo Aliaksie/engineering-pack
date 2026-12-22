@@ -17,8 +17,10 @@ review-input` and `craft review-findings` prepare and check a tool-free review, 
 `opencode run` now gets the turn-end review. Claude Code 2.1.355, Codex CLI 0.179.0, OpenCode
 2.5.1 and Copilot CLI 1.0.127 were run with this release's build; the installation guide lists
 what worked on each. In one of two one-shot OpenCode runs the model judged the request unclear,
-so the intake said to ask first, and the run, which cannot ask, ended with no edit. Antigravity
-CLI, Cursor, Gemini CLI and JetBrains have no recorded run for this release.
+so the intake said to ask first, and the run, which cannot ask, ended with no edit; OpenCode
+does not say whether anyone can answer, so the installation guide now says to set
+`CRAFT_UNATTENDED=1` for a scripted `opencode run`. Antigravity CLI, Cursor, Gemini CLI and
+JetBrains have no recorded run for this release.
 
 Search answers in a session:
 

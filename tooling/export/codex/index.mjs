@@ -6,8 +6,9 @@ export function emit(item, packages, output, adapterRoot) {
   const destination = path.join(output, 'packages', manifest.name);
   const skills = preparePackage(item, packages, destination, 'codex');
   // Codex 0.163 skips hook loading for Agent Plugins 1.0 root manifests,
-  // even when a native fallback exists (openai/codex#47925). Emit only the
-  // native manifest here; canonical portable content remains in packages/.
+  // even when a native fallback exists (openai/codex#47925); 0.175 loads hooks
+  // such a manifest declares. Emit only the native manifest, which every
+  // recorded Codex build loads; canonical portable content remains in packages/.
   writeJson(destination, '.codex-plugin/plugin.json', {
     name: manifest.name, version: manifest.version, description: manifest.description, author: manifest.author,
     ...(manifest.hooks.length ? { hooks: './platform-hooks/hooks.json' } : {}),

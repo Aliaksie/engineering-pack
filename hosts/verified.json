@@ -23,7 +23,7 @@
       "name": "Codex CLI",
       "exports": ["codex"],
       "integration": "Plugins with hooks",
-      "bound": { "minimum": null, "reason": "No minimum known. Before 0.164 hook trust is not bound to plugin content; 0.163.0 skips hooks for a root Agent Plugins manifest, which Craft does not ship." }
+      "bound": { "minimum": null, "reason": "No minimum known. Before 0.164 hook trust is not bound to plugin content; 0.163.0 skips hooks for a root Agent Plugins manifest and 0.175.0 loads them; Craft ships only the native Codex manifest." }
     },
     "copilot": {
       "name": "Copilot CLI",
