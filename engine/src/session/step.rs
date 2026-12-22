@@ -87,55 +87,6 @@ pub fn needs_unfailed_tests(state: &Value, input: &Map<String, Value>) -> bool {
     input.get("complete") == Some(&json!(true)) || records_passed_verification(state, input)
 }
 
-/// What keeps a structured task open, by name: each required criterion without current
-/// evidence, open conflicts and decisions.
-fn remaining(acceptance: &Value) -> String {
-    let items = |name: &str| acceptance[name].as_array().cloned().unwrap_or_default();
-    // One reason names every criterion it holds.
-    let mut reasons: Vec<(&str, Vec<String>)> = Vec::new();
-    for criterion in items("criteria")
-        .iter()
-        .filter(|c| c["required"] == true && c["status"] != "verified")
-    {
-        let why = match (criterion["status"].as_str(), criterion["reason"].as_str()) {
-            (_, Some("reported-only")) => {
-                "reported only; run the check where Craft observes it and take that run with \"tests\": \"observed\""
-            }
-            (_, Some("zero-tests")) => "failed: no test executed",
-            (Some("failed"), _) => "failed",
-            (Some("gap"), _) => "no current evidence",
-            (Some("not-applicable"), _) => {
-                "judged not applicable; make it optional in the contract"
-            }
-            _ => "current evidence does not decide it",
-        };
-        let id = criterion["id"].as_str().unwrap_or("?").to_owned();
-        match reasons.iter_mut().find(|(known, _)| *known == why) {
-            Some((_, ids)) => ids.push(id),
-            None => reasons.push((why, vec![id])),
-        }
-    }
-    let mut left: Vec<String> = reasons
-        .iter()
-        .map(|(why, ids)| {
-            let noun = if ids.len() == 1 {
-                "criterion"
-            } else {
-                "criteria"
-            };
-            format!("{noun} {} ({why})", ids.join(", "))
-        })
-        .collect();
-    for (name, what) in [("conflicts", "conflict"), ("decisions", "decision")] {
-        left.extend(
-            items(name)
-                .iter()
-                .map(|id| format!("open {what} {}", id.as_str().unwrap_or("?"))),
-        );
-    }
-    left.join("; ")
-}
-
 /// Record one step against the saved task. `id` and `at` identify the attempt receipt;
 /// `observed` is what Craft saw of the current tree.
 pub fn step(
@@ -224,9 +175,9 @@ pub fn step(
         state["taskRecord"]["acceptanceEvidence"] = evidence.clone();
     }
     append_attempt(state, receipt.clone())?;
-    let acceptance = task_acceptance(state, repository, &observed.sources)?;
+    let acceptance = task_acceptance(state, repository, observed)?;
     if complete && structured && acceptance["complete"] != true {
-        let remaining = remaining(&acceptance);
+        let remaining = acceptance::remaining(&acceptance);
         if !remaining.is_empty() {
             return Err(format!("{INCOMPLETE}: {remaining}"));
         }

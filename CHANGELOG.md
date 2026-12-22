@@ -20,6 +20,20 @@
   resume, as it already did in the change record.
 - An evidence record may say a criterion is `not-applicable`, with its reason: it stays visible and
   never counts as a pass.
+- Every surface gives the same verdict on the same evidence. Once Craft saw the tests of the
+  current tree fail, `craft session`, `checkpoint-read`, a resume, `task-adopt` and the QA, product
+  and architecture views kept saying complete while the change record said contradicted; all now
+  say not complete. The change record in turn lists an open decision, conflict or attempt, which
+  it left out, and is no longer `quiet` when a record could not be read.
+- `craft session` says `complete` or `not complete` with what is left, and so does a task
+  receipt. In JSON, `acceptance` carries `blockers` and `tests` when they hold the task.
+- A task without a contract no longer reads as complete once Craft sees the tests of that tree
+  fail or a later attempt is left open.
+- `task-adopt` and taking over a plan task bring the test runs the earlier session observed, so a
+  failure it saw still holds the task.
+- The turn-end notice does not offer a plan's next task while the last one's completion is
+  contradicted. Refusing the same completion twice over one failing run counts once in
+  `craft report`, and a test event the host delivers twice is answered once.
 
 ## 0.0.14
 

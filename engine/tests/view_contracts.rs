@@ -10,6 +10,7 @@
 //!
 //! Edited in the corpus itself: a check criterion whose pass is only reported is `unknown`
 //! (`reported-only`), not verified, so work completed on such a pass reads as unfinished.
+use craft_engine::session::acceptance::Held;
 use craft_engine::session::views::{self, Reader};
 use craft_engine::values::normalize_numbers;
 use serde_json::Value;
@@ -30,13 +31,17 @@ fn reason_of(message: &str) -> &str {
 /// The views take a boolean; JS checked the type of `blockers` after the documents.
 fn run(view: &str, input: &Value) -> Result<Value, String> {
     let blockers = input.get("blockers");
+    let held = Held {
+        blockers: blockers == Some(&Value::Bool(true)),
+        ..Held::NOTHING
+    };
     let result = match view {
         "qa" => views::qa(
             input.get("contract"),
             input.get("evidence"),
             input.get("current").unwrap_or(&Value::Null),
             input.get("probes"),
-            blockers == Some(&Value::Bool(true)),
+            held,
         ),
         reader => views::reader(
             if reader == "product" {
@@ -48,7 +53,7 @@ fn run(view: &str, input: &Value) -> Result<Value, String> {
             input.get("evidence"),
             input.get("current").unwrap_or(&Value::Null),
             input.get("focus"),
-            blockers == Some(&Value::Bool(true)),
+            held,
         ),
     }?;
     if blockers.is_some_and(|b| !b.is_boolean()) {

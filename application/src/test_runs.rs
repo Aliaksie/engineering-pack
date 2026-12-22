@@ -8,13 +8,14 @@ use craft_platform::{files, repository::snapshot, state};
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 
+const RUNS_FILE: &str = "test-runs.json";
 const RUNS_BYTES: usize = 65_536;
 /// Bytes read from the end of a finished background command's output.
 const OUTPUT_TAIL_BYTES: usize = 65_536;
 
 fn file(root: &Path, session: &str, create: bool) -> Result<PathBuf, Failure> {
     session::identity(&serde_json::json!(session), &serde_json::json!("test-runs"))?;
-    Ok(state::file(root, "test-runs.json", create, Some(session))?)
+    Ok(state::file(root, RUNS_FILE, create, Some(session))?)
 }
 
 /// The source digest of the tree as it is now (`null` when it cannot be fingerprinted), over
@@ -50,7 +51,8 @@ pub struct Ran<'a> {
     pub call: Option<&'a str>,
 }
 
-/// Record one observed run; returns it. A busy history keeps its state.
+/// Record one observed run; returns it. A busy history keeps its state. The same tool
+/// call delivered again records nothing and returns `null`: what it says was said.
 pub fn record(
     root: &Path,
     session: &str,
@@ -80,7 +82,11 @@ pub fn record_at(
     let Some(_lock) = state::lock(&target)? else {
         return Ok(run);
     };
-    let next = test_runs::observed(&read_record(&target, RUNS_BYTES)?, run.clone());
+    let history = read_record(&target, RUNS_BYTES)?;
+    if test_runs::known(&history, &run) {
+        return Ok(Value::Null);
+    }
+    let next = test_runs::observed(&history, run.clone());
     state::write(&target, &next, RUNS_BYTES, false)?;
     Ok(run)
 }
@@ -153,6 +159,22 @@ pub fn arrived(root: &Path, session: &str, prompt: &str) -> Result<(), Failure> 
         record_at(root, session, &ran, &verdict, &found["source"])?;
     }
     Ok(())
+}
+
+/// Add the runs an earlier session's directory `from` keeps to this session's history, oldest
+/// first, for a task handed over with its evidence. A history that cannot be read refuses.
+pub fn adopt(root: &Path, session: &str, from: &Path) -> Result<(), Failure> {
+    let earlier = read_record(&from.join(RUNS_FILE), RUNS_BYTES)?;
+    if earlier["runs"].as_array().is_none_or(Vec::is_empty) {
+        return Ok(());
+    }
+    let target = file(root, session, true)?;
+    let Some(_lock) = state::lock(&target)? else {
+        return Err("the session's test-run record is busy; adopt the task again".into());
+    };
+    let own = read_record(&target, RUNS_BYTES)?;
+    let next = test_runs::merged(&earlier, &own);
+    Ok(state::write(&target, &next, RUNS_BYTES, false)?)
 }
 
 /// What a session observed that evidence may be taken from: the trees and contents that

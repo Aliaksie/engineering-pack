@@ -18,13 +18,12 @@
 //!
 //! Facts, each optional:
 //! `{current: {identities: [digest]}, head, plan: {id, delivery, approval}, checks: {run, left},
-//! checkRuns: {runs}, tests: {status}, acceptance, reviews: {standards, uncommitted, results:
+//! checkRuns: {runs}, acceptance, reviews: {standards, uncommitted, results:
 //! [{headSha, recommendation, at}]}, claims: {complete}}`. `current.identities` are the
 //! digests that stand for the content now: the tree's source and content, and each content a
 //! commit of the whole tree carried forward. `approval` is the plan approval view, `checks` the check plan for the change, `checkRuns`
-//! the session's check history (`{unread: true}` when it could not be read), `tests` the
-//! observed test status of the current tree and `acceptance` the coverage of the task's
-//! contract. `unread` names the records Craft could not read; the record repeats it, so a view
+//! the session's check history (`{unread: true}` when it could not be read) and `acceptance`
+//! the coverage of the task's contract, which already weighs the observed tests. `unread` names the records Craft could not read; the record repeats it, so a view
 //! says what it could not tell rather than reporting a step absent.
 use super::acceptance;
 use serde_json::{Value, json};
@@ -175,13 +174,12 @@ fn checks(facts: &Value, current: &[Value]) -> Vec<Value> {
 }
 
 /// Required acceptance criteria, from the coverage of the task's contract, which decides
-/// them, and the observed test status of the current tree (`tests`). A verified criterion is
-/// satisfied. A pass, observed earlier or only reported, is contradicted when the current
-/// tree's tests failed since, and a reported pass when the coverage finds the criterion failed.
-/// One that is only reported stays unknown: a pass of other tests does not confirm it.
-fn criteria(coverage: &Value, tests: &Value) -> Vec<Value> {
+/// them. A verified criterion is satisfied. A pass, observed earlier or only reported, is
+/// contradicted when the current tree's tests failed since, and a reported pass when the
+/// coverage finds the criterion failed. One that is only reported stays unknown: a pass of
+/// other tests does not confirm it.
+fn criteria(coverage: &Value) -> Vec<Value> {
     let records = items(&coverage["records"]);
-    let tests_failed = tests["status"] == "failed";
     items(&coverage["criteria"])
         .iter()
         .filter(|criterion| criterion["required"] == true)
@@ -207,9 +205,6 @@ fn criteria(coverage: &Value, tests: &Value) -> Vec<Value> {
             let current_pass =
                 |r: &&Value| r["freshness"] == "current" && r["execution"] == "passed";
             let claimed_pass = said.iter().any(current_pass);
-            let automated = mine
-                .iter()
-                .any(|r| current_pass(r) && r["kind"] != "manual");
             if mine.iter().any(|r| r["freshness"] == "current") {
                 let observed = seen.iter().any(|r| r["freshness"] == "current");
                 entry["basis"] = json!(if observed { "observed" } else { "reported" });
@@ -220,9 +215,12 @@ fn criteria(coverage: &Value, tests: &Value) -> Vec<Value> {
             }
             let fresh = |state: &str| mine.iter().any(|r| r["freshness"] == state);
             entry["state"] = json!(match criterion["status"].as_str() {
-                Some("verified" | "unknown") if tests_failed && automated => "contradicted",
                 Some("verified") => "satisfied",
-                Some("failed") if claimed_pass => "contradicted",
+                Some("failed")
+                    if claimed_pass || criterion["reason"] == acceptance::TESTS_FAILED =>
+                {
+                    "contradicted"
+                }
                 Some("failed") => "failed",
                 Some("unknown") => "unknown",
                 Some("not-applicable") => "not-applicable",
@@ -233,6 +231,38 @@ fn criteria(coverage: &Value, tests: &Value) -> Vec<Value> {
             entry
         })
         .collect()
+}
+
+/// What else holds the task, as its coverage says: a required constraint in conflict, a
+/// blocking decision, an open attempt, and tests seen failing that no criterion already shows.
+/// Only a task with a contract, or one reported complete, is held to them.
+fn holds(facts: &Value, criteria: &[Value]) -> Vec<Value> {
+    let coverage = &facts["acceptance"];
+    if coverage["assurance"] != "attributed" && facts["claims"]["complete"] != true {
+        return Vec::new();
+    }
+    let mut steps = Vec::new();
+    for (field, kind) in [("conflicts", "conflict"), ("decisions", "decision")] {
+        for id in items(&coverage[field]) {
+            let id = id.as_str().unwrap_or("?");
+            steps.push(step(format!("{kind}:{id}"), kind, "contract".into()));
+        }
+    }
+    let mut observed = |id: &str, kind: &str, state: &str| {
+        let mut entry = step(id.into(), kind, "task".into());
+        entry["state"] = json!(state);
+        steps.push(entry);
+    };
+    if coverage["blockers"] == true {
+        observed("attempts", "attempt", "failed");
+    }
+    let shown = criteria.iter().any(|c| c["state"] == "contradicted");
+    match coverage["tests"].as_str() {
+        Some("failed") if !shown => observed("tests", "tests", "failed"),
+        Some(acceptance::UNREAD) => observed("tests", "tests", "unknown"),
+        _ => {}
+    }
+    steps
 }
 
 /// Review standards whose checklist applies, decided by the newest valid review of the session:
@@ -273,14 +303,17 @@ fn reviews(facts: &Value) -> Vec<Value> {
 
 /// The record of one change from `facts` (see the module documentation):
 /// `{steps, unmet, quiet, overstated, unread, digest}`. `unmet` lists the ids of steps not satisfied
-/// or deferred, in step order; `quiet` is true when there are none. `overstated` is true when
+/// or deferred, in step order; `quiet` is true when there are none and every record was read. `overstated` is true when
 /// the agent reported the change complete while a step is unmet. `digest` names the steps and
 /// their states only, so a revision that moves without changing them repeats no report.
 pub fn record(facts: &Value) -> Value {
     let current = items(&facts["current"]["identities"]).to_vec();
     let mut steps: Vec<Value> = approval(&facts["plan"]).into_iter().collect();
     steps.extend(checks(facts, &current));
-    steps.extend(criteria(&facts["acceptance"], &facts["tests"]));
+    let criteria = criteria(&facts["acceptance"]);
+    let holds = holds(facts, &criteria);
+    steps.extend(criteria);
+    steps.extend(holds);
     steps.extend(reviews(facts));
     let unmet: Vec<Value> = steps
         .iter()
@@ -295,7 +328,7 @@ pub fn record(facts: &Value) -> Value {
     json!({
         "steps": steps,
         "unmet": unmet,
-        "quiet": unmet.is_empty(),
+        "quiet": unmet.is_empty() && items(&facts["unread"]).is_empty(),
         "overstated": overstated,
         "unread": items(&facts["unread"]),
         "digest": crate::digest(&json!([states, overstated])),

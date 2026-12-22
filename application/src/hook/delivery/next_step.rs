@@ -72,6 +72,11 @@ fn task(root: &Path, session: &str, facts: &mut Facts, recorder: &mut Recorder, 
     let Some(plan) = binding["plan"].as_str() else {
         return;
     };
+    // The plan keeps the completion as it was reported. While the change record contradicts
+    // it, this task is the next step, not the one after it.
+    if crate::change_record::held_at_stop(root, session) {
+        return;
+    }
     // The queue reads every holder's session; it is taken only once the task is completed.
     let Ok(Some(saved)) = crate::plan::read(root, plan) else {
         return;

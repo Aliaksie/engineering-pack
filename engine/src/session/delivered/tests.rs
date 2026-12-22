@@ -440,7 +440,7 @@ fn a_later_versions_fields_and_kinds_are_kept_and_not_counted() {
         "hooks": {"unread": 1},
         "findings": {"raised": 1, "kinds": {"z": {"raised": 1, "later": 1}}}});
     validate(&record).unwrap();
-    let next = refutation(&record);
+    let next = refutation(&record, "run-1");
     assert_eq!(next["hooks"]["unread"], 1);
     assert_eq!(next["context"]["later"], 2);
     assert!(findings(&next)["kinds"].get("z").is_none());
@@ -470,7 +470,7 @@ fn weakened_tests_and_refused_verifications_are_said_apart_from_standards() {
         &Value::Null,
         &[weakened, anchors("docs/a.md", "plain", &["x"], false)],
     );
-    let record = refutation(&record);
+    let record = refutation(&record, "run-1");
     assert_eq!(
         summary(&record).as_deref(),
         Some(

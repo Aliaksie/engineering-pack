@@ -61,7 +61,11 @@ current. A current failure decides its criterion until an observed later pass of
 check covers it; a declared pass never does, and replacing the ledger cannot leave such a
 failure out (`acceptance:dropped-failure`). When several checks are reported for one criterion,
 each needs its pass: one that was not run or not available is not answered by another.
-Completion also needs no open required conflicts, blocking decisions or attempt blockers.
+Completion also needs no open required conflicts, blocking decisions or attempt blockers, and
+no failure Craft saw in the tests of the current tree. Coverage says which holds it: `conflicts`,
+`decisions`, `blockers: true` for a failed or blocked attempt no later pass closed, and `tests:
+failed`, or `unread` when the session's run history cannot be read. A `check` criterion that had
+passed on that tree is then `failed` with `reason: tests-failed`; its records stay as they were.
 
 A criterion every current record judges `not-applicable` has that status: visible, with its
 reason, and never a pass. A required one still holds the completion; make it optional in the
@@ -192,7 +196,9 @@ contract and ledger and judges them against the task's checkout, or against the 
 when the task has criteria. Otherwise it reads the files given. All three views read the same
 contract and ledger, use the same coverage, write nothing and exit 2 on invalid input. A
 ledger read from a file is not one Craft filled here, so its observed runs count as declared. With
-`--current-kind` and no `--current-identity`, freshness is unknown.
+`--current-kind` and no `--current-identity`, freshness is unknown. A session's view is held by
+the task's open attempts and, on its checkout, by the tests Craft saw fail, as a completion is;
+`--blockers` states such a hold for files.
 
 | `--view` | Adds | Shows |
 |---|---|---|
@@ -229,6 +235,9 @@ none of them requires nothing:
 | `approval:<plan>` | The ticket was delivered plan-first | The user's approval of the plan as it stands |
 | `check:<id>` | A declared check (`modules[].checks`, `standards[].run`) covers a file the change holds | The session's newest `craft check` run of it |
 | `criterion:<id>` | The task's contract marks the criterion required | The criterion's [coverage](#coverage), which also decides a completion |
+| `conflict:<id>`, `decision:<id>` | The contract has a required constraint in conflict or a blocking decision open | None while it is open |
+| `attempts` | The task has a contract or was reported complete, and a failed or blocked attempt is open | A later pass of that attempt |
+| `tests` | As for `attempts`, and Craft saw the tests of this tree fail (or cannot read its runs) where no criterion says so | A later run that covers the failed one |
 | `review:<id>` | A `review` standard's checklist covers the change | The session's newest review checked with `review-check --session` |
 
 The change's files are those committed since the session began and those uncommitted. Each
@@ -257,7 +266,8 @@ acceptance evidence bind to the tree with its index, as [coverage](#coverage) do
 makes them stale. A commit the session made that left nothing uncommitted keeps all three
 current, here, in `task-step`, `session` and a resume: what was verified is what was committed.
 
-The record is quiet while every step is `satisfied` or `deferred`. Otherwise:
+The record is quiet while every step is `satisfied` or `deferred` and every record it needs was
+read. Otherwise:
 
 - `task-step --complete` lists the unmet steps and whether the completion overstated them. Only
   the contract's criteria refuse a completion; a declared check, review or approval still
@@ -275,6 +285,46 @@ With `--session`, the `qa`, `product` and `architecture` views carry the same re
 the newest such review answers every `review` step, whichever repository or range it covered; a
 `review` standard with `when` is required only at a stop that read its condition; the record is
 the session's, so work another session did in the same checkout is not in it.
+
+## Where the verdict shows
+
+Every surface below that states a verdict reads the one coverage decision, on the tree as it is
+now, so none says verified while another warns. `application/tests/verdict_readers.rs` puts the
+same cases in front of them: three of four results, reported and linked passes, changed and
+restored source, rollback, another build, truncated records, late and repeated events, a handoff.
+
+| Surface | States | Test |
+|---|---|---|
+| `task-step --complete` | The decision, and refuses with what is left | `verified_completion.rs`, `verdict_readers.rs` |
+| `session`, text and JSON | `Acceptance: …; complete` or `not complete: <what is left>`; `acceptance.complete` | `verdict_readers.rs` |
+| `acceptance-view` qa, product, architecture | `coverage.complete`, and the change record beside it | `verdict_readers.rs`, `acceptance_view.rs` |
+| `acceptance-view --view change`, stop review | `quiet`, unmet steps; a stop says each state once | `verdict_readers.rs`, `change_record_probes.rs` |
+| `checkpoint-read`, session-start resume, `task-adopt` | `acceptance.complete`, recomputed, never restored | `verdict_readers.rs`, `resume_probe.rs` |
+| `session-advice`, review offers | The next action, from the task as judged now | `verdict_readers.rs`, `action_phases.rs` |
+| Turn-end next step | The plan's next task, not while the change record holds the last one | `verdict_readers.rs`, `next_step.rs` |
+
+These record an event and are no verdict on the work:
+
+| Surface | Records |
+|---|---|
+| A checkpoint's `continuation`, a resume's `done` and `steps` | What was reported at the time |
+| A plan task's `completed` and `verified` | The completion as accepted, with the revision it was accepted at |
+| `craft check` | Its own checks on that tree; exits 1 when one failed. A criterion takes a run through its ledger record |
+| `review-check` | One review of one head; it answers `review` steps only |
+| `craft report`, the session summary, telemetry | Counts of what was said and seen; the same event or refusal twice counts once |
+| Worker returns, a host command's exit code, a submitted deploy or publish | That it ran or was sent |
+| `eval:report`, `eval:summary`, `eval:audit` | Recorded evaluation results and session activity, not a task's acceptance |
+| CI and release workflows | Their own jobs; neither reads nor grants a task's acceptance |
+
+Reading commands exit 0 whatever the verdict: a script reads `coverage.complete` or `quiet`.
+`task-step --complete` exits 2 when it refuses. A task without a contract has no verified
+acceptance: it reads `declared`, and its completion stops standing once Craft sees the tests of
+that tree fail or an attempt is open.
+
+To rehearse a release, name the build: `acceptance-view --current-kind environment
+--current-identity <build>`. It stays incomplete until every required criterion has evidence for
+that build; a submitted deploy (`not-run`), a green checkout or another build's evidence does
+not count, and after a rollback the earlier build's own evidence decides again.
 
 ## Grounded context
 

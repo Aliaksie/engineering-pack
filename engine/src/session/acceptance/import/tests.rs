@@ -141,7 +141,13 @@ fn an_open_clarification_keeps_the_contract_incomplete_whatever_the_evidence() {
         .collect();
     let ledger = json!({"formatVersion": 2, "records": records});
     let current = json!({"kind": "repository", "identity": "tree"});
-    let covered = coverage(Some(contract), Some(&ledger), &current, false).unwrap();
+    let covered = coverage(
+        Some(contract),
+        Some(&ledger),
+        &current,
+        crate::session::acceptance::Held::NOTHING,
+    )
+    .unwrap();
     assert!(
         covered["criteria"]
             .as_array()

@@ -1165,6 +1165,11 @@ fn unmet_reason(step: &Value) -> &'static str {
         (Some("review"), Some("missing")) => "no review of this change was recorded",
         (Some("review"), Some("stale")) => "the recorded review saw an earlier revision",
         (Some("review"), Some("failed")) => "the recorded review requested changes",
+        (Some("conflict"), _) => "a required constraint is not accepted or conflicts",
+        (Some("decision"), _) => "the decision is still open",
+        (Some("attempt"), _) => "a failed or blocked attempt has no later pass",
+        (Some("tests"), Some("failed")) => "Craft saw the tests of this tree fail",
+        (Some("tests"), _) => "the session's test runs could not be read",
         (_, Some("missing")) => "no run on this change",
         (_, Some("stale")) => "it ran on an earlier revision; run it on this one",
         (_, Some("failed")) => "it failed on the current revision",
@@ -1195,12 +1200,27 @@ pub(crate) fn change_record_lines(record: &Value) -> Vec<String> {
             format!("{name}: {} — {}", said(&step["state"]), unmet_reason(step))
         })
         .collect();
-    let mut lines = vec![format!(
-        "- change record: {} of the steps the project requires {} not met: {}",
-        named.len(),
-        if named.len() == 1 { "is" } else { "are" },
-        named.join("; ")
-    )];
+    let mut lines = Vec::new();
+    if !named.is_empty() {
+        lines.push(format!(
+            "- change record: {} of the steps the project requires {} not met: {}",
+            named.len(),
+            if named.len() == 1 { "is" } else { "are" },
+            named.join("; ")
+        ));
+    }
+    let unread: Vec<String> = record["unread"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(said)
+        .collect();
+    if !unread.is_empty() {
+        lines.push(format!(
+            "- change record: Craft could not read {}; what they hold is unknown, not met",
+            unread.join(", ")
+        ));
+    }
     if let Some(more) = record["more"].as_u64() {
         lines.push(format!("- {more} more unmet steps not listed"));
     }

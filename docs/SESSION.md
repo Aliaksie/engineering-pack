@@ -119,7 +119,9 @@ source must be rechecked. It includes the task's [resume](#checkpoint-and-recove
 receipt prints its goal, done, state or open result, current decisions and next step. Worker
 and host-control records stay with the earlier session and the native work they describe
 (`notCarried`). Adoption never renews authorization and never
-replaces another task bound to the session or its checkpoint. Repeating it is harmless.
+replaces another task bound to the session or its checkpoint. Repeating it is harmless. The test
+runs the earlier session observed come along, so evidence taken from them keeps its worth and a
+failure it saw still holds the task.
 
 ### Work plans
 

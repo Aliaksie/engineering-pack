@@ -321,7 +321,7 @@ fn acceptance(acceptance: &Value) -> Value {
         return Value::Null;
     }
     let mut view = Map::from_iter([("complete".to_string(), acceptance["complete"].clone())]);
-    for status in ["failed", "gap", "unknown", "verified"] {
+    for status in ["failed", "gap", "unknown", "not-applicable", "verified"] {
         let ids: Vec<&Value> = criteria
             .iter()
             .filter(|c| c["status"] == status)
@@ -347,6 +347,11 @@ fn acceptance(acceptance: &Value) -> Value {
             } else {
                 key
             };
+            view.insert(name.into(), acceptance[key].clone());
+        }
+    }
+    for (key, name) in [("tests", "tests"), ("blockers", "openAttempts")] {
+        if !acceptance[key].is_null() {
             view.insert(name.into(), acceptance[key].clone());
         }
     }

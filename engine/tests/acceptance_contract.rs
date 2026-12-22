@@ -1,6 +1,6 @@
 //! Engineering contracts, acceptance evidence and coverage over the shared acceptance fixtures.
 use craft_engine::session::acceptance::{
-    contract_digest, coverage as cover, reason as code, validate_contract, validate_evidence,
+    Held, contract_digest, coverage as cover, reason as code, validate_contract, validate_evidence,
 };
 use craft_engine::{checkpoint, session};
 use serde_json::{Map, Value, json};
@@ -41,12 +41,21 @@ fn reported(record: &Value) -> Value {
 
 fn coverage_v1(contract: &Value, records: &[Value]) -> Value {
     let evidence = json!({"formatVersion": 1, "records": records});
-    cover(Some(contract), Some(&evidence), &current(), false).unwrap()
+    cover(Some(contract), Some(&evidence), &current(), Held::NOTHING).unwrap()
 }
 
 fn coverage_at(contract: &Value, records: &[Value], binding: &Value, blockers: bool) -> Value {
     let evidence = json!({"formatVersion": 2, "records": records});
-    cover(Some(contract), Some(&evidence), binding, blockers).unwrap()
+    cover(
+        Some(contract),
+        Some(&evidence),
+        binding,
+        Held {
+            blockers,
+            ..Held::NOTHING
+        },
+    )
+    .unwrap()
 }
 
 fn coverage(contract: &Value, records: &[Value]) -> Value {
@@ -286,7 +295,7 @@ fn invalid_ambiguous_unsupported_and_oversized_payloads_fail_explicitly() {
     assert_eq!(reason(validate_evidence(&full)), "acceptance:capacity");
     let unknown = json!({"formatVersion": 1, "records": [reported(&record(&base, json!({"criterionIds": ["missing"]})))]});
     assert_eq!(
-        cover(Some(&base), Some(&unknown), &current(), false).unwrap_err(),
+        cover(Some(&base), Some(&unknown), &current(), Held::NOTHING).unwrap_err(),
         "acceptance:unknown-reference at records[0].criterionIds: no criterion \"missing\""
     );
 }
@@ -370,7 +379,7 @@ fn legacy_lifecycle_and_checkpoints_keep_declared_completion_without_inferred_co
     .unwrap();
     checkpoint::validate(&saved).unwrap();
     assert_eq!(
-        cover(Some(&Value::Null), None, &Value::Null, false).unwrap(),
+        cover(Some(&Value::Null), None, &Value::Null, Held::NOTHING).unwrap(),
         json!({"assurance": "declared", "coverage": "unknown", "complete": false, "criteria": []})
     );
     // Declared checkpoints never acquire criterion coverage.
@@ -393,7 +402,7 @@ fn legacy_lifecycle_and_checkpoints_keep_declared_completion_without_inferred_co
 
 fn coverage_v2(contract: &Value, records: &[Value]) -> Value {
     let evidence = json!({"formatVersion": 2, "records": records});
-    cover(Some(contract), Some(&evidence), &current(), false).unwrap()
+    cover(Some(contract), Some(&evidence), &current(), Held::NOTHING).unwrap()
 }
 
 fn ran(executed: u64, failed: u64, runner: Value) -> Value {

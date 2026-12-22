@@ -26,7 +26,7 @@ fn start(request: &Value) -> Result<Value, String> {
     values::normalize_numbers(&mut state);
     let repository = &request["repository"];
     let intent = session::start(&mut state, &request["input"], repository)?;
-    let context = session::context(&state, repository, &[])?;
+    let context = session::context(&state, repository, &session::Observed::default())?;
     Ok(json!({"state": state, "intent": intent, "context": context}))
 }
 

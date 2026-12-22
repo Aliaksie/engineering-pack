@@ -1,7 +1,7 @@
 //! Reader views over one engineering contract and its evidence ledger: QA probes, product
 //! gaps and architecture constraints. Each view reuses the acceptance coverage and only
 //! selects or links supplied facts; none adds an observation or persists state.
-use super::acceptance::coverage;
+use super::acceptance::{Held, coverage};
 use crate::values::{js_blank, line_text, truthy};
 use serde_json::{Map, Value, json};
 use std::collections::HashSet;
@@ -131,13 +131,13 @@ pub fn qa(
     evidence: Option<&Value>,
     current: &Value,
     probes: Option<&Value>,
-    blockers: bool,
+    held: Held,
 ) -> Result<Value> {
     let invalid = |at: &str, detail: &str| format!("qa:invalid-probes at {at}: {detail}");
     let Some(contract) = contract.filter(|c| truthy(*c)) else {
         return Err("qa:missing-contract".into());
     };
-    let coverage = coverage(Some(contract), evidence, current, blockers)?;
+    let coverage = coverage(Some(contract), evidence, current, held)?;
     let probes = probes
         .and_then(Value::as_array)
         .ok_or_else(|| invalid("probes", "not a list"))?;
@@ -370,12 +370,12 @@ pub fn reader(
     evidence: Option<&Value>,
     current: &Value,
     focus: Option<&Value>,
-    blockers: bool,
+    held: Held,
 ) -> Result<Value> {
     let Some(contract) = contract.filter(|c| truthy(*c)) else {
         return Err("product:missing-contract".into());
     };
-    let coverage = coverage(Some(contract), evidence, current, blockers)?;
+    let coverage = coverage(Some(contract), evidence, current, held)?;
     let mut selected = selected(contract, focus)?;
     let context = &contract["context"];
     let criteria: Vec<Value> = items(&contract["criteria"])
