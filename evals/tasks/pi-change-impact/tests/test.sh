@@ -8,10 +8,10 @@ cd /app || exit 1
 export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.directory GIT_CONFIG_VALUE_0=/app
 answer=ANSWER.md
 
-# `<kind> <citation>` entries, ignoring list markers and code quotes.
+# `<kind> <citation>` entries, ignoring list markers, code quotes and a method's parameter list.
 entries() {
   tr -d '`' 2>/dev/null <"$answer" | sed -E 's/^[[:space:]]*([-*]|[0-9]+\.)?[[:space:]]*//' \
-    | grep -E "^$1[[:space:]]" | awk '{print $2}' | sed -E 's#^\./##; s#^/app/##; s#[.,;]+$##' | sort -u
+    | grep -E "^$1[[:space:]]" | awk '{print $2}' | sed -E 's#^\./##; s#^/app/##; s#[.,;]+$##; s#(\#[A-Za-z0-9_$]+)\(.*\)$#\1#' | sort -u
 }
 truth() { grep -E "^$1 " /tests/truth.txt | cut -d' ' -f2 | sort -u; }
 allowed() { grep -E "^$1 " /tests/allowed.txt | cut -d' ' -f2 | sort -u; }
