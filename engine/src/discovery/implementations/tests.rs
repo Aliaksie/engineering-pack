@@ -77,7 +77,7 @@ fn fact(
 
 /// `package shop; interface Store { void save(String s); void save(int n); }` and a caller in
 /// `app` that imports it, holds it in a field and calls both overloads and an untyped one.
-fn index() -> Index {
+pub(super) fn index() -> Index {
     let store = vec![
         fact(
             "shop/Store.java",
