@@ -1,13 +1,31 @@
 # Changelog
 
-## Unreleased
+## 0.0.14
 
-- On OpenCode, a one-shot `opencode run` gets the turn-end review and is counted in `craft
-  report`. The plugin now reviews at OpenCode's `experimental.idle` session hook, inside the
-  execution, so the run waits for the review before it stops its server. Before, the review ran
-  after the execution and the run's server was gone by then. The review also waits for the
-  session's own background shells and subagents. An OpenCode build without the hook keeps the
-  earlier behaviour.
+This release makes the hooks answer the searches agents actually run, and adds a Java walk from
+one method to what changing it could affect. A search that names files or folders is answered
+for those places: replayed through the hook, the searches recorded in this project's Claude Code
+and Codex sessions went from 943 answered to 1,091 with that change alone. A search through
+`sudo`, `env`, `bash -c` or PowerShell gets the answer the plain search gets, and Copilot CLI's
+`rg` tool is answered too. A search of another checkout is no longer answered from this one, and
+`craft session` says why each other search got no answer. `craft locate --implementations`
+resolves which declared Java method a call reaches and what it could dispatch to, `craft locate
+--reach` walks callers and calls from one method with each step cited, and
+`craft-delivery:inspect-architecture` turns that walk into a brief on what a contract change
+could break. The ticket intake keeps a direct-delivery decision without a second command, `craft
+review-input` and `craft review-findings` prepare and check a tool-free review, and a one-shot
+`opencode run` now gets the turn-end review.
+
+Search answers in a session:
+
+- The after-search hook answers more of the searches sessions run:
+  - A search for a declaration (`rg "fn walk"`, `grep -n "class Store"`) gets every declaration
+    of that name.
+  - A name that nothing calls gets its one declaration, with a note that reads of its value
+    are not indexed, where it used to get no answer.
+  - A pattern of up to four names (`rg "walk|visit"`) and a command line of several searches
+    (`rg walk src; grep -n visit lib`) get one answer for each name as far as they fit.
+  - The answer header now reads "verified rows" instead of "verified declaration and callers".
 - A search that names files or folders (`rg -n apply lib`, `grep -n "fn text" src/catalog.rs`)
   is answered by the after-search hook for those places alone, and the answer's `scopes` names
   them. Before, the hook looked up the whole project, so such a search went unanswered whenever
@@ -18,32 +36,83 @@
   whole project, as before.
 - A search for a declaration of a name that is declared more than once and called nowhere
   gets every declaration. Before, it got no answer.
-- When `craft ticket` decides direct delivery, the session keeps that decision itself. The
-  agent no longer runs a second `craft ticket --accept direct` command that recorded a choice
-  the user was never asked. `--accept plan|direct` still records a choice the user made. A
-  `--work` name written as words, such as `"fix duration padding"`, is joined by `-` instead
-  of refused. The intake hint tells the agent that when the host refuses the intake command, it
-  tells the user and asks them to run or allow it.
-- `craft review-input` packages a saved diff and optional context for a tool-free reviewer.
-  `craft review-findings` checks structured replies and derives locations from added lines.
-- `npm run eval:safety` compares default and configured decisions and local latency for
-  the Claude delivery hook.
-- `npm run eval:review` checks the exported Claude review hook against simulated publication
-  attempts, retries and configuration errors without executing proposed commands.
-- `craft-delivery:inspect-architecture` answers "what could changing this contract break?"
-  with an impact brief. The brief lists callers confirmed in the sources, implementations a
-  call could reach and the conditions that select them, tests to run, open or ambiguous sites,
-  and consumers that only contract evidence names. It also gives the next check. The brief
-  comes from `craft locate --reach` or, without an index, from reading the matched sources. It
-  never opens another repository.
-- `craft locate --reach <method|path:line>` walks from one declared Java method over resolved
-  calls and possible dispatch. In reverse (the default) it reaches the methods that call it and
-  the callers above them. `--direction forward` reaches the methods it calls and the
-  implementations a call could dispatch to. Each step cites its call site or `implements`
-  clause and says whether it is a call, a call from a test, or a dispatch possible by declared
-  types. Ambiguous and unresolved calls are listed with their reason and not followed.
-  `--depth`, `--max-nodes` and `--max-steps` bound the walk, and an answer cut short by a bound
-  or by time says so.
+- A search the model runs through a wrapper or a shell's script now gets the answer the plain
+  search gets: `sudo`, `doas`, `env`, `VAR=value`, `time`, `nice`, `nohup`, `timeout`,
+  `command` and `exec` before an `rg`, `grep` or `git grep`, Git's `-C`, and `bash -c`, `sh -c`
+  or `pwsh -Command` scripts. PowerShell's `Select-String` (and `sls`) is read too, as a
+  regular expression or, with `-SimpleMatch`, a literal string; `rg -F` and `grep -F` read
+  their pattern literally. `git -C`, `env -C` and a `cd` inside a script decide where the
+  search reads, so one that reaches another checkout counts as `other-checkout`. `npx`,
+  `xargs`, `env -i`, a `PATH`, `GIT_*` or `RIPGREP_CONFIG_PATH` assignment and a pattern the
+  shell builds at run time (`rg "$NAME"`, which was answered for the literal name `$NAME`)
+  still get no answer and count as `unsupported-form`. A PowerShell tool's command is read with PowerShell
+  quoting, a shell call's working folder (OpenCode `workdir`) and a `cd` in a subshell decide
+  where it reads, and a value-taking option such as `rg -t java` is no longer read as the
+  pattern.
+- Copilot CLI's content search tool, `rg`, is now answered and counted like other search
+  tools; before, its searches were neither. The folders it names in `paths` decide where it
+  reads, so a search of a sibling worktree or a nested checkout counts as `other-checkout`.
+- A searched name is no longer scoped to an output redirection: in `rg name src 2>/dev/null`,
+  `>out.txt` or `2>&1 | head` the search reads `src` only, where `/dev/null` used to count as a
+  place outside the project.
+- A search the model runs in another checkout is no longer answered from the project's own
+  index, which could cite this checkout's lines for a sibling worktree. A search tool's path,
+  a `cd` before an `rg`, `grep` or `git grep` and the files or folders it names decide where
+  it reads; one that reaches a sibling worktree, a worktree or repository nested below the
+  root, a folder outside the project or a place Craft cannot tell gets no answer and counts
+  as `other-checkout` in the `Searches:` line.
+- After a search, the hook no longer runs its own literal search of the whole project when the
+  index cannot answer: it delivers only indexed answers, so that search was discarded. With
+  Project Intelligence disabled, on a cold index or in a large mixed-language repository, the
+  hook now returns without searching the project, which could take seconds. The search is
+  still counted with its reason, and `craft locate` still searches literally as before. Such a
+  search's `discovery.completed` event now says `withheld` `not-indexed`; it said `invalid-row`.
+- A Project Intelligence answer delivered by a hook marks a method reference or a function
+  passed as a value `[reference]`, so it no longer reads as a call. When a hook withholds an
+  answer, its `discovery.completed` telemetry event keeps `reason` `incomplete` and adds a
+  `withheld` attribute saying why: the name has more than one declaration, no indexed
+  declaration, an unresolved qualifier, incomplete coverage, matching gap files, too many rows
+  or an answer over its size bound. A withheld answer still adds nothing to the model's context.
+- `craft session` shows a `Searches:` line, and `delivered.searches` in `--json`: how many of
+  the session's searches a hook lookup answered, and why each other one got no answer (not
+  about code, not an identifier, a form Craft does not read, index not ready, over the time
+  budget, answer withheld, repeated, answer budget spent, other context, failed). Each tool
+  call counts once on Claude, Codex and Copilot, and a delivery hook that fails after a search
+  counts that search as failed. The note that the index is not ready is no longer counted as
+  an answered lookup in the session summary and the value ledger.
+- A lookup in a repository with more than 200 sources in a language Project Intelligence does
+  not read is answered from the index again when those sources never spell the name: such a
+  source no longer counts against the gap limit and is counted as `nameAbsent` in
+  `route.detail`. On spring-framework, whose 338 Kotlin and Groovy files made every lookup a
+  literal search and every hook answer withheld, callers of a Java method are now answered.
+  A source that spells the name is still searched beside the index and keeps a hook answer
+  withheld (`gaps-matched`).
+- Lookups that run at the same time no longer fail with "project evidence is busy" when the
+  index is current: `craft locate --implementations`, `--callers` and the after-search hook's
+  answers read the index side by side. A lookup that finds a changed source still refreshes
+  the index alone, and the others wait for it. The busy message now appears only while a
+  refresh writes, and says so: "another Craft process is refreshing the index".
+- A symlinked source file in the project no longer makes every structural lookup fail with
+  `Symlink scope is not supported`: the lookup answers and counts the link as a skipped,
+  unsearched file, so the answer is marked incomplete.
+
+Java calls, dispatch and change impact:
+
+- `craft locate --implementations` answers which declared Java method a call reaches and which
+  implementations it could dispatch to. Name the method with its type
+  (`com.acme.shop.Store.save(String)`) or point at a call site (`path:line[:column]`). The
+  answer cites the declaration, each caller with the field, parameter or local that types its
+  receiver, and each direct `implements`, `extends` or anonymous-class implementation with its
+  method. A site that cannot be resolved stays `ambiguous` with its alternatives or `unresolved`
+  with its reason: a local outside its block, an argument of unstated type, or an overload a
+  supertype may declare never yields a unique target. Calls on other types of the same name are
+  counted, never bound. Dispatch is
+  reported as possible, never observed: no implementation is chosen from bean annotations or
+  generated for a Spring Data repository. The Java index now also records packages, typed
+  variables, supertype clauses, method parameter types and each call's receiver and argument
+  shapes, so Java sources are re-indexed once after the update. A Java call's stored `target`
+  is now that shape (`store.save(String)`, `ping()`) instead of the bare name, and lookup rows
+  show it as `save -> store.save(String)`; `--callers` still matches by name.
 - `craft locate --implementations` follows more of Java's rules:
   - A private or static method lists no implementations, since neither is overridden, and a
     subtype's private method of the same signature is no longer listed as one.
@@ -65,99 +134,55 @@
     parameter types (`-> (Type) static`). Type facts record their kind, shown as
     `-> class`, `-> interface`, `-> enum`, `-> record` or `-> annotation`. Java sources are
     re-indexed once after the update.
-- Lookups that run at the same time no longer fail with "project evidence is busy" when the
-  index is current: `craft locate --implementations`, `--callers` and the after-search hook's
-  answers read the index side by side. A lookup that finds a changed source still refreshes
-  the index alone, and the others wait for it. The busy message now appears only while a
-  refresh writes, and says so: "another Craft process is refreshing the index".
-- `npm run eval:resolution` scores Java call resolution against frozen compiler labels on the
-  pinned gson commit, beside `git grep` and `--callers`. It runs four lookups at a time by
-  default.
-- The after-search hook answers more of the searches sessions run:
-  - A search for a declaration (`rg "fn walk"`, `grep -n "class Store"`) gets every declaration
-    of that name.
-  - A name that nothing calls gets its one declaration, with a note that reads of its value
-    are not indexed, where it used to get no answer.
-  - A pattern of up to four names (`rg "walk|visit"`) and a command line of several searches
-    (`rg walk src; grep -n visit lib`) get one answer for each name as far as they fit.
-  - The answer header now reads "verified rows" instead of "verified declaration and callers".
-- `npm run eval:misses -- --replay --verify` checks each answer against a word search of the
-  same tree.
+- `craft locate --reach <method|path:line>` walks from one declared Java method over resolved
+  calls and possible dispatch. In reverse (the default) it reaches the methods that call it and
+  the callers above them. `--direction forward` reaches the methods it calls and the
+  implementations a call could dispatch to. Each step cites its call site or `implements`
+  clause and says whether it is a call, a call from a test, or a dispatch possible by declared
+  types. Ambiguous and unresolved calls are listed with their reason and not followed.
+  `--depth`, `--max-nodes` and `--max-steps` bound the walk, and an answer cut short by a bound
+  or by time says so.
+- `craft-delivery:inspect-architecture` answers "what could changing this contract break?"
+  with an impact brief. The brief lists callers confirmed in the sources, implementations a
+  call could reach and the conditions that select them, tests to run, open or ambiguous sites,
+  and consumers that only contract evidence names. It also gives the next check. The brief
+  comes from `craft locate --reach` or, without an index, from reading the matched sources. It
+  never opens another repository.
+
+Work intake, review and hosts:
+
+- When `craft ticket` decides direct delivery, the session keeps that decision itself. The
+  agent no longer runs a second `craft ticket --accept direct` command that recorded a choice
+  the user was never asked. `--accept plan|direct` still records a choice the user made. A
+  `--work` name written as words, such as `"fix duration padding"`, is joined by `-` instead
+  of refused. The intake hint tells the agent that when the host refuses the intake command, it
+  tells the user and asks them to run or allow it.
+- `craft review-input` packages a saved diff and optional context for a tool-free reviewer.
+  `craft review-findings` checks structured replies and derives locations from added lines.
+- On OpenCode, a one-shot `opencode run` gets the turn-end review and is counted in `craft
+  report`. The plugin now reviews at OpenCode's `experimental.idle` session hook, inside the
+  execution, so the run waits for the review before it stops its server. Before, the review ran
+  after the execution and the run's server was gone by then. The review also waits for the
+  session's own background shells and subagents. An OpenCode build without the hook keeps the
+  earlier behaviour.
+- Each host's hook timeout is recorded in `hosts/hooks.json` (`hookTimeout`) and the Gemini,
+  Copilot, Antigravity and OpenCode exports take theirs from it; the values are unchanged.
+
+Evaluation tooling:
+
 - `npm run eval:misses` replays the shell searches recorded in Claude Code transcripts and Codex
   rollouts through the after-search hook and counts which ones it answers and what the rest
   look for: a code name, several names, declarations of a kind, imports, text or a phrase,
   documentation, or a command form the hook does not read.
-- A searched name is no longer scoped to an output redirection: in `rg name src 2>/dev/null`,
-  `>out.txt` or `2>&1 | head` the search reads `src` only, where `/dev/null` used to count as a
-  place outside the project.
-- `craft locate --implementations` answers which declared Java method a call reaches and which
-  implementations it could dispatch to. Name the method with its type
-  (`com.acme.shop.Store.save(String)`) or point at a call site (`path:line[:column]`). The
-  answer cites the declaration, each caller with the field, parameter or local that types its
-  receiver, and each direct `implements`, `extends` or anonymous-class implementation with its
-  method. A site that cannot be resolved stays `ambiguous` with its alternatives or `unresolved`
-  with its reason: a local outside its block, an argument of unstated type, or an overload a
-  supertype may declare never yields a unique target. Calls on other types of the same name are
-  counted, never bound. Dispatch is
-  reported as possible, never observed: no implementation is chosen from bean annotations or
-  generated for a Spring Data repository. The Java index now also records packages, typed
-  variables, supertype clauses, method parameter types and each call's receiver and argument
-  shapes, so Java sources are re-indexed once after the update. A Java call's stored `target`
-  is now that shape (`store.save(String)`, `ping()`) instead of the bare name, and lookup rows
-  show it as `save -> store.save(String)`; `--callers` still matches by name.
-- A lookup in a repository with more than 200 sources in a language Project Intelligence does
-  not read is answered from the index again when those sources never spell the name: such a
-  source no longer counts against the gap limit and is counted as `nameAbsent` in
-  `route.detail`. On spring-framework, whose 338 Kotlin and Groovy files made every lookup a
-  literal search and every hook answer withheld, callers of a Java method are now answered.
-  A source that spells the name is still searched beside the index and keeps a hook answer
-  withheld (`gaps-matched`).
-- A search the model runs through a wrapper or a shell's script now gets the answer the plain
-  search gets: `sudo`, `doas`, `env`, `VAR=value`, `time`, `nice`, `nohup`, `timeout`,
-  `command` and `exec` before an `rg`, `grep` or `git grep`, Git's `-C`, and `bash -c`, `sh -c`
-  or `pwsh -Command` scripts. PowerShell's `Select-String` (and `sls`) is read too, as a
-  regular expression or, with `-SimpleMatch`, a literal string; `rg -F` and `grep -F` read
-  their pattern literally. `git -C`, `env -C` and a `cd` inside a script decide where the
-  search reads, so one that reaches another checkout counts as `other-checkout`. `npx`,
-  `xargs`, `env -i`, a `PATH`, `GIT_*` or `RIPGREP_CONFIG_PATH` assignment and a pattern the
-  shell builds at run time (`rg "$NAME"`, which was answered for the literal name `$NAME`)
-  still get no answer and count as `unsupported-form`. A PowerShell tool's command is read with PowerShell
-  quoting, a shell call's working folder (OpenCode `workdir`) and a `cd` in a subshell decide
-  where it reads, and a value-taking option such as `rg -t java` is no longer read as the
-  pattern.
-- Copilot CLI's content search tool, `rg`, is now answered and counted like other search
-  tools; before, its searches were neither. The folders it names in `paths` decide where it
-  reads, so a search of a sibling worktree or a nested checkout counts as `other-checkout`.
-- A Project Intelligence answer delivered by a hook marks a method reference or a function
-  passed as a value `[reference]`, so it no longer reads as a call. When a hook withholds an
-  answer, its `discovery.completed` telemetry event keeps `reason` `incomplete` and adds a
-  `withheld` attribute saying why: the name has more than one declaration, no indexed
-  declaration, an unresolved qualifier, incomplete coverage, matching gap files, too many rows
-  or an answer over its size bound. A withheld answer still adds nothing to the model's context.
-- `craft session` shows a `Searches:` line, and `delivered.searches` in `--json`: how many of
-  the session's searches a hook lookup answered, and why each other one got no answer (not
-  about code, not an identifier, a form Craft does not read, index not ready, over the time
-  budget, answer withheld, repeated, answer budget spent, other context, failed). Each tool
-  call counts once on Claude, Codex and Copilot, and a delivery hook that fails after a search
-  counts that search as failed. The note that the index is not ready is no longer counted as
-  an answered lookup in the session summary and the value ledger.
-- A search the model runs in another checkout is no longer answered from the project's own
-  index, which could cite this checkout's lines for a sibling worktree. A search tool's path,
-  a `cd` before an `rg`, `grep` or `git grep` and the files or folders it names decide where
-  it reads; one that reaches a sibling worktree, a worktree or repository nested below the
-  root, a folder outside the project or a place Craft cannot tell gets no answer and counts
-  as `other-checkout` in the `Searches:` line.
-- After a search, the hook no longer runs its own literal search of the whole project when the
-  index cannot answer: it delivers only indexed answers, so that search was discarded. With
-  Project Intelligence disabled, on a cold index or in a large mixed-language repository, the
-  hook now returns without searching the project, which could take seconds. The search is
-  still counted with its reason, and `craft locate` still searches literally as before. Such a
-  search's `discovery.completed` event now says `withheld` `not-indexed`; it said `invalid-row`.
-- Each host's hook timeout is recorded in `hosts/hooks.json` (`hookTimeout`) and the Gemini,
-  Copilot, Antigravity and OpenCode exports take theirs from it; the values are unchanged.
-- A symlinked source file in the project no longer makes every structural lookup fail with
-  `Symlink scope is not supported`: the lookup answers and counts the link as a skipped,
-  unsearched file, so the answer is marked incomplete.
+- `npm run eval:misses -- --replay --verify` checks each answer against a word search of the
+  same tree.
+- `npm run eval:resolution` scores Java call resolution against frozen compiler labels on the
+  pinned gson commit, beside `git grep` and `--callers`. It runs four lookups at a time by
+  default.
+- `npm run eval:safety` compares default and configured decisions and local latency for
+  the Claude delivery hook.
+- `npm run eval:review` checks the exported Claude review hook against simulated publication
+  attempts, retries and configuration errors without executing proposed commands.
 
 ## 0.0.13
 
