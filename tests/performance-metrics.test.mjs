@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { bencherMetrics, testbed } from '../.github/benchmarks/bencher-metrics.mjs';
+import { ALERTED, bencherMetrics, testbed } from '../.github/benchmarks/bencher-metrics.mjs';
 import { ARTIFACTS_BUDGET, BUDGET, sizeFailure } from '../.github/benchmarks/size-budget.mjs';
 
 const run = (seconds, extra = {}) => ({ time_wall_clock: { value: seconds, unit: 'second' }, time_user: { value: seconds / 2, unit: 'second' }, ...extra });
@@ -26,6 +26,16 @@ test('maps every recorded Hyperfine metric to a Bencher measure with median and 
   assert.deepEqual(metrics['startup/native']['latency-p95'], { value: 7e6 });
   assert.deepEqual(metrics['install/native-binary'], { 'file-size': { value: 1000 } });
   assert.deepEqual(metrics['install/plugin'], { 'file-size': { value: 2000 } });
+});
+
+test('only the cells that alert report their fastest run, the measure the workflow sets its threshold on', () => {
+  const cells = [{ name: 'hook/tool-edit/native', file: 'native.json' }, { name: 'hook/stop/native', file: 'native.json' }];
+  const metrics = bencherMetrics({ ...results, cells }, file => exports[file]);
+  assert.deepEqual(metrics['hook/tool-edit/native']['latency-min'], { value: 1e6 });
+  assert.equal(metrics['hook/stop/native']['latency-min'], undefined);
+  const workflow = fs.readFileSync(new URL('../.github/workflows/performance.yml', import.meta.url), 'utf8');
+  assert.deepEqual([...workflow.matchAll(/--threshold-measure (\S+)/g)].map(match => match[1]), ['latency-min']);
+  assert.equal(ALERTED.size, 10);
 });
 
 test('omits metrics a platform did not record and counters that measure a launcher shell', () => {

@@ -117,11 +117,14 @@ jobs:
           # The suite names the testbed by runner label and CPU model (see bencher-metrics.mjs).
           TESTBED="$(cat performance-results/testbed.txt)"
           if [[ "$GITHUB_REF_NAME" == main ]]; then
-            branch=(--branch main --threshold-measure latency --threshold-test t_test
-              --threshold-max-sample-size 64 --threshold-upper-boundary 0.99 --thresholds-reset)
+            branch=(--branch main)
           else
-            branch=(--branch "$GITHUB_REF_NAME" --start-point main --start-point-clone-thresholds --start-point-reset)
+            branch=(--branch "$GITHUB_REF_NAME" --start-point main --start-point-reset)
           fi
+          # One alert rule, for the cells that report latency-min (bencher-metrics.mjs): 40% over the
+          # mean of the last 5 results. Every other measure is history without a threshold.
+          alert=(--threshold-measure latency-min --threshold-test percentage --threshold-min-sample-size 2
+            --threshold-max-sample-size 5 --threshold-upper-boundary 0.40 --thresholds-reset)
           bencher run --project aliaksie-s-craft-capabilities --key "$BENCHER_API_KEY" --hash "$HEAD_SHA" \
-            "${branch[@]}" --testbed "$TESTBED" --adapter json --file performance-results/bencher.json \
+            "${branch[@]}" "${alert[@]}" --testbed "$TESTBED" --adapter json --file performance-results/bencher.json \
             --github-actions "$GITHUB_TOKEN"
