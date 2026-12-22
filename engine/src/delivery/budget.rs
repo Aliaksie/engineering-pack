@@ -2,6 +2,51 @@
 //! over its cap, so the model gets a preview or nothing; a context that would pass the ceiling
 //! loses whole pieces instead, least important first, and says which.
 
+/// What a ceiling counts.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Unit {
+    /// UTF-8 bytes of the text, as a host reads it out of the hook's JSON. At least as many as
+    /// its characters, so this also holds a host cap counted in characters.
+    Text,
+    /// Bytes of the text inside a JSON string, where escapes make it longer.
+    Encoded,
+}
+
+impl Unit {
+    fn cost(self, c: char) -> usize {
+        match (self, c) {
+            (Self::Encoded, '"' | '\\' | '\n' | '\r' | '\t' | '\u{8}' | '\u{c}') => 2,
+            (Self::Encoded, '\0'..='\u{1f}') => 6,
+            _ => c.len_utf8(),
+        }
+    }
+
+    pub fn measure(self, text: &str) -> usize {
+        match self {
+            Self::Text => text.len(),
+            Self::Encoded => text.chars().map(|c| self.cost(c)).sum(),
+        }
+    }
+
+    /// The end of the longest prefix of `text` within `room`, between characters.
+    fn prefix(self, text: &str, room: usize) -> usize {
+        let mut used = 0;
+        text.char_indices()
+            .find(|(_, c)| {
+                used += self.cost(*c);
+                used > room
+            })
+            .map_or(text.len(), |(at, _)| at)
+    }
+}
+
+/// The most of `unit` a context may take.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Ceiling {
+    pub bytes: usize,
+    pub unit: Unit,
+}
+
 /// One part of a hook's context. `rank` orders what stays: lower is kept longer.
 pub struct Piece {
     /// What the piece is, in the words the model is told when it is left out.
@@ -36,15 +81,14 @@ fn joined(pieces: &[&Piece], dropped: &[&'static str]) -> String {
     text
 }
 
-/// `pieces` joined by line, within `ceiling` UTF-8 bytes. Empty pieces are skipped. Bytes are
-/// at least as many as characters, so a byte ceiling also holds a host cap counted in
-/// characters.
-pub fn fit(pieces: Vec<Piece>, ceiling: usize) -> Fitted {
+/// `pieces` joined by line, within `ceiling`. Empty pieces are skipped.
+pub fn fit(pieces: Vec<Piece>, ceiling: Ceiling) -> Fitted {
+    let Ceiling { bytes, unit } = ceiling;
     let mut kept: Vec<&Piece> = pieces.iter().filter(|p| !p.text.is_empty()).collect();
     let mut dropped: Vec<&'static str> = Vec::new();
     loop {
         let text = joined(&kept, &dropped);
-        if text.len() <= ceiling {
+        if unit.measure(&text) <= bytes {
             return Fitted {
                 text,
                 dropped,
@@ -69,11 +113,7 @@ pub fn fit(pieces: Vec<Piece>, ceiling: usize) -> Fitted {
             .collect();
     }
     let text = joined(&kept, &dropped);
-    let room = ceiling.saturating_sub(CUT.len());
-    let end = (0..=room.min(text.len()))
-        .rev()
-        .find(|at| text.is_char_boundary(*at))
-        .unwrap_or(0);
+    let end = unit.prefix(&text, bytes.saturating_sub(unit.measure(CUT)));
     Fitted {
         text: format!("{}{CUT}", &text[..end]),
         dropped,
@@ -84,6 +124,44 @@ pub fn fit(pieces: Vec<Piece>, ceiling: usize) -> Fitted {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn text(bytes: usize) -> Ceiling {
+        Ceiling {
+            bytes,
+            unit: Unit::Text,
+        }
+    }
+
+    #[test]
+    fn an_encoded_ceiling_counts_what_the_json_writer_writes() {
+        let all: String = (0..0x250)
+            .filter_map(char::from_u32)
+            .chain("\u{2028}\u{ffff}\u{1f642}".chars())
+            .collect();
+        for c in all.chars() {
+            let c = c.to_string();
+            let written = serde_json::to_string(&c).unwrap().len() - 2;
+            assert_eq!(Unit::Encoded.measure(&c), written, "{c:?}");
+            assert_eq!(Unit::Text.measure(&c), c.len(), "{c:?}");
+        }
+        let ceiling = Ceiling {
+            bytes: 300,
+            unit: Unit::Encoded,
+        };
+        let long = |text: String| Piece {
+            name: "resume",
+            rank: 1,
+            text,
+        };
+        let fitted = fit(vec![long(all.repeat(3)), piece("plans", 5, 80)], ceiling);
+        assert!(fitted.truncated && fitted.dropped == ["plans"]);
+        // Nothing that still fitted was cut: the next character is at most six bytes.
+        let used = Unit::Encoded.measure(&fitted.text);
+        assert!((295..=300).contains(&used), "{used}");
+        // Whole pieces go by the encoded size too: 160 bytes of text, 320 written.
+        let pieces = vec![long("\n".repeat(80)), piece("plans", 5, 160)];
+        assert_eq!(fit(pieces, ceiling).dropped, ["plans"]);
+    }
 
     fn piece(name: &'static str, rank: u8, bytes: usize) -> Piece {
         Piece {
@@ -97,7 +175,7 @@ mod tests {
     fn a_context_within_the_ceiling_is_joined_unchanged() {
         let fitted = fit(
             vec![piece("a", 0, 3), piece("b", 5, 0), piece("c", 9, 2)],
-            6,
+            text(6),
         );
         assert_eq!(fitted.text, "aaa\ncc");
         assert!(fitted.dropped.is_empty() && !fitted.truncated);
@@ -113,7 +191,7 @@ mod tests {
                 piece("plans", 5, 400),
             ]
         };
-        let fitted = fit(pieces(), 900);
+        let fitted = fit(pieces(), text(900));
         assert_eq!(fitted.dropped, ["planning"]);
         assert!(fitted.text.starts_with(&format!(
             "{}\n{}\n{}\n[Craft left out",
@@ -122,28 +200,28 @@ mod tests {
             "p".repeat(400)
         )));
         assert!(fitted.text.ends_with("limit: planning]") && fitted.text.len() <= 900);
-        let fitted = fit(pieces(), 600);
+        let fitted = fit(pieces(), text(600));
         assert_eq!(fitted.dropped, ["planning", "plans"]);
         assert!(fitted.text.len() <= 600 && !fitted.truncated);
         // The same pieces always give the same bytes.
-        assert_eq!(fit(pieces(), 600), fitted);
+        assert_eq!(fit(pieces(), text(600)), fitted);
     }
 
     #[test]
     fn one_piece_larger_than_the_ceiling_is_cut_at_a_character() {
         // The cut falls inside the four-byte character.
         let room = 200 - CUT.len();
-        let text = format!("{}\u{1f642}tail", "x".repeat(room - 2));
+        let long = format!("{}\u{1f642}tail", "x".repeat(room - 2));
         let fitted = fit(
             vec![
                 Piece {
                     name: "resume",
                     rank: 1,
-                    text,
+                    text: long,
                 },
                 piece("plans", 5, 80),
             ],
-            200,
+            text(200),
         );
         assert!(fitted.truncated && fitted.text.len() <= 200);
         assert_eq!(fitted.dropped, ["plans"]);
