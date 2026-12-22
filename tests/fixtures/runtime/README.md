@@ -59,7 +59,8 @@ hook dispatch, full application lifecycle, cancellation or native platform suppo
 Three intentional corrections, also applied to the wire cases in `render-contracts.json`:
 hook context is bounded at 9,000 UTF-8 bytes on every host instead of 12,000 UTF-16 units,
 under the caps Claude Code, Codex and Copilot document, so the twenty `long-*` wire cases cut
-or keep their text at that bound; a
+or keep their text at that bound. On Cursor and Gemini, which state no cap, the bound holds the
+whole JSON answer, so their eight cases are shorter by the JSON around the text; a
 Copilot before-tool call Craft does not deny gets no output instead of
 `permissionDecision: "allow"`, so Copilot's own permission flow decides; and Copilot
 after-tool carries `additionalContext`, which its hooks reference documents. Correction: a

@@ -221,7 +221,11 @@ fn a_context_over_the_ceiling_loses_whole_low_priority_pieces() {
         "context": {"kind": "resume", "data": {"task": "T1", "next": "r".repeat(2_000)}}});
     for host in ["claude", "codex", "copilot", "cursor", "gemini"] {
         let shaped = shaped(&result, host, "session-start");
-        assert!(shaped.context.len() <= ceiling(host), "{host}");
+        let ceiling = ceiling(host, None);
+        assert!(
+            ceiling.unit.measure(&shaped.context) <= ceiling.bytes,
+            "{host}"
+        );
         assert_eq!(
             shaped.dropped,
             [
@@ -480,6 +484,93 @@ fn lone_surrogate_escapes_become_replacement_characters() {
     );
 }
 
+/// Text whose JSON form is much longer than itself, text of multibyte characters, and a mix of
+/// both, each cut at the ceiling: what is written to the host holds the unit its table names.
+#[test]
+fn the_bytes_written_to_a_host_hold_its_ceiling() {
+    const CEILING: usize = 9_000;
+    let table: Value = serde_json::from_str(HOSTS).unwrap();
+    let corpus = [
+        ("plain", "x"),
+        ("escapes", "\"\\\n\t\r"),
+        ("control", "\u{1}\u{1f}\u{0}"),
+        ("multibyte", "\u{e9}\u{4e16}\u{1f642}"),
+        ("mix", "a\"\u{1f642}\n\u{1}\u{4e16}\\"),
+    ];
+    let mut checked = 0;
+    for (host, entry) in table.as_object().unwrap() {
+        assert_eq!(entry["contextBytes"], CEILING, "{host}");
+        let counts = entry["contextUnit"]["counts"].as_str().unwrap();
+        assert!(["text", "payload"].contains(&counts), "{host}");
+        for (lifecycle, mapping) in entry["events"].as_object().unwrap() {
+            for (name, unit) in corpus {
+                let long = unit.repeat(CEILING + 1);
+                let notice = "\"n\"\n".repeat(20);
+                let result = if mapping["context"] == true {
+                    json!({"decision": "allow", "notice": notice, "context": long})
+                } else if mapping["continue"] == true {
+                    json!({"decision": "allow", "notice": notice,
+                        "stop": {"findings": [{"rule": "todo-marker", "file": long}]}})
+                } else {
+                    continue;
+                };
+                let at = format!("{host} {lifecycle} {name}");
+                let written = serialize(&result, host, lifecycle).stdout;
+                let shaped = shaped(&result, host, lifecycle);
+                let text = shaped.stop.unwrap_or(shaped.context);
+                assert!(text.contains("[truncated"), "{at}");
+                let answer: Value = serde_json::from_str(&written).unwrap();
+                assert!(holds(&answer, &text), "{at}: {answer}");
+                let used = if counts == "text" {
+                    text.len()
+                } else {
+                    written.len()
+                };
+                // Under the ceiling, and not far under it: the room is used.
+                assert!((CEILING - 300..=CEILING).contains(&used), "{at}: {used}");
+                checked += 1;
+            }
+        }
+    }
+    assert!(checked > 100, "{checked}");
+}
+
+/// Whether some string in `answer` is exactly `text`.
+fn holds(answer: &Value, text: &str) -> bool {
+    match answer {
+        Value::String(found) => found == text,
+        Value::Array(items) => items.iter().any(|item| holds(item, text)),
+        Value::Object(fields) => fields.values().any(|item| holds(item, text)),
+        _ => false,
+    }
+}
+
+/// Context held over several tool calls is written at the next model call under the same ceiling.
+#[test]
+fn held_context_is_written_within_the_ceiling() {
+    let root = std::env::temp_dir().join(format!("craft-held-ceiling-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(root.join(".git")).unwrap();
+    let root = std::fs::canonicalize(root).unwrap();
+    for found in ["\u{1f642}\"\n".repeat(700), "\\\u{1}".repeat(900)] {
+        next_call::hold(&root, "S-1", &found).unwrap();
+    }
+    let args = [
+        "antigravity",
+        "before-prompt",
+        "--package",
+        "craft-delivery",
+        "--handler",
+        "deliver",
+    ];
+    let payload = json!({"invocationNum": 1, "conversationId": "S-1", "cwd": root,
+        "workspacePaths": [root]});
+    let (wire, _) = run(&args.map(String::from), &mut payload.to_string().as_bytes());
+    assert!(wire.stdout.contains("\\\\\\u0001"), "{}", wire.stdout);
+    assert!(wire.stdout.len() <= 9_000, "{}", wire.stdout.len());
+    let _ = std::fs::remove_dir_all(&root);
+}
+
 /// A routing hint over the host's ceiling is cut from its end; the lookup answer it carries
 /// comes before the standards a long project configuration adds, so the cut spares it.
 #[test]
@@ -493,7 +584,11 @@ fn a_hint_over_the_ceiling_keeps_its_answer() {
     // Cursor shows no context at a prompt.
     for host in ["claude", "codex", "copilot", "gemini"] {
         let shaped = shaped(&result, host, "before-prompt");
-        assert!(shaped.context.len() <= ceiling(host), "{host}");
+        let ceiling = ceiling(host, None);
+        assert!(
+            ceiling.unit.measure(&shaped.context) <= ceiling.bytes,
+            "{host}"
+        );
         assert!(
             shaped.context.contains("src/a.rs:3 in run: apply()"),
             "{host}: {}",

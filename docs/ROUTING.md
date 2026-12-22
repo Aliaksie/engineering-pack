@@ -906,11 +906,23 @@ many. Same rule as above: complete coverage or nothing. `efficiency.lookup.enabl
 Hook answers are bounded per answer, per hook and per session, so a long session does not pay
 for the same text again and again.
 
-- **Per hook.** One hook answer carries at most 9,000 bytes of context on every host
-  (`contextBytes` in `hosts/hooks.json`). Claude Code replaces a hook string over 10,000
-  characters with a file path and a preview, Codex cuts a hook message over about 10,000 bytes
-  and Copilot caps tool-result context at 10 KB; a context over the cap reaches the model in
-  part or not at all. A context that would pass the ceiling loses whole pieces, least
+- **Per hook.** One hook answer stays within 9,000 bytes on every host (`contextBytes` in
+  `hosts/hooks.json`), because a context over a host's own cap reaches the model in part or not
+  at all. What the bytes count depends on the host (`contextUnit`):
+
+  | Host | The 9,000 bytes hold | The host's own cap |
+  |---|---|---|
+  | Claude Code | the context text, in UTF-8 | 10,000 characters per string; a longer one becomes a file path and a preview |
+  | Codex | the context text, in UTF-8 | 2,500 tokens, which Codex 0.179.0 estimates as the text's UTF-8 bytes divided by four: 10,000 bytes; a longer one becomes a file path and a preview |
+  | Copilot | the context text, in UTF-8 | 10 KB of tool-result context, all hooks together |
+  | OpenCode | the context text, in UTF-8 | none documented; Craft's plugin hands over the text, not JSON |
+  | Cursor, Gemini, Antigravity | the whole JSON answer, escapes included | none documented |
+
+  The first three read the text out of the JSON answer before they measure it, so escapes do not
+  count there. These are limits on size, not on tokens: they say nothing about how many tokens a
+  model counts or what input is billed.
+
+  A context that would pass the ceiling loses whole pieces, least
   important first (planning evidence and unfinished tasks of earlier sessions, the service
   map, open work plans, then hints), and ends with one line naming what was left out. The
   session identity, a resumed task and a test run that ran nothing are kept longest. Only a

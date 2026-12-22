@@ -25,10 +25,10 @@ test('every export stays within its overhead ceilings and is silent where Craft 
       else if (value < limit * 0.9) slack.push(`${host} ${name}: ${value} (ceiling ${limit})`);
     }
     for (const id of NO_ADVANTAGE) assert.equal(measured.hooks.scenarios[id] ?? 0, 0, `${host} ${id} adds context`);
-    // A hook answer is the context plus a small JSON envelope; the context alone has the ceiling.
+    // The ceiling holds the whole answer, or the context alone inside a small JSON envelope.
     const limit = HOSTS[host].contextBytes;
     if (measured.session.events) assert.equal(typeof limit, 'number', `${host} states its hook output ceiling`);
-    assert.ok(measured.session.maxHook <= (limit ?? 0) + 256, `${host}: a hook answer of ${measured.session.maxHook} bytes passes the host ceiling`);
+    assert.ok(measured.session.maxHook <= (limit ?? 0) + (HOSTS[host].contextUnit.counts === 'text' ? 256 : 0), `${host}: a hook answer of ${measured.session.maxHook} bytes passes the host ceiling`);
   }
   if (slack.length) console.log(`# overhead well below ceiling, lower it: ${slack.join('; ')}`);
   assert.deepEqual(over, [], 'overhead above its ceiling: reduce it, or raise the ceiling with the reason');

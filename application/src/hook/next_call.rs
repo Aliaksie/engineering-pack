@@ -3,7 +3,7 @@
 //! found is kept here per session and given to the model once, at the call after it.
 use crate::failure::Failure;
 use crate::session::read_record;
-use craft_engine::delivery::budget::{self, Piece};
+use craft_engine::delivery::budget::{self, Ceiling, Piece};
 use craft_platform::state;
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
@@ -48,9 +48,9 @@ pub fn hold(root: &Path, session: &str, context: &str) -> Result<(), Failure> {
     )?)
 }
 
-/// The context held for the session's next model call, within `ceiling` bytes, and no longer
-/// held. `None` when nothing is.
-pub fn take(root: &Path, session: &str, ceiling: usize) -> Result<Option<String>, Failure> {
+/// The context held for the session's next model call, within `ceiling`, and no longer held.
+/// `None` when nothing is.
+pub fn take(root: &Path, session: &str, ceiling: Ceiling) -> Result<Option<String>, Failure> {
     let target = file(root, session, false)?;
     if !target.exists() {
         return Ok(None);
@@ -78,6 +78,12 @@ pub fn take(root: &Path, session: &str, ceiling: usize) -> Result<Option<String>
 #[cfg(test)]
 mod tests {
     use super::*;
+    use craft_engine::delivery::budget::Unit;
+
+    const CEILING: Ceiling = Ceiling {
+        bytes: 9000,
+        unit: Unit::Encoded,
+    };
 
     fn root(name: &str) -> PathBuf {
         let root =
@@ -90,15 +96,15 @@ mod tests {
     #[test]
     fn held_context_is_given_once_and_the_same_text_only_once() {
         let root = root("once");
-        assert_eq!(take(&root, "S-1", 9000).unwrap(), None);
+        assert_eq!(take(&root, "S-1", CEILING).unwrap(), None);
         hold(&root, "S-1", "standard A").unwrap();
         hold(&root, "S-1", "standard B").unwrap();
         hold(&root, "S-1", "standard A").unwrap();
-        let given = take(&root, "S-1", 9000).unwrap().unwrap();
+        let given = take(&root, "S-1", CEILING).unwrap().unwrap();
         assert_eq!(given.matches("standard A").count(), 1, "{given}");
         assert!(given.contains("standard B"), "{given}");
-        assert_eq!(take(&root, "S-1", 9000).unwrap(), None, "given once");
-        assert_eq!(take(&root, "S-2", 9000).unwrap(), None, "per session");
+        assert_eq!(take(&root, "S-1", CEILING).unwrap(), None, "given once");
+        assert_eq!(take(&root, "S-2", CEILING).unwrap(), None, "per session");
         let _ = std::fs::remove_dir_all(&root);
     }
 }

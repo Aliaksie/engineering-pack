@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- On Cursor, Gemini and Antigravity, which state no cap on hook output, a hook's whole JSON answer
+  now stays within 9,000 bytes. Text with many quotes, newlines or control characters could pass
+  it, as only the text before JSON encoding was measured. Claude Code, Codex, Copilot and OpenCode
+  measure the decoded text, so nothing changes there. `docs/ROUTING.md` names what each limit counts.
 - A pass the agent only reports no longer completes a task whose contract asks for a check.
   `task-step --complete` used to accept it while the change record listed the same criteria as
   unknown; both now use one decision. A `check` criterion needs a run Craft observed

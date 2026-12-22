@@ -38,6 +38,11 @@
       }
     },
     "contextBytes": 9000,
+    "contextUnit": {
+      "counts": "text",
+      "evidence": "documented",
+      "source": "https://code.claude.com/docs/en/hooks"
+    },
     "hookTimeout": {
       "seconds": null,
       "setBy": "host"
@@ -146,6 +151,11 @@
       }
     },
     "contextBytes": 9000,
+    "contextUnit": {
+      "counts": "text",
+      "evidence": "observed",
+      "source": "https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/hooks/src/output_spill.rs"
+    },
     "hookTimeout": {
       "seconds": null,
       "setBy": "host"
@@ -232,6 +242,10 @@
     },
     "config": ".cursor/hooks.json",
     "contextBytes": 9000,
+    "contextUnit": {
+      "counts": "payload",
+      "evidence": "unverified"
+    },
     "hookTimeout": {
       "seconds": null,
       "setBy": "host"
@@ -308,6 +322,11 @@
     },
     "config": ".github/hooks/craft-capabilities.json",
     "contextBytes": 9000,
+    "contextUnit": {
+      "counts": "text",
+      "evidence": "documented",
+      "source": "https://docs.github.com/en/copilot/reference/hooks-reference"
+    },
     "hookTimeout": {
       "seconds": 10,
       "setBy": "export"
@@ -386,6 +405,10 @@
     },
     "config": ".gemini/settings.json",
     "contextBytes": 9000,
+    "contextUnit": {
+      "counts": "payload",
+      "evidence": "unverified"
+    },
     "hookTimeout": {
       "seconds": 10,
       "setBy": "export"
@@ -452,6 +475,10 @@
       "evidence": "assumed"
     },
     "contextBytes": 9000,
+    "contextUnit": {
+      "counts": "payload",
+      "evidence": "unverified"
+    },
     "events": {}
   },
   "antigravity": {
@@ -469,6 +496,10 @@
       "evidence": "observed"
     },
     "contextBytes": 9000,
+    "contextUnit": {
+      "counts": "payload",
+      "evidence": "unverified"
+    },
     "hookTimeout": {
       "seconds": 10,
       "setBy": "export"
@@ -532,6 +563,10 @@
       "evidence": "observed"
     },
     "contextBytes": 9000,
+    "contextUnit": {
+      "counts": "text",
+      "evidence": "observed"
+    },
     "hookTimeout": {
       "seconds": 10,
       "setBy": "export"
@@ -607,6 +642,10 @@
       "evidence": "assumed"
     },
     "contextBytes": 9000,
+    "contextUnit": {
+      "counts": "payload",
+      "evidence": "unverified"
+    },
     "events": {}
   },
   "agents": {
@@ -623,6 +662,10 @@
       "evidence": "assumed"
     },
     "contextBytes": 9000,
+    "contextUnit": {
+      "counts": "payload",
+      "evidence": "unverified"
+    },
     "events": {}
   }
 }

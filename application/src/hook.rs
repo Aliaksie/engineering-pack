@@ -2,7 +2,7 @@
 //! one host hook event from the host's own payload on stdin to its wire output. The host
 //! mapping table is the data the build uses to register hooks.
 use crate::telemetry::Recorder;
-use craft_engine::delivery::budget::{self, Piece};
+use craft_engine::delivery::budget::{self, Ceiling, Piece, Unit};
 use craft_engine::session::test_runs;
 use craft_engine::values::js_length;
 use craft_platform::files;
@@ -23,6 +23,8 @@ const MAX_INPUT: usize = 1024 * 1024;
 const TOOL_PEEK_BYTES: usize = 8 * 1024;
 /// The ceiling for a host whose table states none.
 const CONTEXT_BYTES: usize = 9_000;
+/// Room for the JSON around the context where the ceiling holds the whole answer.
+const ENVELOPE_BYTES: usize = 128;
 /// How much of a long test output's end is read for the runner's summary.
 const RUN_TAIL_BYTES: usize = 65_536;
 const HOSTS: &str = include_str!("../../hosts/hooks.json");
@@ -162,13 +164,26 @@ fn answers(payload: &Value) -> Option<Value> {
     (!pairs.is_empty()).then(|| json!(pairs))
 }
 
-/// The most UTF-8 bytes of context one hook answer gives `host`: under the cap past which the
-/// host replaces or cuts the answer.
-fn ceiling(host: &str) -> usize {
+/// The most context one hook answer gives `host`: under the cap past which the host replaces or
+/// cuts the answer. A host known to count the text it reads out of the answer is held to that
+/// text; for any other the whole JSON answer stays under the ceiling, with the `notice` in it.
+fn ceiling(host: &str, notice: Option<&str>) -> Ceiling {
     let table: Value = serde_json::from_str(HOSTS).expect("embedded host hook table");
-    table[host]["contextBytes"]
+    let bytes = table[host]["contextBytes"]
         .as_u64()
-        .map_or(CONTEXT_BYTES, |bytes| bytes as usize)
+        .map_or(CONTEXT_BYTES, |bytes| bytes as usize);
+    if table[host]["contextUnit"]["counts"] == "text" {
+        return Ceiling {
+            bytes,
+            unit: Unit::Text,
+        };
+    }
+    let unit = Unit::Encoded;
+    let around = ENVELOPE_BYTES + notice.map_or(0, |notice| unit.measure(notice));
+    Ceiling {
+        bytes: bytes.saturating_sub(around),
+        unit,
+    }
 }
 
 /// Whether `host` shows the user a message a hook returns at `lifecycle`.
@@ -1306,7 +1321,10 @@ pub(crate) fn shaped(result: &Value, host: &str, lifecycle: &str) -> Shaped {
             .filter(|piece| !piece.text.is_empty())
             .map(|piece| piece.name)
             .collect();
-        let fitted = budget::fit(pieces, ceiling(host));
+        let notice = result["notice"]
+            .as_str()
+            .filter(|_| mapping["notice"] == true);
+        let fitted = budget::fit(pieces, ceiling(host, notice));
         shaped.kept = named
             .into_iter()
             .filter(|name| !fitted.dropped.contains(name))
@@ -1323,7 +1341,7 @@ pub(crate) fn shaped(result: &Value, host: &str, lifecycle: &str) -> Shaped {
             rank: 0,
             text: crate::launched(&stop_line(summary)).into_owned(),
         };
-        shaped.stop = Some(budget::fit(vec![piece], ceiling(host)).text);
+        shaped.stop = Some(budget::fit(vec![piece], ceiling(host, None)).text);
     }
     shaped
 }
@@ -1366,7 +1384,7 @@ fn held_context(host: &str, payload: &Value) -> Option<String> {
         .map(|directory| crate::project::absolute(&directory))
         .filter(|directory| directory.is_dir());
     let root = crate::project::project_root(opened.as_deref().unwrap_or(&cwd));
-    next_call::take(&root, session, ceiling(host))
+    next_call::take(&root, session, ceiling(host, None))
         .ok()
         .flatten()
 }
