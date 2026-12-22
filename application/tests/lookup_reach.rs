@@ -153,6 +153,28 @@ fn reverse_from_an_interface_method_reaches_its_callers_and_the_test_above_them(
 }
 
 #[test]
+fn a_response_field_getter_reaches_its_reader_and_test_but_not_a_same_named_getter() {
+    let repo = repo("reach-field", &fixture_files());
+    let start = "com.acme.web.OrderResponse.getLegacyStatus()";
+    let result = run(&repo, &["--reach", start]);
+    assert_eq!(result["status"], "resolved", "{result:#}");
+    assert_eq!(
+        steps(&result),
+        [
+            format!(
+                "1 com.acme.web.ReceiptPrinter.print(OrderResponse) -calls-> {start} src/main/java/com/acme/web/ReceiptPrinter.java:5"
+            ),
+            "2 com.acme.web.ReceiptPrinterTest.printsTheStatus() -test-calls-> com.acme.web.ReceiptPrinter.print(OrderResponse) src/test/java/com/acme/web/ReceiptPrinterTest.java:9".to_string(),
+        ]
+    );
+    // Shipment declares the same field and getter; its reader is another type's call, not a use
+    // of the response.
+    assert!(!names(&result).iter().any(|n| n.contains("Shipment")));
+    assert!(open(&result).is_empty(), "{result:#}");
+    assert_eq!(result["coverage"]["complete"], true);
+}
+
+#[test]
 fn forward_from_an_interface_method_shows_both_candidates_and_the_downstream_writer() {
     let repo = repo("reach-forward", &fixture_files());
     let result = run(
