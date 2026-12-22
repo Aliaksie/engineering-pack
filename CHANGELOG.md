@@ -34,6 +34,9 @@
 - The turn-end notice does not offer a plan's next task while the last one's completion is
   contradicted. Refusing the same completion twice over one failing run counts once in
   `craft report`, and a test event the host delivers twice is answered once.
+- Answers beside a search arrive sooner in large repositories. The lookups behind one search
+  check the project's files once instead of once each, read file metadata in parallel, and
+  after an edit write only the index entries that changed.
 
 ## 0.0.14
 

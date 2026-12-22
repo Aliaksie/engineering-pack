@@ -680,3 +680,56 @@ fn unknown_schema_refuses_writes() {
     connection.pragma_update(None, "user_version", 99).unwrap();
     assert!(Store::initialize(connection).is_err());
 }
+
+#[test]
+fn an_edited_source_rewrites_only_the_rows_that_differ() {
+    let rows = |store: &Store| {
+        let mut statement = store
+            .connection
+            .prepare("SELECT hex(id),kind,name,target,line,col,start_byte,end_byte,hex(container) FROM evidence ORDER BY id")
+            .unwrap();
+        statement
+            .query_map([], |r| {
+                (0..9)
+                    .map(|column| r.get::<_, rusqlite::types::Value>(column))
+                    .collect::<Result<Vec<_>, _>>()
+            })
+            .unwrap()
+            .collect::<Result<Vec<_>, _>>()
+            .unwrap()
+    };
+    let functions: String = (0..50)
+        .map(|n| format!("function f{n}() {{ return g{n}(1); }}\n"))
+        .collect();
+    let mut store = Store::initialize(Connection::open_in_memory().unwrap()).unwrap();
+    let epoch = store.begin_inventory().unwrap();
+    // Added at the end, a call inside a function moving what follows, a line above all, the
+    // same positions with another target, less, and nothing left.
+    for text in [
+        functions.clone(),
+        format!("{functions}function last() {{ return f1(); }}\n"),
+        functions.replace("return g20(1)", "h(); return g20(1)"),
+        format!("\n{functions}"),
+        functions.replace("function f7()", "function f7( )"),
+        "function f0() { return g0(1); }\n".into(),
+        "\n".into(),
+        functions.clone(),
+    ] {
+        let extraction = extract("a.js", text.as_bytes()).unwrap();
+        store.replace(&extraction, "1", epoch, None).unwrap();
+        let mut fresh = Store::initialize(Connection::open_in_memory().unwrap()).unwrap();
+        let start = fresh.begin_inventory().unwrap();
+        fresh.replace(&extraction, "1", start, None).unwrap();
+        assert_eq!(rows(&store), rows(&fresh), "{text}");
+    }
+    let changes = store.connection.total_changes();
+    let appended = format!("{functions}function last() {{ return f1(); }}\n");
+    let extraction = extract("a.js", appended.as_bytes()).unwrap();
+    assert!(extraction.evidence.len() > 100);
+    store.replace(&extraction, "2", epoch, None).unwrap();
+    let written = store.connection.total_changes() - changes;
+    assert!(
+        written < 10,
+        "{written} rows written for one added function"
+    );
+}

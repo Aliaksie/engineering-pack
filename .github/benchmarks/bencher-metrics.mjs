@@ -1,6 +1,7 @@
 // Convert suite results into Bencher Metric Format: one benchmark per measured cell, one measure per
 // Hyperfine metric the platform recorded, plus installed sizes. Values are medians with min/max bounds;
-// latency also reports its 95th percentile (nearest rank) as `latency-p95`.
+// latency also reports its 95th percentile (nearest rank) as `latency-p95`, and the cells that
+// alert their fastest run as `latency-min`.
 const MEASURES = {
   time_wall_clock: 'latency', time_user: 'cpu-user-time', time_system: 'cpu-system-time',
   memory_peak_resident: 'peak-memory', instructions: 'instructions', cpu_cycles: 'cpu-cycles'
@@ -10,6 +11,12 @@ const COUNTERS = new Set(['instructions', 'cpu_cycles']);
 // Windows charges CPU time in whole scheduler ticks (15.625 ms), so a short run reads 0 or one
 // tick and the median says nothing; the mean over the runs is unbiased.
 const TICKED = new Set(['cpu-user-time', 'cpu-system-time']);
+// The cells whose slowdown raises a Bencher alert: what a session waits for on its common events,
+// and after a search in a large repository. Only these report `latency-min`, the one measure with
+// a threshold (.github/workflows/performance.yml). On a shared runner the fastest run repeats far
+// better than the median.
+export const ALERTED = new Set(['after-search', 'stop-changed', 'tool-edit', 'prompt-routed'].map(cell => `hook/${cell}/native`)
+  .concat(['spring-framework', 'kubernetes'].flatMap(name => ['cold', 'warm', 'edited'].map(state => `after-search/${name}/${state}/native`))));
 // Bencher latency is nanoseconds; CPU times follow it. Memory stays in bytes, counters in counts.
 const SCALE = { second: 1e9 };
 
@@ -47,7 +54,9 @@ export function bencherMetrics(results, read) {
     if (!values['peak-memory'] && peaks?.length) values['peak-memory'] = peaks;
     metrics[name] = Object.fromEntries(Object.entries(values).flatMap(([measure, list]) => {
       const entry = [measure, range(list, ticked && TICKED.has(measure) ? () => mean(list) : median)];
-      return measure === 'latency' ? [entry, ['latency-p95', { value: percentile(list.toSorted((a, b) => a - b), 0.95) }]] : [entry];
+      if (measure !== 'latency') return [entry];
+      const p95 = ['latency-p95', { value: percentile(list.toSorted((a, b) => a - b), 0.95) }];
+      return ALERTED.has(name) ? [entry, p95, ['latency-min', { value: Math.min(...list) }]] : [entry, p95];
     }));
   }
   metrics['install/native-binary'] = { 'file-size': { value: results.runtime.nativeBytes } };

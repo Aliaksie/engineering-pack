@@ -30,6 +30,11 @@ pub enum Literal {
     Gaps,
 }
 
+/// The lookups of one event. They read the index as the first complete refresh left it, so a
+/// callers lookup and the declaration beside it check the project's sources once.
+#[derive(Default)]
+pub struct Lookups(Option<crate::evidence::Refreshed>);
+
 /// Answer `input` (`ask`, `value`, `paths`, optional `limit` and `after`), refreshing the
 /// index for at most `refresh_ms`. `locate` runs a literal search request, as far as `literal`
 /// allows. `route.complete` says whether an empty answer is an absence.
@@ -37,6 +42,7 @@ pub fn answer(
     root: &Path,
     input: &Value,
     refresh_ms: u64,
+    lookups: &mut Lookups,
     literal: Literal,
     locate: impl FnOnce(&Value) -> Result<Value, Failure>,
 ) -> Result<Value, Failure> {
@@ -48,7 +54,7 @@ pub fn answer(
     };
     let mut answer = None;
     if coverage.enabled {
-        match observe(&root, &question, refresh_ms, &mut coverage) {
+        match observe(&root, &question, refresh_ms, lookups, &mut coverage) {
             Ok(result) => answer = result,
             // A refresh holding the store longer than a lookup waits, such as the session's
             // background indexing, is not a broken index.
@@ -104,6 +110,7 @@ fn observe(
     root: &Path,
     question: &Question,
     refresh_ms: u64,
+    lookups: &mut Lookups,
     coverage: &mut Coverage,
 ) -> Result<Option<Value>, Failure> {
     let database = state::shared(root, "intelligence", true)?.join("project.sqlite");
@@ -121,7 +128,8 @@ fn observe(
     // A source is unindexed for this question when no answering provider reads it, or when the
     // refresh leaves it unread as data (`unread`). A background refresh releases the store
     // between short chunks; the lookup waits for its turn.
-    let current = crate::evidence::current(
+    let current = crate::evidence::current_since(
+        &mut lookups.0,
         root,
         &database,
         LOOKUP_WAIT,

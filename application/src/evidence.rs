@@ -220,6 +220,61 @@ pub(crate) fn current(
     }
 }
 
+/// What one complete refresh found, for the later lookups of the same event: each reads the
+/// store as that refresh left it instead of checking every source of the project again.
+pub(crate) struct Refreshed {
+    database: std::path::PathBuf,
+    generation: i64,
+    report: Value,
+    /// Each path `observe` saw, in order.
+    observed: Vec<(String, bool)>,
+}
+
+/// [`current`], or the store as `earlier` left it when nothing has written it since. A refresh
+/// that deferred sources is not kept, so the next lookup continues it.
+pub(crate) fn current_since(
+    earlier: &mut Option<Refreshed>,
+    root: &Path,
+    database: &Path,
+    wait: Duration,
+    refresh_ms: u64,
+    observe: &mut dyn FnMut(&str, bool),
+) -> Result<Current, Failure> {
+    if let Some(kept) = earlier.take().filter(|kept| kept.database == database) {
+        let guard = database_reader_within(database, wait)?;
+        if let Some(store) = Store::open_reader(database)?
+            && store.generation()? == kept.generation
+        {
+            for (path, unread) in &kept.observed {
+                observe(path, *unread);
+            }
+            let refreshed = kept.report.clone();
+            *earlier = Some(kept);
+            return Ok(Current {
+                store,
+                refreshed,
+                _guard: guard,
+            });
+        }
+    }
+    let mut observed = Vec::new();
+    let current = current(root, database, wait, refresh_ms, &mut |path, unread| {
+        observed.push((path.to_string(), unread));
+    })?;
+    for (path, unread) in &observed {
+        observe(path, *unread);
+    }
+    if current.refreshed["deferred"] == 0 {
+        *earlier = Some(Refreshed {
+            database: database.to_path_buf(),
+            generation: current.store.generation()?,
+            report: current.refreshed.clone(),
+            observed,
+        });
+    }
+    Ok(current)
+}
+
 /// One bounded refresh of the store from the root's inventory. `observe` sees each inventoried
 /// path outside the consumer's exclusions, eligible or not, before it is read (`false`), and
 /// again (`true`) when it is left unread as data its provider does not index.
@@ -244,12 +299,24 @@ pub(crate) fn refresh(
         (0u64, 0u64, 0u64, 0u64, 0u64, 0u64);
     let mut unread = 0u64;
     let mut excluded = 0u64;
-    while let Some(path) = phases.time(Phase::Inventory, || inventory.next_path())? {
-        let skipped = craft_engine::contracts::excluded(&path, &exclusions);
+    let mut listed = std::collections::VecDeque::new();
+    loop {
+        if listed.is_empty() {
+            listed = list(root, &mut inventory, &exclusions, &secrets, &mut phases)?;
+        }
+        let Some(Listed {
+            path,
+            skipped,
+            eligible,
+            stamp,
+        }) = listed.pop_front()
+        else {
+            break;
+        };
         if !skipped {
             observe(&path, false);
         }
-        if !eligible(&path, &secrets) {
+        if !eligible {
             continue;
         }
         if skipped {
@@ -257,9 +324,7 @@ pub(crate) fn refresh(
             continue;
         }
         // Git's tracked inventory includes deleted files; completion retires them.
-        let Some((size, stamp)) =
-            phases.time(Phase::Metadata, || files::stamp(&root.join(&path)))?
-        else {
+        let Some((size, stamp)) = stamp.transpose()?.flatten() else {
             continue;
         };
         if providers::data(&path, size) {
@@ -350,6 +415,57 @@ pub(crate) fn refresh(
             "retiredSources":retired,"bytesScanned":bytes,"wallTimeMs":started.elapsed().as_millis(),
             "phasesMs":phases.report(),"scope":root}),
     )
+}
+
+/// Paths listed before their metadata is read together. A source is still read after its
+/// metadata, so one written in between is stored with a stamp its next check does not match.
+const LISTED: usize = 4096;
+
+/// One inventoried path, with its metadata when the refresh considers it as a source.
+struct Listed {
+    path: String,
+    skipped: bool,
+    eligible: bool,
+    stamp: Option<std::io::Result<Option<files::Stamp>>>,
+}
+
+/// The next inventoried paths, none once the inventory is complete.
+fn list(
+    root: &Path,
+    inventory: &mut Inventory,
+    exclusions: &[String],
+    secrets: &craft_engine::safety::secrets::Declared,
+    phases: &mut Phases,
+) -> Result<std::collections::VecDeque<Listed>, Failure> {
+    let mut listed = std::collections::VecDeque::new();
+    phases.time(Phase::Inventory, || -> Result<(), Failure> {
+        while listed.len() < LISTED
+            && let Some(path) = inventory.next_path()?
+        {
+            listed.push_back(Listed {
+                skipped: craft_engine::contracts::excluded(&path, exclusions),
+                eligible: eligible(&path, secrets),
+                stamp: None,
+                path,
+            });
+        }
+        Ok(())
+    })?;
+    let considered = |entry: &Listed| entry.eligible && !entry.skipped;
+    let paths: Vec<&str> = listed
+        .iter()
+        .filter(|entry| considered(entry))
+        .map(|entry| entry.path.as_str())
+        .collect();
+    let stamps = phases.time(Phase::Metadata, || files::stamps(root, &paths));
+    for (entry, stamp) in listed
+        .iter_mut()
+        .filter(|entry| considered(entry))
+        .zip(stamps)
+    {
+        entry.stamp = Some(stamp);
+    }
+    Ok(listed)
 }
 
 #[derive(Clone, Copy)]
@@ -825,5 +941,41 @@ Continue with --after next
 "
         );
         assert_eq!(render(&result, true), format!("{result}\n"));
+    }
+
+    #[test]
+    fn later_lookups_of_one_event_reuse_its_refresh_until_the_store_changes() {
+        let directory =
+            std::env::temp_dir().join(format!("craft-evidence-since-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&directory);
+        std::fs::create_dir_all(&directory).unwrap();
+        let root = state::canonical_root(&directory).unwrap();
+        let database = state::shared(&root, "intelligence", true)
+            .unwrap()
+            .join("project.sqlite");
+        std::fs::write(root.join("a.js"), "function a() {}\n").unwrap();
+        let wait = Duration::from_secs(5);
+        let look = |earlier: &mut Option<Refreshed>, refresh_ms| {
+            let mut seen = Vec::new();
+            let current = current_since(
+                earlier,
+                &root,
+                &database,
+                wait,
+                refresh_ms,
+                &mut |path, _| seen.push(path.to_string()),
+            )
+            .unwrap();
+            (seen, current.refreshed["files"].as_u64().unwrap())
+        };
+        let mut earlier = None;
+        assert_eq!(look(&mut earlier, 5_000), (vec!["a.js".to_string()], 1));
+        // The next lookup sees the same paths without checking the project again.
+        std::fs::write(root.join("b.js"), "function b() {}\n").unwrap();
+        assert_eq!(look(&mut earlier, 5_000), (vec!["a.js".to_string()], 1));
+        // Another process refreshed the store since: this lookup checks the project itself.
+        assert_eq!(look(&mut None, 5_000).1, 2);
+        assert_eq!(look(&mut earlier, 5_000).1, 2);
+        std::fs::remove_dir_all(&directory).unwrap();
     }
 }
