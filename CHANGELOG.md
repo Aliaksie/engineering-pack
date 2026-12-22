@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- `craft-delivery:inspect-architecture` answers "what could changing this contract break?"
+  with an impact brief. The brief lists callers confirmed in the sources, implementations a
+  call could reach and the conditions that select them, tests to run, open or ambiguous sites,
+  and consumers that only contract evidence names. It also gives the next check. The brief
+  comes from `craft locate --reach` or, without an index, from reading the matched sources. It
+  never opens another repository.
 - `craft locate --reach <method|path:line>` walks from one declared Java method over resolved
   calls and possible dispatch. In reverse (the default) it reaches the methods that call it and
   the callers above them. `--direction forward` reaches the methods it calls and the

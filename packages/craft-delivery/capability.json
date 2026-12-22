@@ -29,6 +29,7 @@
     "evals/workflow-apply-change.json",
     "evals/workflow-plan-change.json",
     "evals/workflow-inspect-architecture.json",
+    "evals/change-impact.json",
     "evals/workflow-review-code.json",
     "evals/workflow-route-work.json",
     "evals/workflow-implement-story.json",
