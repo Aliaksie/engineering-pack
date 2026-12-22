@@ -1949,12 +1949,14 @@ fn warm_evidence(root: &Path) {
     }
 }
 
-/// Where a hook lookup reads: the root-relative places a search reads, none for the whole
-/// project, and whether the search asks for the declaration of its name.
-#[derive(Clone, Copy, Default)]
+/// Where a hook lookup reads and how long it may refresh the index: the root-relative places
+/// a search reads, none for the whole project, whether the search asks for the declaration of
+/// its name, and the refresh budget in milliseconds.
+#[derive(Clone, Copy)]
 struct Scope<'a> {
     paths: &'a [String],
     declaration: bool,
+    refresh_ms: u64,
 }
 
 /// Index refresh all prompt-time lookups of one prompt may spend together; the prompt waits
@@ -1983,8 +1985,11 @@ fn prompt_answer(
         root,
         ask,
         &value,
-        Scope::default(),
-        PROMPT_REFRESH_MS,
+        Scope {
+            paths: &[],
+            declaration: false,
+            refresh_ms: PROMPT_REFRESH_MS,
+        },
         recorder,
         hook,
         |result, declarations, _| answer::answered(ask, &value, result, declarations),
@@ -2034,31 +2039,46 @@ fn search_answer(
     let mut unanswered = Vec::new();
     let mut failed = false;
     for (value, declaration) in names {
-        let scope = Scope {
-            paths,
-            declaration: *declaration,
+        // The places the search reads first; when they give no answer, the whole project, as
+        // a search of a place that misses the name (a file that does not declare it, a doc)
+        // still learns where the index holds it.
+        let attempts: &[&[String]] = if paths.is_empty() {
+            &[&[]]
+        } else {
+            &[paths, &[]]
         };
-        let looked = evidence_answer(
-            root,
-            "callers",
-            value,
-            scope,
-            SEARCH_REFRESH_MS,
-            recorder,
-            hook,
-            |result, declarations, scoped| {
-                let found =
-                    answer::usages_within(value, *declaration, result, declarations, scoped);
-                found.or_else(|withheld| {
-                    waiting = waiting.or(answer::waiting(result));
-                    // One note that the index is not ready stands for the whole search.
-                    match names.len() {
-                        1 => answer::indexing(result).ok_or(withheld),
-                        _ => Err(withheld),
-                    }
-                })
-            },
-        );
+        let mut looked = Err(None);
+        for paths in attempts {
+            let scope = Scope {
+                paths,
+                declaration: *declaration,
+                refresh_ms: SEARCH_REFRESH_MS,
+            };
+            looked = evidence_answer(
+                root,
+                "callers",
+                value,
+                scope,
+                recorder,
+                hook,
+                |result, declarations, scoped| {
+                    let found =
+                        answer::usages_within(value, *declaration, result, declarations, scoped);
+                    found.or_else(|withheld| {
+                        waiting = waiting.or(answer::waiting(result));
+                        // One note that the index is not ready stands for the whole search.
+                        match names.len() {
+                            1 => answer::indexing(result).ok_or(withheld),
+                            _ => Err(withheld),
+                        }
+                    })
+                },
+            );
+            // Only a lookup that ran and withheld its answer is worth another scope.
+            if !matches!(looked, Err(Some(_))) {
+                break;
+            }
+        }
         match looked {
             Ok(answer) => found.push(answer),
             Err(Some(withheld)) => unanswered.push((value.clone(), withheld)),
@@ -2093,7 +2113,7 @@ fn search_answer(
     }
 }
 
-/// Ask Project Intelligence `ask` about `value` within one `refresh_ms` budget, then the
+/// Ask Project Intelligence `ask` about `value` within the scope's one refresh budget, then the
 /// declaration when callers can answer at all, and certify the pair with `certify`. An answer
 /// it withholds is recorded with its reason and delivers nothing: `Err` carries that reason,
 /// or `None` when the lookup could not run.
@@ -2102,7 +2122,6 @@ fn evidence_answer(
     ask: &str,
     value: &str,
     scope: Scope,
-    refresh_ms: u64,
     recorder: &mut Recorder,
     hook: &Operation,
     certify: impl FnOnce(&Value, Option<&Value>, Option<&Value>) -> Result<Value, answer::Withheld>,
@@ -2114,7 +2133,7 @@ fn evidence_answer(
         let spent = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
         // A later lookup queries the index the first one just refreshed, so it needs no
         // budget of its own; one millisecond keeps the refresh bounded rather than unlimited.
-        let refresh = refresh_ms.saturating_sub(spent).max(1);
+        let refresh = scope.refresh_ms.saturating_sub(spent).max(1);
         // Only indexed rows are delivered, so a literal search of the whole scope would be
         // spent for nothing.
         let literal = crate::question::Literal::Gaps;

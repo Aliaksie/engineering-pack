@@ -8,7 +8,10 @@
   the project held more than ten callers or several declarations of the name. Callers still
   need the name declared exactly once in the project. A search for a declaration gets the
   declarations in the places it reads. A name nothing calls there is answered only when its
-  declaration lies there.
+  declaration lies there. When the places give no answer, the search gets the answer for the
+  whole project, as before.
+- A search for a declaration of a name that is declared more than once and called nowhere
+  gets every declaration. Before, it got no answer.
 - When `craft ticket` decides direct delivery, the session keeps that decision itself. The
   agent no longer runs a second `craft ticket --accept direct` command that recorded a choice
   the user was never asked. `--accept plan|direct` still records a choice the user made. A

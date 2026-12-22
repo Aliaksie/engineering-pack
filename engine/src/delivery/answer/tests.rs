@@ -1152,6 +1152,11 @@ fn a_search_for_a_declaration_is_answered_with_every_declaration() {
     assert_eq!(answer["question"], "declaration walk");
     assert_eq!(answer["rows"].as_array().unwrap().len(), 2);
     assert!(answer.get("callers").is_none());
+    // Several declarations of a name nothing calls: all of them as well.
+    let nobody = result(Vec::new(), None);
+    let answer = usages("walk", true, &nobody, Some(&two)).unwrap();
+    assert_eq!(answer["question"], "declaration walk");
+    assert_eq!(answer["rows"].as_array().unwrap().len(), 2);
     // A search for the name itself still withholds both.
     assert_eq!(
         usages("walk", false, &many, Some(&one)),

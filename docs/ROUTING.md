@@ -873,9 +873,12 @@ A search that names files or folders (`rg -n apply lib`, `grep -n "fn text" src/
 `scopes` names them. Its callers are the ones there, and the name must still be declared
 exactly once in the whole project. A search for a declaration (`rg "def run" tools/a.py`) of
 a name the project declares more than once gets the declarations in those places. A name
-nothing calls there gets its one declaration only when the declaration is there too. A place
-the shell expands from a pattern (`lib/*.java`) is read as the folder before the pattern.
-More than 32 places, or a place a scope cannot spell, is read as the whole project.
+nothing calls there gets its one declaration only when the declaration is there too. When
+the places give no answer, the search gets the one for the whole project, so a search of a
+file that does not hold the name still learns where the index has it. A place the shell
+expands from a pattern (`lib/*.java`) is read as the folder before the pattern. More than 32
+places, or a place a scope cannot spell, is read as the whole project. A search for a
+declaration gets every declaration of the name, whether or not anything calls it.
 
 A prompt also gets an answer, whatever intent it routes to (or with none), when it asks where a
 dotted configuration key is set (`` Where is `compilerOptions.strict` set? ``: `--key`), which

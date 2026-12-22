@@ -833,7 +833,13 @@ fn usages_found(
     }
     let mut answer = match called {
         Err("no-rows") => {
-            let mut answer = uncalled(value, declarations)?;
+            let mut answer = match uncalled(value, declarations) {
+                // A search for a declaration gets every one, called or not.
+                Err("ambiguous-declaration") if declaration => {
+                    return declared(value, callers, declarations);
+                }
+                answer => answer?,
+            };
             // "Nothing calls it here" says nothing of a declaration outside the places searched,
             // and "here" is where the callers were looked up.
             let scopes = &callers["route"]["scopes"];

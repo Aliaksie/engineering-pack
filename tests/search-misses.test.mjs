@@ -86,6 +86,9 @@ test('an answer is checked against a word search: every cited line a hit, every 
   assert.deepEqual(verify({ question: 'declaration walk', rows: ['src/w.rs:1: pub fn walk() {'] }, hits).missed, []);
   assert.deepEqual(verify({ question: 'declaration walk', rows: ['src/w.rs:1: pub fn walk() {'], uses: 'none' }, hits).missed,
     ['walk src/a.rs:3', 'walk src/b.rs:7']);
+  // An answer for some places claims the calls there alone.
+  assert.deepEqual(verify({ ...callers, rows: ['src/a.rs:3 in go: walk();'], scopes: ['src/a.rs'] }, hits).missed, []);
+  assert.deepEqual(verify({ ...callers, rows: ['src/a.rs:3 in go: walk();'], scopes: ['src'] }, hits).missed, ['walk src/b.rs:7']);
   // A search for several names checks each answer.
   assert.equal(verify({ answers: [callers, { question: 'declaration walk', rows: ['src/w.rs:1: x'] }] }, hits).cited, 4);
 });

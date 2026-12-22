@@ -1,7 +1,8 @@
 //! A search that reads some files or folders of the project is answered from the index within
 //! them: callers there, still certified by the one declaration in the whole project; for a
 //! search for a declaration, the declarations there; for a name nothing calls there, its one
-//! declaration only when that lies there too. The answer names the places it covers.
+//! declaration only when that lies there too. The answer names the places it covers. When
+//! those places give no answer, the search gets the one for the whole project.
 mod support;
 use serde_json::{Value, json};
 use std::path::Path;
@@ -126,7 +127,8 @@ fn a_search_of_some_places_is_answered_within_them() {
             "{command}: {found}"
         );
     }
-    // Still more callers than an answer holds within the place: withheld as before.
+    // Still more callers than an answer holds within the place, and in the whole project:
+    // withheld as before.
     let crowded = outcome(&repo, "crowded", "rg -n apply src/Many.java");
     assert_eq!(
         crowded["withheld"],
@@ -152,11 +154,20 @@ fn a_search_of_some_places_is_answered_within_them() {
         "{named}"
     );
 
-    // A name nothing calls: its declaration when it lies in the place searched, nothing when
-    // the place holds neither a use nor the declaration.
+    // A name nothing calls: its declaration when it lies in the place searched. A place that
+    // holds neither a use nor the declaration gets the answer for the whole project, as a
+    // search there before: where the index holds the name.
     let here = outcome(&repo, "here", "rg -n TAX_RATE web/total.mjs");
     assert!(rows(&here)[0].starts_with("web/total.mjs:1"), "{here}");
     assert_eq!(here["answer"]["scopes"], json!(["web/total.mjs"]), "{here}");
     let elsewhere = outcome(&repo, "elsewhere", "rg -n TAX_RATE web/other.mjs");
-    assert_eq!(elsewhere["withheld"], json!({"no-rows": 1}), "{elsewhere}");
+    assert_eq!(elsewhere["answer"]["scopes"], json!(["."]), "{elsewhere}");
+    assert!(
+        rows(&elsewhere)[0].starts_with("web/total.mjs:1"),
+        "{elsewhere}"
+    );
+    // A declaration searched in a file that does not declare it: every declaration.
+    let missed = outcome(&repo, "missed", "rg -n 'def run' web/other.mjs");
+    assert_eq!(missed["answer"]["scopes"], json!(["."]), "{missed}");
+    assert_eq!(rows(&missed).len(), 2, "{missed}");
 }
