@@ -114,20 +114,36 @@ an import statement, a Markdown section, link or decision record, a configuratio
 the row only spells the asked name (a call or reference token, a code-span mention), so it may
 mean another declaration of that name. Text output marks name rows `[by name]`. A hook answer
 states the `basis` of its rows (`parsed`, `name` or `mixed`, with each name row then marked)
-and, when any row rests on its name, says so in its `use` line. The basis follows from the row's
-kind, so stored evidence needs no new field.
+and, when any row rests on its name, says so in its `use` line. A call row's location is
+established by the parse; only its target rests on the name, so a name declared once in the
+index still does not prove which method runs. A hook answer marks a reference row (a method
+reference, a function passed as a value) `[reference]`, so it does not read as a call. The basis
+follows from the row's kind, so stored evidence needs no new field.
+
+A hook answers only when it is sure, and otherwise adds nothing to the model's context. Its
+`discovery.completed` telemetry event then has `reason` `incomplete` and a `withheld` attribute
+saying why: `not-indexed`, `coverage-incomplete`, `gaps-matched`, `no-rows`, `too-many-rows`,
+`declaration-unresolved` (no indexed declaration of the name), `ambiguous-declaration`,
+`qualifier-unresolved`, `over-budget` or `invalid-row`. `craft session` counts each search
+the session ran by what became of it, these reasons included
+([session](SESSION.md#session-summary)).
 
 Each lookup first refreshes the index for up to two seconds of extraction, then answers from
 verified evidence. In-scope sources the index cannot answer for are its gaps: pending, failed
 or partial extraction, a source changed since it was cited, or a candidate in a language the
 question's providers do not read (a `.kt` file for `--callers`, an `.rst` file for
 `--section`).
+When those would number more than 200, each candidate in an unread language is read (at most
+2,000 files and 16 MiB) for the spelled value; one that never spells it cannot change the
+answer, so it is no gap and is counted as `nameAbsent` in `route.detail`. A file that does
+spell it, or one that cannot be read in full (secret, binary, oversized, symlinked), stays a
+gap; past either bound every one stays a gap.
 Up to 200 gap files are searched literally for the spelled value beside the index rows
 (`route.answeredBy` `intelligence+locate`, `route.reason` `gaps-searched`, `route.detail`
 counting them). The whole scope is searched literally instead (`locate`) when the reason is
 `index-disabled`, `index-busy` (another refresh, such as the session's background
 indexing, held the index longer than the lookup waits), `index-unavailable`,
-`scope-excluded`, `inventory-incomplete` or `scope-gaps` (more than 200 gap files); an
+`scope-excluded`, `inventory-incomplete` or `scope-gaps` (still more than 200 gap files); an
 outline then searches its document for `#`.
 A `--path` scope is a directory or one source path. An exclusion inside the scope is named in
 `route.detail.excluded`; its sources are neither indexed nor searched. `route.complete` is true

@@ -6,7 +6,7 @@
       "platform": "linux",
       "arch": "arm64",
       "executable": "craft-artifacts",
-      "sha256": "e682791e6717806b7c06a8e1597742d904aa100ab480006933e9fc5b03f01d58"
+      "sha256": "7b818809e7e53c9ab487c87c755c0c9bbf333bde0b7995728c35a105199f0c68"
     }
   ]
 }

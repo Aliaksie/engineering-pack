@@ -63,6 +63,107 @@ Nothing leaves the machine. Transcript formats belong to each host, so values a 
 does not carry show as unknown. Craft's local log rotates, so audit a session soon after it
 ends, or retain its summary with `npm run telemetry:capture -- --session <id>`.
 
+## Search misses
+
+`npm run eval:misses -- <transcripts...> --root <checkout> --replay` replays every shell
+search in Claude Code transcripts and Codex rollouts (files or folders; a rollout started
+outside the checkout is skipped) through the after-search hook, and
+counts which ones the hook answers and what the rest look for:
+
+| Kind | What the search looks for |
+|---|---|
+| `name` | one code name or its declaration, with no complete answer |
+| `common-name` | one code name with more matches than an answer holds |
+| `several-names` | more code names in one pattern or line than an answer covers |
+| `outline` | declarations of a kind, such as every `pub fn` |
+| `cross-file` | imports or uses between files |
+| `text`, `meaning` | a string, key, flag or message; words or a phrase |
+| `docs` | only documentation |
+| `output-filter`, `form`, `file-search`, `other-checkout` | another command's output, a command form the hook does not read, file names, another folder |
+
+A line that runs several searches is replayed whole when the hook reads the code names of all of
+them; otherwise each of its searches is counted on its own and, when it names code, replayed
+alone. `--verify` checks every answer against a word search of the same tree: each line it cites
+must be a hit, and where it claims every call, hits that call the name and it leaves out are
+listed (comments and strings among them, so read them). Searches run in a throwaway clone of the checkout's
+committed tree, one fresh session each, so the project's own Craft state stays untouched; they
+see today's tree, not the one each session saw. Without `--replay` only the pattern is read.
+`--out <file>` keeps every classified search with the host and what the assistant said just
+before it, which tells what the search was for. It holds the sessions' own words: keep that
+file private. Nothing calls a model or leaves the machine.
+
+Result on this repository's own Claude Code and Codex sessions: 12,175 searches, replayed on the
+commit of 21 December 2026 with the answer limits of that build (10 rows, 1,600 bytes for one
+answer, four names in 3,200 bytes, 200 ms to refresh the index):
+
+| Kind | Runs | Answered by the hook | What answers it instead |
+|---|---|---|---|
+| A code name or several, or a declaration | 2,461 | 1,024 | the search itself when a name has no rows, too many or several declarations |
+| `outline`, `cross-file` | 469 | 0 | grep or the language's own tools |
+| `text`, `meaning`, `docs` | 3,448 | 0 | grep: a string, phrase or prose |
+| `output-filter`, `file-search`, `form`, `other-checkout`, `gone` | 5,797 | 0 | the command itself: not a search of this project's code |
+
+Every line the 1,015 distinct answers cite is a `git grep -w` hit of its name: 4,603 lines,
+none wrong. The 115 calls the check lists as left out of answers that claim every call are
+comments, enum variants and code in string literals, not calls the index misses. Phrases
+(`meaning`) are 5% of the searches: no other approach has been compared on them yet.
+
+## Java resolution score
+
+`npm run eval:resolution` scores `craft locate --implementations` against frozen labels. The
+labels come from the Java compiler's own attribution (javac) at the gson commit the probes pin,
+in `evals/resolution/gson-java.json`. For every call site in gson's main sources they hold the
+method javac binds the call to. For every declared method they hold the overriding methods of
+types that name its type as a direct supertype. The tool clones that commit, builds the index
+and runs three lookups on the same tree:
+
+- `--implementations` from every call site;
+- `--implementations` from the qualified name of every method that is called or can be
+  overridden;
+- `--callers` and `git grep` for the method's name.
+
+Nothing calls a model. A run takes a few minutes, one lookup at a time.
+
+Result at the pinned commit, on 2,665 call sites (1,483 to methods gson declares, 1,182 to JDK
+methods) and 869 declared methods:
+
+| Measure | Result |
+|---|---|
+| Call sites resolved to the wrong method | 0 of 2,665 |
+| Call sites to gson methods resolved correctly | 1,209 of 1,483 (82%) |
+| Left ambiguous, with the right method among the alternatives | 165 |
+| Left unresolved, with the reason | 109 |
+| Calls to JDK methods | reported as another type (974) or unresolved (208); none bound to a gson method |
+| Direct implementations of 82 overridable methods | 256 of 256, none extra |
+
+Lines that call each of 399 methods:
+
+| Tool | Precision | Recall |
+|---|---|---|
+| `git grep -w name` and `name(` | 19.8% | 100% |
+| `--callers name` (by name) | 36.3% | 100% |
+| `--implementations Type.name(Params)` (resolved callers) | 100% | 81.5% |
+
+Following methods and fields inherited from supertypes declared in the sources, and the known
+methods of common platform supertypes such as `Closeable` and `Enum`, raised the correct call
+sites from 952 and the recall from 64.4%. The unresolved and ambiguous calls by reason:
+
+| Reason | Calls |
+|---|---|
+| An argument's type is not stated by its syntax | 128 |
+| The receiver is an expression | 42 |
+| A supertype outside the sources may declare another overload | 34 |
+| A name not declared in the enclosing method, types or their supertypes in the sources | 28 |
+| A method a supertype outside the sources may declare | 17 |
+| A field chain | 17 |
+| More than one overload accepts the arguments; the most specific is not chosen | 3 |
+| A method not declared in a hierarchy entirely in the sources | 3 |
+| The call is inside an anonymous class that declares the method | 2 |
+
+Members of annotation types (`Since.value()`) are not indexed as methods: 8 qualified names are
+not found. The precision of `--implementations` holds because it abstains. The largest group
+left is an argument whose type its syntax does not state, such as a variable or a call.
+
 ## Engineering eval
 
 The engineering eval (`evals/` in the source repository) runs a real coding agent in a container against

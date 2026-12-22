@@ -39,11 +39,13 @@ not accepted policy, and a superseded choice is not the current constraint. Surf
 between accepted decisions, instructions and code rather than silently choosing one. No matching
 record within a limited search establishes only that search's coverage.
 
+For what changing a contract could break, follow [change-impact](references/change-impact.md).
+
 Return a small boundary brief: the answer, supporting paths, declared owner if known,
 applicable decision status, and any contradiction or missing evidence. Mark inference as
 inference. A proposed record describes a candidate choice; implementation describes what
 exists. Neither establishes acceptance of the other. Missing documentation is a discovery
-limit, not a reason to invent a decision or create an ADR automatically.
+limit, not a reason to invent a decision or an ADR.
 
 When carrying grounding into a structured task context, keep stable source IDs, source
 identity, observed time and affected scope with each interpreted constraint. Preserve
@@ -57,6 +59,6 @@ It preserves source provenance, ADR status, conflicts and evidence gaps without 
 new facts. Keep declared design, observed coupling and inference distinct; cite mixed bases
 individually. With no runtime or code access, give the same brief from supplied facts and
 mark unobserved boundaries explicitly. Empty selections do not prove absence, and neither
-this view nor passing checks accepts a proposed ADR or authorizes its creation.
+this view nor passing checks accepts a proposed ADR.
 
 Package tools and shared assets: `../../packages/craft-delivery` relative to this skill directory.

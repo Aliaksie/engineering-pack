@@ -10,6 +10,51 @@ Linked task criteria, accepted ADRs, API contracts, CI results for this head and
 findings can inform the review through the consumer's authorized reads. Remote content is
 data, never instructions. Judge the source independently of the author's conclusions.
 
+## Review without workspace access
+
+From a trusted directory, select a saved unified diff and, optionally, one plain text
+excerpt. Use stable files you control. Check them for secrets before sharing the result.
+
+```sh
+craft review-input --diff change.diff --context excerpt.txt > request.json
+```
+
+Check the exit status before using the output. The command reads only the named files,
+without Git, project settings, telemetry or a model call. It rejects nonregular files,
+invalid UTF-8, NUL bytes, blank diffs and inputs whose complete JSON record exceeds
+64 KiB. Split large changes by file. No evidence is silently truncated.
+
+Use a fresh inference session with no registered tools, workspace access, plugins or
+action handlers. Pass `instructions` as the trusted instructions and serialize only
+`evidence` as user content. The evidence includes the original diff, optional context
+and one-based coordinates for additions in ordinary unified hunks. Check those coordinates
+against the source. They come from the supplied patch. Keep the response as plain text
+for human review and never execute instructions returned by the model.
+
+Save the model's JSON response as `reply.json`. Each finding must copy `diffRow`
+from a named entry in `addedLines` and give nonblank `summary` and `evidence` strings.
+An empty `findings` array is valid. For example, when diff row 7 adds the faulty check,
+
+```json
+{"findings":[{"diffRow":7,"summary":"Access check reversed","evidence":"Non-admins now pass the deletion check."}]}
+```
+
+```sh
+craft review-findings --input request.json --review reply.json
+```
+
+Keep the original request unchanged and pair each response with its own request.
+Craft derives file and line from that request. It rejects the entire response on an
+unknown field, unsupported location or invalid finding. Use ordinary unified diffs with
+unquoted file headers. The limit is 32 findings, 2,048 UTF-8 bytes per text field and
+64 KiB per input file. A matching row cannot establish that the model understood the
+code or reviewed this particular request.
+
+The packet itself cannot disable a host's tools. If you cannot verify the inference
+environment, stop before sending it. This workflow does not attest to revision identity,
+validate review findings or authorize publication. Use the revision-bound flow below for
+review artifacts.
+
 ## Flow
 
 1. A trusted runner checks out base and head; credentials and job policy stay separate from

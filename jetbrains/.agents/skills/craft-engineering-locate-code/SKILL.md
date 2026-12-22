@@ -28,34 +28,33 @@ sources it does not cover literally; otherwise it searches literally. The first 
 the route and any gaps. Treat "absent within this coverage" as absence; any other empty answer is
 not. Names are matched exactly as spelled; a qualified name (`Type.method`, `module::fn`) matches
 its last segment on any receiver. Text inside bodies or prose stays a `--term` search.
+Java: `--implementations <pkg.Type.method(Args)|path:line>` gives the declared method and
+implementations, `--reach` walks calls; see [java-implementations](references/java-implementations.md).
 
-With a task already bound by `task-start`, pass the verified `--session` id to reuse
-current packets; no per-lookup task JSON is needed. Without a binding, use explicit session
-and task identities when known, or perform a bounded fresh lookup and report reuse unavailable.
-Do not fabricate session identity or create a new task for each search.
-Configure file, match and byte budgets for the
-question. Inspect truncation, skipped files and searched scope before treating no match as absence.
-Files listed after the match bound contain a term too; narrow `--path` or raise `--max-matches`
-only when their lines matter.
+With a task bound by `task-start`, pass its verified `--session` to reuse current packets; no
+per-lookup task JSON is needed. Otherwise give known session and task identities, or run a bounded
+fresh lookup and report reuse unavailable. Never fabricate a session or create a task per search.
+Set file, match and byte budgets for the question. Check truncation, skipped files and searched
+scope before treating no match as absence; files listed past the match bound contain a term too,
+so narrow `--path` or raise `--max-matches` only when their lines matter.
 Literal evidence does not by itself identify the authoritative implementation.
 
 Follow the most relevant definition to its caller, boundary test or configuration as needed.
-Reuse current repository maps and earlier cited results. An economical worker may classify bounded
-matches when delegation is supported and authorized; give it the question, source revision and
-small evidence set. Return locations, concise relevant excerpts, coverage and ambiguity. Keep
-architecture, correctness and product decisions with the main reasoner; do not copy the full parent
+Reuse current repository maps and earlier cited results. When delegation is supported and
+authorized, an economical worker may classify bounded matches given the question, source revision
+and a small evidence set. Return locations, concise excerpts, coverage and ambiguity. Keep
+architecture, correctness and product decisions with the main reasoner; never copy the full parent
 conversation into a lookup task. Escalate only when evidence or interpretation requires it.
 
-Keep lookup workers read-only: they do not need a worktree merely to search. Do not switch
-branches, stage files or edit the shared checkout as part of retrieval. If implementation is
-needed, return that finding to the task owner for a separately scoped writing assignment;
+Keep lookup workers read-only and without a worktree: no branch switches, staging or edits of the
+shared checkout. Return needed implementation to the task owner as a separate writing assignment;
 parallel writers use deliberate workspace isolation.
 
-Apply the same approach to ADRs and architecture notes. Find the consumer's decision index
-and locations first, batch-search identifiers and domain terms, then read relevant records.
-For an idea with unfamiliar terminology, let an authorized economical worker rank a bounded
-candidate set with citations and uncertainty. The main task reads the candidates, checks status
-and supersession, and decides applicability. Neither a literal miss nor a model ranking proves
-that no decision exists; preserve coverage limits in the handoff.
+Apply the same approach to ADRs and architecture notes: find the decision index first,
+batch-search identifiers and domain terms, then read relevant records. For unfamiliar terminology,
+an authorized economical worker may rank a bounded candidate set with citations and uncertainty;
+the main task reads the candidates, checks status and supersession, and decides applicability.
+Neither a literal miss nor a model ranking proves no decision exists; keep coverage limits in the
+handoff.
 
 Package tools and shared assets: `../../../packages/craft-engineering` relative to this skill directory.

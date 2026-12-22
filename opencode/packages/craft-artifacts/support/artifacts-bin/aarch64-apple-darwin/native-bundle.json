@@ -1,15 +1,15 @@
 {
   "formatVersion": 1,
-  "packVersion": "0.0.13",
+  "packVersion": "0.0.14",
   "target": "aarch64-apple-darwin",
   "profile": "release",
   "protocolVersion": 1,
-  "binaryVersion": "0.0.13",
+  "binaryVersion": "0.0.14",
   "schemaVersion": 5,
   "provider": "javascript-tree-sitter-0.25.0/v5",
   "providers": [
     "javascript-tree-sitter-0.25.0/v5",
-    "java-tree-sitter-0.23.5/v3",
+    "java-tree-sitter-0.23.5/v6",
     "rust-tree-sitter-0.24.2/v3",
     "typescript-tree-sitter-0.23.2/v2",
     "tsx-tree-sitter-0.23.2/v2",
@@ -36,8 +36,8 @@
     "hook.planning": "ec853b0a608395c8ebf801763343f709071de1d798921b135a85fe253c99e74d",
     "hook.plans": "b36fe7c0a2bae3c936545c517f1094938aef44de0abaed4b0bd2c10dd7fab128",
     "hook.routing": "08fbc352a61edaf0fdf22842ebf371ef699a8799066495144168753916231282",
-    "hook.answer": "e6c5968b53fd82d0355fea53d8cc3a392e9a2e111f6d5f041c0f9b7744cc48ab",
-    "hook.indexing": "028719453b56d72a8a8ad6aff6df7ed57e67336810ac23eaa09723b350d2aa6e",
+    "hook.answer": "deff60508bcb5a938a8cb827b79edf2fd606ef43ad2fe4737e364a41c975cd68",
+    "hook.indexing": "42a6d2af24b52f7140d2863eec586873fe3f2de652259988f36ec778fea054e9",
     "hook.resume": "8fb318be31e952cb24c076dfaa3e16408e51d6cc0fee3b661c78b72939d89121",
     "hook.checkpoint": "b9249fad1fec590e85dcaaf41ea3a6c95141fe64bcb5de3ee336c255a6739edc",
     "hook.in-force": "b3b829e3d9979ffdbe61d83eaedbdf4c1beb8aabec069c234ff14e388d535773",
@@ -51,9 +51,9 @@
     "hook.tests": "7ea7fd9adf29d72861450ca098e394537ef913dd6747b49a41158868cebdc18b",
     "hook.delegation": "c8a73bddc84a58d8f977a5a1fac65d6f0f897e64995157b44a1bc82d286ebea3",
     "hook.stop": "39fdba062a0d92975a1022aea81d12e9480498872a4c5a757ebde65ae6b6ed56",
-    "hook.ticket": "76d3a89ea300003520eb1462f4aaae675d7213224394960cc880ff0609b5bc68",
+    "hook.ticket": "8015a3b63b073eec25584e26132128c80ff4ad8228fe6438290b3192089ca0c5",
     "hook.ticket-read": "070b32af6cfcd3ebe7b9e678d3b83b23ec0f8864597448606408afc01e3962ed",
-    "hook.work": "9f8694dce6bb1904d6033f749061597add75b10d7223aa7e6cf34b8c0c31a37a",
+    "hook.work": "8844b5762c8959de4a9896ed59ce63b0495e8871c81b324a44dd4e018c37c1fa",
     "hook.kept-rules": "f35c081f4b330bd28122b19d8358a646864907d92c93ddff93b5d4d9c501eba0",
     "hook.scope-standards": "e988f59196835a94d613948d0ad506cc98aef759ffc688e4fd1f85bcd838ba7b",
     "hook.session-decisions": "4cec0184c92d96920528613aab9fc0da96a4e6934d9f623d22d861e6803262b5",
@@ -61,9 +61,9 @@
     "hook.plan-drift": "ad520c8b94a1dee99ddde2a412e2ee14940c438d595b912e363b28971bd01e8a"
   },
   "compiler": "rustc 1.99.1 (58cf8f9c3 2026-10-13)",
-  "sourceRevision": "857805090cbda1a7c073ac7ab883ab0c01777052",
+  "sourceRevision": "0609de342c458efe7654f8e2e80e2035c1cd477f",
   "sourceDirty": false,
-  "cargoLockSha256": "49aeac9a99e813b8583d6087ca0574abf7f166fe5794d35b26d2c1bf72398281",
+  "cargoLockSha256": "15769ec60c080097487970a108f2a4db87b17126714b5688a894029ca7e0c3c4",
   "staticLibraries": [
     {
       "package": "libsqlite3-sys@0.40.0",
@@ -136,12 +136,12 @@
     {
       "path": "native-bin/craft-artifacts",
       "bytes": 1859024,
-      "sha256": "9b4b971334056aa65f6524d929f1d76a46315906d62f8a63e0c042e228cb6125"
+      "sha256": "addc52daee05e89758e9e65dfe74e16ad812e69409aaa29f4c9fd29ec823e3b9"
     },
     {
       "path": "native-bin/runtime.json",
       "bytes": 272,
-      "sha256": "94e6782dfe18daecd5c41b270e50c9056f6b9977669210ba921e0181d944ff47"
+      "sha256": "90b566e15a669833a9f4dab1e8953373268711810558011f6217b9a0a91d095d"
     },
     {
       "path": "notices/aho-corasick-1.1.5/COPYING",
@@ -981,7 +981,7 @@
     {
       "path": "sbom.cdx.json",
       "bytes": 55157,
-      "sha256": "6a6c24eeb921f7d27aaf18fda44bfcc2eac8d82cb845b8f549c8cc89b006c2da"
+      "sha256": "bbba53373c938d54118fc3d65dd3eca2030a343e23cfe85d7de7b388e88da225"
     }
   ]
 }

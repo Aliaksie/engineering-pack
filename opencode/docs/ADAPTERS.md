@@ -24,7 +24,10 @@ any host.
 | AGENTS / Agent Skills | `.agents/skills` and instruction bundle | None | None |
 
 - Codex gets no root Agent Plugins 1.0 `plugin.json`: Codex 0.163.0 skips hook loading for that
-  format ([upstream issue](https://github.com/openai/codex/issues/47925)).
+  format ([upstream issue](https://github.com/openai/codex/issues/47925)). From 0.175.0 Codex
+  loads hooks an Agent Plugins `plugin.json` declares
+  ([release notes](https://github.com/openai/codex/releases/tag/rust-v0.175.0)); Craft still
+  ships only the native `.codex-plugin/plugin.json`, which every recorded Codex build loads.
 - Overlay hook commands resolve from the project root. Cursor's Windows hook shell is
   undocumented and unverified.
 - Non-Claude skill names carry the package prefix (`craft-engineering-foundations`).

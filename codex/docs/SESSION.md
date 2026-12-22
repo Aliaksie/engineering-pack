@@ -453,6 +453,34 @@ answers held back as repeats or over the session budget ([routing](ROUTING.md));
 them under `delivered`. The counts come from the session's `delivered.json`, which holds
 counts and short hashes, never delivered text, and needs `routing.sessionRecords`.
 
+With managed lookup on, a `Searches:` line counts the searches the model ran that a hook
+lookup could answer (a search tool's pattern, or an `rg`, `grep`, `git grep` or
+`Select-String` in a shell command, also behind a wrapper or in a shell's script), each once
+per tool call: how many were answered, and every other one under the one
+reason it got no answer (`delivered.searches` in `--json`):
+
+| Reason | The search got no answer because |
+|---|---|
+| `not-code` | it reads another command's output, not the project |
+| `not-identifier` | its pattern is not one literal code name |
+| `unsupported-form` | Craft does not read its form: a wrapper that may run another program, such as `npx`, `xargs` or `env -i`, a program path, several searches or patterns, an inverted match, a pattern file or a pattern the shell builds at run time |
+| `other-checkout` | it reads another checkout or outside the project: a sibling worktree, a worktree or repository nested below the root, or a folder Craft cannot place, such as after `cd` with no folder or a path with `~` or `$`. A search tool's path, a `cd` or `git -C` before the search and the files or folders it names decide where it reads |
+| `index-not-ready` | the index is still being built; the model was told so once |
+| `over-time` | the lookup's index refresh ran out of its time first |
+| `withheld` | the answer was incomplete; `withheld` counts why, as [Project Intelligence](PROJECT-EVIDENCE.md) lists |
+| `repeated` | the same answer is already in this context window |
+| `answer-budget` | the window's answer budget is spent |
+| `context-taken` | other context the hook gave at that tool call took its place |
+| `failed` | the lookup or the hook failed with an error |
+
+The searches seen are the answered ones plus every skip. Claude, Codex and Copilot name each
+tool call, so an event a host sends twice counts once; on other hosts each event counts. Tool
+calls that search no file's contents are not counted: a `pattern` counts only from a tool named
+for a content search (`grep` or `search` in its name), not from `Glob` or another tool's argument. The record
+keeps the counts and hashes of recent call ids, never a pattern, path or command, and nothing
+of it reaches the model. A hook the host stops at its own timeout records nothing, so its search
+is not counted; `over-time` is the lookup's own time limit within the hook.
+
 After a `craft check --session <id>`, `craft session` also shows that run in a `Checks:`
 line: its result and stage, how many checks ran, passed, were skipped and were left to a
 later stage, and whether the tree is still the one the checks ran on (`lastCheck` in

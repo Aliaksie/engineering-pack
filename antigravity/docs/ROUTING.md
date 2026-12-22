@@ -219,8 +219,11 @@ later request to change the ticket still gets the intake.
 It prints the line for the user, such as `Craft suggests: plan → implement → review (3 modules,
 schema change)`, and the agent's next step on this host. On Claude Code the plan-first offer is
 asked with the host's question tool; on a host without one the agent shows the line and asks in
-its reply. Direct work gets the line and no question. `craft ticket --accept plan|direct
---session <id>` keeps the user's choice.
+its reply. Direct work gets the line and no question, and the session keeps that decision
+with no further command. `craft ticket --accept plan|direct --session <id>` keeps the choice
+the user made when asked. A work name written as words (`--work "fix duration padding"`) is
+joined by `-`. When the host refuses the intake command, the hint tells the agent to say so to
+the user and ask them to run or allow it.
 
 A planned ticket gets a [work plan](SESSION.md#work-plans) named after it (`issue-12`,
 `shop-12`) and linked by its reference: the next step gives the exact `plan-create` command,
@@ -278,7 +281,9 @@ prompt), in this order:
 
 1. `CRAFT_UNATTENDED=1`, set by the job that starts the run (`CRAFT_UNATTENDED=0` declares the
    opposite). Codex CLI sends no fact of its own, so `codex exec` jobs declare it; the eval
-   image does.
+   image does. OpenCode sends none either: declare it for an `opencode run` that starts its
+   own server (`--standalone`, or no server running), whose plugin reads that run's
+   environment. A run against a running server reads the server's environment instead.
 2. `CLAUDE_CODE_SESSION_ATTENDED=0`, which Claude Code sets in a print-mode run. It counts only
    in a session whose hooks run on Claude Code: another host started from such a run inherits it.
 
@@ -844,12 +849,38 @@ names (`Policy` in `Policy.apply`, `module` in `module::fn`). Two questions, two
 word or anything less certain add no answer, and then no hint.
 
 A search the model runs itself gets the same certainty without a turn. After a Grep-style
-search tool with a literal pattern, or a shell command whose one `rg`, `grep` or `git grep`
-looks for one literal identifier (word-bounded, optionally qualified or followed by `(`), the
-after-tool hook adds that name's declaration and callers to the tool result, under the same
-rules: declared exactly once, complete coverage, at most ten rows. It refreshes Project
-Intelligence for at most 200 ms, so it answers from the index the session warmed; a regex,
-several patterns, an inverted match or anything less certain adds nothing.
+search tool with a literal pattern, or a shell command whose one `rg`, `grep`, `git grep` or
+PowerShell `Select-String` looks for one literal identifier (word-bounded, optionally
+qualified or followed by `(`), the after-tool hook adds that name's declaration and callers to
+the tool result, under the same rules: declared exactly once, complete coverage, at most ten
+rows. It refreshes Project Intelligence for at most 200 ms, so it answers from the index the
+session warmed; a regex, several patterns, an inverted match or anything less certain adds
+nothing.
+
+The search is read from the command's words, never by running them. A wrapper whose options
+Craft reads (`sudo`, `doas`, `env`, `VAR=value`, `time`, `nice`, `nohup`, `timeout`,
+`command`, `exec`), Git's `-C` and a `bash -c`, `sh -c` or `pwsh -Command` script give the
+same answer as the plain search; `git -C`, `env -C` and a `cd` in the script move where it
+reads. A fixed-string search (`-F`, `Select-String -SimpleMatch`) reads its pattern
+literally, so `\b` there is no word boundary. A wrapper that may run another program (`npx`,
+`env -i`, `command -p`, a `PATH`, `GIT_*` or `RIPGREP_CONFIG_PATH` assignment), `xargs`, and a
+pattern or program the shell builds at run time (`$NAME`) are not read. A host's PowerShell tool is read with
+PowerShell quoting, so a Windows path keeps its backslashes; in Bash an unquoted backslash
+before a letter makes the place unknown. A shell call the host runs in another folder
+(OpenCode's `workdir`) reads from there. The answer is for the identifier exactly as written,
+also after a search that ignores case (`-i`, or `Select-String` without `-CaseSensitive`).
+
+A search that names files or folders (`rg -n apply lib`, `grep -n "fn text" src/catalog.rs`,
+`cd lib && grep -n apply Few.java`) is answered for those places alone, and the answer's
+`scopes` names them. Its callers are the ones there, and the name must still be declared
+exactly once in the whole project. A search for a declaration (`rg "def run" tools/a.py`) of
+a name the project declares more than once gets the declarations in those places. A name
+nothing calls there gets its one declaration only when the declaration is there too. When
+the places give no answer, the search gets the one for the whole project, so a search of a
+file that does not hold the name still learns where the index has it. A place the shell
+expands from a pattern (`lib/*.java`) is read as the folder before the pattern. More than 32
+places, or a place a scope cannot spell, is read as the whole project. A search for a
+declaration gets every declaration of the name, whether or not anything calls it.
 
 A prompt also gets an answer, whatever intent it routes to (or with none), when it asks where a
 dotted configuration key is set (`` Where is `compilerOptions.strict` set? ``: `--key`), which

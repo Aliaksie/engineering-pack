@@ -90,7 +90,8 @@ their item. Up to 32 criteria of up to 512 characters are kept; others are count
 A task tied to the issue takes these criteria as its contract when it starts without
 `--contract` (or a plan task's contract) and without a contract of its own: a task named for
 the issue with `--issue`, a plan task whose plan links it and that states no acceptance of its
-own, or any task of a session whose ticket delivery (`ticket --accept`) is that issue. Other
+own, or any task of a session whose ticket delivery is that issue (an intake that decided direct
+delivery, or `ticket --accept`). Other
 tasks of the session carry the issue's identity only. The contract holds IDs `ac-1`, `ac-2`, … in the issue's
 order, each required, checked by `issue-check` with `check` evidence, sourced from the issue
 as an observed `external` source. Completion then needs evidence for each, as for any contract.
