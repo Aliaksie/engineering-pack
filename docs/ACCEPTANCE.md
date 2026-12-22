@@ -28,8 +28,12 @@ fields fail and nothing is silently truncated.
   out), or `"tests": "observed"` to take the test run Craft observed on the current tree in
   this session (see [ROUTING.md](ROUTING.md#test-runs)): its counts, execution, `binding` and
   time replace what the record declared, and the request is refused when no run on the
-  current tree was observed or its output had no recognized summary. `source: observed` is
-  accepted only as Craft filled it, from a run it observed or the ledger already saved.
+  current tree was observed or its output had no recognized summary. When the record's
+  `checkId` is a check the project declares, or the record names one as
+  `"tests": "observed:<check id>"`, it takes the newest `craft check --session` run of that check
+  instead. `source: observed` is accepted only as Craft filled it, from a run it observed or
+  the ledger already saved. A format 2 record may also say `not-applicable`, with the reason in
+  `basis`.
 
 Contexts and contracts are limited to 32 KiB and 32 entries per collection; ledgers to 64
 records. Errors use code `INVALID_INPUT` with an `acceptance:` reason as the message's first
@@ -39,16 +43,36 @@ word, followed by the entry and field that failed and what it takes:
 ## Coverage
 
 A criterion is covered by current evidence that names it, one of its checks, its expected
-kind and all its scopes, with `verified` support and `passed` execution. Evidence for a
-different contract digest or source identity is stale; a missing identity is unknown. Any
-current failure stays visible: a later pass never hides it. Completion also needs no open
-required conflicts, blocking decisions or attempt blockers.
+kind and all its scopes, with `verified` support and `passed` execution. What counts as a pass
+depends on the kind:
+
+- `check`: a run Craft observed. A pass the reporter only declares, whatever counts it states,
+  leaves the criterion `unknown` with `reason: reported-only`, and a manual record does not stand
+  in for it.
+- `manual`: the reporter's attestation, with its procedure (`basis`), result and artifact. It
+  keeps its `manual` kind in every view.
+
+Craft links a run to a criterion only through the ledger record, and checks that the run
+exists, passed and is current. It does not judge whether those tests exercise the criterion.
+
+Evidence for a different contract digest or source identity is stale; a missing identity is
+unknown. A commit the session made that took the whole verified tree keeps its evidence
+current. A current failure decides its criterion until an observed later pass of the same
+check covers it; a declared pass never does, and replacing the ledger cannot leave such a
+failure out (`acceptance:dropped-failure`). When several checks are reported for one criterion,
+each needs its pass: one that was not run or not available is not answered by another.
+Completion also needs no open required conflicts, blocking decisions or attempt blockers.
+
+A criterion every current record judges `not-applicable` has that status: visible, with its
+reason, and never a pass. A required one still holds the completion; make it optional in the
+contract when the judgement stands.
 
 In a format 2 ledger, a record whose `tests` report no executed test (`reason: zero-tests`) or
 counted failures fails its criteria whatever its execution says, a pass needs a named
 `runner`, and a criterion with current evidence that decides nothing (not run, unverified,
-unknown runner) is `unknown` instead of `gap`; `gap` means no current evidence. Format 1
-ledgers read as before.
+unknown runner) is `unknown` instead of `gap`; `gap` means no current evidence. A format 1
+ledger cannot carry an observed run, so it verifies manual criteria only. Tasks completed on
+declared passes before this rule read as `working` until their checks are observed.
 
 Coverage is `assurance: attributed`: it follows the reporter's assessments and does not
 check artifacts or truth itself. Reporters establish artifact availability before claiming
@@ -70,9 +94,13 @@ reload and reconcile rather than retry. Contract, scope, risk, repository or che
 clear coverage; source edits make evidence stale. `--complete` is refused while a required
 gap, failure, conflict or blocker remains, and a refused completion persists nothing.
 Non-Git roots have no repository identity and cannot reach verified completion this way.
-A passed step at the verify stage, named with `--stage verify` or carried over from the task,
-with or without a contract, is refused while the test run that decides the current tree
-failed (see [ROUTING.md](ROUTING.md#test-runs)).
+The refusal names each criterion, conflict, decision or attempt left and why. A completion at
+any stage, and a passed step at the verify stage, named with `--stage verify` or carried over
+from the task, with or without a contract, is refused while the test run that decides the
+current tree failed (see [ROUTING.md](ROUTING.md#test-runs)). A `quality-failure` recorded while
+Craft saw the tests fail is closed only by a `passed` step recorded once it saw them succeed.
+Without a contract a completion stays the agent's statement (`assurance: declared`). Completing a
+task grants no permission to commit, publish or release.
 
 Opting in upgrades that session's state to format 2; current readers accept 1 and 2. Stop
 older writers before upgrading. `checkpoint-read` and session-start recovery return the
@@ -162,7 +190,8 @@ With `--session` (and `--task` for a task other than the bound one) a view reads
 contract and ledger and judges them against the task's checkout, or against the build
 `--current-kind environment --current-identity <id>` names; `task-start` names this command
 when the task has criteria. Otherwise it reads the files given. All three views read the same
-contract and ledger, use the same coverage, write nothing and exit 2 on invalid input. With
+contract and ledger, use the same coverage, write nothing and exit 2 on invalid input. A
+ledger read from a file is not one Craft filled here, so its observed runs count as declared. With
 `--current-kind` and no `--current-identity`, freshness is unknown.
 
 | `--view` | Adds | Shows |
@@ -199,7 +228,7 @@ none of them requires nothing:
 |---|---|---|
 | `approval:<plan>` | The ticket was delivered plan-first | The user's approval of the plan as it stands |
 | `check:<id>` | A declared check (`modules[].checks`, `standards[].run`) covers a file the change holds | The session's newest `craft check` run of it |
-| `criterion:<id>` | The task's contract marks the criterion required | The criterion's [coverage](#coverage) and the observed test status |
+| `criterion:<id>` | The task's contract marks the criterion required | The criterion's [coverage](#coverage), which also decides a completion |
 | `review:<id>` | A `review` standard's checklist covers the change | The session's newest review checked with `review-check --session` |
 
 The change's files are those committed since the session began and those uncommitted. Each
@@ -211,11 +240,11 @@ step has a `state`:
 - `stale`: the evidence is for another revision, a plan changed since its approval, or a
   review of the head before uncommitted edits.
 - `failed`: current evidence failed; a review that requested changes.
-- `contradicted`: what the agent reported disagrees with what Craft observed: a declared
-  passing test the host saw fail.
+- `contradicted`: a pass, reported or observed earlier, on a tree whose tests Craft then saw fail.
+- `not-applicable`: the criterion was judged not to apply; neither met nor failed.
 - `unknown`: Craft cannot tell: a tree it could not fingerprint, a review that needs
-  verification, a record it could not read (listed in `unread`), or a test pass the agent
-  declared on a tree where the host saw no test run.
+  verification, a record it could not read (listed in `unread`), or a check the agent only
+  reported passed.
 
 `basis` keeps what the host observed apart from what the agent reported: a test run Craft saw,
 a `craft check` run, a review result and the user's answer to the approval question are
@@ -226,13 +255,13 @@ criterion is met.
 A check run counts for the content it read, so staging since leaves it current. Test runs and
 acceptance evidence bind to the tree with its index, as [coverage](#coverage) does, so staging
 makes them stale. A commit the session made that left nothing uncommitted keeps all three
-current in the record: what was verified is what was committed. `task-step` and
-[coverage](#coverage) themselves still judge against the tree as it is.
+current, here, in `task-step`, `session` and a resume: what was verified is what was committed.
 
 The record is quiet while every step is `satisfied` or `deferred`. Otherwise:
 
-- `task-step --complete` lists the unmet steps and whether the completion overstated them. It
-  does not refuse the completion: only the contract decides that. Reporting the task complete
+- `task-step --complete` lists the unmet steps and whether the completion overstated them. Only
+  the contract's criteria refuse a completion; a declared check, review or approval still
+  unmet is listed. Reporting the task complete
   again lists them again and counts no second overstated completion.
 - A turn's end names them where the host can hold the stop, once per state of the record, when
   the task was reported complete while steps are unmet or a step is `contradicted`; see

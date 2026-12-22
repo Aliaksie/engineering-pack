@@ -1715,7 +1715,10 @@ fn acceptance_view(
         }
         None => (
             file("contract")?.ok_or_else(usage)?,
-            file("acceptance-evidence")?.ok_or_else(usage)?,
+            // A file's observations were not made here: they read as the reporter's statement.
+            craft_engine::session::acceptance::unvouched(
+                file("acceptance-evidence")?.ok_or_else(usage)?,
+            ),
             json!({
                 "kind": options.get("current-kind").ok_or_else(usage)?,
                 "identity": options.get("current-identity"),
@@ -1817,15 +1820,16 @@ fn bound_acceptance(
                 "task {task} has no acceptance contract: link an issue that states acceptance criteria with ticket --issue-data, or start the task with --contract"
             )
         })?;
-    let evidence = record
-        .get("acceptanceEvidence")
-        .filter(|ledger| ledger.is_object())
-        .cloned()
-        .unwrap_or_else(|| json!({"formatVersion": 1, "records": []}));
     let repositories = record
         .get("repositories")
         .filter(|r| craft_engine::values::truthy(*r));
     let repository = craft_platform::repository::snapshot::workspace(&root, repositories, false)?;
+    let sources = crate::change_record::sources(&root, session, &repository);
+    let evidence = craft_engine::session::carried_evidence(&state, &sources)["taskRecord"]
+        .get("acceptanceEvidence")
+        .filter(|ledger| ledger.is_object())
+        .cloned()
+        .unwrap_or_else(|| json!({"formatVersion": 1, "records": []}));
     let current = json!({"kind": "repository",
         "identity": craft_engine::session::source(&repository)});
     Ok((contract, evidence, current))

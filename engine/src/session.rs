@@ -125,13 +125,14 @@ pub fn add_activity(state: &mut Value, values: &Map<String, Value>) -> Result {
 }
 
 /// Indices of attempts no later pass (or, for blockers, resolution) of the same
-/// operation and target has closed.
+/// operation and target has closed. A failure Craft observed (`observed: failed`) is closed
+/// only by a pass recorded while the observed tests succeeded.
 pub fn unresolved(records: &[Value]) -> Vec<usize> {
     let key = |r: &Value| (r["operation"].to_string(), r["target"].to_string());
-    let last = |outcome: &str, key_of: &(String, String)| {
-        records
-            .iter()
-            .rposition(|r| r["outcome"] == outcome && &key(r) == key_of)
+    let last = |outcome: &str, key_of: &(String, String), seen: bool| {
+        records.iter().rposition(|r| {
+            r["outcome"] == outcome && &key(r) == key_of && (!seen || r["observed"] == "passed")
+        })
     };
     (0..records.len())
         .filter(|&index| {
@@ -141,10 +142,11 @@ pub fn unresolved(records: &[Value]) -> Vec<usize> {
                 return false;
             }
             let k = key(record);
-            let pass = last("passed", &k);
+            let seen = outcome == "quality-failure" && record["observed"] == "failed";
+            let pass = last("passed", &k, seen);
             let resolution = BLOCKERS
                 .contains(&outcome)
-                .then(|| last("prerequisite-resolved", &k))
+                .then(|| last("prerequisite-resolved", &k, false))
                 .flatten();
             pass.max(resolution).is_none_or(|closed| index > closed)
         })
@@ -195,6 +197,18 @@ pub fn attempt_receipt(attempt: &Value, repository: &Value, id: &str, at: &str) 
     }
     receipt.insert("at".into(), json!(at));
     Ok(Value::Object(receipt))
+}
+
+/// `receipt` with what the observed test status of the current tree says of its outcome: a
+/// failure the tests show, or a pass they show. A receipt they say nothing of stays the
+/// agent's statement.
+pub fn attest(receipt: &mut Value, tests: &Value) {
+    let seen = match receipt["outcome"].as_str() {
+        Some("quality-failure") if tests["status"] == "failed" => "failed",
+        Some("passed") if test_runs::succeeded(tests) => "passed",
+        _ => return,
+    };
+    receipt["observed"] = json!(seen);
 }
 
 /// Append a receipt. A resolution needs a matching open blocker; open records are never
@@ -799,7 +813,42 @@ pub fn source(repository: &Value) -> Value {
     }
 }
 
-pub fn task_acceptance(state: &Value, repository: &Value) -> Result<Value> {
+/// What Craft observed of the tree a task is judged on: `sources`, the tree now and then each
+/// one a whole-tree commit of the session carried to it, and `tests`, the status of its tests.
+#[derive(Default)]
+pub struct Observed {
+    pub sources: Vec<Value>,
+    pub tests: Value,
+}
+
+/// `state` with its acceptance evidence bound to a tree a whole-tree commit of the session
+/// carried to the current one (`sources[0]`) bound to the current one: committing the verified
+/// tree leaves that evidence current. The saved ledger is unchanged.
+pub fn carried_evidence(state: &Value, sources: &[Value]) -> Value {
+    let mut state = state.clone();
+    if state["taskRecord"]["acceptanceEvidence"].is_object() {
+        carry(&mut state["taskRecord"]["acceptanceEvidence"], sources);
+    }
+    state
+}
+
+/// Bind the records of `ledger` on an earlier tree of `sources` to the current one.
+fn carry(ledger: &mut Value, sources: &[Value]) {
+    let Some((current, earlier)) = sources.split_first() else {
+        return;
+    };
+    for record in ledger["records"].as_array_mut().into_iter().flatten() {
+        let binding = &mut record["binding"];
+        if binding["kind"] == "repository" && earlier.contains(&binding["identity"]) {
+            binding["identity"] = current.clone();
+        }
+    }
+}
+
+/// The coverage of the task's contract on the current tree: the one decision a completion, a
+/// status, a resume and the change record share.
+pub fn task_acceptance(state: &Value, repository: &Value, sources: &[Value]) -> Result<Value> {
+    let state = &carried_evidence(state, sources);
     let record = &state["taskRecord"];
     let attempts = state["attempts"].as_array().map_or(&[][..], Vec::as_slice);
     acceptance::coverage(
@@ -826,7 +875,8 @@ const CONTEXT_FIELDS: &[&str] = &[
 ];
 
 /// The saved task as current source sees it: stale or unaccepted work reads as working.
-pub fn context(state: &Value, repository: &Value) -> Result<Value> {
+/// `sources` are the trees that stand for the current one, as [`Observed`] holds them.
+pub fn context(state: &Value, repository: &Value, sources: &[Value]) -> Result<Value> {
     let record = &state["taskRecord"];
     if !truthy(record) {
         return Ok(json!({"task": {}, "stale": false}));
@@ -849,7 +899,9 @@ pub fn context(state: &Value, repository: &Value) -> Result<Value> {
     let recorded_source = record.get("source").filter(|s| !s.is_null());
     let stale_because = if !recorded {
         None
-    } else if !source.is_null() && recorded_source.is_some_and(|s| *s != source) {
+    } else if !source.is_null()
+        && recorded_source.is_some_and(|s| *s != source && !sources.contains(s))
+    {
         Some("source")
     } else if record.get("acceptedContract") != Some(&task_contract) {
         Some("contract")
@@ -869,7 +921,7 @@ pub fn context(state: &Value, repository: &Value) -> Result<Value> {
                 .map(|v| (k.to_string(), v.clone()))
         })
         .collect();
-    let acceptance = task_acceptance(state, repository)?;
+    let acceptance = task_acceptance(state, repository, sources)?;
     if stale
         || unknown
         || (truthy(&record["engineeringContract"]) && acceptance["complete"] != true)

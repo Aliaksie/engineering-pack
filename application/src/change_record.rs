@@ -187,21 +187,27 @@ pub(crate) struct Known {
     pub reviewed: Vec<Value>,
 }
 
-/// `state` with its acceptance evidence bound to a tree a whole-tree commit of the session
-/// carried to the current one (`sources[0]`) bound to the current one, so committing the
-/// verified tree leaves that evidence current in the record. Coverage itself is unchanged.
-fn carried_evidence(mut state: Value, sources: &[Value]) -> Value {
-    let Some((current, earlier)) = sources.split_first() else {
-        return state;
-    };
-    let records = state["taskRecord"]["acceptanceEvidence"]["records"].as_array_mut();
-    for record in records.into_iter().flatten() {
-        let binding = &mut record["binding"];
-        if binding["kind"] == "repository" && earlier.contains(&binding["identity"]) {
-            binding["identity"] = current.clone();
-        }
-    }
-    state
+/// The trees that stand for the one `repository` describes: its source, then each one a
+/// whole-tree commit of the session carried to it. An unreadable record carries nothing.
+pub(crate) fn sources(root: &Path, session: &str, repository: &Value) -> Vec<Value> {
+    let carried = carried_file(root, session, false)
+        .and_then(|file| read_record(&file, CARRIED_BYTES))
+        .unwrap_or(Value::Null);
+    items(&change_record::identities(
+        &session::source(repository),
+        &carried,
+    ))
+}
+
+/// The contents that stand for the working tree now, as [`sources`] gives the trees.
+pub(crate) fn contents(
+    root: &Path,
+    session: &str,
+    repositories: Option<&Value>,
+) -> Result<Vec<Value>, Failure> {
+    let (content, _) = crate::test_runs::content(root, repositories)?;
+    let carried = read_record(&carried_file(root, session, false)?, CARRIED_BYTES)?;
+    Ok(items(&change_record::identities(&content, &carried)))
 }
 
 fn items(value: &Value) -> Vec<Value> {
@@ -286,10 +292,7 @@ pub(crate) fn build(
             .and_then(|file| read_record(&file, crate::session::STATE_BYTES));
         match state {
             Ok(state) if !state.is_null() => {
-                match session::task_acceptance(
-                    &carried_evidence(state.clone(), &sources),
-                    &repository,
-                ) {
+                match session::task_acceptance(&state, &repository, &sources) {
                     Ok(coverage) => facts["acceptance"] = coverage,
                     Err(_) => unread.push("acceptance"),
                 }

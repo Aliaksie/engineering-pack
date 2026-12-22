@@ -718,6 +718,8 @@ Record acceptance attempts, not every tool call: `operation`, `target`, `approac
 unchanged source counts against a budget (default three). The first no-progress failure
 suggests a different approach; at the limit, return control or escalate along a configured
 chain. Permission and tool failures stop as blocked; a stronger model never retries them.
+A `quality-failure` recorded while Craft saw the current tree's tests fail stays open until a
+`passed` attempt recorded once it saw them succeed; a pass that is only reported leaves it open.
 
 | Class | Typical work |
 |---|---|
@@ -841,7 +843,8 @@ resume or session identity line (the line follows `checkpoint.enabled`, as the t
 that take it do), and keep no session records under `.craft/state`: `sessionRecords: false`
 stops the established intent, its routed files, planning evidence, the pending-resume mark and
 the delivery record with its summary line, and `testRuns: false` the test-run history. Features that read those records then see no
-established work, and a declared verification pass is not checked against an observed run.
+established work, a declared verification pass is not checked against an observed run, and a
+contract's `check` criteria can take evidence only from `craft check --session`.
 What stays on, and why:
 
 | Stays on | Why |

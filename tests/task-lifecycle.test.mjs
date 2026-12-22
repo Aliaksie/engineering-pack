@@ -7,7 +7,7 @@ import { spawnSync } from 'node:child_process';
 import { launch, run } from './craft.mjs';
 import { readSessionState, activeTask, bindingFile, holdLock } from './session-state.mjs';
 import { contractDigest as engineeringContractDigest } from './acceptance-view.mjs';
-import { deliverHook } from './native-hook.mjs';
+import { deliverHook, observeTests } from './native-hook.mjs';
 import { updateSessionState } from './session-state.mjs';
 import { readCheckpoint, recoverCheckpoint } from './checkpoint-cli.mjs';
 import { readTelemetry } from './state.mjs';
@@ -301,18 +301,22 @@ function structuredFixture(t) {
   fs.writeFileSync(contractFile, JSON.stringify(contract));
   const start = () => f.command('task-start', '--task', 'fix-value', '--goal', 'Fix the value', '--file', 'value.mjs', '--contract', contractFile);
   const submit = (records, extra = [], expected = f.command('session')) => {
-    fs.writeFileSync(evidenceFile, JSON.stringify({ formatVersion: 1, records }));
+    fs.writeFileSync(evidenceFile, JSON.stringify({ formatVersion: 2, records }));
     return f.command('task-step', '--stage', 'verify', '--target', 'acceptance:value', '--approach', 'criterion-checks',
       '--evidence', 'retained/checks', '--outcome', 'passed', '--result', 'Criteria assessed', '--next', 'Report remaining gaps',
       '--acceptance-evidence', evidenceFile, '--expected-task-contract', expected.taskContract,
       '--expected-evidence-digest', expected.evidenceDigest, ...extra);
   };
-  const records = (binding = f.command('session').binding) => contract.criteria.map(criterion => ({
-    id: `check-${criterion.id}`, criterionIds: [criterion.id], scope: criterion.scope,
-    contract: engineeringContractDigest(contract), binding, checkId: 'value-check', kind: 'check',
-    artifact: 'retained/checks', observedAt: '2026-10-22T00:00:00Z', reporter: 'fixture assessor',
-    basis: criterion.description, support: 'verified', execution: 'passed'
-  }));
+  // Each record takes the run the host reported on the tree as it is now.
+  const records = (binding = f.command('session').binding) => {
+    observeTests(f.root, 'host-session');
+    return contract.criteria.map(criterion => ({
+      id: `check-${criterion.id}`, criterionIds: [criterion.id], scope: criterion.scope,
+      contract: engineeringContractDigest(contract), binding, checkId: 'value-check', kind: 'check',
+      artifact: 'retained/checks', observedAt: '2026-10-22T00:00:00Z', reporter: 'fixture assessor',
+      basis: criterion.description, support: 'verified', execution: 'passed', tests: 'observed'
+    }));
+  };
   return { ...f, contract, contractFile, start, submit, records };
 }
 
@@ -412,9 +416,10 @@ function writeAttempt(root, i) {
 test('structured evidence reports missing, failed, unavailable, irrelevant and optional coverage', t => {
   const { root, contract, contractFile, command, start, submit, records } = structuredFixture(t);
   start();
-  for (const change of [r => { r[1].execution = 'failed'; }, r => { r[1].execution = 'not-run'; },
-    r => { r[1].execution = 'not-available'; }, r => { r[1].checkId = 'unrelated'; }, r => { r[1].binding.identity = null; }]) {
-    const evidence = records(); change(evidence);
+  // The failure comes last: a ledger that holds one on this source cannot be replaced without it.
+  for (const change of [r => { r[1].execution = 'not-run'; }, r => { r[1].execution = 'not-available'; },
+    r => { r[1].checkId = 'unrelated'; }, r => { r[1].binding.identity = null; }, () => {}, r => { r[1].execution = 'failed'; }]) {
+    const evidence = records(); delete evidence[1].tests; change(evidence);
     const observed = submit(evidence);
     assert.equal(observed.acceptance.complete, false);
     assert.throws(() => submit(evidence, ['--complete']), /every required criterion/);
@@ -440,7 +445,7 @@ test('source changes, contract edits and delayed ledger writers cannot certify c
   assert.throws(() => submit(old, [], delayed), /ledger changed/);
   fs.appendFileSync(path.join(root, 'value.mjs'), '// changed after checks\n');
   assert.equal(command('session').acceptance.records[0].freshness, 'stale');
-  assert.throws(() => submit(old, ['--complete']), /every required criterion/);
+  assert.throws(() => submit(old, ['--complete']), /no test run observed on the current tree/);
   submit(records(), ['--complete']);
   contract.criteria[0].description = 'Amended acceptance without source changes';
   fs.writeFileSync(contractFile, JSON.stringify(contract));

@@ -28,6 +28,16 @@ export function routingHint(text) {
   return hint;
 }
 
+// A test run that exited cleanly, as Claude reports it to `craft hook`, for ledger records that
+// ask for `"tests": "observed"`.
+export function observeTests(cwd, session, { command = 'node --test', stdout = 'ℹ tests 2\nℹ pass 2\nℹ fail 0\n' } = {}) {
+  const payload = { cwd, session_id: session, tool_name: 'Bash', tool_input: { command },
+    tool_response: { stdout, stderr: '' } };
+  const args = ['hook', 'claude', 'after-tool', '--package', 'craft-delivery', '--handler', 'deliver', '--scope', 'any'];
+  const child = spawnSync(process.env.CRAFT_NATIVE_BINARY, args, { cwd, input: JSON.stringify(payload), encoding: 'utf8' });
+  if (child.status !== 0) throw new Error(child.stderr);
+}
+
 // One delivery hook event through `craft hook`, as a host runs it. `session` holds the session
 // lines a started or restored session receives first. `context` is undefined when the host
 // receives nothing else; otherwise its `text`, and as `data` the JSON after its leading sentence.

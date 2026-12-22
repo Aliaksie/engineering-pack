@@ -453,13 +453,85 @@ pub fn observation(verdict: &Value, command: &str, host: &str, at: &str, source:
     run
 }
 
-/// The session's run history with `run` added, oldest runs dropped beyond [`KEPT_RUNS`].
+/// The session's run history with `run` added, oldest runs dropped beyond [`KEPT_RUNS`]. A run
+/// whose tool call (`call`) is already recorded is the same event delivered again and adds
+/// nothing.
 pub fn observed(history: &Value, run: Value) -> Value {
     let mut runs: Vec<Value> = history["runs"].as_array().cloned().unwrap_or_default();
-    runs.push(run);
+    let repeated = !run["call"].is_null() && runs.iter().any(|kept| kept["call"] == run["call"]);
+    if !repeated {
+        runs.push(run);
+    }
     let excess = runs.len().saturating_sub(KEPT_RUNS);
     runs.drain(..excess);
-    json!({"formatVersion": 1, "runs": runs})
+    let mut next = json!({"formatVersion": 1, "runs": runs});
+    if let Some(pending) = history.get("pending") {
+        next["pending"] = pending.clone();
+    }
+    next
+}
+
+/// Background test commands a session keeps while their results are awaited, newest last.
+const KEPT_PENDING: usize = 8;
+
+/// The history with a test command the host moved to the background: `{task, call, command,
+/// output, source}`, `source` being the tree it started on. It is no run until its result
+/// arrives. The same background task started twice is kept once.
+pub fn awaited(history: &Value, started: Value) -> Value {
+    let mut pending: Vec<Value> = history["pending"].as_array().cloned().unwrap_or_default();
+    if !pending.iter().any(|kept| kept["task"] == started["task"]) {
+        pending.push(started);
+    }
+    let excess = pending.len().saturating_sub(KEPT_PENDING);
+    pending.drain(..excess);
+    json!({"formatVersion": 1, "runs": history["runs"].as_array().cloned().unwrap_or_default(),
+        "pending": pending})
+}
+
+/// The awaited background command `task`, and the history without it.
+pub fn arrived(history: &Value, task: &str) -> Option<(Value, Value)> {
+    let pending = history["pending"].as_array()?;
+    let found = pending.iter().find(|kept| kept["task"] == task)?.clone();
+    let mut next = history.clone();
+    next["pending"] = pending
+        .iter()
+        .filter(|kept| kept["task"] != task)
+        .cloned()
+        .collect();
+    Some((found, next))
+}
+
+/// The background tasks a host's prompt says have ended: `{task, exit, output}` from each
+/// `<task-notification>` block with a finished status, `exit` null when it states no exit code
+/// and `output` the file it names for the command's output.
+/// A stopped task has no result of its own.
+pub fn notified(prompt: &str) -> Vec<Value> {
+    let field = |block: &str, name: &str| -> Option<String> {
+        let (_, rest) = block.split_once(&format!("<{name}>"))?;
+        let (text, _) = rest.split_once(&format!("</{name}>"))?;
+        Some(text.trim().to_owned())
+    };
+    prompt
+        .split("<task-notification>")
+        .skip(1)
+        .filter_map(|rest| {
+            rest.split_once("</task-notification>")
+                .map(|(block, _)| block)
+        })
+        .filter_map(|block| {
+            let status = field(block, "status")?;
+            if !matches!(status.as_str(), "completed" | "failed") {
+                return None;
+            }
+            // The command's own description comes before the host's words, so the last one counts.
+            let exit = field(block, "summary").and_then(|summary| {
+                let (_, code) = summary.rsplit_once("exit code ")?;
+                code.trim_end_matches(')').trim().parse::<i64>().ok()
+            });
+            Some(json!({"task": field(block, "task-id")?, "exit": exit,
+                "output": field(block, "output-file")}))
+        })
+        .collect()
 }
 
 /// Whether a run decides anything about the code: it passed, or tests failed or the runner
@@ -473,20 +545,89 @@ fn decisive(run: &Value) -> bool {
     }
 }
 
-/// What the tests say about `source`, the current tree: the latest decisive run observed on
-/// it, or when none was decisive the latest run at all. A run on an earlier tree, or on a
-/// tree that could not be fingerprinted, says nothing about it.
+/// The words of a command that say which tests it runs: its `cd` commands and its test
+/// commands, without output filters and redirections. `None` for a command cut when it was kept.
+fn selection(run: &Value) -> Option<Vec<Vec<&str>>> {
+    let command = run["command"].as_str()?;
+    if command.chars().count() >= COMMAND_CHARS {
+        return None;
+    }
+    Some(
+        command
+            .split(['|', ';', '&', '\n', '(', ')'])
+            .map(|part| {
+                part.split_whitespace()
+                    .take_while(|word| !word.contains(['>', '<']))
+                    .collect::<Vec<_>>()
+            })
+            .filter(|words| words.first() == Some(&"cd") || runs_tests(words.clone()))
+            .collect(),
+    )
+}
+
+/// Whether `pass` ran what `failure` ran: the same command, or the same one with fewer
+/// words, which selects at least as much. Where tests failed, only filters may be left out: an
+/// option may be what selected them. A run that failed without counting a failed test may have
+/// failed for its options, so any word may be.
+fn covers(pass: &Value, failure: &Value) -> bool {
+    if pass["command"] == failure["command"] {
+        return true;
+    }
+    let (Some(pass), Some(failed)) = (selection(pass), selection(failure)) else {
+        return false;
+    };
+    let counted = failure["failed"].as_u64().is_some_and(|n| n > 0);
+    pass.len() == failed.len()
+        && pass.iter().zip(&failed).all(|(pass, failed)| {
+            let mut kept = pass.iter().peekable();
+            let mut after_option = false;
+            let left_out_filters = failed.iter().all(|word| {
+                let same = kept.next_if(|kept| *kept == word).is_some();
+                let option = word.starts_with('-') || word.contains('=');
+                let filter = !option && !after_option;
+                after_option = option;
+                same || !counted || filter
+            });
+            kept.next().is_none() && left_out_filters
+        })
+}
+
+/// What the tests say about `source`, the current tree: the latest failed run observed on it
+/// that no later passing run [`covers`], else the latest decisive run, or when none was
+/// decisive the latest run at all. A pass of other tests does not hide a failure. A run on an
+/// earlier tree, or on a tree that could not be fingerprinted, says nothing about it.
 pub fn current<'a>(history: &'a Value, source: &Value) -> Option<&'a Value> {
     if source.is_null() {
         return None;
     }
-    let mut on_tree = history["runs"]
+    let on_tree: Vec<&Value> = history["runs"]
         .as_array()?
         .iter()
         .rev()
-        .filter(|run| &run["source"] == source);
-    let latest = on_tree.clone().next()?;
-    Some(on_tree.find(|run| decisive(run)).unwrap_or(latest))
+        .filter(|run| &run["source"] == source)
+        .collect();
+    let latest = on_tree.first()?;
+    let decided: Vec<&&Value> = on_tree.iter().filter(|run| decisive(run)).collect();
+    let open = decided.iter().enumerate().find(|(at, run)| {
+        run["result"] == "failed"
+            && !decided[..*at]
+                .iter()
+                .any(|later| later["result"] == "passed" && covers(later, run))
+    });
+    Some(
+        open.map(|(_, run)| *run)
+            .or(decided.first().copied())
+            .unwrap_or(latest),
+    )
+}
+
+/// Whether an observed `status` shows the tests succeeding: they passed, or the command ended
+/// with exit code 0 and output of a runner Craft does not read.
+pub fn succeeded(status: &Value) -> bool {
+    status["status"] == "passed"
+        || (status["status"] == "unknown"
+            && status["reason"] == "unrecognized-output"
+            && status["exitCode"] == 0)
 }
 
 /// A ledger record that asks for the observed run (`"tests": "observed"`), completed from
@@ -497,7 +638,7 @@ pub fn evidence(record: &Value, run: &Value) -> Result<Value, String> {
         Some("passed") => "passed",
         Some("failed") => "failed",
         _ => {
-            return Err("the latest test run observed on the current tree has no summary Craft recognizes; record it as declared evidence".into());
+            return Err("the latest test run observed on the current tree has no summary Craft recognizes; run it as a declared project check with craft check and name that check: \"tests\": \"observed:<check id>\"".into());
         }
     };
     let mut record = record.clone();
@@ -532,8 +673,64 @@ fn observed_tests(run: &Value) -> Value {
     tests
 }
 
+/// A ledger record completed from the newest `craft check` run of check `id` on the current
+/// tree: `history` is the session's check history and `sources` and `contents` the digests
+/// that stand for the tree now, the current one first.
+pub fn check_evidence(
+    record: &Value,
+    id: &str,
+    history: &Value,
+    sources: &[Value],
+    contents: &[Value],
+) -> Result<Value, String> {
+    let missing = || {
+        format!(
+            "no craft check run of {id} on the current tree in this session; run craft check with --session first"
+        )
+    };
+    let on_tree = |run: &&Value| {
+        sources.contains(&run["source"])
+            || (!run["content"].is_null() && contents.contains(&run["content"]))
+    };
+    let current = sources.first().ok_or_else(missing)?;
+    let (run, result) = history["runs"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .rev()
+        .filter(on_tree)
+        .find_map(|run| {
+            let result = run["checks"].as_array()?.iter().find(|c| c["id"] == id)?;
+            Some((run, result))
+        })
+        .ok_or_else(missing)?;
+    let execution = match result["result"].as_str() {
+        Some("passed") => "passed",
+        Some("failed" | "timed-out") => "failed",
+        _ => "not-available",
+    };
+    let mut record = record.clone();
+    let mut tests = observed_tests(&result["tests"]);
+    tests["runner"] = json!(format!("craft check {id}"));
+    record["tests"] = tests;
+    record["execution"] = json!(execution);
+    record["support"] = json!("verified");
+    record["binding"] = json!({"kind": "repository", "identity": current});
+    record["observedAt"] = run["at"].clone();
+    for (field, value) in [
+        ("artifact", format!("craft check {id}")),
+        ("basis", format!("craft check {id}")),
+        ("reporter", "craft check".to_owned()),
+    ] {
+        if record.get(field).is_none() {
+            record[field] = json!(value);
+        }
+    }
+    Ok(record)
+}
+
 /// Whether a submitted record's `tests` may say `source: observed`: Craft gave it, either now
-/// from a run in `history` (same tree, time and counts) or in the ledger already `saved`.
+/// from a run in `history` (same tree, time, counts and result) or in the ledger already `saved`.
 /// A record that declares its own counts says `declared`.
 pub fn vouched(record: &Value, history: &Value, saved: &Value) -> bool {
     if record["tests"]["source"] != "observed" {
@@ -548,6 +745,7 @@ pub fn vouched(record: &Value, history: &Value, saved: &Value) -> bool {
                 && record["binding"]["identity"] == run["source"]
                 && record["observedAt"] == run["at"]
                 && record["tests"] == observed_tests(run)
+                && record["execution"] == run["result"]
         })
     })
 }
@@ -557,7 +755,7 @@ pub fn vouched(record: &Value, history: &Value, saved: &Value) -> bool {
 pub fn refutes_pass(status: &Value) -> Option<String> {
     (status["status"] == "failed").then(|| {
         format!(
-            "verification passed contradicts the test run that decides the current tree ({} {}, `{}`); rerun the tests or record a quality-failure",
+            "verification passed contradicts the test run that decides the current tree ({} {}, `{}`); rerun that command or record a quality-failure",
             status["runner"].as_str().unwrap_or("unknown runner"),
             status["reason"].as_str().unwrap_or("failed"),
             status["command"].as_str().unwrap_or_default(),
@@ -572,6 +770,7 @@ pub fn status(history: &Value, source: &Value) -> Value {
         Some(run) => json!({
             "status": run["result"], "reason": run["reason"], "runner": run["runner"],
             "executed": run["executed"], "at": run["at"], "command": run["command"],
+            "exitCode": run["exitCode"],
         }),
         None => json!({"status": "not-run"}),
     }

@@ -80,7 +80,7 @@ pub fn run(operation: &str, input: &Value) -> Result<Value, String> {
         }
         "task-contract" => session::contract(input.get("record").filter(|r| truthy(*r))),
         "task-source" => Ok(session::source(&input["repository"])),
-        "task-context" => session::context(&input["state"], &input["repository"]),
+        "task-context" => session::context(&input["state"], &input["repository"], &[]),
         other => panic!("unmapped operation {other}"),
     }
 }

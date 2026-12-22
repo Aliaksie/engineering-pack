@@ -2,7 +2,8 @@
 //! task record (status, completion, verification, structured evidence) and the bounded
 //! continuation a checkpoint saves. Nothing here reads or judges the evidence artifact.
 use super::{
-    acceptance, append_attempt, attempt_receipt, contract, stage, task_acceptance, text, unresolved,
+    Observed, acceptance, append_attempt, attempt_receipt, attest, contract, source, stage,
+    task_acceptance, text, unresolved,
 };
 use crate::values::truthy;
 use crate::{checkpoint, digest};
@@ -27,6 +28,9 @@ const FIELDS: &[&str] = &[
 ];
 /// The next step of a task completed without one.
 const COMPLETED_NEXT: &str = "Return the outcome and its evidence.";
+/// The refusals of a completion; what follows the colon names what is left and is prose.
+pub const INCOMPLETE: &str = "task completion requires current verified evidence for every required criterion and no open conflicts or decisions";
+pub const UNRESOLVED: &str = "task completion has unresolved acceptance failures or blockers";
 /// The bound on accumulated completed work and on the continuation's changed files.
 const TEXT_BOUND: usize = 1024;
 
@@ -77,13 +81,70 @@ pub fn records_passed_verification(state: &Value, input: &Map<String, Value>) ->
         && given(input.get("stage")).or(carried) == Some(&json!("verify"))
 }
 
-/// Record one step against the saved task. `id` and `at` identify the attempt receipt.
+/// Whether the observed tests of the current tree must not have failed for `input` to be
+/// recorded: a passed verification or any completion.
+pub fn needs_unfailed_tests(state: &Value, input: &Map<String, Value>) -> bool {
+    input.get("complete") == Some(&json!(true)) || records_passed_verification(state, input)
+}
+
+/// What keeps a structured task open, by name: each required criterion without current
+/// evidence, open conflicts and decisions.
+fn remaining(acceptance: &Value) -> String {
+    let items = |name: &str| acceptance[name].as_array().cloned().unwrap_or_default();
+    // One reason names every criterion it holds.
+    let mut reasons: Vec<(&str, Vec<String>)> = Vec::new();
+    for criterion in items("criteria")
+        .iter()
+        .filter(|c| c["required"] == true && c["status"] != "verified")
+    {
+        let why = match (criterion["status"].as_str(), criterion["reason"].as_str()) {
+            (_, Some("reported-only")) => {
+                "reported only; run the check where Craft observes it and take that run with \"tests\": \"observed\""
+            }
+            (_, Some("zero-tests")) => "failed: no test executed",
+            (Some("failed"), _) => "failed",
+            (Some("gap"), _) => "no current evidence",
+            (Some("not-applicable"), _) => {
+                "judged not applicable; make it optional in the contract"
+            }
+            _ => "current evidence does not decide it",
+        };
+        let id = criterion["id"].as_str().unwrap_or("?").to_owned();
+        match reasons.iter_mut().find(|(known, _)| *known == why) {
+            Some((_, ids)) => ids.push(id),
+            None => reasons.push((why, vec![id])),
+        }
+    }
+    let mut left: Vec<String> = reasons
+        .iter()
+        .map(|(why, ids)| {
+            let noun = if ids.len() == 1 {
+                "criterion"
+            } else {
+                "criteria"
+            };
+            format!("{noun} {} ({why})", ids.join(", "))
+        })
+        .collect();
+    for (name, what) in [("conflicts", "conflict"), ("decisions", "decision")] {
+        left.extend(
+            items(name)
+                .iter()
+                .map(|id| format!("open {what} {}", id.as_str().unwrap_or("?"))),
+        );
+    }
+    left.join("; ")
+}
+
+/// Record one step against the saved task. `id` and `at` identify the attempt receipt;
+/// `observed` is what Craft saw of the current tree.
 pub fn step(
     state: &mut Value,
     input: &Value,
     repository: &Value,
     id: &str,
     at: &str,
+    observed: &Observed,
 ) -> Result<Step> {
     let input = input
         .as_object()
@@ -133,7 +194,8 @@ pub fn step(
             attempt.insert(name.into(), value.clone());
         }
     }
-    let receipt = attempt_receipt(&Value::Object(attempt), repository, id, at)?;
+    let mut receipt = attempt_receipt(&Value::Object(attempt), repository, id, at)?;
+    attest(&mut receipt, &observed.tests);
     let structured = truthy(record.get("engineeringContract"));
     if let Some(evidence) = field("acceptanceEvidence") {
         if !structured {
@@ -149,18 +211,46 @@ pub fn step(
             );
         }
         acceptance::validate_evidence(evidence)?;
-        // Explicit whole-ledger replacement permits a documented correction without
-        // choosing a passing receipt over a contradictory failure automatically.
+        // Whole-ledger replacement permits a documented correction, but not one that leaves
+        // out a current failure.
+        let mut next = evidence.clone();
+        super::carry(&mut next, &observed.sources);
+        acceptance::keeps_failures(
+            &record["engineeringContract"],
+            &super::carried_evidence(state, &observed.sources)["taskRecord"]["acceptanceEvidence"],
+            &next,
+            &json!({"kind": "repository", "identity": source(repository)}),
+        )?;
         state["taskRecord"]["acceptanceEvidence"] = evidence.clone();
     }
     append_attempt(state, receipt.clone())?;
-    let acceptance = task_acceptance(state, repository)?;
+    let acceptance = task_acceptance(state, repository, &observed.sources)?;
     if complete && structured && acceptance["complete"] != true {
-        return Err("task completion requires current verified evidence for every required criterion and no open conflicts or decisions".into());
+        let remaining = remaining(&acceptance);
+        if !remaining.is_empty() {
+            return Err(format!("{INCOMPLETE}: {remaining}"));
+        }
     }
     let attempts = state["attempts"].as_array().map_or(&[][..], Vec::as_slice);
-    if complete && !unresolved(attempts).is_empty() {
-        return Err("task completion has unresolved acceptance failures or blockers".into());
+    let open: Vec<String> = unresolved(attempts)
+        .into_iter()
+        .map(|index| {
+            let attempt = &attempts[index];
+            let why = if attempt["observed"] == "failed" {
+                " Craft observed; record the pass once Craft has seen the tests pass"
+            } else {
+                ""
+            };
+            format!(
+                "{} {} ({}{why})",
+                attempt["operation"].as_str().unwrap_or("?"),
+                attempt["target"].as_str().unwrap_or("?"),
+                attempt["outcome"].as_str().unwrap_or("?"),
+            )
+        })
+        .collect();
+    if complete && !open.is_empty() {
+        return Err(format!("{UNRESOLVED}: {}", open.join("; ")));
     }
     let status = match outcome {
         Some("passed") => "completed",

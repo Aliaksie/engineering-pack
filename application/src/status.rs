@@ -196,7 +196,12 @@ fn observe(
         .filter(|s| truthy(s.get("taskRecord")))
     {
         let repository = observe_repository(recorder).unwrap_or_else(unobserved);
-        let observed = session::context(state, &repository)?;
+        let sources = session_id
+            .as_ref()
+            .and_then(Value::as_str)
+            .map(|session| crate::change_record::sources(root, session, &repository))
+            .unwrap_or_default();
+        let observed = session::context(state, &repository, &sources)?;
         if truthy(state.get("notice")) && !input.contains_key("previous") {
             input.insert("previous".into(), state["notice"].clone());
         }

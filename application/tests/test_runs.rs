@@ -584,14 +584,10 @@ fn interrupted_and_background_calls_record_no_run() {
             json!({"tool_response": {"stdout": "", "stderr": ""}}),
         ),
     );
-    let file = state::file(
-        std::path::Path::new(repo.path()),
-        "test-runs.json",
-        false,
-        Some("S1"),
-    )
-    .unwrap();
-    assert!(!file.exists(), "no run was recorded");
+    assert!(
+        runs(&repo).is_empty(),
+        "the background call is awaited, not a run"
+    );
 }
 
 #[test]

@@ -168,7 +168,11 @@ pub fn adopt(
         .filter(|(prefix, _)| directory.entries.iter().any(|e| e.name.starts_with(prefix)))
         .map(|(_, family)| *family)
         .collect();
-    let context = session::context(&state, &repository)?;
+    let context = session::context(
+        &state,
+        &repository,
+        &crate::change_record::sources(root, session, &repository),
+    )?;
     let source = match recovery["changed"] {
         Value::Bool(false) => session::resume::Source::Unchanged,
         Value::Bool(true) => session::resume::Source::Changed,

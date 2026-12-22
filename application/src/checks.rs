@@ -322,8 +322,13 @@ pub fn run(root: &Path, settings: &Value, request: &Request) -> Result<Value, Fa
             );
             // The commands already ran: a history that cannot be written is reported, and
             // it neither skips the checks still planned nor discards their verdicts.
+            let ran = crate::test_runs::Ran {
+                host: "craft",
+                command: &line,
+                call: None,
+            };
             if let Err(error) =
-                crate::test_runs::record_at(root, session, "craft", &line, &observed, &started_on)
+                crate::test_runs::record_at(root, session, &ran, &observed, &started_on)
             {
                 record_errors.push(json!(format!("{line}: {error}")));
             }
@@ -358,6 +363,17 @@ fn record_history(root: &Path, session: &str, report: &Value) -> Result<bool, Fa
     let next = checks::recorded(&read_record(&target, HISTORY_BYTES)?, report);
     state::write(&target, &next, HISTORY_BYTES, false)?;
     Ok(true)
+}
+
+/// The ids of every check the project declares, whatever its stage.
+pub(crate) fn declared(settings: &Value) -> Result<Vec<String>, Failure> {
+    let plan = checks::plan(settings, &routing::scope(settings, &[])?, "ci", true)?;
+    Ok(plan["run"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|check| check["id"].as_str().map(str::to_owned))
+        .collect())
 }
 
 /// The session's check history, `Null` before its first run.

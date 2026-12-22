@@ -237,7 +237,12 @@ pub fn record_attempt(
     let repository = snapshot::workspace(root, state["taskRecord"].get("repositories"), false)?;
     let id = craft_platform::telemetry::uuid()?;
     let at = craft_engine::timestamp::format(crate::telemetry::now_ms());
-    let receipt = session::attempt_receipt(&attempt, &repository, &id, &at)?;
+    let mut receipt = session::attempt_receipt(&attempt, &repository, &id, &at)?;
+    let sources = crate::change_record::sources(root, session, &repository);
+    let repositories = state["taskRecord"].get("repositories");
+    if let Some(tests) = crate::test_runs::status_carried(root, session, repositories, &sources)? {
+        session::attest(&mut receipt, &tests);
+    }
     update_state(root, session, task, recorder, parent, |state| {
         Ok(session::append_attempt(state, receipt)?)
     })

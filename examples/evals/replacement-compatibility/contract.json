@@ -94,7 +94,7 @@
         "trailing-comma",
         "empty-config"
       ],
-      "evidenceKind": "check"
+      "evidenceKind": "manual"
     }
   ],
   "decisions": [

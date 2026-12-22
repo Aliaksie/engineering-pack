@@ -667,7 +667,8 @@ fn normalized(payload: &Value, host: &str, lifecycle: &str) -> (Value, Value) {
 /// summary; Codex passes the output text without an exit code. A host event declared as a
 /// failure never passes; one without an exit code or a summary (a rejected or timed-out call)
 /// stays `unknown`. An interrupted call, or one the host moved to the background, has not
-/// finished and says nothing about the run.
+/// finished and says nothing about the run; a background one the host names is returned as
+/// `{background: {task, output}}`, to be observed when its result arrives.
 fn test_run(payload: &Value, host: &str, lifecycle: &str, command: &str) -> Option<Value> {
     if !matches!(lifecycle, "after-tool" | "after-tool-failure")
         || !test_runs::is_test_command(command)
@@ -684,7 +685,11 @@ fn test_run(payload: &Value, host: &str, lifecycle: &str, command: &str) -> Opti
             r["interrupted"] == true || r.get("backgroundTaskId").is_some_and(|id| !id.is_null())
         });
     if unfinished {
-        return None;
+        let response = response?;
+        let task = response["backgroundTaskId"].as_str()?;
+        return Some(
+            json!({"background": {"task": task, "output": response["backgroundOutputPath"]}}),
+        );
     }
     let outcome = mapping(host, lifecycle).and_then(|m| m["outcome"].as_str().map(str::to_owned));
     let mut exit = (outcome.as_deref() == Some("success")).then_some(0);
@@ -1166,6 +1171,9 @@ fn unmet_reason(step: &Value) -> &'static str {
         (_, Some("contradicted")) => "Craft observed a result other than the one reported",
         (_, Some("unknown")) if step["basis"] == "reported" => {
             "reported by the agent; Craft observed nothing that confirms it"
+        }
+        (_, Some("not-applicable")) => {
+            "judged not applicable; make it optional in the contract if that stands"
         }
         _ => "Craft cannot tell whether its evidence is current",
     }

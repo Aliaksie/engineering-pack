@@ -897,6 +897,12 @@ fn decide(
             .ok(),
         _ => None,
     };
+    if let (Some(session), Some(prompt), "before-prompt") = (session, event.prompt, event.lifecycle)
+        && delivery::test_runs(settings)
+        && crate::test_runs::arrived(root, session, prompt).is_err()
+    {
+        recorder.report("state", "STATE_UNAVAILABLE", Map::new(), hook);
+    }
     if event.lifecycle == "after-tool-failure" {
         return Ok(json!({"decision": "allow"}));
     }
@@ -1652,14 +1658,17 @@ fn observe_run(
 ) -> Result<Value, Failure> {
     let repositories = crate::session::active_binding(root, session)?
         .and_then(|binding| binding.get("repositories").cloned());
-    crate::test_runs::record(
-        root,
-        session,
-        event.host,
-        event.command.unwrap_or_default(),
-        verdict,
-        repositories.as_ref(),
-    )
+    let ran = crate::test_runs::Ran {
+        host: event.host,
+        command: event.command.unwrap_or_default(),
+        call: event.call,
+    };
+    // Moved to the background: it has not run yet, and its result arrives with a later prompt.
+    if let Some(background) = verdict.get("background") {
+        crate::test_runs::started(root, session, &ran, background, repositories.as_ref())?;
+        return Ok(Value::Null);
+    }
+    crate::test_runs::record(root, session, &ran, verdict, repositories.as_ref())
 }
 
 /// The scope of the task bound to a session: the files its task record names and, for a

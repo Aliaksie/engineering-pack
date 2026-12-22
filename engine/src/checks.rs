@@ -355,8 +355,12 @@ pub fn report(plan: &Value, results: Vec<Value>, before: &Value, after: &Value, 
 /// commands' output.
 pub fn recorded(history: &Value, report: &Value) -> Value {
     let brief = |entry: &Value| {
-        json!({"id": entry["id"], "stage": entry["stage"], "result": entry["result"],
-            "reason": entry["reason"], "exitCode": entry["exitCode"], "durationMs": entry["durationMs"]})
+        let mut brief = json!({"id": entry["id"], "stage": entry["stage"], "result": entry["result"],
+            "reason": entry["reason"], "exitCode": entry["exitCode"], "durationMs": entry["durationMs"]});
+        if let Some(tests) = entry.get("tests") {
+            brief["tests"] = tests.clone();
+        }
+        brief
     };
     let entries = |field: &str| -> Vec<Value> {
         report[field]

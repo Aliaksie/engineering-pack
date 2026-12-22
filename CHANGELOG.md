@@ -1,5 +1,26 @@
 # Changelog
 
+## Unreleased
+
+- A pass the agent only reports no longer completes a task whose contract asks for a check.
+  `task-step --complete` used to accept it while the change record listed the same criteria as
+  unknown; both now use one decision. A `check` criterion needs a run Craft observed
+  (`"tests": "observed"`), or a `craft check --session` run of a declared check
+  (`"tests": "observed:<check id>"`); a `manual` one still takes an attestation. The refusal
+  names what is left and why, and changes nothing saved. **Before upgrading:** a task completed on
+  reported passes reads as `working` until its checks are observed, and a format 1 ledger
+  verifies manual criteria only.
+- A failure Craft saw stays until it is settled on the same tree: a pass of other tests does not
+  hide it, a reported pass does not close its attempt, and replacing the evidence ledger cannot
+  leave it out. A completion at any stage, not only `verify`, is refused while the current
+  tree's tests failed.
+- Tests that Claude Code ran in the background count once their result arrives, for the tree
+  they started on. The same tool call reported twice is one run.
+- Committing the whole verified tree keeps a task complete in `craft session`, `task-step` and a
+  resume, as it already did in the change record.
+- An evidence record may say a criterion is `not-applicable`, with its reason: it stays visible and
+  never counts as a pass.
+
 ## 0.0.14
 
 This release makes the hooks answer the searches agents actually run, and adds a Java walk from
