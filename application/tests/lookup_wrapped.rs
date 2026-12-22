@@ -101,7 +101,11 @@ fn a_wrapped_search_gets_the_answer_of_the_plain_one() {
         ("rg -n apply", "Bash", "timeout 5 rg -n apply"),
         ("rg -n apply", "Bash", "bash -c 'rg -n apply'"),
         ("rg -n apply", "Bash", "bash -lc \"rg -n apply\""),
-        ("git grep -n apply", "Bash", "git -C 'my src' grep -n apply"),
+        (
+            "git grep -n apply 'my src'",
+            "Bash",
+            "git -C 'my src' grep -n apply",
+        ),
         (
             "rg -n apply 'my src'",
             "Bash",
@@ -113,7 +117,7 @@ fn a_wrapped_search_gets_the_answer_of_the_plain_one() {
             "Select-String -Pattern apply -Path *.java",
         ),
         (
-            "rg -n apply",
+            "rg -n apply 'my src'",
             "Bash",
             "pwsh -NoProfile -Command \"sls '\\bapply\\b' -Path 'my src/*.java'\"",
         ),

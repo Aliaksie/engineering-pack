@@ -799,12 +799,52 @@ pub fn usages(
     callers: &Value,
     declarations: Option<&Value>,
 ) -> Result<Value, Withheld> {
+    usages_within(value, declaration, callers, declarations, None)
+}
+
+/// [`usages`] for a search that reads only some of the project's files or folders, with
+/// `callers` looked up within them and `declarations` across the whole project: a callers
+/// answer still needs the one declaration of the name anywhere. A search for the declaration
+/// of a name the project declares more than once is answered with the `scoped` declarations
+/// lookup: the ones in those places, without callers. A name nothing calls there is answered
+/// with its one declaration only when that lies there.
+pub fn usages_within(
+    value: &str,
+    declaration: bool,
+    callers: &Value,
+    declarations: Option<&Value>,
+    scoped: Option<&Value>,
+) -> Result<Value, Withheld> {
+    match scoped {
+        Some(scoped) if declaration => declared(value, callers, Some(scoped)),
+        _ => usages_found(value, declaration, callers, declarations),
+    }
+}
+
+fn usages_found(
+    value: &str,
+    declaration: bool,
+    callers: &Value,
+    declarations: Option<&Value>,
+) -> Result<Value, Withheld> {
     let called = answered("callers", value, callers, declarations);
     if declaration && !matches!(called, Ok(_) | Err("no-rows")) {
         return declared(value, callers, declarations);
     }
     let mut answer = match called {
-        Err("no-rows") => return uncalled(value, declarations),
+        Err("no-rows") => {
+            let mut answer = uncalled(value, declarations)?;
+            // "Nothing calls it here" says nothing of a declaration outside the places searched,
+            // and "here" is where the callers were looked up.
+            let scopes = &callers["route"]["scopes"];
+            if !declared_within(declarations, scopes) {
+                return Err("no-rows");
+            }
+            if !scopes.is_null() {
+                answer["scopes"] = scopes.clone();
+            }
+            return Ok(answer);
+        }
         answer => answer?,
     };
     let declared = declarations
@@ -895,6 +935,11 @@ pub fn declarations_help(result: &Value) -> bool {
     )
 }
 
+/// Whether a complete declarations lookup `result` found exactly one declaration.
+pub fn declared_once(result: &Value) -> bool {
+    complete_rows(result).is_ok_and(|rows| rows.len() == 1)
+}
+
 /// The declarations of `value` a search for its declaration asked for, when its callers do
 /// not make one answer with them: several declarations, or more callers than fit.
 fn declared(value: &str, callers: &Value, declarations: Option<&Value>) -> Result<Value, Withheld> {
@@ -924,6 +969,32 @@ fn uncalled(value: &str, declarations: Option<&Value>) -> Result<Value, Withheld
     }
     answer["uses"] = json!(UNCALLED);
     bounded(answer, ANSWER_BYTES)
+}
+
+/// Whether every declaration row lies in the `scopes` a lookup searched; no scopes is the
+/// whole project.
+fn declared_within(declarations: Option<&Value>, scopes: &Value) -> bool {
+    let scopes: Vec<String> = scopes
+        .as_array()
+        .map(|scopes| {
+            scopes
+                .iter()
+                .filter_map(|scope| scope.as_str().map(str::to_string))
+                .collect()
+        })
+        .unwrap_or_default();
+    if scopes.is_empty() {
+        return true;
+    }
+    declarations
+        .and_then(|result| result["results"].as_array())
+        .is_some_and(|rows| {
+            rows.iter().all(|row| {
+                row["path"]
+                    .as_str()
+                    .is_some_and(|path| crate::discovery::question::within(path, &scopes))
+            })
+        })
 }
 
 fn bounded(answer: Value, bound: usize) -> Result<Value, Withheld> {

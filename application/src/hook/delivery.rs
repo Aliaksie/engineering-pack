@@ -91,11 +91,14 @@ fn project_file(root: &Path, cwd: &Path, file: Option<&str>) -> Option<String> {
     Some(parts.join("/"))
 }
 
-/// Whether every place the search the model ran reads lies in the project's own checkout:
-/// below its root and in no checkout nested there, such as a worktree. This checkout's index
-/// knows nothing of a sibling worktree, another repository or a nested one, and a path it
-/// shares with them would cite this checkout's lines. A place Craft cannot tell is elsewhere.
-fn own_checkout(event: &Event) -> bool {
+/// The places a search the model ran reads, as root-relative lookup scopes, when every one
+/// lies in the project's own checkout: below its root and in no checkout nested there, such
+/// as a worktree. This checkout's index knows nothing of a sibling worktree, another
+/// repository or a nested one, and a path it shares with them would cite this checkout's
+/// lines, so a search there, or one whose places Craft cannot tell, gets `None`. A search of
+/// the whole root gets no scope. A place the shell expands from a pattern (`src/*.rs`) is
+/// scoped to the folder before its first pattern character.
+fn search_scope(event: &Event) -> Option<Vec<String>> {
     let places = match (event.pattern.filter(|p| !p.is_empty()), event.command) {
         (Some(_), _) => match event.search_paths {
             None => Some(vec![".".to_string()]),
@@ -119,12 +122,12 @@ fn own_checkout(event: &Event) -> bool {
         },
         (None, None) => None,
     };
-    let Ok(root) = state::physical(event.root) else {
-        return false;
-    };
+    let root = state::physical(event.root).ok()?;
     let cwd = physical_place(event.cwd);
-    places.is_some_and(|places| {
-        places.iter().all(|place| {
+    let mut scopes = Vec::new();
+    for place in places? {
+        let place = unexpanded(&place);
+        let relative = {
             // As the file system spells it: a short (8.3) name, a letter case or a Windows
             // verbatim prefix must not move a place out of the root. `..` leaves the folder
             // the path so far resolves to, as the search reads it, so a link followed by `..`
@@ -141,15 +144,57 @@ fn own_checkout(event: &Event) -> bool {
                 }
             }
             let resolved = physical_place(&resolved);
-            resolved.strip_prefix(&root).is_ok_and(|relative| {
-                let mut folder = root.clone();
-                relative.components().all(|part| {
-                    folder.push(part);
-                    !folder.join(".git").exists()
-                })
-            })
-        })
-    })
+            let relative = resolved.strip_prefix(&root).ok()?.to_path_buf();
+            let mut folder = root.clone();
+            let own = relative.components().all(|part| {
+                folder.push(part);
+                !folder.join(".git").exists()
+            });
+            own.then_some(relative)?
+        };
+        let parts: Vec<_> = relative
+            .components()
+            .map(|part| part.as_os_str().to_string_lossy().into_owned())
+            .collect();
+        scopes.push(parts.join("/"));
+    }
+    scopes.sort_unstable();
+    scopes.dedup();
+    // A search of the root reads everything, and more places than a lookup takes, or a name
+    // a lookup scope cannot spell (a backslash outside Windows), are read as the whole root
+    // too: no narrower scope.
+    if scopes
+        .iter()
+        .any(|scope| scope.is_empty() || scope.contains('\\'))
+        || scopes.len() > SCOPES
+    {
+        scopes.clear();
+    }
+    Some(scopes)
+}
+
+/// Most scopes one lookup takes.
+const SCOPES: usize = 32;
+
+/// `place` up to the component holding the first character a shell or a search tool expands
+/// as a pattern; the whole place when it holds none.
+fn unexpanded(place: &str) -> String {
+    #[cfg(windows)]
+    let parts: Vec<&str> = place.split(['/', '\\']).collect();
+    #[cfg(not(windows))]
+    let parts: Vec<&str> = place.split('/').collect();
+    let kept: Vec<&str> = parts
+        .iter()
+        .take_while(|part| !part.contains(['*', '?', '[', '{']))
+        .copied()
+        .collect();
+    if kept.len() == parts.len() {
+        place.to_string()
+    } else if kept.is_empty() {
+        ".".to_string()
+    } else {
+        kept.join("/")
+    }
 }
 
 /// `path` as the file system spells it: its nearest existing ancestor resolved, the rest kept.
@@ -1312,25 +1357,26 @@ fn decide(
     {
         None | Some(answer::Search::None) => None,
         Some(answer::Search::Skipped(reason)) => Some(Looked::skipped(reason)),
-        Some(_) if !own_checkout(event) => Some(Looked::skipped("other-checkout")),
-        Some(_) if decision.get("context").is_some() => Some(Looked::skipped("context-taken")),
-        Some(answer::Search::Name(value)) => Some(search_answer(
-            root,
-            &[(value, false)],
-            &mut budget,
-            recorder,
-            hook,
-        )),
-        Some(answer::Search::Declaration(value)) => Some(search_answer(
-            root,
-            &[(value, true)],
-            &mut budget,
-            recorder,
-            hook,
-        )),
-        Some(answer::Search::Names(names)) => {
-            Some(search_answer(root, &names, &mut budget, recorder, hook))
-        }
+        Some(search) => match search_scope(event) {
+            None => Some(Looked::skipped("other-checkout")),
+            Some(_) if decision.get("context").is_some() => Some(Looked::skipped("context-taken")),
+            Some(paths) => {
+                let names = match search {
+                    answer::Search::Name(value) => vec![(value, false)],
+                    answer::Search::Declaration(value) => vec![(value, true)],
+                    answer::Search::Names(names) => names,
+                    answer::Search::None | answer::Search::Skipped(_) => Vec::new(),
+                };
+                Some(search_answer(
+                    root,
+                    &names,
+                    &paths,
+                    &mut budget,
+                    recorder,
+                    hook,
+                ))
+            }
+        },
     };
     if let Some(looked) = looked {
         if let Some(answer) = looked.answer {
@@ -1903,6 +1949,14 @@ fn warm_evidence(root: &Path) {
     }
 }
 
+/// Where a hook lookup reads: the root-relative places a search reads, none for the whole
+/// project, and whether the search asks for the declaration of its name.
+#[derive(Clone, Copy, Default)]
+struct Scope<'a> {
+    paths: &'a [String],
+    declaration: bool,
+}
+
 /// Index refresh all prompt-time lookups of one prompt may spend together; the prompt waits
 /// for it, and sources it defers are searched literally.
 const PROMPT_REFRESH_MS: u64 = 1_000;
@@ -1929,10 +1983,11 @@ fn prompt_answer(
         root,
         ask,
         &value,
+        Scope::default(),
         PROMPT_REFRESH_MS,
         recorder,
         hook,
-        |result, declarations| answer::answered(ask, &value, result, declarations),
+        |result, declarations, _| answer::answered(ask, &value, result, declarations),
     )
     .ok()?;
     budget.admit(answer)
@@ -1966,6 +2021,7 @@ impl Looked {
 fn search_answer(
     root: &Path,
     names: &[(String, bool)],
+    paths: &[String],
     budget: &mut Answers,
     recorder: &mut Recorder,
     hook: &Operation,
@@ -1978,15 +2034,22 @@ fn search_answer(
     let mut unanswered = Vec::new();
     let mut failed = false;
     for (value, declaration) in names {
+        let scope = Scope {
+            paths,
+            declaration: *declaration,
+        };
         let looked = evidence_answer(
             root,
             "callers",
             value,
+            scope,
             SEARCH_REFRESH_MS,
             recorder,
             hook,
-            |result, declarations| {
-                answer::usages(value, *declaration, result, declarations).or_else(|withheld| {
+            |result, declarations, scoped| {
+                let found =
+                    answer::usages_within(value, *declaration, result, declarations, scoped);
+                found.or_else(|withheld| {
                     waiting = waiting.or(answer::waiting(result));
                     // One note that the index is not ready stands for the whole search.
                     match names.len() {
@@ -2038,15 +2101,16 @@ fn evidence_answer(
     root: &Path,
     ask: &str,
     value: &str,
+    scope: Scope,
     refresh_ms: u64,
     recorder: &mut Recorder,
     hook: &Operation,
-    certify: impl FnOnce(&Value, Option<&Value>) -> Result<Value, answer::Withheld>,
+    certify: impl FnOnce(&Value, Option<&Value>, Option<&Value>) -> Result<Value, answer::Withheld>,
 ) -> Result<Value, Option<answer::Withheld>> {
     let operation = recorder.start("discovery.completed", Some(hook));
     let started = std::time::Instant::now();
-    let lookup = |ask: &str, recorder: &mut Recorder| {
-        let input = json!({"ask": ask, "value": value, "paths": [], "limit": answer::rows(ask)});
+    let lookup = |ask: &str, paths: &[String], recorder: &mut Recorder| {
+        let input = json!({"ask": ask, "value": value, "paths": paths, "limit": answer::rows(ask)});
         let spent = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
         // A later lookup queries the index the first one just refreshed, so it needs no
         // budget of its own; one millisecond keeps the refresh bounded rather than unlimited.
@@ -2066,20 +2130,33 @@ fn evidence_answer(
         })
         .ok()
     };
-    let result = lookup(ask, recorder);
+    let result = lookup(ask, scope.paths, recorder);
     // A cold or partial index cannot answer callers, so the declaration lookup would only
     // add latency to an event that gets no answer.
     let declarations = match (ask, &result) {
         // A complete callers lookup: its declarations answer with it, or alone for a name
-        // nothing calls or a search for the declaration of a name with many callers.
+        // nothing calls or a search for the declaration of a name with many callers. A name
+        // is declared once or not in the whole project, wherever the search reads.
         ("callers", Some(result)) if answer::declarations_help(result) => {
-            lookup("declaration", recorder)
+            lookup("declaration", &[], recorder)
+        }
+        _ => None,
+    };
+    // A search for a declaration of a name declared more than once in the project, within
+    // narrower places: the declarations there.
+    let scoped = match &declarations {
+        Some(declarations)
+            if scope.declaration
+                && !scope.paths.is_empty()
+                && !answer::declared_once(declarations) =>
+        {
+            lookup("declaration", scope.paths, recorder)
         }
         _ => None,
     };
     let certified = result
         .as_ref()
-        .map(|result| certify(result, declarations.as_ref()));
+        .map(|result| certify(result, declarations.as_ref(), scoped.as_ref()));
     let withheld = certified.as_ref().and_then(|c| c.as_ref().err().copied());
     let answered = certified.and_then(Result::ok);
     let rows = answered
