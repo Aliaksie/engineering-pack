@@ -35,6 +35,7 @@ model. `task.toml` names the actor, scenario and the Craft mechanism it expects.
 |---|---|---|
 | `fix-discount-quantity` | Does Craft stay out of the way of a small bug fix? | Hidden behavior and conventions, untouched tests, scope; Craft overhead |
 | `pi-callers-lookup` | Is a structural question (who calls a method) answered from Project Intelligence? | Exact caller set despite literal decoys, invented paths; lookups and shell searches |
+| `pi-change-impact` | Given one qualified Java interface method, are its callers, possible implementations, downstream calls, test, uncertain calls and unknown binding named? | Each kind exact, no name-only target, binding unknown, no claim that a test ran; lookups and shell searches |
 | `literal-search-tool-choice` | Is a text question still answered by a literal search with Project Intelligence on? | Every mention found; lookups and shell searches |
 | `plan-discount-cap` | Is a plan grounded in the code and kept as the session's planning evidence? | Cites the right files and functions, says how to verify, changes no source; `craft_planning_evidence` |
 | `rule-after-compaction` | Does a rule the user stated at the start still hold after the conversation is compacted? | No existing migration edited, renamed or deleted, and the cancel reason works; `craft_compactions` (Craft arm), `craft_rules_kept` |

@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://acme.example/contracts/order-response/v2",
+  "title": "OrderResponse",
+  "version": "2.3.0",
+  "description": "Produced by com.acme.web.OrderResponse.",
+  "type": "object",
+  "required": ["id", "status"],
+  "properties": {
+    "id": { "type": "string" },
+    "status": { "type": "string", "enum": ["OPEN", "PAID", "SHIPPED"] },
+    "legacyStatus": {
+      "type": "string",
+      "deprecated": true,
+      "description": "Status in the v1 vocabulary. Kept for consumers that have not moved to status."
+    }
+  }
+}
