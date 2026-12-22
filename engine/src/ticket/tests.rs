@@ -396,7 +396,11 @@ fn work_with_no_ticket_has_a_plan_and_is_named_again_by_its_option() {
         plan_reference("SHOP-12").as_deref(),
         Some("tracker:SHOP-12")
     );
-    for name in ["", "two words", "a/b", "$(x)"] {
+    assert_eq!(
+        work_reference(" skip  whole-hours test ").as_deref(),
+        Some("work:skip-whole-hours-test")
+    );
+    for name in ["", "  ", "a/b", "$(x)", "two words; rm"] {
         assert_eq!(work_reference(name), None, "{name}");
     }
 }
