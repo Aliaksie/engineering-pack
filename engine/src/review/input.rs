@@ -53,7 +53,8 @@ fn additions(diff: &str) -> Result<Vec<Value>, String> {
                     .checked_sub(addition.to_string().len())
                     .ok_or("encoded review input exceeds 64 KiB")?;
                 added.push(addition);
-            } else if !line.starts_with(' ') {
+            } else if !line.is_empty() && !line.starts_with(' ') {
+                // An empty line is a context line whose leading space was stripped, as Git accepts.
                 next = None;
                 continue;
             }
@@ -159,6 +160,10 @@ mod tests {
         assert_eq!(
             additions("@@ -1 +4294967295,2 @@\n+x\n+y").unwrap().len(),
             1
+        );
+        assert_eq!(
+            additions("@@ -1,3 +1,3 @@\n a\n\n-c\n+C").unwrap(),
+            vec![json!({"diffRow":5,"newLine":3,"text":"C"})]
         );
     }
 
