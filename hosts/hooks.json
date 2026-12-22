@@ -579,7 +579,7 @@
         "deny": false
       },
       "turn-end": {
-        "name": "session.execution.succeeded",
+        "name": "session.experimental.idle",
         "context": false,
         "deny": false,
         "continue": true

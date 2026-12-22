@@ -180,8 +180,13 @@ The plugin runs each package's hooks through its bundled `craft`:
   instructions entries of that session. A subagent's session gets the delegated work's
   standards instead.
 - After compaction, the resume context becomes an instructions entry.
-- When a turn ends with work Craft holds for review, the plugin sends the review as the next
-  prompt of that session.
+- When a turn ends with work Craft holds for review, the plugin adds the review to the same
+  execution, at OpenCode's `experimental.idle` session hook, before the session goes idle. A
+  one-shot `opencode run`, which stops its own server when the turn ends, therefore gets the
+  review and counts in `craft report`, as an interactive session and a run against a running
+  server do. The review waits for the session's own background shells and subagents. An
+  OpenCode build without that hook gets the review as the next prompt after the turn ends, and
+  a one-shot run there ends before it.
 
 OpenCode runs the plugin in its own process, so it needs no Node.js. Without a bundled runtime
 for the platform, shell policy stays closed and the session context says the package is
@@ -191,7 +196,8 @@ ID, even when the project's folder follows Craft's in the same `skills` list. Gi
 skills other IDs.
 
 Sources: [skills](https://opencode.ai/docs/skills/),
-[config](https://opencode.ai/docs/config/), [plugins](https://opencode.ai/docs/plugins/).
+[config](https://opencode.ai/docs/config/), [plugins](https://opencode.ai/docs/plugins/),
+[session hooks, including `experimental.idle`](https://github.com/anomalyco/opencode/blob/v2.6.7/packages/plugin/src/README.md).
 
 ## JetBrains AI Assistant
 

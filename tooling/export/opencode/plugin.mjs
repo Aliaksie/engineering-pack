@@ -104,6 +104,34 @@ export default {
     });
     await ctx.session.hook('compaction', async event => { await at('before-compact', { sessionID: event.sessionID }); });
 
+    // The turn-end review: Craft's answer to a finished turn, and when it continues the turn, the
+    // review it submits for the model.
+    const turnEnd = async (sessionID, submit) => {
+      const answers = await at('turn-end', { sessionID, continued: continued.delete(sessionID) });
+      const review = answers.find(answer => answer.decision === 'continue');
+      if (review) {
+        continued.add(sessionID);
+        await submit({ sessionID, text: review.reason });
+      }
+    };
+    // OpenCode runs the experimental.idle hook inside the execution, before the session goes idle,
+    // so a one-shot opencode run that stops its server at the end of the turn waits for the review,
+    // and the review it admits runs in the same execution. The hook runs again when the session's
+    // own background shells or subagents finish, so the review waits for them; after a review it
+    // runs once more, and the runtime does not continue a turn it already continued. A build
+    // without the hook reviews at the event that follows the execution instead.
+    let idle = false;
+    try {
+      await ctx.session.hook('experimental.idle', async event => {
+        const { sessionID } = event;
+        if (!started.has(sessionID)) return;
+        if ((event.background ?? []).some(work => work.sessionID === sessionID)) return;
+        // A failed hook would fail the execution: the review is Craft's, the turn is the user's.
+        await turnEnd(sessionID, request => ctx.session.synthetic(request)).catch(() => {});
+      });
+      idle = true;
+    } catch {}
+
     // Events are handled as they come, so a slow hook or a continued turn holds up no other.
     // One OpenCode server can serve several directories, each with its own instance of this
     // plugin, and every instance hears every session's events: a session another directory
@@ -113,13 +141,8 @@ export default {
       if (!sessionID || !started.has(sessionID)) return;
       if (event.type === 'session.compaction.ended') {
         await keep(sessionID, 'after-compact', await at('after-compact', { sessionID }), packages('after-compact'));
-      } else if (event.type === 'session.execution.succeeded') {
-        const answers = await at('turn-end', { sessionID, continued: continued.delete(sessionID) });
-        const review = answers.find(answer => answer.decision === 'continue');
-        if (review) {
-          continued.add(sessionID);
-          await ctx.session.prompt({ sessionID, text: review.reason });
-        }
+      } else if (event.type === 'session.execution.succeeded' && !idle) {
+        await turnEnd(sessionID, request => ctx.session.prompt(request));
       }
     };
     const stop = new AbortController();
