@@ -14,7 +14,11 @@ resolves which declared Java method a call reaches and what it could dispatch to
 `craft-delivery:inspect-architecture` turns that walk into a brief on what a contract change
 could break. The ticket intake keeps a direct-delivery decision without a second command, `craft
 review-input` and `craft review-findings` prepare and check a tool-free review, and a one-shot
-`opencode run` now gets the turn-end review.
+`opencode run` now gets the turn-end review. Claude Code 2.1.355, Codex CLI 0.179.0, OpenCode
+2.5.1 and Copilot CLI 1.0.127 were run with this release's build; the installation guide lists
+what worked on each. In one of two one-shot OpenCode runs the model judged the request unclear,
+so the intake said to ask first, and the run, which cannot ask, ended with no edit. Antigravity
+CLI, Cursor, Gemini CLI and JetBrains have no recorded run for this release.
 
 Search answers in a session:
 
