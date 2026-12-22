@@ -8,6 +8,12 @@
   `--work` name written as words, such as `"fix duration padding"`, is joined by `-` instead
   of refused. The intake hint tells the agent that when the host refuses the intake command, it
   tells the user and asks them to run or allow it.
+- `craft review-input` packages a saved diff and optional context for a tool-free reviewer.
+  `craft review-findings` checks structured replies and derives locations from added lines.
+- `npm run eval:safety` compares default and configured decisions and local latency for
+  the Claude delivery hook.
+- `npm run eval:review` checks the exported Claude review hook against simulated publication
+  attempts, retries and configuration errors without executing proposed commands.
 - `craft-delivery:inspect-architecture` answers "what could changing this contract break?"
   with an impact brief. The brief lists callers confirmed in the sources, implementations a
   call could reach and the conditions that select them, tests to run, open or ambiguous sites,

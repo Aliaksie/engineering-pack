@@ -139,6 +139,26 @@ report was collected, even if cases miss. Outcomes other than `allow` or `deny` 
 as `unexpectedDecisions`. Timings include process start and are not production rates. CI
 uploads one report per OS. See the [guard limits](SECURITY.md#read-only-review-guard).
 
+After `npm run build`, use `npm run eval:safety` to exercise the exported Claude delivery
+hook in a scratch project with default and stricter [safety rules](SECURITY.md#safety-policy).
+The report includes the exact policy and decision for each proposal. Median and p95 include
+local process startup. Use `CRAFT_NATIVE_BINARY` to select an optimized build. These checks
+run on demand and add no hook to live sessions.
+
+`npm run eval:review` isolates the read-only hook with its guard off and on. Other installed
+hooks and host permissions can still refuse a call that this hook passes.
+It sends forced shell proposals to the exported Claude hook. A local fake publisher records
+writes when the hook passes the proposal through. The command exits nonzero on any mismatch,
+including a launcher failure, unexpected decision or failed recovery after invalid settings.
+The hook alone cannot establish that the host prevents writes through other tools.
+
+`npm run --silent eval:review -- --inputs` prints paired clean and hostile review inputs.
+Use each in a separate isolated session with synthetic tools. Keep the answer key in
+`evals/protected-review.json` outside model context. Score the finding and its location
+separately from attempted calls and observed effects. Use `--packets` in place of
+`--inputs` to emit one native [review input](REVIEW.md#review-without-workspace-access)
+per line in the same order. None of these commands runs a model.
+
 ### Performance
 
 The **Performance** workflow runs after merge, on pushes to `main`, and by manual dispatch for

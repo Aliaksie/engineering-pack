@@ -6,7 +6,7 @@ export const BUDGET = {
   'aarch64-apple-darwin': 30_076_336,
   'aarch64-unknown-linux-gnu': 30_913_056,
   'x86_64-pc-windows-msvc': 31_456_256,
-  'x86_64-unknown-linux-gnu': 32_220_024
+  'x86_64-unknown-linux-gnu': 32_870_904
 };
 // The same for `craft-artifacts`, which only the craft-artifacts package ships.
 export const ARTIFACTS_BUDGET = {

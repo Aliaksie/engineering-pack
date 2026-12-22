@@ -58,6 +58,8 @@
           "service-setup",
           "operation",
           "review-prepare",
+          "review-input",
+          "review-findings",
           "review-check",
           "review-publication",
           "review-followup",

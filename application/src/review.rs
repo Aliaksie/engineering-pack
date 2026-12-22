@@ -39,6 +39,8 @@ const GUIDE_READ_BYTES: usize = 1024 * 1024;
 #[derive(Clone, Copy)]
 pub enum Command {
     Prepare,
+    Input,
+    Findings,
     Check,
     Publication,
     Followup,
@@ -60,6 +62,8 @@ impl Command {
                 "max-findings",
                 "min-severity",
             ],
+            Self::Findings => &["input", "review"],
+            Self::Input => &["diff", "context"],
             Self::Check => &["snapshot", "review", "root", "session"],
             Self::Publication => &["snapshot", "review", "current-base", "current-head"],
             Self::Followup => &[
@@ -77,6 +81,8 @@ impl Command {
             Self::Prepare => {
                 "review-prepare --base ref --head ref --output file [--root <dir>] [--provider local|github|gitlab --repository name --change-id n] [--session id] [--issue url-or-key] [--max-findings n] [--min-severity high|medium|low]"
             }
+            Self::Findings => "review-findings --input request.json --review reply.json",
+            Self::Input => "review-input --diff file [--context file]",
             Self::Check => {
                 "review-check --snapshot snapshot.json --review review.json [--root <dir>] [--session id]"
             }
@@ -91,6 +97,7 @@ impl Command {
 
     fn phase(self) -> &'static str {
         match self {
+            Self::Input | Self::Findings => unreachable!("offline input bypasses telemetry"),
             Self::Prepare => "prepared",
             Self::Check => "validated",
             Self::Publication => "publication-planned",
@@ -390,6 +397,7 @@ fn evaluate(
         )
     };
     match command {
+        Command::Input | Command::Findings => unreachable!("offline input bypasses telemetry"),
         Command::Prepare => return prepare(options, recorder, parent).map(|text| (text, 0)),
         // An undecided pull request is a result too; exit 1 tells the caller to refetch it.
         Command::Followup => {
@@ -442,6 +450,28 @@ fn evaluate(
     Ok((pretty(&result), 0))
 }
 
+/// Read only operator-selected text. Never consult project configuration or start a recorder.
+fn offline(command: Command, options: &Options) -> Result<String, Failure> {
+    let read = |file: &str| -> Result<String, Failure> {
+        let bytes = read_bounded(&absolute(file), craft_engine::review::input::INPUT_BYTES)
+            .map_err(|_| {
+                Failure::from("expected a readable regular file of at most 64 KiB".to_owned())
+            })?;
+        String::from_utf8(bytes).map_err(|_| "review input must be UTF-8".into())
+    };
+    if matches!(command, Command::Findings) {
+        let packet = read(required(options, command, "input")?)?;
+        let reply = read(required(options, command, "review")?)?;
+        return Ok(craft_engine::review::input::locate(&packet, &reply)?);
+    }
+    let diff = read(required(options, command, "diff")?)?;
+    let context = options.get("context").map(read).transpose()?;
+    Ok(craft_engine::review::input::review_input(
+        &diff,
+        context.as_deref(),
+    )?)
+}
+
 /// One review command under a top-level `review.command` operation.
 pub fn run(command: Command, args: &[String]) -> Outcome {
     if args.iter().any(|arg| arg == "--help") {
@@ -453,6 +483,19 @@ pub fn run(command: Command, args: &[String]) -> Outcome {
                 serde_json::to_string_pretty(&help).expect("JSON values serialize")
             ),
             stderr: String::new(),
+            export: None,
+        };
+    }
+    if matches!(command, Command::Input | Command::Findings) {
+        let result = parse(command, args).and_then(|options| offline(command, &options));
+        let (exit_code, stdout, stderr) = match result {
+            Ok(text) => (0, text, String::new()),
+            Err(error) => (2, String::new(), format!("{}\n", error.message)),
+        };
+        return Outcome {
+            exit_code,
+            stdout,
+            stderr,
             export: None,
         };
     }
