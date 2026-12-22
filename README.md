@@ -5,8 +5,8 @@ enforced where you choose, the same in every project and on every host.
 
 ![What Craft tells the agent and the person during one task: callers from the project index for
 a search, a module dependency finding, an empty test run, a question before a .env file is read,
-a commit held until the declared check has passed, a commit message finding, a refused force
-push and the session summary](docs/assets/demo.svg)
+a commit held until the declared check has passed, a commit message finding, a question before
+a forced push and the session summary](docs/assets/demo.svg)
 
 The `craft` lines are what the released executable answered to Claude Code's hook payloads for
 these steps, and to `craft check`; the agent's steps are scripted, not a model run.
@@ -106,15 +106,14 @@ and exits 2, for CI or a Git hook.
   a project declares for the changed files, each at its stage (`step`, `commit`, `pr`, `ci`).
   A check left to a later stage is listed as not run, never as passed
   ([project checks](docs/ROUTING.md#project-checks)).
-- **A safety policy from the first session.** Recursive deletes outside the project, forced
-  pushes, Git commands that discard uncommitted work and system-level commands are stopped
-  before they run, together with the project's own rules. Forced pushes, deleting a remote
-  branch, publishing a package or release, deploying, posting to the code host (pull requests,
-  issues, comments) and reading `.env` files, private keys and credential files through any
-  tool wait for your approval on Claude Code, Copilot CLI and Antigravity and are refused elsewhere. Each
-  rule can be left out or given the outcome `allow`, `ask` or `forbid`, and
-  `safety.enabled: false` turns the policy off. It never approves
-  ([security](docs/SECURITY.md)).
+- **A safety policy from the first session.** Recursive deletes outside the project, Git
+  commands that discard uncommitted work and system-level commands are stopped before they run,
+  together with the project's own rules. Forced pushes, deleting a remote branch, publishing a
+  package or release, deploying, posting to the code host (pull requests, issues, comments) and
+  reading `.env` files, private keys and credential files through any tool wait for your
+  approval on Claude Code, Copilot CLI and Antigravity and are refused elsewhere. Each rule can
+  be left out or given the outcome `allow`, `ask` or `forbid`, and `safety.enabled: false` turns
+  the policy off. It never approves ([security](docs/SECURITY.md)).
 - **Standards from what you already have.** With no configuration, a project is held to the
   standards its own files state or its history keeps: conventions named in agent instructions
   or the contributor document, lint, format and type-check configuration, and a commit,

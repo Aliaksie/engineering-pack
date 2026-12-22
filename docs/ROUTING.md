@@ -281,7 +281,9 @@ prompt), in this order:
 
 1. `CRAFT_UNATTENDED=1`, set by the job that starts the run (`CRAFT_UNATTENDED=0` declares the
    opposite). Codex CLI sends no fact of its own, so `codex exec` jobs declare it; the eval
-   image does.
+   image does. OpenCode sends none either: declare it for an `opencode run` that starts its
+   own server (`--standalone`, or no server running), whose plugin reads that run's
+   environment. A run against a running server reads the server's environment instead.
 2. `CLAUDE_CODE_SESSION_ATTENDED=0`, which Claude Code sets in a print-mode run. It counts only
    in a session whose hooks run on Claude Code: another host started from such a run inherits it.
 
