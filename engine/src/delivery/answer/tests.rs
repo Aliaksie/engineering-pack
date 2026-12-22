@@ -1152,6 +1152,11 @@ fn a_search_for_a_declaration_is_answered_with_every_declaration() {
     assert_eq!(answer["question"], "declaration walk");
     assert_eq!(answer["rows"].as_array().unwrap().len(), 2);
     assert!(answer.get("callers").is_none());
+    // Several declarations of a name nothing calls: all of them as well.
+    let nobody = result(Vec::new(), None);
+    let answer = usages("walk", true, &nobody, Some(&two)).unwrap();
+    assert_eq!(answer["question"], "declaration walk");
+    assert_eq!(answer["rows"].as_array().unwrap().len(), 2);
     // A search for the name itself still withholds both.
     assert_eq!(
         usages("walk", false, &many, Some(&one)),
@@ -1311,4 +1316,50 @@ fn a_line_of_several_searches_looks_for_each_of_their_names() {
             "{command}"
         );
     }
+}
+
+#[test]
+fn a_search_of_some_places_answers_for_them_alone() {
+    let kind = |mut row: Value, kind: &str| {
+        row["kind"] = json!(kind);
+        row
+    };
+    let within = |rows: Vec<Value>, scopes: Value| {
+        let mut found = result(rows, None);
+        found["route"]["scopes"] = scopes;
+        found
+    };
+    let declares = |path: &str| kind(row(path, 3, None), "rust:declares-fn");
+    let two = result(vec![declares("src/a.rs"), declares("lib/b.rs")], None);
+    let few = within(vec![row("src/main.rs", 9, Some("main"))], json!(["src"]));
+    // A declaration search of a name declared twice: the declarations in its places.
+    let here = within(vec![declares("src/a.rs")], json!(["src"]));
+    let answer = usages_within("walk", true, &few, Some(&two), Some(&here)).unwrap();
+    assert_eq!(answer["question"], "declaration walk");
+    assert_eq!(answer["scopes"], json!(["src"]));
+    assert_eq!(answer["rows"].as_array().unwrap().len(), 1);
+    // None there: withheld. A search for the name, not its declaration: still ambiguous.
+    let none = within(Vec::new(), json!(["src"]));
+    assert_eq!(
+        usages_within("walk", true, &few, Some(&two), Some(&none)),
+        Err("no-rows")
+    );
+    assert_eq!(
+        usages_within("walk", false, &few, Some(&two), Some(&here)),
+        Err("ambiguous-declaration")
+    );
+    // A name nothing calls in the places searched: its one declaration only when it lies there,
+    // and the answer names those places.
+    let nobody = within(Vec::new(), json!(["src/a.rs"]));
+    let one = result(vec![declares("src/a.rs")], None);
+    let answer = usages_within("walk", false, &nobody, Some(&one), None).unwrap();
+    assert_eq!(answer["scopes"], json!(["src/a.rs"]));
+    assert_eq!(answer["uses"], UNCALLED);
+    let elsewhere = within(Vec::new(), json!(["lib"]));
+    assert_eq!(
+        usages_within("walk", false, &elsewhere, Some(&one), None),
+        Err("no-rows")
+    );
+    assert!(declared_once(&one));
+    assert!(!declared_once(&two));
 }

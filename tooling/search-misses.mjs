@@ -310,7 +310,7 @@ const parts = answer => answer?.answers ?? (answer ? [answer] : []);
 /// hit backs (it must be empty), and `missed` the hits that call the name (`name(`) the answer
 /// leaves out though it claims its callers complete. A callers answer claims them all, and
 /// the declaration of a name nothing calls (`uses`) claims there are none; other declaration
-/// answers claim no callers.
+/// answers claim no callers. An answer claims only the `scopes` it names.
 export function verify(answer, hits) {
   const located = text => text.match(/^(.+?):(\d+)\b/)?.slice(1, 3).join(':');
   const result = { cited: 0, wrong: [], missed: [] };
@@ -325,7 +325,9 @@ export function verify(answer, hits) {
     if (part.question.startsWith('declaration ') && !part.uses) continue;
     const calls = new RegExp(`(?:^|[^A-Za-z0-9_$])${word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\(`);
     const own = new Set(cited);
-    result.missed.push(...found.filter(hit => calls.test(hit.text) && !own.has(`${hit.path}:${hit.line}`)
+    const scopes = (part.scopes ?? ['.']).filter(scope => typeof scope === 'string');
+    const within = hit => scopes.some(scope => scope === '.' || hit.path === scope || hit.path.startsWith(`${scope}/`));
+    result.missed.push(...found.filter(hit => within(hit) && calls.test(hit.text) && !own.has(`${hit.path}:${hit.line}`)
       && !DECLARES_LINE.test(hit.text)).map(hit => `${name} ${hit.path}:${hit.line}`));
   }
   return result;
