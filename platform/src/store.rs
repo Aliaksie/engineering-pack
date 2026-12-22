@@ -1,10 +1,10 @@
 //! SQLite owns atomic source/provider replacement; failed observations hide old facts.
 use crate::Error;
-use craft_engine::{Extraction, SCHEMA_VERSION, valid_path, values::lower_hex};
+use craft_engine::{Evidence, Extraction, SCHEMA_VERSION, valid_path, values::lower_hex};
 use rusqlite::{Connection, OptionalExtension, params};
 use serde_json::{Value, json};
 use std::{
-    collections::HashSet,
+    collections::{HashMap, HashSet},
     path::Path,
     time::{Duration, Instant},
 };
@@ -200,11 +200,28 @@ impl Store {
             RETURNING sid",
             params![extraction.path, extraction.provider, extraction.hash, observed_at, epoch, extraction.evidence.len() as i64,
                 if extraction.partial { "partial" } else { "ok" }, stamp], |r| r.get(0))?;
-        tx.execute("DELETE FROM evidence WHERE sid=?1", [sid])?;
+        // Only rows that differ are written: each one touches a page of four trees, and in a
+        // large store rewriting a source's every row costs far more than reading them.
+        let mut stored = stored(&tx, sid)?;
+        let kept: HashSet<&str> = extraction
+            .evidence
+            .iter()
+            .filter(|item| stored.get(&item.id).is_some_and(|row| row.holds(item)))
+            .map(|item| item.id.as_str())
+            .collect();
+        stored.retain(|id, _| !kept.contains(id.as_str()));
+        let mut delete = tx.prepare_cached("DELETE FROM evidence WHERE id=unhex(?1)")?;
+        for id in stored.keys() {
+            delete.execute([id])?;
+        }
+        drop(delete);
         let mut insert = tx.prepare_cached(
             "INSERT INTO evidence VALUES (unhex(?1),?2,?3,?4,?5,?6,?7,?8,?9,unhex(?10))",
         )?;
         for item in &extraction.evidence {
+            if kept.contains(item.id.as_str()) {
+                continue;
+            }
             insert.execute(params![
                 item.id,
                 sid,
@@ -265,10 +282,11 @@ impl Store {
             return Err("invalid source path".into());
         }
         self.before_write()?;
-        let sid: i64 = self.connection.query_row("INSERT INTO sources(path,provider,hash,outcome,observed_at,epoch) VALUES (?1,?2,'','pending','',?3)
+        // Cached: a cold index of a large project defers nearly every source.
+        let sid: i64 = self.connection.prepare_cached("INSERT INTO sources(path,provider,hash,outcome,observed_at,epoch) VALUES (?1,?2,'','pending','',?3)
             ON CONFLICT(path,provider) DO UPDATE SET outcome='pending',diagnostic=NULL,epoch=excluded.epoch,stamp=NULL
-            RETURNING sid",
-            params![path,provider,epoch], |r| r.get(0))?;
+            RETURNING sid")?
+            .query_row(params![path,provider,epoch], |r| r.get(0))?;
         self.saw(sid);
         self.written()
     }
@@ -884,6 +902,48 @@ impl<'a> Query<'a> {
             under: &[],
         }
     }
+}
+
+/// A stored evidence row, without what its ID already fixes: path, provider, kind, name and
+/// start byte.
+struct Row {
+    target: Option<String>,
+    line: i64,
+    column: i64,
+    end_byte: i64,
+    container: Option<String>,
+}
+
+impl Row {
+    fn holds(&self, item: &Evidence) -> bool {
+        self.target == item.target
+            && self.line == item.line as i64
+            && self.column == item.column as i64
+            && self.end_byte == item.end_byte as i64
+            && self.container == item.container
+    }
+}
+
+/// The rows stored for a source, by hex ID.
+fn stored(connection: &Connection, sid: i64) -> Result<HashMap<String, Row>, Error> {
+    let mut statement = connection.prepare_cached(
+        "SELECT lower(hex(id)),target,line,col,end_byte,
+            CASE WHEN container IS NOT NULL THEN lower(hex(container)) END
+            FROM evidence WHERE sid=?1",
+    )?;
+    let rows = statement.query_map([sid], |r| {
+        Ok((
+            r.get(0)?,
+            Row {
+                target: r.get(1)?,
+                line: r.get(2)?,
+                column: r.get(3)?,
+                end_byte: r.get(4)?,
+                container: r.get(5)?,
+            },
+        ))
+    })?;
+    Ok(rows.collect::<Result<_, _>>()?)
 }
 
 /// Whether the store writes through a write-ahead log. A log appends each commit to one file

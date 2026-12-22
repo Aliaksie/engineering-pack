@@ -88,6 +88,7 @@ jobs:
         shell: bash
         run: node .github/benchmarks/datasets.mjs "$RUNNER_TEMP/datasets"
       - name: Measure
+        id: measure
         shell: bash
         env:
           TESTBED: ${{ matrix.os }}
@@ -100,12 +101,13 @@ jobs:
           path: performance-results/
           if-no-files-found: error
           retention-days: 90
+      # Also after a failed measurement: a platform past the deadline is the one whose history matters.
       - name: Install Bencher
-        if: env.TRACK == 'true'
+        if: ${{ !cancelled() && steps.measure.outcome != 'skipped' && env.TRACK == 'true' }}
         uses: bencherdev/bencher@b2484bc6734c8e6da4fad141bd13527a11da3988 # v0.6.17
       - name: Track with Bencher
         # Report only: alerts appear in the check and pull request comment without failing the job.
-        if: env.TRACK == 'true'
+        if: ${{ !cancelled() && steps.measure.outcome != 'skipped' && env.TRACK == 'true' }}
         shell: bash
         env:
           BENCHER_API_KEY: ${{ secrets.BENCHER_CRAFT_API_KEY }}
