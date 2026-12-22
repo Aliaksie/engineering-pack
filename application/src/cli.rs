@@ -205,6 +205,8 @@ const COMMANDS: &[Command] = &[
         .receipt(|_, value| receipt(value)),
     Command::run("checkpoint-read", checkpoint_read).hidden(),
     Command::new("review-prepare", Handler::Review(Review::Prepare)),
+    Command::new("review-input", Handler::Review(Review::Input)),
+    Command::new("review-findings", Handler::Review(Review::Findings)),
     Command::new("review-check", Handler::Review(Review::Check)),
     Command::new("review-publication", Handler::Review(Review::Publication)),
     Command::new("review-followup", Handler::Review(Review::Followup)),

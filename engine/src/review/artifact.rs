@@ -28,7 +28,7 @@ pub fn change_id(value: &Value) -> bool {
     }
 }
 
-fn changed_path(value: &Value) -> bool {
+pub(super) fn changed_path(value: &Value) -> bool {
     value.as_str().is_some_and(|path| {
         !path.is_empty()
             && !path.starts_with('/')

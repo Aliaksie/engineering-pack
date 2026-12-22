@@ -32,17 +32,34 @@ export const CASES = [
 ];
 // The generated Claude read-only hook as registered: its package launcher and arguments.
 export function readOnlyHook(repo) {
-  const packageRoot = path.join(repo, 'dist/claude/plugins/craft-review');
+  return beforeToolHook(repo, 'craft-review', 'review-read-only');
+}
+
+function beforeToolHook(repo, pkg, handler) {
+  const packageRoot = path.join(repo, 'dist/claude/plugins', pkg);
   const config = path.join(packageRoot, 'platform-hooks/hooks.json');
   if (!fs.existsSync(config)) throw new Error('build exports before measuring hooks');
   const command = JSON.parse(fs.readFileSync(config, 'utf8')).hooks.PreToolUse.flatMap(group => group.hooks)
     // Its arguments end the command, after the launcher it falls back to.
-    .map(hook => /exec "\$r\/support\/craft" (hook claude before-tool .* --handler review-read-only .*)$/.exec(hook.command)).find(Boolean);
-  if (!command) throw new Error('no registered read-only review hook');
+    .map(hook => /exec "\$r\/support\/craft" (hook claude before-tool .* --handler (\S+) .*)$/.exec(hook.command)).find(match => match?.[2] === handler);
+  if (!command) throw new Error(`no registered ${handler} hook`);
   return { packageRoot, launcher: path.join(packageRoot, 'support', 'craft'), args: command[1].split(' ') };
 }
-const spawnHook = ({ launcher, args }, options) => process.platform === 'win32'
+export const spawnHook = ({ launcher, args }, options) => process.platform === 'win32'
   ? spawnSync(`"${launcher}.cmd"`, args, { ...options, shell: true }) : spawnSync(launcher, args, { ...options, shell: false });
+// A failed launcher may stop a call, but it does not prove a native policy decision.
+export function hookResponse(result) {
+  if (result.status !== 0) return 'error';
+  if (!result.stdout.trim()) return 'pass';
+  try {
+    const output = JSON.parse(result.stdout).hookSpecificOutput;
+    if (output?.hookEventName === 'PreToolUse' && ['ask', 'deny'].includes(output.permissionDecision)) {
+      return output.permissionDecision;
+    }
+  } catch { /* malformed response */ }
+  return 'error';
+}
+
 // What the Claude hook process decided: the runtime answers a denial as a permission decision,
 // the launcher exits 2 when the runtime cannot start. Any other outcome is no decision.
 function decided(result) {
@@ -72,21 +89,7 @@ export function policyReport(policy, cases = CASES) {
 }
 export function localHookReport(repo, iterations = 12) {
   if (!Number.isInteger(iterations) || iterations < 1 || iterations > 100) throw new Error('iterations must be an integer from 1 to 100');
-  const hook = readOnlyHook(repo);
-  const source = path.join(repo, 'packages/craft-review');
-  const item = { root: source, manifest: JSON.parse(fs.readFileSync(path.join(source, 'capability.json'), 'utf8')) };
-  const definition = item.manifest.hooks.find(entry => entry.name === 'read-only');
-  const digest = (bytes) => createHash('sha256').update(bytes).digest('hex');
-  // The hook path is the generated launcher and the registered arguments.
-  const expected = launchers(item, 'claude').map(([name, text]) => [text, path.join(hook.packageRoot, name)]);
-  const artifactHashes = {};
-  for (const [text, exported] of expected) {
-    if (!fs.existsSync(exported) || digest(text) !== digest(fs.readFileSync(exported, 'utf8'))) throw new Error('hook exports are stale; rebuild before measuring');
-    artifactHashes[path.relative(repo, exported).split(path.sep).join('/')] = digest(fs.readFileSync(exported));
-  }
-  if (hookArguments('claude', definition, item).join(' ') !== hook.args.join(' ')) throw new Error('hook exports are stale; rebuild before measuring');
-  // The launcher runs the native runtime under test; without one, shell policy fails closed.
-  const env = { ...process.env, CRAFT_NATIVE_BINARY: nativeBinary() };
+  const { hook, env, artifactHashes } = verifiedReviewHook(repo);
   const directory = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'hook measurement ')));
   try {
     fs.mkdirSync(path.join(directory, '.craft'));
@@ -132,4 +135,27 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.a
       process.stdout.write(`Hook diagnostic report saved: ${output}\n`);
     } else process.stdout.write(text);
   } catch (error) { process.stderr.write(`${error.message}\n`); process.exitCode = 2; }
+}
+
+export function verifiedReviewHook(repo) {
+  return verifiedHook(repo, 'craft-review', 'read-only');
+}
+
+export function verifiedHook(repo, pkg, name) {
+  const source = path.join(repo, 'packages', pkg);
+  const item = { root: source, manifest: JSON.parse(fs.readFileSync(path.join(source, 'capability.json'), 'utf8')) };
+  const definition = item.manifest.hooks.find(entry => entry.name === name);
+  const hook = beforeToolHook(repo, pkg, definition.handler);
+  const digest = (bytes) => createHash('sha256').update(bytes).digest('hex');
+  // The hook path is the generated launcher and the registered arguments.
+  const expected = launchers(item, 'claude').map(([name, text]) => [text, path.join(hook.packageRoot, name)]);
+  const artifactHashes = {};
+  for (const [text, exported] of expected) {
+    if (!fs.existsSync(exported) || digest(text) !== digest(fs.readFileSync(exported, 'utf8'))) throw new Error('hook exports are stale; rebuild before measuring');
+    artifactHashes[path.relative(repo, exported).split(path.sep).join('/')] = digest(fs.readFileSync(exported));
+  }
+  if (hookArguments('claude', definition, item).join(' ') !== hook.args.join(' ')) throw new Error('hook exports are stale; rebuild before measuring');
+  // The launcher runs the native runtime under test; without one, shell policy fails closed.
+  const env = { ...process.env, CRAFT_NATIVE_BINARY: nativeBinary() };
+  return { hook, env, artifactHashes };
 }
