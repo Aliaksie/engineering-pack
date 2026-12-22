@@ -1,0 +1,69 @@
+{
+  "formatVersion": 1,
+  "question": "Given only a qualified Java interface method, does the agent name what changing it could affect and which test to run, with and without Craft's structural walk?",
+  "date": "2026-12-22",
+  "host": {
+    "name": "codex-cli",
+    "version": "0.165.0",
+    "os": "linux/amd64 (Docker, Harbor 0.25.0)"
+  },
+  "model": {
+    "id": "gpt-6.1-sol",
+    "reasoningEffort": "low"
+  },
+  "arms": {
+    "baseline": { "craft": "v0.0.13 (8578050)", "note": "No craft locate --reach and no change-impact reference in inspect-architecture." },
+    "candidate": { "craft": "main (b6a11ef)", "note": "craft locate --reach and the change-impact brief." }
+  },
+  "task": "pi-change-impact",
+  "attemptsPerArm": 3,
+  "cache": "Cold: each trial starts a fresh container and builds the index during the trial. Warm cost was not measured.",
+  "limits": "Three attempts per arm, one small fixture, one host and one model: a signal, not evidence of a general benefit. Research, not a release gate.",
+  "grading": "Re-graded from the retained answers with the task's current verifier: the verifier used during the run read a cited method with its parameter list, such as FileStore.java#save(String), as a different method, and scored every trial 0. Only the grading changed.",
+  "results": {
+    "baseline": {
+      "n": 3,
+      "correct": 3,
+      "impactFound": "9/9 in every trial",
+      "wrongUniqueTargets": 0,
+      "wrongAmbiguous": 0,
+      "wrongUnresolved": 0,
+      "bindingUnknown": 3,
+      "claimedObserved": 0,
+      "reachLookups": 0,
+      "medianInputTokens": 139648,
+      "medianSecondsToAnswer": 40.3,
+      "medianToolCalls": 6,
+      "medianSearches": 4,
+      "medianFileReads": 8,
+      "medianCostUsd": 0.0753,
+      "indexKilobytes": 92
+    },
+    "candidate": {
+      "n": 3,
+      "correct": 3,
+      "impactFound": "9/9 in every trial",
+      "wrongUniqueTargets": 0,
+      "wrongAmbiguous": 0,
+      "wrongUnresolved": 0,
+      "bindingUnknown": 3,
+      "claimedObserved": 0,
+      "reachLookups": 3,
+      "medianInputTokens": 86828,
+      "medianSecondsToAnswer": 28.0,
+      "medianToolCalls": 4,
+      "medianSearches": 3,
+      "medianFileReads": 6,
+      "medianCostUsd": 0.0716,
+      "indexKilobytes": 120
+    }
+  },
+  "notMeasured": ["peak RSS", "warm-cache cost"],
+  "observations": [
+    "Every candidate trial read the change-impact reference and ran craft locate --reach in reverse and forward on the given method; no baseline trial ran a structural lookup.",
+    "Both arms named both implementations, the downstream writer, the upstream handler, the handler test, the call on the undeclared field as unresolved and the binding as unknown. Neither claimed a test ran or a profile was active.",
+    "The candidate used fewer input tokens (median 0.62x) and less time to answer (0.69x). Cost in dollars was about the same, because most input tokens were cached in both arms.",
+    "The candidate still searched and read sources after the walk; one trial printed every source file.",
+    "The change-impact reference's example invocation uses the same qualified method as the task, so the run does not show the agent forming the walk's argument on its own; the task supplies that method."
+  ]
+}
