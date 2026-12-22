@@ -6,7 +6,7 @@ use crate::failure::Failure;
 use crate::session::read_record;
 use craft_engine::session::{self, change_record};
 use craft_engine::{checks, routing, standards};
-use craft_platform::{repository::snapshot, repository::worktree, state};
+use craft_platform::{repository::snapshot::Reading, state};
 use serde_json::{Value, json};
 use std::path::Path;
 
@@ -46,8 +46,9 @@ pub(crate) fn commit_started(root: &Path, session: &str) -> Result<(), Failure> 
         return Ok(());
     }
     let repositories = repositories(root, session);
-    let (content, _) = crate::test_runs::content(root, repositories.as_ref())?;
-    let source = crate::test_runs::source(root, repositories.as_ref())?;
+    let tree = Reading::of(root);
+    let (content, _) = crate::test_runs::content(&tree, repositories.as_ref())?;
+    let source = crate::test_runs::source(&tree, repositories.as_ref())?;
     let file = carried_file(root, session, true)?;
     let Some(_lock) = state::lock(&file)? else {
         return Ok(());
@@ -78,15 +79,16 @@ pub(crate) fn commit_made(root: &Path, session: &str) -> Result<(), Failure> {
         return Ok(());
     }
     let repositories = repositories(root, session);
-    let (after, _) = crate::test_runs::content(root, repositories.as_ref())?;
-    let found = snapshot::task_changes(root, repositories.as_ref(), &|_| None)?;
+    let tree = Reading::of(root);
+    let (after, _) = crate::test_runs::content(&tree, repositories.as_ref())?;
+    let found = tree.task_changes(repositories.as_ref(), &|_| None)?;
     let clean = found
         .iter()
         .all(|(_, changes)| changes.complete && changes.uncommitted.is_empty());
     let (after, source_after) = if clean {
         (
             after,
-            crate::test_runs::source(root, repositories.as_ref())?,
+            crate::test_runs::source(&tree, repositories.as_ref())?,
         )
     } else {
         (Value::Null, Value::Null)
@@ -144,15 +146,15 @@ fn session_start(record: &Value, path: &str) -> Option<String> {
 /// The files the session's change holds: committed since the session began, where the stop
 /// review kept that commit, and uncommitted; and whether any is uncommitted.
 fn changed_files(
-    root: &Path,
+    tree: &Reading,
     session: &str,
     repositories: Option<&Value>,
 ) -> Result<(Vec<Value>, bool), Failure> {
-    let start = state::file(root, STOP_REVIEW, false, Some(session))
+    let start = state::file(tree.root(), STOP_REVIEW, false, Some(session))
         .ok()
         .and_then(|file| read_record(&file, STOP_REVIEW_BYTES).ok())
         .unwrap_or(Value::Null);
-    let found = snapshot::task_changes(root, repositories, &|path| session_start(&start, path))?;
+    let found = tree.task_changes(repositories, &|path| session_start(&start, path))?;
     let mut files: Vec<String> = Vec::new();
     let uncommitted = found
         .iter()
@@ -203,13 +205,13 @@ pub(crate) fn sources(root: &Path, session: &str, repository: &Value) -> Vec<Val
 /// acceptance judges it on: its [`sources`] and the status of its tests. A run history that
 /// cannot be read is `unread`, never no failure.
 pub(crate) fn observed(
-    root: &Path,
+    tree: &Reading,
     session: &str,
     repository: &Value,
     repositories: Option<&Value>,
 ) -> session::Observed {
-    let sources = sources(root, session, repository);
-    let tests = match crate::test_runs::status_carried(root, session, repositories, &sources) {
+    let sources = sources(tree.root(), session, repository);
+    let tests = match crate::test_runs::status_carried(tree, session, repositories, &sources) {
         Ok(status) => status.unwrap_or(Value::Null),
         Err(_) => json!({"status": session::acceptance::UNREAD}),
     };
@@ -218,12 +220,12 @@ pub(crate) fn observed(
 
 /// The contents that stand for the working tree now, as [`sources`] gives the trees.
 pub(crate) fn contents(
-    root: &Path,
+    tree: &Reading,
     session: &str,
     repositories: Option<&Value>,
 ) -> Result<Vec<Value>, Failure> {
-    let (content, _) = crate::test_runs::content(root, repositories)?;
-    let carried = read_record(&carried_file(root, session, false)?, CARRIED_BYTES)?;
+    let (content, _) = crate::test_runs::content(tree, repositories)?;
+    let carried = read_record(&carried_file(tree.root(), session, false)?, CARRIED_BYTES)?;
     Ok(items(&change_record::identities(&content, &carried)))
 }
 
@@ -239,14 +241,25 @@ pub(crate) fn build(
     session: &str,
     known: Known,
 ) -> Result<Value, Failure> {
+    build_from(&Reading::of(root), settings, session, known)
+}
+
+/// [`build`] over a reading of the tree the caller already took.
+fn build_from(
+    tree: &Reading,
+    settings: &Value,
+    session: &str,
+    known: Known,
+) -> Result<Value, Failure> {
+    let root = tree.root();
     let mut unread: Vec<&str> = Vec::new();
     let binding = crate::session::active_binding(root, session).ok().flatten();
     let repositories = binding
         .as_ref()
         .and_then(|binding| binding.get("repositories").cloned());
-    let repository = snapshot::workspace(root, repositories.as_ref(), false)?;
+    let repository = tree.workspace(repositories.as_ref())?;
     let source = session::source(&repository);
-    let (content, _) = crate::test_runs::content(root, repositories.as_ref())?;
+    let (content, _) = crate::test_runs::content(tree, repositories.as_ref())?;
     let carried =
         match carried_file(root, session, false).and_then(|f| read_record(&f, CARRIED_BYTES)) {
             Ok(record) => record,
@@ -265,7 +278,7 @@ pub(crate) fn build(
     }
     let mut facts = json!({
         "current": {"identities": identities},
-        "head": worktree::head(root).ok().flatten(),
+        "head": tree.head(root).ok().flatten(),
     });
 
     if crate::ticket::plan_first(root, session) {
@@ -283,7 +296,7 @@ pub(crate) fn build(
             json!({"id": id.unwrap_or("plan"), "delivery": "plan", "approval": approval});
     }
 
-    let (files, uncommitted) = changed_files(root, session, repositories.as_ref())?;
+    let (files, uncommitted) = changed_files(tree, session, repositories.as_ref())?;
     let scope = routing::scope(settings, &files).ok();
     if let Some(scope) = &scope
         && checks::enabled(settings)
@@ -294,7 +307,7 @@ pub(crate) fn build(
             json!({"unread": true})
         });
     }
-    let observed = observed(root, session, &repository, repositories.as_ref());
+    let observed = observed(tree, session, &repository, repositories.as_ref());
     if observed.tests["status"] == session::acceptance::UNREAD {
         unread.push("test-runs");
     }
@@ -450,14 +463,14 @@ fn holds(record: &Value) -> bool {
 /// heard). Returns what to say and the digest to keep; a record that does not hold keeps no
 /// digest, so one that holds later is told again. A record that cannot be built says nothing.
 pub(crate) fn at_stop(
-    root: &Path,
+    tree: &Reading,
     settings: &Value,
     session: &str,
     known: Known,
     told: &Value,
     approval_said: bool,
 ) -> (Option<Value>, Value) {
-    let Ok(record) = build(root, settings, session, known) else {
+    let Ok(record) = build_from(tree, settings, session, known) else {
         return (None, told.clone());
     };
     if !holds(&record) {
@@ -468,7 +481,7 @@ pub(crate) fn at_stop(
     }
     let said = unmet(&record, approval_said);
     if said.is_some() {
-        count_said(root, session, &record, false);
+        count_said(tree.root(), session, &record, false);
     }
     (said, record["digest"].clone())
 }

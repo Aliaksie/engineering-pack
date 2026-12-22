@@ -23,7 +23,7 @@ use crate::session::read_record;
 use craft_engine::safety::secrets::Declared;
 use craft_engine::session::delivered::{Checked, finding_key, rule_name};
 use craft_engine::{debt, hash, routing, standards, test_honesty};
-use craft_platform::state;
+use craft_platform::{repository::snapshot::Reading, state};
 use serde_json::{Map, Value, json};
 use std::path::Path;
 
@@ -82,7 +82,11 @@ impl Answer {
 }
 
 fn git(directory: &Path, args: &[&str], max_bytes: usize) -> Result<Answer, Unread> {
-    match craft_platform::process::git(directory, args, max_bytes) {
+    answer(craft_platform::process::git(directory, args, max_bytes))
+}
+
+fn answer(given: Result<Option<Vec<u8>>, String>) -> Result<Answer, Unread> {
+    match given {
         Ok(Some(bytes)) => Ok(Answer::Output(bytes)),
         Ok(None) => Ok(Answer::Failed),
         Err(error) if craft_platform::process::overflowed(&error) => Ok(Answer::Overflow),
@@ -98,33 +102,54 @@ struct Listed {
 }
 
 /// A checkout's files that differ from `HEAD` (modified, added or untracked outside
-/// ignores, and deleted test files); `None` without Git or when the listing overflows.
-fn dirty(checkout: &Checkout) -> Result<Option<Vec<Listed>>, Unread> {
-    let output = git(
-        &checkout.directory,
-        &[
-            "status",
-            "--porcelain=v1",
-            "-z",
-            "--untracked-files=all",
-            "--no-renames",
-            "--",
-            ".",
-        ],
-        STATUS_BYTES,
-    )?;
-    let Some(output) = output.output() else {
+/// ignores, and deleted test files); `None` without Git or when the listing overflows. A
+/// checkout read from its top shares `tree`'s status; one below it lists only its own part.
+fn dirty(tree: &Reading, checkout: &Checkout) -> Result<Option<Vec<Listed>>, Unread> {
+    let output = if checkout.prefix.is_empty() {
+        answer(tree.status(&checkout.directory))?
+    } else {
+        git(
+            &checkout.directory,
+            &[
+                "status",
+                "--porcelain=v1",
+                "-z",
+                "--untracked-files=all",
+                "--no-renames",
+                "--",
+                ".",
+            ],
+            STATUS_BYTES,
+        )?
+    };
+    let Some(output) = output.output().filter(|o| o.len() <= STATUS_BYTES) else {
         return Ok(None);
     };
+    let mut entries = output.split(|byte| *byte == 0);
+    let mut listed: Vec<(&str, &[u8])> = Vec::new();
+    while let Some(entry) = entries.next() {
+        let Some(code) = entry
+            .get(..2)
+            .and_then(|code| std::str::from_utf8(code).ok())
+        else {
+            continue;
+        };
+        listed.push((code, entry.get(3..).unwrap_or_default()));
+        // The path a rename came from follows it, and is gone; a copy's is still there.
+        if code.contains(['R', 'C'])
+            && let Some(from) = entries.next()
+            && code.contains('R')
+        {
+            listed.push(("D ", from));
+        }
+    }
     Ok(Some(
-        output
-            .split(|byte| *byte == 0)
-            .filter_map(|entry| {
-                let entry = std::str::from_utf8(entry).ok()?;
-                let (code, path) = (
-                    entry.get(..2)?,
-                    entry.get(3..)?.strip_prefix(&*checkout.prefix)?,
-                );
+        listed
+            .into_iter()
+            .filter_map(|(code, path)| {
+                let path = std::str::from_utf8(path)
+                    .ok()?
+                    .strip_prefix(&*checkout.prefix)?;
                 // A deleted file adds nothing to review, unless it held tests.
                 let deleted = code.contains('D');
                 let file = format!("{}{path}", checkout.folder);
@@ -159,16 +184,7 @@ fn bytes(root: &Path, secrets: &Declared, file: &str) -> Option<Vec<u8>> {
 /// The commit `HEAD` names, `None` without Git, before the first commit or when Git gave no
 /// answer.
 pub(crate) fn head(root: &Path) -> Option<String> {
-    head_of(root).ok().flatten()
-}
-
-/// The commit `HEAD` names, `None` without Git or before the first commit.
-fn head_of(root: &Path) -> Result<Option<String>, Unread> {
-    let output = git(root, &["rev-parse", "--verify", "-q", "HEAD"], 256)?.output();
-    Ok(output
-        .and_then(|output| String::from_utf8(output).ok())
-        .map(|id| id.trim().to_owned())
-        .filter(|id| !id.is_empty()))
+    Reading::of(root).head(root).ok().flatten()
 }
 
 /// Files the session committed since `base`, the commit its last stop saw: only when every
@@ -277,13 +293,14 @@ impl Dirty {
 /// Each dirty file's content now, with its hash and whether Git tracks it. `None` when no
 /// checkout could be read; a member repository that cannot is left out.
 fn observed(
-    root: &Path,
+    tree: &Reading,
     secrets: &Declared,
     checkouts: &[Checkout],
 ) -> Result<Option<Vec<Dirty>>, Unread> {
+    let root = tree.root();
     let mut listed: Vec<(usize, Vec<Listed>)> = Vec::new();
     for (index, checkout) in checkouts.iter().enumerate() {
-        if let Some(files) = dirty(checkout)? {
+        if let Some(files) = dirty(tree, checkout)? {
             listed.push((index, files));
         }
     }
@@ -410,10 +427,11 @@ pub fn baseline(root: &Path, session: &str, settings: &Value) -> Result<(), Fail
     let checkouts = checkouts(root);
     let secrets = Declared::of(settings);
     // Without an answer from Git no baseline is kept, as without Git.
-    let Ok(Some(files)) = observed(root, &secrets, &checkouts) else {
+    let tree = Reading::of(root);
+    let Ok(Some(files)) = observed(&tree, &secrets, &checkouts) else {
         return Ok(());
     };
-    let Ok(heads) = heads(&checkouts) else {
+    let Ok(heads) = heads(&tree, &checkouts) else {
         return Ok(());
     };
     let record = record(&files, &[], &[], &checkouts, &heads);
@@ -425,7 +443,7 @@ pub fn baseline(root: &Path, session: &str, settings: &Value) -> Result<(), Fail
 /// no baseline.
 pub fn approval_baseline(root: &Path, session: &str, settings: &Value) -> Result<(), Failure> {
     let secrets = Declared::of(settings);
-    let held = observed(root, &secrets, &checkouts(root))
+    let held = observed(&Reading::of(root), &secrets, &checkouts(root))
         .ok()
         .flatten()
         .map(|files| hashes(&files));
@@ -435,8 +453,11 @@ pub fn approval_baseline(root: &Path, session: &str, settings: &Value) -> Result
     })
 }
 
-fn heads(checkouts: &[Checkout]) -> Result<Vec<Option<String>>, Unread> {
-    checkouts.iter().map(|c| head_of(&c.directory)).collect()
+fn heads(tree: &Reading, checkouts: &[Checkout]) -> Result<Vec<Option<String>>, Unread> {
+    checkouts
+        .iter()
+        .map(|c| tree.head(&c.directory).map_err(|_| Unread))
+        .collect()
 }
 
 /// Whether stops follow the session's changes: to review them, to name a declared check that
@@ -879,7 +900,7 @@ pub struct Stopped {
 /// stop. With `attribute`, an uncommitted file counts only when the session's tool calls
 /// were running as it was last written.
 pub fn stop(
-    root: &Path,
+    tree: &Reading,
     session: &str,
     settings: &Value,
     intent: Option<&str>,
@@ -887,10 +908,10 @@ pub fn stop(
     attribute: bool,
     host: &str,
 ) -> Result<Stopped, Failure> {
-    if stop_active || !relevant(root, session, settings) {
+    if stop_active || !relevant(tree.root(), session, settings) {
         return Ok(Stopped::default());
     }
-    match review(root, session, settings, intent, attribute, host) {
+    match review(tree, session, settings, intent, attribute, host) {
         Ok(stopped) => Ok(stopped),
         // Nothing was written: the next stop reviews the same changes.
         Err(Stop::Unread) => Ok(Stopped {
@@ -920,16 +941,17 @@ impl From<Failure> for Stop {
 }
 
 fn review(
-    root: &Path,
+    tree: &Reading,
     session: &str,
     settings: &Value,
     intent: Option<&str>,
     attribute: bool,
     host: &str,
 ) -> Result<Stopped, Stop> {
+    let root = tree.root();
     let checkouts = checkouts(root);
     let secrets = Declared::of(settings);
-    let Some(files) = observed(root, &secrets, &checkouts)? else {
+    let Some(files) = observed(tree, &secrets, &checkouts)? else {
         return Ok(Stopped::default());
     };
     let file = record_file(root, session, true)?;
@@ -953,7 +975,7 @@ fn review(
     }
     let own = bounded(own);
     let own: Vec<&str> = own.iter().map(String::as_str).collect();
-    let heads = heads(&checkouts)?;
+    let heads = heads(tree, &checkouts)?;
     // Work the session committed since its last stop is clean now, and still its change.
     // Markers are new against the commit the last stop saw, whether or not they were
     // committed since; without one (an older record, no commit yet), against `HEAD`.
@@ -1279,7 +1301,7 @@ fn review(
             reviewed: review_items,
         };
         let (unmet, told) = crate::change_record::at_stop(
-            root,
+            tree,
             settings,
             session,
             known,

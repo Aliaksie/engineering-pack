@@ -1851,7 +1851,12 @@ fn bound_acceptance(
         .get("repositories")
         .filter(|r| craft_engine::values::truthy(*r));
     let repository = craft_platform::repository::snapshot::workspace(&root, repositories, false)?;
-    let observed = crate::change_record::observed(&root, session, &repository, repositories);
+    let observed = crate::change_record::observed(
+        &craft_platform::repository::snapshot::Reading::of(&root),
+        session,
+        &repository,
+        repositories,
+    );
     let evidence = craft_engine::session::carried_evidence(&state, &observed.sources)["taskRecord"]
         .get("acceptanceEvidence")
         .filter(|ledger| ledger.is_object())

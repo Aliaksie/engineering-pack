@@ -1056,6 +1056,93 @@ fn a_turn_that_weakens_tests_says_where_with_no_configuration_and_counts_them() 
 /// stop reads the most recently written files, not the first by name, and a checkpoint too
 /// large to save does not end the turn without its review.
 #[test]
+fn a_test_file_renamed_away_in_the_index_is_a_deleted_test_file() {
+    let fixture = project("stop-renamed", Some(r#"{"formatVersion":1}"#));
+    let root = &fixture.0;
+    fs::remove_dir_all(root.join(".git")).unwrap();
+    fs::create_dir_all(root.join("tests")).unwrap();
+    fs::write(root.join("tests/old.test.ts"), "test('old', () => {});\n").unwrap();
+    git_in(root, &["init", "-q"]);
+    git_in(root, &["add", "tests"]);
+    git_in(root, &["commit", "-qm", "init"]);
+    lifecycle(root, "session-start", json!({}));
+    tool_call(root, json!({}), || {
+        git_in(root, &["mv", "tests/old.test.ts", "kept.ts"]);
+    });
+    let decision = turn_end(root, json!({}));
+    let found = &decision["stop"]["findings"];
+    assert_eq!(found[0]["file"], "tests/old.test.ts", "{decision}");
+    assert_eq!(found[0]["rule"], "deleted-test-file", "{decision}");
+}
+
+/// The checkpoint, the review and the change record of one turn's end read the same tree: a
+/// process start is what a stop costs, most of all on Windows.
+#[cfg(unix)]
+#[test]
+fn a_stop_asks_git_each_question_once() {
+    use std::io::Write;
+    use std::os::unix::fs::PermissionsExt;
+    let fixture = project(
+        "stop-once",
+        Some(r#"{"formatVersion":1,"routing":{"debtMarkers":true}}"#),
+    );
+    let root = &fixture.0;
+    fs::remove_dir_all(root.join(".git")).unwrap();
+    fs::write(root.join("a.ts"), "one\n").unwrap();
+    git_in(root, &["init", "-q"]);
+    git_in(root, &["add", "a.ts"]);
+    git_in(root, &["commit", "-qm", "init"]);
+    lifecycle(root, "session-start", json!({}));
+    tool_call(root, json!({}), || {
+        fs::write(root.join("a.ts"), "one\n// TODO: two\n").unwrap()
+    });
+
+    // A Git first on PATH that notes its arguments and hands over to the real one.
+    let tools = project("stop-once-tools", None);
+    let (log, shim) = (tools.0.join("git.log"), tools.0.join("git"));
+    let path = std::env::var("PATH").unwrap();
+    let real = std::env::split_paths(&path)
+        .map(|folder| folder.join("git"))
+        .find(|git| git.is_file())
+        .unwrap();
+    let script = format!(
+        "#!/bin/sh\nprintf '%s\\n' \"$*\" >> '{}'\nexec '{}' \"$@\"\n",
+        log.display(),
+        real.display()
+    );
+    fs::write(&shim, script).unwrap();
+    fs::set_permissions(&shim, fs::Permissions::from_mode(0o755)).unwrap();
+    let mut child = std::process::Command::new(env!("CARGO_BIN_EXE_craft"))
+        .args(["hook", "claude", "turn-end", "--package", "craft-delivery"])
+        .args(["--handler", "deliver", "--scope", "any"])
+        .current_dir(root)
+        .env("PATH", format!("{}:{path}", tools.0.display()))
+        .env("CLAUDE_PROJECT_DIR", root)
+        .env("CRAFT_EVIDENCE_WARM", "0")
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    let payload = json!({"hook_event_name": "Stop", "stop_hook_active": false,
+        "session_id": "S-1", "cwd": root});
+    let mut input = child.stdin.take().unwrap();
+    input.write_all(payload.to_string().as_bytes()).unwrap();
+    drop(input);
+    let output = child.wait_with_output().unwrap();
+    let said = String::from_utf8_lossy(&output.stdout);
+    assert!(said.contains("TODO"), "{said}");
+
+    let asked = fs::read_to_string(&log).unwrap();
+    let mut questions: Vec<&str> = asked.lines().collect();
+    let all = questions.len();
+    questions.sort_unstable();
+    questions.dedup();
+    assert_eq!(questions.len(), all, "a repeated question:\n{asked}");
+    let count = |word: &str| asked.lines().filter(|line| line.contains(word)).count();
+    assert_eq!((count(" status "), count(" rev-parse ")), (1, 1), "{asked}");
+}
+
+#[test]
 fn a_stop_reviews_the_sessions_change_among_many_older_uncommitted_files() {
     let fixture = project("stop-crowded", Some(r#"{"formatVersion":1}"#));
     let root = &fixture.0;

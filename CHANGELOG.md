@@ -46,6 +46,9 @@
 - When a required review is missing or out of date, `task-step` and the stop review say how to
   record it with `review-prepare` and `review-check --session`, which also works after a plan's
   last task. A step on a completed plan task says that instead of suggesting `--take-over`.
+- A turn ends sooner. The checkpoint, the stop review and the change record of one stop share one
+  reading of the working tree instead of asking Git for it again each: a stop after an edit
+  starts 4 Git processes instead of 14, and one with nothing changed 3 instead of 5.
 
 ## 0.0.14
 

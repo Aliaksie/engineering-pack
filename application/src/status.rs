@@ -200,7 +200,12 @@ fn observe(
             .as_ref()
             .and_then(Value::as_str)
             .map(|session| {
-                crate::change_record::observed(root, session, &repository, repositories.as_ref())
+                crate::change_record::observed(
+                    &snapshot::Reading::of(root),
+                    session,
+                    &repository,
+                    repositories.as_ref(),
+                )
             })
             .unwrap_or_default();
         let observed = session::context(state, &repository, &seen)?;
