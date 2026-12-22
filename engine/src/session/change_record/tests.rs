@@ -217,11 +217,35 @@ fn a_declared_test_pass_the_host_never_saw_is_unknown_and_one_it_saw_fail_is_con
         state(&record(&facts("failed")), "criterion:value"),
         "contradicted"
     );
-    // The host saw the current tree's tests pass: the report is borne out.
+    // The host saw tests pass, but nothing says they are the ones reported.
+    assert_eq!(
+        state(&record(&facts("passed")), "criterion:value"),
+        "unknown"
+    );
+}
+
+#[test]
+fn an_observed_pass_is_satisfied_until_the_same_tree_fails() {
+    let seen = acceptance(&[evidence("seen", NOW, "passed", true)]);
+    let facts =
+        |tests: &str| json!({"current": current(), "acceptance": seen, "tests": {"status": tests}});
     assert_eq!(
         state(&record(&facts("passed")), "criterion:value"),
         "satisfied"
     );
+    assert_eq!(
+        state(&record(&facts("failed")), "criterion:value"),
+        "contradicted"
+    );
+}
+
+#[test]
+fn a_criterion_judged_not_applicable_stays_listed() {
+    let mut judged = evidence("judged", NOW, "not-applicable", false);
+    judged.as_object_mut().unwrap().remove("tests");
+    let record = record(&json!({"current": current(), "acceptance": acceptance(&[judged])}));
+    assert_eq!(state(&record, "criterion:value"), "not-applicable");
+    assert_eq!(record["quiet"], false);
 }
 
 #[test]

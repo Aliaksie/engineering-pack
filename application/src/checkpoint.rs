@@ -243,7 +243,11 @@ fn task_recovery(
     } else {
         snapshot::workspace(root, record.get("repositories"), false)?
     };
-    let context = session::context(&state, &repository)?;
+    let context = session::context(
+        &state,
+        &repository,
+        &crate::change_record::sources(root, session, &repository),
+    )?;
     let matches = saved.get("taskId") == Some(&json!(task))
         && saved.get("taskContract") == Some(&context["taskContract"]);
     let mut recovery = json!({"status": "available"});

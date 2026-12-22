@@ -183,7 +183,11 @@ pub fn start(
     // Decisions recorded while no task was bound belong to the task bound now.
     let carried = records::carry_decisions(root, name, task, recorder, parent)?;
     let current = records::read_state(root, name, task, recorder, parent)?;
-    let context = session::context(&current, &repository)?;
+    let context = session::context(
+        &current,
+        &repository,
+        &crate::change_record::sources(root, name, &repository),
+    )?;
     // Optional housekeeping must never prevent useful task work.
     let maintain = scratch::Request {
         root,
@@ -442,15 +446,28 @@ pub fn step(
         _ => Value::Null,
     };
     let mut input = input;
+    // The source the agent verified; a worktree completion is recorded against it, before
+    // craft commits it.
+    let repository = snapshot::workspace(root, repositories, false)?;
+    let sources = crate::change_record::sources(root, name, &repository);
     if let Some(ledger) = input.get_mut("acceptanceEvidence") {
         let kept = &saved["taskRecord"]["acceptanceEvidence"];
-        crate::test_runs::fill_evidence(root, name, repositories, kept, ledger)?;
+        let basis = crate::test_runs::Basis {
+            sources: &sources,
+            contents: &crate::change_record::contents(root, name, repositories)?,
+            declared: &crate::checks::declared(settings)?,
+        };
+        crate::test_runs::fill_evidence(root, name, &basis, kept, ledger)?;
     }
-    // A declared pass the latest observed run on this tree contradicts is refused, whether
-    // the step names the verify stage or carries it over from the task.
-    if session::step::records_passed_verification(&saved, &input)
-        && let Some(status) = crate::test_runs::status(root, name, repositories)?
-        && let Some(refusal) = session::test_runs::refutes_pass(&status)
+    let observed = session::Observed {
+        tests: crate::test_runs::status_carried(root, name, repositories, &sources)?
+            .unwrap_or(Value::Null),
+        sources,
+    };
+    // A declared pass the observed runs on this tree contradict is refused: a completion at
+    // any stage, and a verification whether the step names the stage or carries it over.
+    if session::step::needs_unfailed_tests(&saved, &input)
+        && let Some(refusal) = session::test_runs::refutes_pass(&observed.tests)
     {
         // Counted for the session summary and the value ledger; a busy or unreadable record
         // leaves it uncounted rather than changing the refusal.
@@ -459,9 +476,6 @@ pub fn step(
         });
         return Err(refusal.into());
     }
-    // The source the agent verified; a worktree completion is recorded against it, before
-    // craft commits it.
-    let repository = snapshot::workspace(root, repositories, false)?;
     let input = Value::Object(crate::session::bounded(settings, input));
     let result = input["result"].clone();
     let id = craft_platform::telemetry::uuid()?;
@@ -473,7 +487,14 @@ pub fn step(
             let found = crate::plan::task(root, plan, task)?;
             match found.get("work") {
                 Some(work) => {
-                    session::step::step(&mut saved.clone(), &input, &repository, &id, &at)?;
+                    session::step::step(
+                        &mut saved.clone(),
+                        &input,
+                        &repository,
+                        &id,
+                        &at,
+                        &observed,
+                    )?;
                     let goal: String = found["goal"]
                         .as_str()
                         .unwrap_or_default()
@@ -495,7 +516,14 @@ pub fn step(
     let mut completed_before = false;
     let updated = records::update_state(root, name, task, recorder, parent, |state| {
         completed_before = state["taskRecord"]["goalComplete"] == true;
-        recorded = Some(session::step::step(state, &input, &repository, &id, &at)?);
+        recorded = Some(session::step::step(
+            state,
+            &input,
+            &repository,
+            &id,
+            &at,
+            &observed,
+        )?);
         Ok(())
     })?;
     let recorded = recorded.expect("recorded step");

@@ -7,6 +7,9 @@
 //! and names version 3 since ledger format 2 (test counts per record) became valid.
 //! Each criterion in the QA, product and architecture results carries `sources`, the context
 //! sources it cites, added to the views after the capture; the results are otherwise as captured.
+//!
+//! Edited in the corpus itself: a check criterion whose pass is only reported is `unknown`
+//! (`reported-only`), not verified, so work completed on such a pass reads as unfinished.
 use craft_engine::session::views::{self, Reader};
 use craft_engine::values::normalize_numbers;
 use serde_json::Value;

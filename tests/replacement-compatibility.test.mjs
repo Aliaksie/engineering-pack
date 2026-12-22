@@ -10,7 +10,7 @@ const current = { kind: 'environment', identity: 'tally-v1-against-candidate-3f2
 function fixture() {
   const contract = load('contract'), probes = load('probes');
   const record = (checkId, execution, artifact) => ({ id: `compare-${checkId}`, criterionIds: ['existing-configs'],
-    scope: ['cli'], contract: contractDigest(contract), binding: current, checkId, kind: 'check', artifact,
+    scope: ['cli'], contract: contractDigest(contract), binding: current, checkId, kind: 'manual', artifact,
     observedAt: '2026-12-10T00:00:00Z', reporter: 'example verifier', basis: 'Same input on baseline and candidate',
     support: 'verified', execution });
   const records = [

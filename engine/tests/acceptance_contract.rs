@@ -24,15 +24,28 @@ fn record(contract: &Value, overrides: Value) -> Value {
         "contract": contract_digest(contract).unwrap(), "binding": current(), "checkId": "value-check",
         "kind": "check", "artifact": "retained/value-output", "observedAt": "2026-10-22T00:00:00Z",
         "reporter": "fixture runner", "basis": "Assert returned value equals the expected value",
-        "support": "verified", "execution": "passed"});
+        "support": "verified", "execution": "passed",
+        "tests": {"runner": "cargo", "executed": 2, "failed": 0, "skipped": 0, "source": "observed"}});
     for (key, value) in overrides.as_object().unwrap() {
         record[key] = value.clone();
     }
     record
 }
 
-fn coverage_at(contract: &Value, records: &[Value], binding: &Value, blockers: bool) -> Value {
+/// The same record as the reporter's statement alone, in either ledger format.
+fn reported(record: &Value) -> Value {
+    let mut record = record.clone();
+    record.as_object_mut().unwrap().remove("tests");
+    record
+}
+
+fn coverage_v1(contract: &Value, records: &[Value]) -> Value {
     let evidence = json!({"formatVersion": 1, "records": records});
+    cover(Some(contract), Some(&evidence), &current(), false).unwrap()
+}
+
+fn coverage_at(contract: &Value, records: &[Value], binding: &Value, blockers: bool) -> Value {
+    let evidence = json!({"formatVersion": 2, "records": records});
     cover(Some(contract), Some(&evidence), binding, blockers).unwrap()
 }
 
@@ -268,9 +281,10 @@ fn invalid_ambiguous_unsupported_and_oversized_payloads_fail_explicitly() {
         reason(validate_contract(&unidentified)),
         "acceptance:invalid-text"
     );
-    let full = json!({"formatVersion": 1, "records": vec![record(&base, json!({})); 65]});
+    let full =
+        json!({"formatVersion": 1, "records": vec![reported(&record(&base, json!({}))); 65]});
     assert_eq!(reason(validate_evidence(&full)), "acceptance:capacity");
-    let unknown = json!({"formatVersion": 1, "records": [record(&base, json!({"criterionIds": ["missing"]}))]});
+    let unknown = json!({"formatVersion": 1, "records": [reported(&record(&base, json!({"criterionIds": ["missing"]})))]});
     assert_eq!(
         cover(Some(&base), Some(&unknown), &current(), false).unwrap_err(),
         "acceptance:unknown-reference at records[0].criterionIds: no criterion \"missing\""
@@ -308,8 +322,7 @@ fn a_failure_names_the_entry_and_field_with_what_it_takes() {
         "acceptance:duplicate-id at context.sources: \"look at me\"",
         "an id is quoted, never read as a location"
     );
-    let ledger =
-        json!({"formatVersion": 1, "records": [record(&base, json!({"execution": "done"}))]});
+    let ledger = json!({"formatVersion": 1, "records": [reported(&record(&base, json!({"execution": "done"})))]});
     assert!(
         validate_evidence(&ledger)
             .unwrap_err()
@@ -435,7 +448,10 @@ fn v2_keeps_undecided_evidence_apart_from_missing_evidence() {
         ["unknown", "gap"]
     );
     // v1 reads as before: both are gaps.
-    assert_eq!(statuses(&coverage(&contract, &[not_run])), ["gap", "gap"]);
+    assert_eq!(
+        statuses(&coverage_v1(&contract, &[reported(&not_run)])),
+        ["gap", "gap"]
+    );
     // Stale evidence is not current evidence: a gap, not unknown.
     let stale = record(
         &contract,
@@ -473,4 +489,164 @@ fn test_counts_are_a_v2_field_with_bounded_values() {
         );
     }
     assert!(validate_evidence(&json!({"formatVersion": 3, "records": []})).is_err());
+}
+
+/// A check criterion asks for a run Craft observed. Four reported passes, whatever counts they
+/// declare, leave it unknown in both formats; a manual criterion takes a named attestation and
+/// never the other way round.
+#[test]
+fn a_reported_pass_never_satisfies_a_check_and_an_attestation_only_a_manual_criterion() {
+    let mut contract = fixture("contract");
+    let both = json!({"criterionIds": ["value", "error"]});
+    let observed = record(&contract, both.clone());
+    assert_eq!(
+        coverage(&contract, std::slice::from_ref(&observed))["complete"],
+        true
+    );
+
+    let mut declared = observed.clone();
+    declared["tests"]["source"] = json!("declared");
+    let four: Vec<Value> = (0..4)
+        .map(|n| {
+            let mut copy = declared.clone();
+            copy["id"] = json!(format!("said-{n}"));
+            copy
+        })
+        .collect();
+    let said = coverage(&contract, &four);
+    assert_eq!(statuses(&said), ["unknown", "unknown"]);
+    assert_eq!(said["criteria"][0]["reason"], "reported-only");
+    assert_eq!(said["complete"], false);
+    let old = coverage_v1(&contract, &[reported(&observed)]);
+    assert_eq!(statuses(&old), ["unknown", "unknown"]);
+    assert_eq!(old["complete"], false);
+
+    // An attestation does not stand in for a check.
+    let mut manual = reported(&observed);
+    manual["kind"] = json!("manual");
+    assert_eq!(
+        statuses(&coverage(&contract, std::slice::from_ref(&manual))),
+        ["gap", "gap"]
+    );
+    for criterion in contract["criteria"].as_array_mut().unwrap() {
+        criterion["evidenceKind"] = json!("manual");
+    }
+    manual["contract"] = json!(contract_digest(&contract).unwrap());
+    let attested = coverage(&contract, &[manual]);
+    assert_eq!(attested["complete"], true);
+    assert_eq!(attested["records"][0]["kind"], "manual");
+}
+
+/// Every check reported for a criterion needs its own pass: an unavailable one is not
+/// answered by another check's green run, and a failure is settled only by an observed pass of
+/// the same check, never by a declared one.
+#[test]
+fn unavailable_and_failed_checks_are_not_answered_by_another_pass() {
+    let mut contract = fixture("contract");
+    let mut lint = contract["context"]["checks"][0].clone();
+    lint["id"] = json!("lint");
+    contract["context"]["checks"]
+        .as_array_mut()
+        .unwrap()
+        .push(lint);
+    for criterion in contract["criteria"].as_array_mut().unwrap() {
+        criterion["checkIds"] = json!(["value-check", "lint"]);
+    }
+    let of = |overrides: Value| {
+        let mut patch = json!({"criterionIds": ["value", "error"]});
+        for (key, value) in overrides.as_object().unwrap() {
+            patch[key] = value.clone();
+        }
+        record(&contract, patch)
+    };
+    let green = of(json!({"id": "green"}));
+    assert_eq!(
+        coverage(&contract, std::slice::from_ref(&green))["complete"],
+        true
+    );
+    let absent = reported(&of(
+        json!({"id": "absent", "checkId": "lint", "execution": "not-available"}),
+    ));
+    let blocked = coverage(&contract, &[green.clone(), absent]);
+    assert_eq!(statuses(&blocked), ["unknown", "unknown"]);
+
+    let failed =
+        of(json!({"id": "red", "execution": "failed", "observedAt": "2026-10-22T00:00:01Z"}));
+    let later = "2026-10-22T00:00:02Z";
+    let settled =
+        |pass: Value| statuses(&coverage(&contract, &[failed.clone(), pass]))[0].to_owned();
+    assert_eq!(
+        settled(of(json!({"id": "again", "observedAt": later}))),
+        "verified"
+    );
+    assert_eq!(settled(green), "failed", "an earlier pass");
+    assert_eq!(
+        settled(of(
+            json!({"id": "other", "checkId": "lint", "observedAt": later})
+        )),
+        "failed"
+    );
+    assert_eq!(
+        settled(reported(&of(json!({"id": "said", "observedAt": later})))),
+        "failed"
+    );
+}
+
+/// Replacing the ledger cannot leave out a failure of the current source; one of another
+/// source, or settled by an observed pass, may go.
+#[test]
+fn a_replaced_ledger_keeps_its_current_failures() {
+    use craft_engine::session::acceptance::keeps_failures;
+    let contract = fixture("contract");
+    let failed = record(&contract, json!({"id": "red", "execution": "failed"}));
+    let later = "2026-10-22T00:00:01Z";
+    let pass = record(&contract, json!({"id": "green", "observedAt": later}));
+    let ledger = |records: &[&Value]| json!({"formatVersion": 2, "records": records});
+    let saved = ledger(&[&failed]);
+    let kept = |next: &[&Value]| keeps_failures(&contract, &saved, &ledger(next), &current());
+    let dropped = kept(&[]).unwrap_err();
+    assert_eq!(code(&dropped), "acceptance:dropped-failure");
+    assert!(dropped.contains("\"red\""), "{dropped}");
+    assert!(kept(&[&reported(&pass)]).is_err(), "a declared pass");
+    let mut renamed = pass.clone();
+    renamed["id"] = json!("red");
+    renamed["tests"]["source"] = json!("declared");
+    assert!(
+        kept(&[&renamed]).is_err(),
+        "the failure rewritten as a declared pass"
+    );
+    kept(&[&failed]).unwrap();
+    kept(&[&pass]).unwrap();
+    let elsewhere = json!({"kind": "repository", "identity": "snapshot-b"});
+    keeps_failures(&contract, &saved, &ledger(&[]), &elsewhere).unwrap();
+}
+
+/// A criterion judged not applicable is its own outcome: visible, with its reason, and never
+/// a pass. Format 1 has no such outcome.
+#[test]
+fn not_applicable_is_visible_and_never_a_pass() {
+    let mut contract = fixture("contract");
+    let judged = reported(&record(
+        &contract,
+        json!({"execution": "not-applicable", "basis": "The value is generated"}),
+    ));
+    let result = coverage(&contract, std::slice::from_ref(&judged));
+    assert_eq!(statuses(&result), ["not-applicable", "gap"]);
+    assert_eq!(result["records"][0]["basis"], "The value is generated");
+    assert_eq!(result["complete"], false);
+    let ledger = json!({"formatVersion": 1, "records": [judged.clone()]});
+    assert!(validate_evidence(&ledger).is_err());
+    let pass = record(&contract, json!({"id": "run"}));
+    assert_eq!(
+        statuses(&coverage(&contract, &[judged.clone(), pass]))[0],
+        "unknown"
+    );
+    // The contract, not the record, says the criterion is not required.
+    contract["criteria"][0]["required"] = json!(false);
+    let mut judged = judged;
+    judged["contract"] = json!(contract_digest(&contract).unwrap());
+    let error = record(&contract, json!({"id": "error", "criterionIds": ["error"]}));
+    let amended = coverage(&contract, &[judged, error]);
+    assert_eq!(amended["complete"], true);
+    assert_eq!(statuses(&amended)[0], "not-applicable");
 }

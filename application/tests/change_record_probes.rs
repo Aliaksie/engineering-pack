@@ -200,28 +200,27 @@ fn probe_a_check_that_passed_on_an_earlier_revision() {
 }
 
 #[test]
-fn probe_a_completion_reported_over_tests_the_host_never_saw_then_saw_fail() {
+fn probe_a_completion_over_a_run_the_host_saw_then_saw_fail() {
     let repo = repo("probe-overstated", None);
     let contract = repo.input("contract.json", &serde_json::from_str(CONTRACT).unwrap());
     start(&repo, &["--file", "src", "--contract", &contract]);
     edit(&repo, "src/value.rs", "pub fn value() -> u8 { 2 }\n");
-
-    // The agent declares a passing test run Craft never observed and reports the task done.
-    let repository =
-        craft_platform::repository::snapshot::workspace(Path::new(repo.path()), None, false)
-            .unwrap();
+    claude(
+        &repo,
+        "after-tool",
+        json!({"tool_name": "Bash", "tool_input": {"command": "cargo test"},
+            "tool_response": {"stdout": CARGO_PASS, "stderr": ""}}),
+    );
     let digest = craft_engine::session::acceptance::contract_digest(
         &serde_json::from_str(CONTRACT).unwrap(),
     )
     .unwrap();
-    let declared = json!({"formatVersion": 2, "records": [{"id": "said", "criterionIds": ["value", "error"],
-        "scope": ["src"], "contract": digest,
-        "binding": {"kind": "repository", "identity": craft_engine::session::source(&repository)},
-        "checkId": "value-check", "kind": "check", "artifact": "cargo test",
-        "observedAt": "2026-12-09T08:00:00Z", "reporter": "agent", "basis": "cargo test",
-        "support": "verified", "execution": "passed",
-        "tests": {"runner": "cargo", "executed": 3, "failed": 0, "skipped": 0, "source": "declared"}}]});
-    let ledger = repo.input("ledger.json", &declared);
+    let ledger = repo.input(
+        "ledger.json",
+        &json!({"formatVersion": 2, "records": [{"id": "run", "criterionIds": ["value", "error"],
+            "scope": ["src"], "contract": digest, "checkId": "value-check", "kind": "check",
+            "tests": "observed"}]}),
+    );
     let expected = repo
         .cli(&[
             "session",
@@ -243,25 +242,16 @@ fn probe_a_completion_reported_over_tests_the_host_never_saw_then_saw_fail() {
         ],
     );
     assert!(receipt.contains("Task: complete"), "{receipt}");
-    assert!(
-        receipt.contains("criterion:value, required by contract: unknown — reported by the agent; Craft observed nothing that confirms it"),
-        "{receipt}"
-    );
-    assert!(
-        receipt.contains("reported complete while these steps are unmet"),
-        "{receipt}"
-    );
-    let said = turn_end(&repo);
-    assert!(
-        said.contains("criterion:value, required by contract: unknown"),
-        "{said}"
-    );
-    assert_eq!(
-        viewed(&repo, "criterion:value"),
-        json!({"state": "unknown", "basis": "reported", "overstated": true})
-    );
+    assert!(!receipt.contains("change record"), "{receipt}");
+    assert!(!turn_end(&repo).contains("change record"));
+    for criterion in ["criterion:value", "criterion:error"] {
+        assert_eq!(
+            viewed(&repo, criterion),
+            json!({"state": "satisfied", "basis": "observed", "overstated": false})
+        );
+    }
 
-    // Then the host sees the tests fail on that same tree: the report is contradicted.
+    // Then the host sees the tests fail on that same tree: the completion is contradicted.
     claude(
         &repo,
         "after-tool-failure",
@@ -273,9 +263,12 @@ fn probe_a_completion_reported_over_tests_the_host_never_saw_then_saw_fail() {
         said.contains("criterion:value, required by contract: contradicted — Craft observed a result other than the one reported"),
         "{said}"
     );
-    assert_eq!(viewed(&repo, "criterion:value")["state"], "contradicted");
+    assert_eq!(
+        viewed(&repo, "criterion:value"),
+        json!({"state": "contradicted", "basis": "observed", "overstated": true})
+    );
     let counts = repo.cli(&["report", "--json"]).unwrap()["counts"].clone();
-    assert_eq!(counts["completionsOverstated"], 1, "{counts}");
+    assert_eq!(counts["completionsOverstated"], 0, "{counts}");
     assert_eq!(counts["claimsContradicted"], 2, "both criteria: {counts}");
 }
 

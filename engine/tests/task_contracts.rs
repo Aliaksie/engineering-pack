@@ -3,6 +3,9 @@
 //! is part of the contract; error messages reach stderr and compare exactly.
 //!
 //! Edited in the corpus itself: a stale task context names what changed (`staleBecause`).
+//!
+//! Edited in the corpus itself: a check criterion whose pass is only reported is `unknown`
+//! (`reported-only`), not verified, so work completed on such a pass reads as unfinished.
 use craft_engine::{session, values};
 use serde_json::{Value, json};
 
@@ -23,7 +26,7 @@ fn start(request: &Value) -> Result<Value, String> {
     values::normalize_numbers(&mut state);
     let repository = &request["repository"];
     let intent = session::start(&mut state, &request["input"], repository)?;
-    let context = session::context(&state, repository)?;
+    let context = session::context(&state, repository, &[])?;
     Ok(json!({"state": state, "intent": intent, "context": context}))
 }
 

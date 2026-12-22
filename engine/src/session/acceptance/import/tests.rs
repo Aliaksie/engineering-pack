@@ -135,10 +135,11 @@ fn an_open_clarification_keeps_the_contract_incomplete_whatever_the_evidence() {
                 "binding": {"kind": "repository", "identity": "tree"}, "kind": "check",
                 "checkId": CHECK, "artifact": "test-output.txt", "reporter": "qa", "basis": "ran the suite", "support": "verified",
                 "execution": "passed", "observedAt": AT,
+                "tests": {"runner": "cargo", "executed": 1, "source": "observed"},
             })
         })
         .collect();
-    let ledger = json!({"formatVersion": 1, "records": records});
+    let ledger = json!({"formatVersion": 2, "records": records});
     let current = json!({"kind": "repository", "identity": "tree"});
     let covered = coverage(Some(contract), Some(&ledger), &current, false).unwrap();
     assert!(

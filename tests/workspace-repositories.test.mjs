@@ -12,6 +12,7 @@ import { digest, stateFile } from './state.mjs';
 import { nativeLocate } from './craft.mjs';
 import { prepareSnapshot } from './review-tools.mjs';
 import { contractDigest } from './acceptance-view.mjs';
+import { observeTests } from './native-hook.mjs';
 import { copy } from '../tooling/export/export.mjs';
 
 function fixture(t) {
@@ -378,11 +379,12 @@ test('structured criterion evidence binds all selected repositories and reports 
   fs.writeFileSync(contractFile, JSON.stringify(contract));
   command('task-start', '--task', 'task', '--goal', 'Update selected repositories', '--repository', 'kit', '--repository', 'profile', '--contract', contractFile);
   const context = command('session');
+  observeTests(root, 'session');
   const records = contract.criteria.map(c => ({ id: c.id, criterionIds: [c.id], scope: c.scope,
     contract: contractDigest(contract), binding: context.binding,
     checkId: 'value-check', kind: 'check', artifact: 'retained/checks', observedAt: '2026-10-22T00:00:00Z',
-    reporter: 'fixture', basis: c.description, support: 'verified', execution: 'passed' }));
-  fs.writeFileSync(ledgerFile, JSON.stringify({ formatVersion: 1, records }));
+    reporter: 'fixture', basis: c.description, support: 'verified', execution: 'passed', tests: 'observed' }));
+  fs.writeFileSync(ledgerFile, JSON.stringify({ formatVersion: 2, records }));
   const result = command('task-step', '--stage', 'verify', '--target', 'criteria', '--approach', 'assessed', '--evidence', 'checks', '--outcome', 'passed',
     '--result', 'Criteria checked', '--next', 'Return result', '--acceptance-evidence', ledgerFile,
     '--expected-task-contract', context.taskContract, '--expected-evidence-digest', context.evidenceDigest, '--complete');

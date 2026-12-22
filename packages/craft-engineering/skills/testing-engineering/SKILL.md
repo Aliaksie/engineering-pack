@@ -42,7 +42,8 @@ not-run, not-available and unknown support stay distinct; changed sources make e
 results stale. Current evidence for one criterion does not certify another. The optional
 runtime computes applicability from these assessments; it does not judge semantic truth.
 A run that executed no test (a filter or skip matched everything) is not passing evidence. Where
-the runtime observed the run, a format 2 ledger record can take it with `"tests": "observed"`.
+the runtime observed the run, a format 2 ledger record takes it with `"tests": "observed"`; a
+`check` criterion is not met without one.
 Without runtime access, report the same distinctions manually in the existing task record.
 
 Return a proportionate decision or focused change, the evidence that supports it and any unresolved limitation. Opening this skill grants no authority to change external systems.

@@ -434,18 +434,26 @@ source digest of the tree it ran on:
 
 A run that checked nothing (no executed test, or `unknown`) neither confirms nor contradicts
 an earlier run: the test status of a tree is its latest decisive run (passed, or failed with
-failures or a failing exit), and only the latest run when none decided. A run that exited
+failures or a failing exit), and only the latest run when none decided. A failed run decides
+until one that covers it passes on the same tree: the same command, or the same one with
+fewer test filters, so a pass of other tests does not hide it. A tool call the host reports
+twice with the same id is one run. A run that exited
 cleanly without executing a test is reported in the same tool result where the host shows
 tool context. A resumed task names the test status of the current tree, or `not-run` when the
 tree changed since. Claude Code reports a failing command as `PostToolUseFailure` and keeps a
 long output in a file whose end Craft reads for the summary; Codex passes the output without
 an exit code, so its summary alone decides; Gemini CLI's shell result text is read the same
-way. A result with neither output nor a failing exit code, an interrupted call and a call
-moved to the background record nothing. `routing.testRuns: false` records no run, reports no
-run that executed nothing and leaves test status out of a resume. With no run observed, an
+way. A result with neither output nor a failing exit code and an interrupted call record
+nothing. A call Claude Code moved to the background records nothing when it starts; its run is
+recorded, for the tree it started on, when the host's `<task-notification>` for it reaches the
+prompt hook. A result that never arrives, or a background call on another host, leaves the
+tests unobserved: run them in the foreground. `routing.testRuns: false` records no run, reports no
+run that executed nothing and leaves test status out of a resume; evidence for a `check`
+criterion then comes from `craft check --session`. With no run observed, an
 acceptance record is not filled from one and a declared pass is not checked against one: a
-`task-step` that says verification passed is recorded as the agent states it. With runs
-observed, that step is refused while the test status of the current tree is `failed`, which
+`task-step` that says verification passed is recorded as the agent states it, and verifies no
+[`check` criterion](ACCEPTANCE.md#coverage). With runs
+observed, that step, and any completion, is refused while the test status of the current tree is `failed`, which
 includes a tree whose latest run executed no test and no run decided; when that status is
 `unknown`, the pass is recorded as stated.
 

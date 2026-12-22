@@ -4,7 +4,9 @@
 //! contract; error messages reach stderr and compare exactly.
 //!
 //! Edited in the corpus itself: `step:evidence-invalid` probes an unsupported ledger version
-//! and names version 3 since ledger format 2 (test counts per record) became valid.
+//! and names version 3 since ledger format 2 (test counts per record) became valid. A pass
+//! that is only reported no longer verifies a check criterion (`reported-only`), so
+//! `step:evidence-complete` and `step:contract-complete-saved-evidence` are refused.
 use craft_engine::actions::{self, Context};
 use craft_engine::{session, values};
 use serde_json::{Value, json};
@@ -55,6 +57,7 @@ fn replay(request: &Value, settings: &Value) -> Result<Value, String> {
                 &request["repository"],
                 request["id"].as_str().unwrap_or_default(),
                 request["at"].as_str().unwrap_or_default(),
+                &session::Observed::default(),
             )?;
             Ok(
                 json!({"state": state, "receipt": step.receipt, "continuation": step.continuation, "acceptance": step.acceptance}),
@@ -107,6 +110,11 @@ fn divergence(expected: &Value, actual: &Result<Value, String>) -> String {
 fn same(message: &str, expected: &str) -> bool {
     if expected.starts_with("acceptance:") {
         craft_engine::session::acceptance::reason(message) == expected
+    } else if [session::step::INCOMPLETE, session::step::UNRESOLVED].contains(&expected) {
+        // What follows the colon names what is left.
+        message
+            .strip_prefix(expected)
+            .is_some_and(|rest| rest.starts_with(": "))
     } else {
         message == expected
     }
@@ -175,6 +183,7 @@ fn a_completion_without_a_next_step_names_the_hand_back() {
         &repository,
         "a1",
         "2026-11-19T00:00:00.000Z",
+        &session::Observed::default(),
     )
     .unwrap();
     assert_eq!(
@@ -190,6 +199,7 @@ fn a_completion_without_a_next_step_names_the_hand_back() {
         &repository,
         "a1",
         "2026-11-19T00:00:00.000Z",
+        &session::Observed::default(),
     );
     assert!(matches!(refused, Err(message) if message == NEXT_STEP));
 }

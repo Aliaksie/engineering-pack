@@ -524,7 +524,19 @@ pub fn validate_evidence(value: &Value) -> Result {
                 choice(v, &["verified", "observed", "inferred", "unknown"])
             })?;
             field(entry, "execution", |v| {
-                choice(v, &["passed", "failed", "not-run", "not-available"])
+                // A criterion judged not to apply is a format 2 statement, never a pass.
+                let known: &[&str] = if format < 2 {
+                    &["passed", "failed", "not-run", "not-available"]
+                } else {
+                    &[
+                        "passed",
+                        "failed",
+                        "not-run",
+                        "not-available",
+                        "not-applicable",
+                    ]
+                };
+                choice(v, known)
             })
         })
     })?;
@@ -532,6 +544,93 @@ pub fn validate_evidence(value: &Value) -> Result {
         "records",
         unique(items(&value["records"]).iter().map(|e| &e["id"])),
     )
+}
+
+/// Whether a record says its check ran.
+fn ran(record: &Value) -> bool {
+    record["execution"] == "passed" || record["execution"] == "failed"
+}
+
+/// Whether a record failed: it says so, or its run executed no test or counted failures,
+/// whatever it declares.
+fn failure(record: &Value) -> bool {
+    record["execution"] == "failed"
+        || (ran(record)
+            && record
+                .get("tests")
+                .is_some_and(|t| t["executed"] == 0 || t["failed"].as_u64().is_some_and(|n| n > 0)))
+}
+
+/// Whether Craft observed the run a record holds: it fills `tests.source` with `observed`
+/// only from a run it saw and refuses a record that claims it otherwise. Every other field is
+/// the reporter's statement.
+pub fn observed(record: &Value) -> bool {
+    record["tests"]["source"] == "observed"
+}
+
+/// A ledger Craft cannot vouch for, its observed counts read as declared ones.
+pub fn unvouched(mut ledger: Value) -> Value {
+    for record in ledger["records"].as_array_mut().into_iter().flatten() {
+        if observed(record) {
+            record["tests"]["source"] = json!("declared");
+        }
+    }
+    ledger
+}
+
+/// Whether a record alone meets a criterion of its kind: a verified pass, observed by Craft
+/// for a check. An attestation is what a manual criterion asks for.
+fn passes(record: &Value) -> bool {
+    record["support"] == "verified"
+        && record["execution"] == "passed"
+        && !failure(record)
+        && record.get("tests").is_none_or(|t| !t["runner"].is_null())
+        && (record["kind"] == "manual" || observed(record))
+}
+
+fn all_in(values: &Value, of: &Value) -> bool {
+    items(values).iter().all(|value| items(of).contains(value))
+}
+
+/// Whether `later` settles the failed `record`: an observed later pass of the same check, for
+/// every criterion and scope that failed. A declared pass never does.
+fn settles(later: &Value, record: &Value) -> bool {
+    let time = |r: &Value| r["observedAt"].as_str().and_then(crate::timestamp::parse);
+    observed(later)
+        && passes(later)
+        && later["kind"] == record["kind"]
+        && later["checkId"] == record["checkId"]
+        && later["contract"] == record["contract"]
+        && later["binding"] == record["binding"]
+        && all_in(&record["criterionIds"], &later["criterionIds"])
+        && all_in(&record["scope"], &later["scope"])
+        && time(later) > time(record)
+}
+
+/// Refuse a ledger `next` that leaves out a failure `saved` holds for this contract on the
+/// `current` source, unless `next` settles it. Failures on another source or contract are
+/// history and may go.
+pub fn keeps_failures(contract: &Value, saved: &Value, next: &Value, current: &Value) -> Result {
+    let fingerprint = contract_digest(contract)?;
+    let next = items(&next["records"]);
+    let dropped = items(&saved["records"]).iter().find(|record| {
+        failure(record)
+            && record["contract"] == fingerprint.as_str()
+            && !current["identity"].is_null()
+            && &record["binding"] == current
+            && !next.contains(record)
+            && !next.iter().any(|later| settles(later, record))
+    });
+    match dropped {
+        Some(record) => failed(
+            "dropped-failure",
+            &format!(
+                "record {} failed on the current source; keep it, or replace it with an observed pass of check {}",
+                record["id"], record["checkId"]
+            ),
+        ),
+        None => Ok(()),
+    }
 }
 
 /// Pure applicability over supplied observations; this does not verify artifacts or prose.
@@ -601,30 +700,39 @@ pub fn coverage(
                             .all(|scope| items(&entry["scope"]).contains(scope))
                 })
                 .collect();
-            let ran = |e: &&&Value| e["execution"] == "passed" || e["execution"] == "failed";
-            // A run that executed no test, or counted failures, failed whatever it declares.
-            let refuted = |e: &&&Value| {
-                ran(e)
-                    && e.get("tests").is_some_and(|t| {
-                        t["executed"] == 0 || t["failed"].as_u64().is_some_and(|n| n > 0)
-                    })
-            };
-            let failed = applicable
+            let open: Vec<&&Value> = applicable
                 .iter()
-                .any(|e| e["execution"] == "failed" || refuted(&e));
-            // A v2 run passes only with a runner that reported executed tests.
+                .filter(|e| failure(e) && !applicable.iter().any(|later| settles(later, e)))
+                .collect();
+            let failed = !open.is_empty();
+            // Every check reported for the criterion needs a pass: one that did not run is
+            // not answered by the pass of another.
             let verified = !failed
-                && applicable.iter().any(|e| {
-                    e["support"] == "verified"
-                        && e["execution"] == "passed"
-                        && (format < 2 || e.get("tests").is_none_or(|t| !t["runner"].is_null()))
-                });
+                && !applicable.is_empty()
+                && applicable.iter().all(|e| {
+                    applicable
+                        .iter()
+                        .any(|other| other["checkId"] == e["checkId"] && passes(other))
+                })
+                && !applicable
+                    .iter()
+                    .any(|e| e["execution"] == "not-applicable");
+            let reported = applicable
+                .iter()
+                .any(|e| e["execution"] == "passed" && !passes(e) && e["support"] == "verified");
             let status = if failed {
                 "failed"
             } else if verified {
                 "verified"
-            } else if format >= 2 && !applicable.is_empty() {
-                // Current evidence that does not decide: unverified, not run, unknown runner.
+            } else if !applicable.is_empty()
+                && applicable
+                    .iter()
+                    .all(|e| e["execution"] == "not-applicable")
+            {
+                "not-applicable"
+            } else if reported || (format >= 2 && !applicable.is_empty()) {
+                // Current evidence that does not decide: reported only, unverified, not run,
+                // unknown runner.
                 "unknown"
             } else {
                 "gap"
@@ -637,12 +745,14 @@ pub fn coverage(
             });
             // Every failing run reported that it executed no test: nothing was checked, rather
             // than a check failing. A run without counts says nothing about how many ran.
-            let failing: Vec<&&Value> = applicable
-                .iter()
-                .filter(|e| e["execution"] == "failed" || refuted(e))
-                .collect();
-            if !failing.is_empty() && failing.iter().all(|e| e["tests"]["executed"] == 0) {
+            if failed && open.iter().all(|e| e["tests"]["executed"] == 0) {
                 entry["reason"] = json!("zero-tests");
+            } else if status == "unknown"
+                && reported
+                && criterion["evidenceKind"] == "check"
+                && !applicable.iter().any(|e| observed(e))
+            {
+                entry["reason"] = json!("reported-only");
             }
             entry
         })

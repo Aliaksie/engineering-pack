@@ -64,3 +64,31 @@ fn prerequisite_resolution_closes_only_matching_blockers() {
         ]
     );
 }
+
+/// A failure Craft observed is closed only by a pass recorded while the observed tests
+/// succeeded; one the agent alone reported closes as before.
+#[test]
+fn a_declared_pass_does_not_close_an_observed_failure() {
+    let receipt = |outcome: &str, tests: serde_json::Value| {
+        let mut receipt = json!({"operation": "verify", "target": "value", "outcome": outcome});
+        craft_engine::session::attest(&mut receipt, &tests);
+        receipt
+    };
+    let none = serde_json::Value::Null;
+    let red = json!({"status": "failed"});
+    let green = json!({"status": "passed"});
+    // A runner Craft does not read, that ended cleanly.
+    let clean = json!({"status": "unknown", "reason": "unrecognized-output", "exitCode": 0});
+    let cut = json!({"status": "unknown", "reason": "cut-output", "exitCode": 0});
+    let failure = receipt("quality-failure", red);
+    let open = |pass| unresolved(&[failure.clone(), pass]).len();
+    assert_eq!(open(receipt("passed", none.clone())), 1);
+    assert_eq!(open(receipt("passed", cut)), 1);
+    assert_eq!(open(receipt("passed", green.clone())), 0);
+    assert_eq!(open(receipt("passed", clean)), 0);
+    let mut other = receipt("passed", green);
+    other["target"] = json!("elsewhere");
+    assert_eq!(open(other), 1);
+    let reported = receipt("quality-failure", none.clone());
+    assert!(unresolved(&[reported, receipt("passed", none)]).is_empty());
+}

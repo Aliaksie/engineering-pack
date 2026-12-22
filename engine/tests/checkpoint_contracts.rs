@@ -6,6 +6,8 @@
 //! since ledger format 2 (test counts per record) was introduced. `task-context` names why
 //! evidence is stale (`staleBecause`), and source that cannot be observed
 //! (`task-context:stale-incomplete`) leaves freshness unknown instead of stale.
+//! Edited in the corpus itself: a check criterion whose pass is only reported is `unknown`
+//! (`reported-only`), not verified, so work completed on such a pass reads as unfinished.
 mod support;
 
 use serde_json::{Map, Value};

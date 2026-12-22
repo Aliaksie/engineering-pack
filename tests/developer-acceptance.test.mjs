@@ -8,6 +8,7 @@ import { spawnSync } from 'node:child_process';
 import { run } from './craft.mjs';
 import { groundedContext } from './grounding-cli.mjs';
 import { contractDigest as engineeringContractDigest } from './acceptance-view.mjs';
+import { observeTests } from './native-hook.mjs';
 
 const fixture = new URL('../examples/evals/developer-acceptance/fixture/', import.meta.url);
 const at = '2026-10-22T00:00:00Z';
@@ -55,18 +56,20 @@ function setup(t, structured = true) {
     return contract.criteria.map(criterion => {
       const result = check(criterion.id);
       assert.equal(result.status, 0, result.stdout + result.stderr);
+      observeTests(root, 'fixture-session', { stdout: result.stdout,
+        command: `node --test --test-name-pattern=${criterion.id} acceptance.test.mjs` });
       const artifact = path.join(root, '.git', `${criterion.id}.log`);
       fs.writeFileSync(artifact, result.stdout + result.stderr);
       return { id: criterion.id, criterionIds: [criterion.id], scope: ['src'],
         contract: engineeringContractDigest(contract), binding, checkId: criterion.id, kind: 'check',
         artifact, observedAt: at, reporter: 'deterministic fixture assessor', basis: criterion.description,
-        support: 'verified', execution: 'passed' };
+        support: 'verified', execution: 'passed', tests: 'observed' };
     });
   };
   const submit = (records, complete = false) => {
     const expected = command('session');
     const file = path.join(root, '.git', 'ledger.json');
-    fs.writeFileSync(file, JSON.stringify({ formatVersion: 1, records }));
+    fs.writeFileSync(file, JSON.stringify({ formatVersion: 2, records }));
     return command('task-step', '--stage', 'verify', '--target', 'acceptance:receipts', '--approach', 'separate-behavior-checks',
       '--evidence', 'retained fixture checks', '--outcome', 'passed', '--result', 'Assessed criterion coverage', '--next', 'Report gaps or finish',
       '--acceptance-evidence', file, '--expected-task-contract', expected.taskContract, '--expected-evidence-digest', expected.evidenceDigest,
@@ -97,7 +100,7 @@ test('developer slice reproduces failure, reuses helper and binds separate execu
 test('developer slice keeps unavailable and irrelevant checks incomplete', t => {
   const f = setup(t); f.start(); f.fix();
   const records = f.records();
-  for (const change of [record => ({ ...record, execution: 'not-available', support: 'unknown', artifact: 'unavailable: runner missing' }),
+  for (const change of [({ tests, ...record }) => ({ ...record, execution: 'not-available', support: 'unknown', artifact: 'unavailable: runner missing' }),
     record => ({ ...record, checkId: 'syntax', basis: 'Syntax passed; no invalid-input behavior checked' })]) {
     assert.equal(f.check('syntax').status, 0);
     const partial = [records[0], change(records[1])];
@@ -112,14 +115,14 @@ test('developer slice rejects old results after implementation or instruction ch
   f.submit(records, true);
   fs.appendFileSync(path.join(f.root, 'src/receipt.mjs'), '\n// Later edit requires rechecking.\n');
   assert.equal(f.command('session').acceptance.records[0].freshness, 'stale');
-  assert.throws(() => f.submit(records, true), /every required criterion/);
+  assert.throws(() => f.submit(records, true), /no test run observed on the current tree/);
   const refreshed = f.records();
   assert.equal(f.submit(refreshed, true).complete, true);
   fs.appendFileSync(path.join(f.root, 'AGENTS.md'), '\nChanged policy.\n');
   const context = groundedContext(f.root, f.input).context;
   assert.equal(context.constraints[0].status, 'unknown');
   assert.equal(f.command('session').task.goalComplete, false);
-  assert.throws(() => f.submit(refreshed, true), /every required criterion/);
+  assert.throws(() => f.submit(refreshed, true), /no test run observed on the current tree/);
 });
 
 test('tiny developer fix works directly with no configuration, hooks or structured task', t => {

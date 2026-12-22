@@ -86,7 +86,9 @@ code alone does not establish acceptance; tool hooks never create these semantic
 For an opted-in structured task, carry the criterion IDs into attributable evidence
 records and use the current task/ledger digests when replacing evidence through `task-step`.
 Assess the artifact and checked source before declaring verified support; an unavailable
-check is not available evidence. Required gaps prevent structured completion; optional
+check is not available evidence. A `check` criterion needs a run Craft observed: run it through the
+host's shell or `craft check --session`, then record it with `"tests": "observed"`; a reported pass
+stays unknown. Required gaps prevent structured completion; optional
 gaps remain in the report. Rebind amendments and recheck changed sources instead of
 refreshing old evidence identities. Legacy receipts remain agent declarations.
 Use `--complete` only when the requested outcome is accepted and unresolved failures are closed.

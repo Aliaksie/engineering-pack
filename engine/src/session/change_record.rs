@@ -12,8 +12,9 @@
 //! revision that cannot be told is `unknown`; a host observation that disagrees with what the
 //! agent reported is `contradicted`; a check the project runs at a later stage is `deferred`.
 //! Each step's `basis` says whether its evidence is the host's observation (`observed`) or
-//! the agent's statement (`reported`). A test pass the agent declared on a tree where the host
-//! saw no test run stays `unknown`: a statement Craft could have observed and did not.
+//! the agent's statement (`reported`). A check the agent only reported passed stays `unknown`: a
+//! statement Craft could have observed and did not. A criterion judged `not-applicable` is
+//! neither met nor failed and stays listed.
 //!
 //! Facts, each optional:
 //! `{current: {identities: [digest]}, head, plan: {id, delivery, approval}, checks: {run, left},
@@ -25,12 +26,14 @@
 //! observed test status of the current tree and `acceptance` the coverage of the task's
 //! contract. `unread` names the records Craft could not read; the record repeats it, so a view
 //! says what it could not tell rather than reporting a step absent.
+use super::acceptance;
 use serde_json::{Value, json};
 
 /// Step states, the settled ones first.
-pub const STATES: [&str; 7] = [
+pub const STATES: [&str; 8] = [
     "satisfied",
     "deferred",
+    "not-applicable",
     "unknown",
     "missing",
     "stale",
@@ -171,22 +174,15 @@ fn checks(facts: &Value, current: &[Value]) -> Vec<Value> {
     steps
 }
 
-/// Whether an evidence record holds a test run the host observed: Craft fills `tests.source`
-/// with `observed` only from a run it saw, and refuses a record that claims it otherwise.
-/// Every other field of a record is the reporter's statement.
-fn observed_record(record: &Value) -> bool {
-    record["tests"]["source"] == "observed"
-}
-
-/// Required acceptance criteria, from the coverage of the task's contract and the observed
-/// test status of the current tree (`tests`). A criterion verified by observed evidence is
-/// satisfied; one verified by reported evidence alone is satisfied when it is a manual check or
-/// the host saw the current tree's tests pass, contradicted when it saw them fail, and unknown
-/// when it saw no run. A reported pass the coverage finds failed is contradicted.
-fn criteria(acceptance: &Value, tests: &Value) -> Vec<Value> {
-    let records = items(&acceptance["records"]);
-    let observed_tests = tests["status"].as_str().unwrap_or("not-run");
-    items(&acceptance["criteria"])
+/// Required acceptance criteria, from the coverage of the task's contract, which decides
+/// them, and the observed test status of the current tree (`tests`). A verified criterion is
+/// satisfied. A pass, observed earlier or only reported, is contradicted when the current
+/// tree's tests failed since, and a reported pass when the coverage finds the criterion failed.
+/// One that is only reported stays unknown: a pass of other tests does not confirm it.
+fn criteria(coverage: &Value, tests: &Value) -> Vec<Value> {
+    let records = items(&coverage["records"]);
+    let tests_failed = tests["status"] == "failed";
+    items(&coverage["criteria"])
         .iter()
         .filter(|criterion| criterion["required"] == true)
         .map(|criterion| {
@@ -197,7 +193,7 @@ fn criteria(acceptance: &Value, tests: &Value) -> Vec<Value> {
                 .filter(|record| items(&record["criterionIds"]).contains(&criterion["id"]))
                 .collect();
             let (seen, said): (Vec<&Value>, Vec<&Value>) =
-                mine.iter().partition(|record| observed_record(record));
+                mine.iter().partition(|record| acceptance::observed(record));
             let brief = |record: &&Value| {
                 json!({"id": record["id"], "kind": record["kind"], "execution": record["execution"],
                     "freshness": record["freshness"]})
@@ -210,12 +206,10 @@ fn criteria(acceptance: &Value, tests: &Value) -> Vec<Value> {
             }
             let current_pass =
                 |r: &&Value| r["freshness"] == "current" && r["execution"] == "passed";
-            let observed_pass = seen.iter().any(current_pass);
             let claimed_pass = said.iter().any(current_pass);
-            let manual = said
+            let automated = mine
                 .iter()
-                .filter(|r| current_pass(r))
-                .all(|r| r["kind"] == "manual");
+                .any(|r| current_pass(r) && r["kind"] != "manual");
             if mine.iter().any(|r| r["freshness"] == "current") {
                 let observed = seen.iter().any(|r| r["freshness"] == "current");
                 entry["basis"] = json!(if observed { "observed" } else { "reported" });
@@ -226,15 +220,12 @@ fn criteria(acceptance: &Value, tests: &Value) -> Vec<Value> {
             }
             let fresh = |state: &str| mine.iter().any(|r| r["freshness"] == state);
             entry["state"] = json!(match criterion["status"].as_str() {
-                Some("verified") if observed_pass || manual => "satisfied",
-                Some("verified") => match observed_tests {
-                    "passed" => "satisfied",
-                    "failed" => "contradicted",
-                    _ => "unknown",
-                },
+                Some("verified" | "unknown") if tests_failed && automated => "contradicted",
+                Some("verified") => "satisfied",
                 Some("failed") if claimed_pass => "contradicted",
                 Some("failed") => "failed",
                 Some("unknown") => "unknown",
+                Some("not-applicable") => "not-applicable",
                 _ if fresh("stale") && !fresh("current") => "stale",
                 _ if fresh("unknown") => "unknown",
                 _ => "missing",
