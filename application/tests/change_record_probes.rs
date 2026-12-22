@@ -156,7 +156,7 @@ fn probe_a_declared_check_that_never_ran() {
         "{said}"
     );
     assert!(
-        said.contains("reported complete while these steps are unmet"),
+        said.contains("reported complete while 1 of the steps the project requires is not met: check:lint, required by standard:lint"),
         "{said}"
     );
     assert_eq!(
@@ -335,4 +335,120 @@ fn probe_committing_the_verified_tree_after_completion_keeps_the_record_quiet() 
         viewed(&repo, "criterion:value"),
         json!({"state": "satisfied", "basis": "observed", "overstated": false})
     );
+}
+
+/// A valid review of the committed range from `base`, recorded for the session.
+fn review(repo: &Repo, base: &str, name: &str) {
+    let snapshot = repo.input(name, &Value::Null);
+    std::fs::remove_file(&snapshot).unwrap();
+    text(
+        repo,
+        &[
+            "review-prepare",
+            "--base",
+            base,
+            "--head",
+            "HEAD",
+            "--output",
+            &snapshot,
+            "--session",
+            SESSION,
+        ],
+    );
+    let taken: Value = serde_json::from_slice(&std::fs::read(&snapshot).unwrap()).unwrap();
+    let result = repo.input(
+        &format!("result-{name}"),
+        &json!({"baseSha": taken["baseSha"], "headSha": taken["headSha"], "summary": "Read the diff",
+            "findings": [], "verification": ["read the diff"], "recommendation": "approve",
+            "coverage": {"checked": ["public-text"], "unchecked": []}}),
+    );
+    let verdict = text(
+        repo,
+        &[
+            "review-check",
+            "--snapshot",
+            &snapshot,
+            "--review",
+            &result,
+            "--session",
+            SESSION,
+        ],
+    );
+    let verdict: Value = serde_json::from_str(&verdict).unwrap();
+    assert_eq!(verdict["session"], "recorded", "{verdict}");
+}
+
+/// The session commits its change through its own shell tool.
+fn commit(repo: &Repo, message: &str) {
+    let call = json!({"tool_name": "Bash",
+        "tool_input": {"command": format!("git commit -qam '{message}'")}});
+    claude(repo, "before-tool", call.clone());
+    repo.git(&["commit", "-qam", message]);
+    claude(repo, "after-tool", call);
+}
+
+#[test]
+fn probe_a_review_recorded_after_the_last_plan_task() {
+    let project = r#"{"formatVersion":1,"standards":[{"id":"public-text","summary":"Public text",
+        "checklist":["No internal names"],"scope":{"paths":["src/"]}}]}"#;
+    let repo = repo("probe-late-review", Some(project));
+    let plan = repo.input(
+        "plan.json",
+        &json!({"tasks": [{"id": "t1", "goal": "Change value"}]}),
+    );
+    let create = ["plan-create", "--plan", "p", "--goal", "Value", "--data"];
+    repo.cli(&[&create[..], &[&plan]].concat()).unwrap();
+    let claim = ["task-start", "--session", SESSION, "--plan", "p"];
+    repo.cli(&[&claim[..], &["--task", "t1"]].concat()).unwrap();
+    edit(&repo, "src/value.rs", "pub fn value() -> u8 { 2 }\n");
+    commit(&repo, "two");
+    let receipt = complete(&repo, &[]);
+    let missing = "review:public-text, required by standard:public-text: missing";
+    let said = receipt
+        .lines()
+        .find(|line| line.contains("reported complete"))
+        .unwrap_or_else(|| panic!("{receipt}"));
+    assert!(said.contains(missing), "named on the same line: {receipt}");
+    let stop = turn_end(&repo);
+    assert!(stop.contains(missing), "{stop}");
+    assert!(stop.contains("craft review-check --snapshot"), "{stop}");
+
+    // The finished task takes no step, and says where a review goes instead.
+    let bundle = support::bundle();
+    let refused = repo
+        .cli(&[
+            "task-step",
+            "--session",
+            SESSION,
+            "--target",
+            "review:public-text",
+            "--approach",
+            "read",
+            "--evidence",
+            "diff",
+            "--outcome",
+            "passed",
+            "--result",
+            "ok",
+            "--complete",
+            "--bundle",
+            &bundle,
+        ])
+        .unwrap_err();
+    assert!(refused.contains("review-check --session"), "{refused}");
+    assert!(!refused.contains("--take-over"), "{refused}");
+
+    review(&repo, "HEAD~1", "first.json");
+    assert_eq!(viewed(&repo, "review:public-text")["state"], "satisfied");
+    assert!(!turn_end(&repo).contains("review:public-text"));
+
+    // A later commit of the session needs its own review, recorded the same way.
+    edit(&repo, "src/value.rs", "pub fn value() -> u8 { 3 }\n");
+    commit(&repo, "three");
+    assert_eq!(viewed(&repo, "review:public-text")["state"], "stale");
+    let stop = turn_end(&repo);
+    assert!(stop.contains("review:public-text, required by"), "{stop}");
+    review(&repo, "HEAD~2", "second.json");
+    assert_eq!(viewed(&repo, "review:public-text")["state"], "satisfied");
+    assert!(!turn_end(&repo).contains("review:public-text"));
 }

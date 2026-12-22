@@ -1184,6 +1184,8 @@ fn unmet_reason(step: &Value) -> &'static str {
     }
 }
 
+const REVIEW_RECORDING: &str = "- To record a review, also after the task is complete: commit the change, run `craft review-prepare --base <ref> --head HEAD --output <snapshot> --session <id>`, review it, then `craft review-check --snapshot <snapshot> --review <result> --session <id>`. One review answers every review step.";
+
 /// The lines a stop or a completion says of a change record's unmet steps.
 pub(crate) fn change_record_lines(record: &Value) -> Vec<String> {
     let Some(steps) = record["steps"].as_array() else {
@@ -1201,14 +1203,6 @@ pub(crate) fn change_record_lines(record: &Value) -> Vec<String> {
         })
         .collect();
     let mut lines = Vec::new();
-    if !named.is_empty() {
-        lines.push(format!(
-            "- change record: {} of the steps the project requires {} not met: {}",
-            named.len(),
-            if named.len() == 1 { "is" } else { "are" },
-            named.join("; ")
-        ));
-    }
     let unread: Vec<String> = record["unread"]
         .as_array()
         .into_iter()
@@ -1221,15 +1215,45 @@ pub(crate) fn change_record_lines(record: &Value) -> Vec<String> {
             unread.join(", ")
         ));
     }
-    if let Some(more) = record["more"].as_u64() {
-        lines.push(format!("- {more} more unmet steps not listed"));
+    // How a review is recorded: a task step records none, and a completed task takes no steps.
+    if steps.iter().any(|step| {
+        step["kind"] == "review" && (step["state"] == "missing" || step["state"] == "stale")
+    }) {
+        lines.push(REVIEW_RECORDING.into());
     }
-    if record["overstated"] == true {
-        lines.push(
-            "- The task was reported complete while these steps are unmet: meet them or correct the report."
-                .into(),
-        );
+    let overstated = record["overstated"] == true;
+    if named.is_empty() {
+        // Only a waiting approval is left out of the steps, where the caller named it.
+        if overstated {
+            lines.push(
+                "- The task was reported complete while its plan waits for approval: correct the report."
+                    .into(),
+            );
+        }
+        return lines;
     }
+    // One line, so output cut to its last lines never says "unmet" without the names.
+    let more = record["more"].as_u64().unwrap_or(0);
+    let count = named.len() as u64 + more;
+    let mut line = format!(
+        "- {}{count} of the steps the project requires {} not met: {}",
+        if overstated {
+            "The task was reported complete while "
+        } else {
+            "change record: "
+        },
+        if count == 1 { "is" } else { "are" },
+        named.join("; ")
+    );
+    if more > 0 {
+        line.push_str(&format!(
+            "; and {more} more, listed by `craft acceptance-view --view change --session <id>`"
+        ));
+    }
+    if overstated {
+        line.push_str(". Meet them or correct the report.");
+    }
+    lines.push(line);
     lines
 }
 

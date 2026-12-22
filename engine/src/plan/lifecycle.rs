@@ -646,6 +646,11 @@ pub fn owned(plan: &Value, task: &str, owner: &str) -> Result {
         find(plan, task).ok_or_else(|| format!("plan {} has no task {task}", plan["id"]))?;
     if found["owner"]["session"] == owner {
         Ok(())
+    } else if found["state"] == "completed" {
+        Err(format!(
+            "task {task} of plan {} is completed and takes no more steps; a review of the session's change is recorded with review-check --session, not as a step",
+            plan["id"]
+        ))
     } else {
         Err(format!(
             "task {task} of plan {} is not held by this session; continue it with task-start --plan {} --task {task} [--take-over]",

@@ -167,12 +167,19 @@ fn a_commit_in_another_repository_is_not_held() {
         format!("cd {elsewhere} && git add -A && git commit -m x"),
         format!("git -C {elsewhere} commit -am x"),
         format!("cd \"{native}\" && git commit -m x"),
+        // Forms agents use to set up a scratch repository.
+        format!("cd {elsewhere} && git init -q && git add -A && git commit -qm init"),
+        format!("S={elsewhere}; mkdir -p $S/r && cd $S/r && git init && git commit -m x"),
+        format!("S={elsewhere}\ncp -R api $S && (cd $S && git init -q && git commit -qm x) && ls"),
+        format!("cd {elsewhere} && printf 'ping() {{}}' > a.txt && git commit -am x"),
     ] {
         let (held, said) = before(&repo, &command);
         assert!(!held, "{command}: {said}");
     }
     // The project's own commits are held wherever they start from.
     let project = repo.path().replace('\\', "/");
+    let worktree = format!("{elsewhere}/project-worktree");
+    repo.git(&["worktree", "add", "-q", "--detach", &worktree]);
     for command in [
         "git commit -am x".to_string(),
         "cd api && git commit -am x".to_string(),
@@ -181,6 +188,12 @@ fn a_commit_in_another_repository_is_not_held() {
         // A directory the text does not name could be the project's.
         "cd $CRAFT_TEST_UNSET_DIRECTORY && git commit -am x".to_string(),
         format!("(cd {elsewhere}) && git commit -am x"),
+        format!("S={elsewhere}; (cd $S && git commit -m x); git commit -am x"),
+        format!("S={elsewhere}; S={project}; cd $S && git commit -am x"),
+        format!("cd {elsewhere}; S={project} && cd $S && git commit -am x"),
+        "cd $(git rev-parse --show-toplevel) && git commit -am x".to_string(),
+        // Another worktree of the project's repository.
+        format!("W={worktree}; cd $W; git commit -am 'fix(api): x'"),
     ] {
         let (held, said) = before(&repo, &command);
         assert!(held, "{command}: {said}");

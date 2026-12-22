@@ -37,6 +37,15 @@
 - Answers beside a search arrive sooner in large repositories. The lookups behind one search
   check the project's files once instead of once each, read file metadata in parallel, and
   after an edit write only the index entries that changed.
+- The commit gate no longer holds a commit in another repository when the command sets the
+  directory in a variable (`S=/scratch/repo; cd $S && git commit`), changes it inside a
+  subshell or holds a parenthesis elsewhere, such as in quoted text. A directory Craft cannot
+  read from the command still counts as the project's.
+- A completion with unmet steps names each one, with what requires it, on the same line that says
+  so, so output cut to its last lines still shows them.
+- When a required review is missing or out of date, `task-step` and the stop review say how to
+  record it with `review-prepare` and `review-check --session`, which also works after a plan's
+  last task. A step on a completed plan task says that instead of suggesting `--take-over`.
 
 ## 0.0.14
 

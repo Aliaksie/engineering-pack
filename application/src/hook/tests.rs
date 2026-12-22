@@ -813,7 +813,9 @@ fn a_stop_names_the_unmet_steps_of_the_change_record_as_one_item() {
     let text = stop_line(&summary);
     assert!(text.contains("1 item"), "{text}");
     assert!(
-        text.contains("3 of the steps the project requires are not met"),
+        text.contains(
+            "reported complete while 5 of the steps the project requires are not met: check:lint"
+        ),
         "{text}"
     );
     assert!(
@@ -830,10 +832,7 @@ fn a_stop_names_the_unmet_steps_of_the_change_record_as_one_item() {
         text.contains("review:public-text, required by standard:public-text: missing — no review"),
         "{text}"
     );
-    assert!(text.contains("2 more unmet steps not listed"), "{text}");
-    assert!(
-        text.contains("reported complete while these steps are unmet"),
-        "{text}"
-    );
+    assert!(text.contains("and 2 more, listed by"), "{text}");
+    assert!(text.contains("craft review-check --snapshot"), "{text}");
     assert!(change_record_lines(&Value::Null).is_empty());
 }

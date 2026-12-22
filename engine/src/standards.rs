@@ -944,21 +944,40 @@ pub fn commit_checks(settings: &Value) -> Vec<Check<'_>> {
         .collect()
 }
 
-/// The simple commands of a shell command line: split at the newlines, `;`, `&`, `|` and
-/// parentheses outside quotes, without comments or the bodies of here-documents, which are
-/// data. A here-document whose delimiter never comes is read as commands after all, so text
-/// misread as one cannot hide a command.
-fn shell_segments(command: &str) -> Vec<String> {
-    joined_segments(command)
-        .into_iter()
-        .map(|(segment, _)| segment)
-        .collect()
+/// One simple command of a shell command line.
+#[derive(Default)]
+struct Segment {
+    text: String,
+    /// Whether it runs only after the one before it succeeded: joined to it by `&&`.
+    joined: bool,
+    bound: Bound,
 }
 
-/// [`shell_segments`], each with whether it runs only after the one before it succeeded:
-/// joined to it by `&&`.
-fn joined_segments(command: &str) -> Vec<(String, bool)> {
-    let mut segments = vec![(String::new(), false)];
+/// What a parenthesis outside quotes did just before a [`Segment`].
+#[derive(Default, PartialEq)]
+enum Bound {
+    #[default]
+    None,
+    /// `(`, `$(` or `((`: what follows changes no directory or variable outside it.
+    Opened,
+    Closed,
+}
+
+impl Segment {
+    fn after(bound: Bound) -> Self {
+        Self {
+            bound,
+            ..Self::default()
+        }
+    }
+}
+
+/// The simple commands of a shell command line, each with how it follows the one before it:
+/// split at the newlines, `;`, `&`, `|` and parentheses outside quotes, without comments or
+/// the bodies of here-documents, which are data. A here-document whose delimiter never comes
+/// is read as commands after all, so text misread as one cannot hide a command.
+fn segments(command: &str) -> Vec<Segment> {
+    let mut segments = vec![Segment::default()];
     // Here-document delimiters opened on the current line, and whether `<<-` strips tabs.
     let mut pending: Vec<(String, bool)> = Vec::new();
     let mut chars = command.chars().peekable();
@@ -966,7 +985,7 @@ fn joined_segments(command: &str) -> Vec<(String, bool)> {
     // Open `((` arithmetic, where `<<` shifts.
     let mut arithmetic = 0usize;
     while let Some(c) = chars.next() {
-        let current = &mut segments.last_mut().expect("one segment at least").0;
+        let current = &mut segments.last_mut().expect("one segment at least").text;
         if single || ansi {
             current.push(c);
             if ansi && c == '\\' {
@@ -1020,7 +1039,7 @@ fn joined_segments(command: &str) -> Vec<(String, bool)> {
                 }
             }
             '\n' => {
-                segments.push((String::new(), false));
+                segments.push(Segment::default());
                 // The lines after it up to each delimiter are the here-documents' bodies.
                 for (delimiter, strip) in std::mem::take(&mut pending) {
                     let mut body = String::new();
@@ -1042,11 +1061,12 @@ fn joined_segments(command: &str) -> Vec<(String, bool)> {
                         body.push_str(&line);
                         body.push('\n');
                         if ended {
-                            segments.extend(
-                                shell_segments(&body)
-                                    .into_iter()
-                                    .map(|segment| (segment, false)),
-                            );
+                            segments.extend(self::segments(&body).into_iter().map(|segment| {
+                                Segment {
+                                    joined: false,
+                                    ..segment
+                                }
+                            }));
                             break;
                         }
                     }
@@ -1056,16 +1076,19 @@ fn joined_segments(command: &str) -> Vec<(String, bool)> {
                 if chars.next_if_eq(&'(').is_some() {
                     arithmetic += 1;
                 }
-                segments.push((String::new(), false));
+                segments.push(Segment::after(Bound::Opened));
             }
             ')' => {
                 if arithmetic > 0 && chars.next_if_eq(&')').is_some() {
                     arithmetic -= 1;
                 }
-                segments.push((String::new(), false));
+                segments.push(Segment::after(Bound::Closed));
             }
-            '&' if chars.next_if_eq(&'&').is_some() => segments.push((String::new(), true)),
-            ';' | '&' | '|' => segments.push((String::new(), false)),
+            '&' if chars.next_if_eq(&'&').is_some() => segments.push(Segment {
+                joined: true,
+                ..Segment::default()
+            }),
+            ';' | '&' | '|' => segments.push(Segment::default()),
             _ => current.push(c),
         }
     }
@@ -1085,8 +1108,9 @@ pub enum CommitDirectory {
     /// The directory changes before it, in order (`cd`, `pushd`, `git -C`): an absolute one
     /// replaces the directory before it. None: the command's own directory.
     Changes(Vec<String>),
-    /// A change of directory that cannot be read from the text: a variable `env` does not
-    /// name or the command sets, `cd -`, `popd`, or a subshell that may undo it.
+    /// A change of directory that cannot be read from the text: a variable neither `env` nor
+    /// one plain assignment of the command names, `cd -`, `popd`, or parentheses that do not
+    /// pair up.
     Unknown,
 }
 
@@ -1100,18 +1124,32 @@ pub struct Commit {
 }
 
 /// Each `git commit` in `command`, in order. `env` resolves a variable the command does not
-/// set itself, such as a scratch directory the host names.
+/// set itself, such as a scratch directory the host names. A directory or variable set in a
+/// subshell ends with it.
 pub fn commit_directories(command: &str, env: &dyn Fn(&str) -> Option<String>) -> Vec<Commit> {
-    // The segmenter does not keep a subshell's bounds: `(cd x) && git commit` commits here.
-    let grouped = command.contains('(');
     let mut directory = Some(Vec::new());
+    let mut names = Names {
+        command,
+        env,
+        assigned: Vec::new(),
+    };
+    let mut outer = Vec::new();
     let mut found = Vec::new();
     let mut checked = false;
-    for (segment, joined) in joined_segments(command) {
-        checked &= joined;
+    for segment in segments(command) {
+        match segment.bound {
+            Bound::None => {}
+            Bound::Opened => outer.push((directory.clone(), names.assigned.clone())),
+            Bound::Closed => {
+                (directory, names.assigned) = outer.pop().unwrap_or_default();
+            }
+        }
+        checked &= segment.joined;
+        names.assign(&segment.text);
         // The segment's command word, after environment assignments: `echo git commit`
         // only prints.
         let mut words = segment
+            .text
             .split_whitespace()
             .skip_while(|word| word.contains('=') && !word.starts_with('-'));
         let Some(first) = words.next() else {
@@ -1128,8 +1166,8 @@ pub fn commit_directories(command: &str, env: &dyn Fn(&str) -> Option<String>) -
                 checked = false;
                 let target = words.find(|word| !word.starts_with('-') || *word == "-");
                 let target = target
-                    .filter(|_| first != "popd" && !grouped)
-                    .and_then(|word| literal_directory(word, command, env));
+                    .filter(|_| first != "popd")
+                    .and_then(|word| literal_directory(word, &names));
                 directory = match (directory, target) {
                     (Some(mut changes), Some(target)) => {
                         changes.push(target);
@@ -1145,7 +1183,7 @@ pub fn commit_directories(command: &str, env: &dyn Fn(&str) -> Option<String>) -
                         "-C" => {
                             let target = words
                                 .next()
-                                .and_then(|word| literal_directory(word, command, env));
+                                .and_then(|word| literal_directory(word, &names));
                             options = options.zip(target).map(|(mut changes, target)| {
                                 changes.push(target);
                                 changes
@@ -1204,13 +1242,57 @@ fn commit_check(args: &[&str]) -> bool {
     true
 }
 
+/// The variables a directory word of `command` may name.
+struct Names<'a> {
+    command: &'a str,
+    env: &'a dyn Fn(&str) -> Option<String>,
+    /// What the command assigned so far, where the text says the value.
+    assigned: Vec<(String, String)>,
+}
+
+impl Names<'_> {
+    /// How often the command's text assigns `name`, wherever it does.
+    fn assignments(&self, name: &str) -> usize {
+        self.command
+            .match_indices(name)
+            .filter(|(at, _)| {
+                let rest = &self.command[at + name.len()..];
+                (rest.starts_with('=') || rest.starts_with("+="))
+                    && !self.command[..*at]
+                        .ends_with(|c: char| c.is_ascii_alphanumeric() || c == '_')
+            })
+            .count()
+    }
+
+    /// Keep the values of a segment that only assigns, such as `S=/scratch/repo`. A name
+    /// assigned more than once, as in two branches, keeps none.
+    fn assign(&mut self, segment: &str) {
+        let words: Vec<&str> = segment.split_whitespace().collect();
+        let words = words.strip_prefix(&["export"]).unwrap_or(&words);
+        let pairs: Option<Vec<(&str, &str)>> =
+            words.iter().map(|word| word.split_once('=')).collect();
+        for (name, value) in pairs.unwrap_or_default() {
+            if !name.is_empty()
+                && self.assignments(name) == 1
+                && let Some(value) = literal_directory(value, self)
+            {
+                self.assigned.push((name.to_owned(), value));
+            }
+        }
+    }
+
+    fn value(&self, name: &str) -> Option<String> {
+        match self.assigned.iter().find(|(assigned, _)| assigned == name) {
+            Some((_, value)) => Some(value.clone()),
+            None if self.assignments(name) > 0 => None,
+            None => (self.env)(name),
+        }
+    }
+}
+
 /// A directory word as a path: quotes removed, `~` and `$NAME` or `${NAME}` resolved through
-/// `env` unless `command` sets that name. Anything else that expands, or `-`, reads as None.
-fn literal_directory(
-    word: &str,
-    command: &str,
-    env: &dyn Fn(&str) -> Option<String>,
-) -> Option<String> {
+/// `names`. Anything else that expands, or `-`, reads as None.
+fn literal_directory(word: &str, names: &Names) -> Option<String> {
     let single = word.starts_with('\'');
     let quoted = word.starts_with(['\'', '"']);
     let word = match word.as_bytes() {
@@ -1232,19 +1314,13 @@ fn literal_directory(
     {
         return None;
     }
-    let lookup = |name: &str| {
-        let set = command
-            .match_indices(&format!("{name}="))
-            .any(|(at, _)| at == 0 || !command.as_bytes()[at - 1].is_ascii_alphanumeric());
-        (!set).then(|| env(name)).flatten()
-    };
     let mut out = String::new();
     let mut rest = word;
     if let Some(after) = rest.strip_prefix('~') {
         if !(after.is_empty() || after.starts_with('/')) {
             return None;
         }
-        out.push_str(&lookup("HOME")?);
+        out.push_str(&names.value("HOME")?);
         rest = after;
     }
     while let Some(at) = rest.find('$') {
@@ -1265,7 +1341,7 @@ fn literal_directory(
         if name.is_empty() || !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
             return None;
         }
-        out.push_str(&lookup(name)?);
+        out.push_str(&names.value(name)?);
         rest = next;
     }
     out.push_str(rest);

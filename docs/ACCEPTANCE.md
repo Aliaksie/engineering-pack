@@ -273,6 +273,8 @@ read. Otherwise:
   the contract's criteria refuse a completion; a declared check, review or approval still
   unmet is listed. Reporting the task complete
   again lists them again and counts no second overstated completion.
+- A review is recorded with `review-prepare` on the committed change and `review-check
+  --session`, not with `task-step`, so it can also follow a plan's last task or a later commit.
 - A turn's end names them where the host can hold the stop, once per state of the record, when
   the task was reported complete while steps are unmet or a step is `contradicted`; see
   [Stop review](ROUTING.md#stop-review). Work still under way is left to the next-step notice

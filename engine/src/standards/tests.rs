@@ -515,7 +515,7 @@ fn a_commit_names_the_directory_it_runs_in() {
         ),
         // Unquoted, Bash reads `C:\Users` as `C:Users`.
         ("cd C:\\Users\\me && git commit", vec![Unknown]),
-        // A variable the host names resolves; one the command sets or nobody names does not.
+        // A variable the host names or the command sets once to plain text resolves.
         (
             "cd $SCRATCH/tmp/repo && git commit -m x",
             vec![changes(&["/scratch/job/tmp/repo"])],
@@ -530,15 +530,46 @@ fn a_commit_names_the_directory_it_runs_in() {
         ),
         (
             "SCRATCH=/elsewhere; cd $SCRATCH && git commit -m x",
-            vec![Unknown],
+            vec![changes(&["/elsewhere"])],
         ),
+        (
+            "rm -rf /tmp/r; S=\"/tmp/r\" && mkdir $S && cd $S/a && git init && git commit -m x",
+            vec![changes(&["/tmp/r/a"])],
+        ),
+        (
+            "export S=$SCRATCH/r\ngit -C ${S} commit -m x",
+            vec![changes(&["/scratch/job/r"])],
+        ),
+        // One set twice, by a command, for one command or in a branch does not.
+        ("S=/a; S=/b; cd $S && git commit", vec![Unknown]),
+        ("S=/a; S+=/b; cd $S && git commit", vec![Unknown]),
+        ("S=$(mktemp -d); cd $S && git commit", vec![Unknown]),
+        ("S=/a mkdir x; cd $S && git commit", vec![Unknown]),
+        ("if a; then S=/a; fi; cd $S && git commit", vec![Unknown]),
+        ("cd $S && git commit; S=/a", vec![Unknown]),
+        ("(S=/a); cd $S && git commit", vec![Unknown]),
         ("cd $UNSET && git commit -m x", vec![Unknown]),
         ("cd '$SCRATCH' && git commit -m x", vec![Unknown]),
         ("cd - && git commit -m x", vec![Unknown]),
         ("cd /tmp/x && popd && git commit -m x", vec![Unknown]),
         ("cd $(mktemp -d) && git commit -m x", vec![Unknown]),
-        // A subshell may undo its directory change.
-        ("(cd /tmp/x) && git commit -m x", vec![Unknown]),
+        // A subshell ends its directory change; one that does not pair up cannot be read.
+        ("(cd /tmp/x) && git commit -m x", vec![changes(&[])]),
+        (
+            "S=/tmp/x; cp -R a $S && (cd $S && git init && git commit -m x) && git commit",
+            vec![changes(&["/tmp/x"]), changes(&[])],
+        ),
+        (
+            "cd /tmp/x && P=$(cat m.txt) && git commit -m x",
+            vec![changes(&["/tmp/x"])],
+        ),
+        (
+            "cd /tmp/x && printf 'ping() {}' > a && git commit -m x",
+            vec![changes(&["/tmp/x"])],
+        ),
+        ("((cd /tmp/x && ls); git commit)", vec![changes(&[])]),
+        ("((cd /tmp/x)); git commit", vec![changes(&[])]),
+        ("ls) ; git commit", vec![Unknown]),
         ("git status", vec![]),
     ] {
         let directories: Vec<CommitDirectory> = commit_directories(command, &env)
