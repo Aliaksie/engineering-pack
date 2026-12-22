@@ -219,8 +219,11 @@ later request to change the ticket still gets the intake.
 It prints the line for the user, such as `Craft suggests: plan → implement → review (3 modules,
 schema change)`, and the agent's next step on this host. On Claude Code the plan-first offer is
 asked with the host's question tool; on a host without one the agent shows the line and asks in
-its reply. Direct work gets the line and no question. `craft ticket --accept plan|direct
---session <id>` keeps the user's choice.
+its reply. Direct work gets the line and no question, and the session keeps that decision
+with no further command. `craft ticket --accept plan|direct --session <id>` keeps the choice
+the user made when asked. A work name written as words (`--work "fix duration padding"`) is
+joined by `-`. When the host refuses the intake command, the hint tells the agent to say so to
+the user and ask them to run or allow it.
 
 A planned ticket gets a [work plan](SESSION.md#work-plans) named after it (`issue-12`,
 `shop-12`) and linked by its reference: the next step gives the exact `plan-create` command,

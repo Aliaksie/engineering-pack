@@ -299,8 +299,10 @@ pub fn plan_reference(reference: &str) -> Option<String> {
 const WORK: &str = "work:";
 
 /// The reference of work with no ticket named `name`: a short name of letters, digits, `-`,
-/// `_` or `.`, so the commands that carry it need no quoting.
+/// `_` or `.`, so the commands that carry it need no quoting. Words a name is written in are
+/// joined by `-`, as agents often name work in a phrase.
 pub fn work_reference(name: &str) -> Option<String> {
+    let name = name.split_whitespace().collect::<Vec<_>>().join("-");
     let valid = !name.is_empty()
         && name.len() <= 64
         && name

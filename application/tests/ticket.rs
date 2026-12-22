@@ -85,6 +85,64 @@ fn a_prompt_that_names_a_ticket_asks_for_its_facts_before_any_edit() {
 }
 
 #[test]
+fn a_direct_decision_is_kept_without_the_agent_recording_a_choice() {
+    let repo = Repo::new("ticket-direct-kept", &[(".craft/project.json", PROJECT)]);
+    hook(
+        "claude",
+        "session-start",
+        &repo,
+        json!({"source": "startup"}),
+    );
+    let said = prompted(&repo, &format!("let's implement {ISSUE}"));
+    // A refused intake is said to the user, not passed over.
+    assert!(said.contains("If the host refuses the command"), "{said}");
+    let direct = repo
+        .cli(&[
+            "ticket",
+            "--ticket",
+            ISSUE,
+            "--criteria",
+            "clear",
+            "--questions",
+            "0",
+            "--path",
+            "application/src/hook.rs",
+            "--host",
+            "claude",
+            "--session",
+            "S1",
+        ])
+        .unwrap();
+    assert_eq!(direct["mode"], "direct", "{direct}");
+    let next = direct["next"].as_str().unwrap();
+    assert!(next.contains("implement directly"), "{next}");
+    assert!(!next.contains("--accept"), "{next}");
+    // The session keeps it: the same ticket is not taken in again.
+    assert!(
+        !prompted(&repo, &format!("continue with {ISSUE}")).contains("ticket intake"),
+        "taken in once"
+    );
+
+    // Work named in a phrase is named by its words joined, not refused.
+    let work = Repo::new("work-phrase", &[("package.json", "{}")]);
+    let named = work
+        .cli(&[
+            "ticket",
+            "--work",
+            "fix duration padding",
+            "--criteria",
+            "clear",
+            "--path",
+            "src/duration.js",
+            "--session",
+            "S1",
+        ])
+        .unwrap();
+    assert_eq!(named["ticket"], "work:fix-duration-padding", "{named}");
+    assert!(work.cli(&["ticket", "--work", "a/b"]).is_err());
+}
+
+#[test]
 fn the_decision_follows_the_tickets_facts_and_the_hosts_question_tool() {
     let repo = Repo::new("ticket-decide", &[(".craft/project.json", PROJECT)]);
     let decide = |host: &str, extra: &[&str]| {
@@ -1125,10 +1183,10 @@ fn work_with_no_ticket_is_decided_and_planned_by_its_name() {
         ])
         .unwrap_err();
     assert!(both.contains("not both"), "{both}");
-    let spaced = repo
-        .cli(&["ticket", "--work", "two words", "--criteria", "clear"])
+    let refused = repo
+        .cli(&["ticket", "--work", "two words; rm", "--criteria", "clear"])
         .unwrap_err();
-    assert!(spaced.contains("short name"), "{spaced}");
+    assert!(refused.contains("short name"), "{refused}");
 }
 
 #[test]

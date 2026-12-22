@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- When `craft ticket` decides direct delivery, the session keeps that decision itself. The
+  agent no longer runs a second `craft ticket --accept direct` command that recorded a choice
+  the user was never asked. `--accept plan|direct` still records a choice the user made. A
+  `--work` name written as words, such as `"fix duration padding"`, is joined by `-` instead
+  of refused. The intake hint tells the agent that when the host refuses the intake command, it
+  tells the user and asks them to run or allow it.
 - `craft-delivery:inspect-architecture` answers "what could changing this contract break?"
   with an impact brief. The brief lists callers confirmed in the sources, implementations a
   call could reach and the conditions that select them, tests to run, open or ambiguous sites,

@@ -387,10 +387,14 @@ fn the_criteria_an_issue_states_become_the_task_contract() {
             "#145",
             "--issue-data",
             &response,
+            "--affects",
+            "schema",
             "--session",
             "S1",
         ])
         .unwrap();
+    // Plan first and not yet chosen: the session records no delivery of the issue.
+    assert_eq!(linked["mode"], "plan", "{linked}");
     assert_eq!(
         linked["issue"]["criteria"],
         json!([

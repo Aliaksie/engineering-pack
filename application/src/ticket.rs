@@ -293,10 +293,19 @@ pub fn run(root: &Path, settings: &Value, request: &Request) -> Result<Value, Fa
             tool.map(|tool| format!(" with {tool}")).unwrap_or_default()
         ),
         _ => {
-            let kept = request.session.map_or(String::new(), |session| {
-                format!(" Run `craft ticket {} --accept direct --session {session}` so the session keeps the choice.", ticket::selector(reference))
-            });
-            format!("Tell the user this line as is, then implement directly: {line}.{kept}")
+            // Craft decided and the user was asked nothing, so the decision is kept here: no
+            // command of the agent's records a choice as the user's.
+            if request.session.is_some() {
+                accept(
+                    root,
+                    settings,
+                    reference,
+                    "direct",
+                    request.session,
+                    request.host,
+                )?;
+            }
+            format!("Tell the user this line as is, then implement directly: {line}.")
         }
     };
     let next = format!("{next}{retried}");
