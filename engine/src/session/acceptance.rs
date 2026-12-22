@@ -633,17 +633,121 @@ pub fn keeps_failures(contract: &Value, saved: &Value, next: &Value, current: &V
     }
 }
 
+/// What holds a task besides its evidence records: an open failed or blocked attempt, and the
+/// observed test status of the current tree (`Null` where the session saw no test run).
+#[derive(Clone, Copy)]
+pub struct Held<'a> {
+    pub blockers: bool,
+    pub tests: &'a Value,
+}
+
+impl Held<'_> {
+    pub const NOTHING: Held<'static> = Held {
+        blockers: false,
+        tests: &Value::Null,
+    };
+
+    /// `failed` when the tests of the current tree were seen failing, `unread` when the
+    /// session's run history could not be read; nothing when they hold nothing.
+    fn tests(&self) -> Option<&'static str> {
+        match self.tests["status"].as_str() {
+            Some("failed") => Some("failed"),
+            Some(UNREAD) => Some(UNREAD),
+            _ => None,
+        }
+    }
+
+    /// `coverage` naming what holds it, and never complete while anything does.
+    fn hold(&self, mut coverage: Value) -> Value {
+        if self.blockers {
+            coverage["blockers"] = json!(true);
+        }
+        if let Some(tests) = self.tests() {
+            coverage["tests"] = json!(tests);
+        }
+        if self.blockers || self.tests().is_some() {
+            coverage["complete"] = json!(false);
+        }
+        coverage
+    }
+}
+
+/// The test status of a session whose run history could not be read.
+pub const UNREAD: &str = "unread";
+/// Why a criterion with a pass on the current tree is failed: Craft saw that tree's tests fail.
+pub const TESTS_FAILED: &str = "tests-failed";
+
+/// What keeps `coverage` from complete, by name: each required criterion without current
+/// evidence, open conflicts and decisions, and tests seen failing or unread. Empty when only
+/// an open attempt does, which `coverage.blockers` says.
+pub fn remaining(coverage: &Value) -> String {
+    // One reason names every criterion it holds.
+    let mut reasons: Vec<(&str, Vec<String>)> = Vec::new();
+    for criterion in items(&coverage["criteria"])
+        .iter()
+        .filter(|c| c["required"] == true && c["status"] != "verified")
+    {
+        let why = match (criterion["status"].as_str(), criterion["reason"].as_str()) {
+            (_, Some("reported-only")) => {
+                "reported only; run the check where Craft observes it and take that run with \"tests\": \"observed\""
+            }
+            (_, Some("zero-tests")) => "failed: no test executed",
+            (_, Some(TESTS_FAILED)) => "passed before Craft saw the tests of this tree fail",
+            (Some("failed"), _) => "failed",
+            (Some("gap"), _) => "no current evidence",
+            (Some("not-applicable"), _) => {
+                "judged not applicable; make it optional in the contract"
+            }
+            _ => "current evidence does not decide it",
+        };
+        let id = criterion["id"].as_str().unwrap_or("?").to_owned();
+        match reasons.iter_mut().find(|(known, _)| *known == why) {
+            Some((_, ids)) => ids.push(id),
+            None => reasons.push((why, vec![id])),
+        }
+    }
+    let named = reasons
+        .iter()
+        .any(|(why, _)| why.contains("tests of this tree"));
+    let mut left: Vec<String> = reasons
+        .iter()
+        .map(|(why, ids)| {
+            let noun = if ids.len() == 1 {
+                "criterion"
+            } else {
+                "criteria"
+            };
+            format!("{noun} {} ({why})", ids.join(", "))
+        })
+        .collect();
+    for (name, what) in [("conflicts", "conflict"), ("decisions", "decision")] {
+        left.extend(
+            items(&coverage[name])
+                .iter()
+                .map(|id| format!("open {what} {}", id.as_str().unwrap_or("?"))),
+        );
+    }
+    match coverage["tests"].as_str() {
+        Some("failed") if !named => {
+            left.push("the tests of this tree were seen failing; fix them and rerun".into());
+        }
+        Some(UNREAD) => left.push("the session's test runs could not be read".into()),
+        _ => {}
+    }
+    left.join("; ")
+}
+
 /// Pure applicability over supplied observations; this does not verify artifacts or prose.
 pub fn coverage(
     contract: Option<&Value>,
     evidence: Option<&Value>,
     current: &Value,
-    blockers: bool,
+    held: Held,
 ) -> Result<Value> {
     let Some(contract) = contract.filter(|c| truthy(*c)) else {
-        return Ok(
+        return Ok(held.hold(
             json!({"assurance": "declared", "coverage": "unknown", "complete": false, "criteria": []}),
-        );
+        ));
     };
     let evidence = evidence.unwrap_or(&Value::Null);
     validate_contract(contract)?;
@@ -720,7 +824,13 @@ pub fn coverage(
             let reported = applicable
                 .iter()
                 .any(|e| e["execution"] == "passed" && !passes(e) && e["support"] == "verified");
-            let status = if failed {
+            // A pass of an automated check does not outlive the tests of its own tree failing.
+            let refuted = !failed
+                && held.tests() == Some("failed")
+                && applicable
+                    .iter()
+                    .any(|e| e["kind"] != "manual" && e["execution"] == "passed");
+            let status = if failed || refuted {
                 "failed"
             } else if verified {
                 "verified"
@@ -745,7 +855,9 @@ pub fn coverage(
             });
             // Every failing run reported that it executed no test: nothing was checked, rather
             // than a check failing. A run without counts says nothing about how many ran.
-            if failed && open.iter().all(|e| e["tests"]["executed"] == 0) {
+            if refuted {
+                entry["reason"] = json!(TESTS_FAILED);
+            } else if failed && open.iter().all(|e| e["tests"]["executed"] == 0) {
                 entry["reason"] = json!("zero-tests");
             } else if status == "unknown"
                 && reported
@@ -771,13 +883,12 @@ pub fn coverage(
         .filter(|d| d["blocking"] == true && d["resolved"] != true)
         .map(|d| d["id"].clone())
         .collect();
-    let complete = !blockers
-        && conflicts.is_empty()
+    let complete = conflicts.is_empty()
         && decisions.is_empty()
         && criteria
             .iter()
             .all(|c| c["required"] != true || c["status"] == "verified");
-    Ok(json!({
+    Ok(held.hold(json!({
         "assurance": "attributed",
         "contract": fingerprint,
         "criteria": criteria,
@@ -785,5 +896,5 @@ pub fn coverage(
         "conflicts": conflicts,
         "decisions": decisions,
         "complete": complete,
-    }))
+    })))
 }

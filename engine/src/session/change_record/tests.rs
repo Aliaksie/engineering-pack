@@ -1,5 +1,5 @@
 use super::*;
-use crate::session::acceptance::{contract_digest, coverage};
+use crate::session::acceptance::{Held, contract_digest, coverage};
 
 const NOW: &str = "tree-now";
 const BEFORE: &str = "tree-before";
@@ -37,9 +37,14 @@ fn run(source: Value, checks: Value) -> Value {
 
 /// The coverage of the fixture contract with `records` (format 2) on the tree `NOW`.
 fn acceptance(records: &[Value]) -> Value {
+    held(records, Held::NOTHING)
+}
+
+/// [`acceptance`] of a task that `held` holds.
+fn held(records: &[Value], held: Held) -> Value {
     let evidence = json!({"formatVersion": 2, "records": records});
     let binding = json!({"kind": "repository", "identity": NOW});
-    coverage(Some(&contract()), Some(&evidence), &binding, false).unwrap()
+    coverage(Some(&contract()), Some(&evidence), &binding, held).unwrap()
 }
 
 /// A record for both fixture criteria on `identity`, executed as `execution`, the test counts
@@ -77,7 +82,6 @@ fn every_step_satisfied_on_the_current_tree_is_quiet() {
             "left": [check("full", "ci")]},
         "checkRuns": {"formatVersion": 1, "runs": [
             run(json!(NOW), json!([{"id": "fmt", "result": "passed"}, {"id": "lint", "result": "passed"}]))]},
-        "tests": {"status": "passed"},
         "acceptance": acceptance(&[evidence("run", NOW, "passed", true)]),
         "reviews": {"standards": [{"id": "public-text"}],
             "results": [{"headSha": "abc", "recommendation": "approve", "at": "2026-12-09T08:00:00Z"}]},
@@ -203,10 +207,17 @@ fn plan_approval_keeps_the_agent_report_apart_from_the_user_answer() {
 
 #[test]
 fn a_declared_test_pass_the_host_never_saw_is_unknown_and_one_it_saw_fail_is_contradicted() {
-    let declared = acceptance(&[evidence("said", NOW, "passed", false)]);
-    let facts = |tests: &str| {
-        json!({"current": current(), "acceptance": declared, "tests": {"status": tests},
-            "claims": {"complete": true}})
+    let said = [evidence("said", NOW, "passed", false)];
+    let facts = |status: &str| {
+        let tests = json!({"status": status});
+        let declared = held(
+            &said,
+            Held {
+                tests: &tests,
+                ..Held::NOTHING
+            },
+        );
+        json!({"current": current(), "acceptance": declared, "claims": {"complete": true}})
     };
     let unseen = record(&facts("not-run"));
     assert_eq!(state(&unseen, "criterion:value"), "unknown");
@@ -226,9 +237,18 @@ fn a_declared_test_pass_the_host_never_saw_is_unknown_and_one_it_saw_fail_is_con
 
 #[test]
 fn an_observed_pass_is_satisfied_until_the_same_tree_fails() {
-    let seen = acceptance(&[evidence("seen", NOW, "passed", true)]);
-    let facts =
-        |tests: &str| json!({"current": current(), "acceptance": seen, "tests": {"status": tests}});
+    let seen = [evidence("seen", NOW, "passed", true)];
+    let facts = |status: &str| {
+        let tests = json!({"status": status});
+        let seen = held(
+            &seen,
+            Held {
+                tests: &tests,
+                ..Held::NOTHING
+            },
+        );
+        json!({"current": current(), "acceptance": seen})
+    };
     assert_eq!(
         state(&record(&facts("passed")), "criterion:value"),
         "satisfied"
@@ -277,7 +297,7 @@ fn criterion_evidence_on_an_earlier_tree_is_stale_and_none_is_missing() {
         None,
         None,
         &json!({"kind": "repository", "identity": NOW}),
-        false,
+        Held::NOTHING,
     )
     .unwrap();
     assert_eq!(

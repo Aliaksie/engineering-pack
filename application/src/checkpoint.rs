@@ -246,7 +246,7 @@ fn task_recovery(
     let context = session::context(
         &state,
         &repository,
-        &crate::change_record::sources(root, session, &repository),
+        &crate::change_record::observed(root, session, &repository, record.get("repositories")),
     )?;
     let matches = saved.get("taskId") == Some(&json!(task))
         && saved.get("taskContract") == Some(&context["taskContract"]);

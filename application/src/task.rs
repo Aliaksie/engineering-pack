@@ -186,7 +186,7 @@ pub fn start(
     let context = session::context(
         &current,
         &repository,
-        &crate::change_record::sources(root, name, &repository),
+        &crate::change_record::observed(root, name, &repository, repositories.as_ref()),
     )?;
     // Optional housekeeping must never prevent useful task work.
     let maintain = scratch::Request {
@@ -471,8 +471,9 @@ pub fn step(
     {
         // Counted for the session summary and the value ledger; a busy or unreadable record
         // leaves it uncounted rather than changing the refusal.
+        let run = craft_engine::digest(&observed.tests);
         let _ = crate::hook::delivered::update(root, name, |record| {
-            Some(craft_engine::session::delivered::refutation(record))
+            Some(craft_engine::session::delivered::refutation(record, &run))
         });
         return Err(refusal.into());
     }

@@ -199,6 +199,23 @@ pub(crate) fn sources(root: &Path, session: &str, repository: &Value) -> Vec<Val
     ))
 }
 
+/// What Craft observed of the tree `repository` describes, which every reader of a task's
+/// acceptance judges it on: its [`sources`] and the status of its tests. A run history that
+/// cannot be read is `unread`, never no failure.
+pub(crate) fn observed(
+    root: &Path,
+    session: &str,
+    repository: &Value,
+    repositories: Option<&Value>,
+) -> session::Observed {
+    let sources = sources(root, session, repository);
+    let tests = match crate::test_runs::status_carried(root, session, repositories, &sources) {
+        Ok(status) => status.unwrap_or(Value::Null),
+        Err(_) => json!({"status": session::acceptance::UNREAD}),
+    };
+    session::Observed { sources, tests }
+}
+
 /// The contents that stand for the working tree now, as [`sources`] gives the trees.
 pub(crate) fn contents(
     root: &Path,
@@ -240,8 +257,7 @@ pub(crate) fn build(
         };
     // The tree with its index as it is now, then each one a whole-tree commit of the session
     // carried here; check runs also by the content they read.
-    let sources = items(&change_record::identities(&source, &carried));
-    let mut identities = sources.clone();
+    let mut identities = items(&change_record::identities(&source, &carried));
     for content in items(&change_record::identities(&content, &carried)) {
         if !identities.contains(&content) {
             identities.push(content);
@@ -278,13 +294,9 @@ pub(crate) fn build(
             json!({"unread": true})
         });
     }
-    match crate::test_runs::status_carried(root, session, repositories.as_ref(), &sources) {
-        Ok(Some(status)) => facts["tests"] = status,
-        Ok(None) => facts["tests"] = json!({"status": "not-run"}),
-        Err(_) => {
-            unread.push("test-runs");
-            facts["tests"] = json!({"status": "unknown"});
-        }
+    let observed = observed(root, session, &repository, repositories.as_ref());
+    if observed.tests["status"] == session::acceptance::UNREAD {
+        unread.push("test-runs");
     }
 
     if let Some(task) = binding.as_ref().and_then(|b| b["task"].as_str()) {
@@ -292,7 +304,7 @@ pub(crate) fn build(
             .and_then(|file| read_record(&file, crate::session::STATE_BYTES));
         match state {
             Ok(state) if !state.is_null() => {
-                match session::task_acceptance(&state, &repository, &sources) {
+                match session::task_acceptance(&state, &repository, &observed) {
                     Ok(coverage) => facts["acceptance"] = coverage,
                     Err(_) => unread.push("acceptance"),
                 }
@@ -349,7 +361,8 @@ pub(crate) fn unmet(record: &Value, approval_said: bool) -> Option<Value> {
                 "basis": step["basis"], "requiredBy": step["requiredBy"], "stage": step["stage"]})
         })
         .collect();
-    if steps.is_empty() {
+    let unread = record["unread"].as_array().filter(|u| !u.is_empty());
+    if steps.is_empty() && unread.is_none() {
         return None;
     }
     let more = steps.len().saturating_sub(LISTED);
@@ -358,7 +371,19 @@ pub(crate) fn unmet(record: &Value, approval_said: bool) -> Option<Value> {
     if more > 0 {
         said["more"] = json!(more);
     }
+    if let Some(unread) = unread {
+        said["unread"] = json!(unread);
+    }
     Some(said)
+}
+
+/// Whether the last stop found the session's change record at odds with what was reported, told
+/// then or before. An unreadable record says nothing.
+pub(crate) fn held_at_stop(root: &Path, session: &str) -> bool {
+    state::file(root, STOP_REVIEW, false, Some(session))
+        .ok()
+        .and_then(|file| read_record(&file, STOP_REVIEW_BYTES).ok())
+        .is_some_and(|record| !record["changeRecord"].is_null())
 }
 
 /// Whether the task bound to `session` was reported complete: its change record can then hold

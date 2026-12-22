@@ -453,6 +453,14 @@ pub fn observation(verdict: &Value, command: &str, host: &str, at: &str, source:
     run
 }
 
+/// Whether `history` holds the tool call `run` came from: the same event delivered again.
+pub fn known(history: &Value, run: &Value) -> bool {
+    run["call"].is_string()
+        && history["runs"]
+            .as_array()
+            .is_some_and(|runs| runs.iter().any(|kept| kept["call"] == run["call"]))
+}
+
 /// The session's run history with `run` added, oldest runs dropped beyond [`KEPT_RUNS`]. A run
 /// whose tool call (`call`) is already recorded is the same event delivered again and adds
 /// nothing.
@@ -469,6 +477,22 @@ pub fn observed(history: &Value, run: Value) -> Value {
         next["pending"] = pending.clone();
     }
     next
+}
+
+/// `own` with the runs of the `earlier` history before its own, the oldest beyond [`KEPT_RUNS`]
+/// dropped; a run both hold is kept once.
+pub fn merged(earlier: &Value, own: &Value) -> Value {
+    let of = |history: &Value| history["runs"].as_array().cloned().unwrap_or_default();
+    let own_runs = of(own);
+    let mut runs = of(earlier);
+    runs.retain(|run| !own_runs.contains(run));
+    runs.extend(own_runs);
+    let excess = runs.len().saturating_sub(KEPT_RUNS);
+    runs.drain(..excess);
+    let mut next = own.as_object().cloned().unwrap_or_default();
+    next.insert("formatVersion".into(), json!(1));
+    next.insert("runs".into(), json!(runs));
+    Value::Object(next)
 }
 
 /// Background test commands a session keeps while their results are awaited, newest last.

@@ -91,6 +91,8 @@ shell or by `craft check --session`, recorded with `"tests": "observed"`. Requir
 gaps remain in the report. Rebind amendments and recheck changed sources instead of
 refreshing old evidence identities. Legacy receipts remain agent declarations.
 Use `--complete` only when the requested outcome is accepted and unresolved failures are closed.
+A completion is judged again on every read: when `session`, a resume or a view says not complete,
+report that and what it names, not the earlier completion.
 This is a stage boundary, not a command to run after every tool call. Existing `session-advice`
 and explicit receipt/checkpoint commands remain available for more detailed observations. Continue necessary authorized work; a suggestion is not an extra approval
 gate. Use native context indicators; file-size estimates do not establish session occupancy.

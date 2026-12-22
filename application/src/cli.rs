@@ -1691,6 +1691,7 @@ fn acceptance_view(
     }
     let probes = file("probes")?;
     let focus = file("focus")?;
+    let mut seen = Seen::default();
     let (contract, evidence, current) = match options.get("session") {
         Some(session) => {
             if ["contract", "acceptance-evidence"]
@@ -1705,14 +1706,17 @@ fn acceptance_view(
             if options.get("current-identity").is_some() && options.get("current-kind").is_none() {
                 return Err("--current-identity requires --current-kind".into());
             }
-            let (contract, evidence, repository) =
-                bound_acceptance(options, session, recorder, parent)?;
+            let bound = bound_acceptance(options, session, recorder, parent)?;
+            seen.blocked = bound.blocked;
             // A reader judging a deployed build names it; otherwise the task's checkout.
             let current = match options.get("current-kind") {
                 Some(kind) => json!({"kind": kind, "identity": options.get("current-identity")}),
-                None => repository,
+                None => {
+                    seen.tests = bound.tests;
+                    bound.current
+                }
             };
-            (contract, evidence, current)
+            (bound.contract, bound.evidence, current)
         }
         None => (
             file("contract")?.ok_or_else(usage)?,
@@ -1726,14 +1730,20 @@ fn acceptance_view(
             }),
         ),
     };
-    let blockers = options.values.get("blockers") == Some(&json!(true));
+    // `--blockers` states what a file cannot; a bound task's own open attempts and observed
+    // tests hold it whatever the flag says. A named build is not the tree the tests ran on.
+    let blockers = options.values.get("blockers") == Some(&json!(true)) || seen.blocked;
+    let held = craft_engine::session::acceptance::Held {
+        blockers,
+        tests: &seen.tests,
+    };
     let view = match options.get("view").ok_or_else(usage)? {
         "qa" if focus.is_none() => views::qa(
             Some(&contract),
             Some(&evidence),
             &current,
             Some(probes.as_ref().unwrap_or(&json!([]))),
-            blockers,
+            held,
         ),
         view @ ("product" | "architecture") if probes.is_none() => views::reader(
             if view == "product" {
@@ -1745,7 +1755,7 @@ fn acceptance_view(
             Some(&evidence),
             &current,
             focus.as_ref(),
-            blockers,
+            held,
         ),
         _ => return Err(usage()),
     };
@@ -1783,7 +1793,7 @@ fn acceptance_import(
             // Only a contract an earlier import made: a task's issue criteria are not revised.
             bound_acceptance(options, session, recorder, parent)
                 .ok()
-                .map(|(contract, _, _)| contract)
+                .map(|bound| bound.contract)
                 .filter(|contract| contract["derivation"]["reporter"] == "craft acceptance-import")
         }
         _ => None,
@@ -1798,14 +1808,30 @@ fn acceptance_import(
     })
 }
 
-/// The contract, evidence ledger and current repository identity of the task bound to
-/// `session` (or named by `--task`), for a reader's view.
+/// What holds a bound task's view besides its ledger.
+#[derive(Default)]
+struct Seen {
+    blocked: bool,
+    tests: Value,
+}
+
+/// A bound task's contract, evidence ledger and current repository identity, whether an
+/// attempt of it is open, and what Craft saw of the current tree's tests.
+struct BoundAcceptance {
+    contract: Value,
+    evidence: Value,
+    current: Value,
+    blocked: bool,
+    tests: Value,
+}
+
+/// The acceptance of the task bound to `session` (or named by `--task`), for a reader's view.
 fn bound_acceptance(
     options: &Options,
     session: &str,
     recorder: &mut Recorder,
     parent: &Operation,
-) -> Result<(Value, Value, Value), Failure> {
+) -> Result<BoundAcceptance, Failure> {
     let root = root(options);
     let task = bound_task(options)?.ok_or_else(|| {
         format!("session {session} has no bound task; start one with task-start or pass --task")
@@ -1825,15 +1851,21 @@ fn bound_acceptance(
         .get("repositories")
         .filter(|r| craft_engine::values::truthy(*r));
     let repository = craft_platform::repository::snapshot::workspace(&root, repositories, false)?;
-    let sources = crate::change_record::sources(&root, session, &repository);
-    let evidence = craft_engine::session::carried_evidence(&state, &sources)["taskRecord"]
+    let observed = crate::change_record::observed(&root, session, &repository, repositories);
+    let evidence = craft_engine::session::carried_evidence(&state, &observed.sources)["taskRecord"]
         .get("acceptanceEvidence")
         .filter(|ledger| ledger.is_object())
         .cloned()
         .unwrap_or_else(|| json!({"formatVersion": 1, "records": []}));
     let current = json!({"kind": "repository",
         "identity": craft_engine::session::source(&repository)});
-    Ok((contract, evidence, current))
+    Ok(BoundAcceptance {
+        contract,
+        evidence,
+        current,
+        blocked: craft_engine::session::blocked(&state),
+        tests: observed.tests,
+    })
 }
 
 /// Propose, decide or check one recommended action for the bound task; `--data` supplies

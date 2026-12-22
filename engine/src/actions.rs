@@ -93,6 +93,10 @@ fn eligibility(action: &str, input: &Value, state: &Value, context: &Context) ->
         let record = &state["taskRecord"];
         let verified = record.get("source") == Some(&source)
             && record["verification"] == "passed"
+            // The record keeps what was reported; the status judges it on the current tree.
+            && status["task"]
+                .get("verification")
+                .is_none_or(|judged| judged == "passed")
             && !truthy(status.get("taskEvidenceStale"));
         let risks = observed["task"]["risks"]
             .as_array()

@@ -6,9 +6,10 @@
 //! `{formatVersion: 1, context: {hooks, bytes, dropped}, answers: {delivered, bytes, repeated,
 //! overBudget, window: {bytes, keys}}, findings: {raised, fixed, open: {<scope>: [key]},
 //! kept: {<scope>: [key]}, kinds: {<kind>: {raised, fixed}}, rules: {<rule>: {id, raised,
-//! fixed}}}, tests: {empty, refuted}, hooks: {failed}, evidence: {overstated, contradicted,
+//! fixed}}}, tests: {empty, refuted, refutedBy}, hooks: {failed}, evidence: {overstated, contradicted,
 //! stale}, resumes, refused, shown?, next?}`; `Null` is no record. `tests.refuted` counts
-//! declared passing verifications refused because the test run deciding the tree failed.
+//! declared passing verifications refused because the test run deciding the tree failed, one per
+//! run (`refutedBy` identifies the last).
 //! `evidence` counts what the change record said: completions reported while steps the
 //! project requires were unmet, and the contradicted and stale steps a turn's end named. A field or a finding kind this version does not know is
 //! kept and not counted, so a record a later version wrote still reads. `kept` holds the open findings an edit of their file left in place after the model
@@ -678,14 +679,18 @@ pub fn refusal(record: &Value) -> Value {
 }
 
 /// The record after a declared passing verification was refused because the test run that
-/// decides the current tree failed.
-pub fn refutation(record: &Value) -> Value {
+/// decides the current tree failed. `run` identifies that run: refusing the same pass over the
+/// same run again counts nothing more.
+pub fn refutation(record: &Value, run: &str) -> Value {
     let mut next = if record.is_object() {
         record.clone()
     } else {
         json!({"formatVersion": 1})
     };
-    add(&mut next["tests"]["refuted"], 1);
+    if next["tests"]["refutedBy"] != run {
+        add(&mut next["tests"]["refuted"], 1);
+        next["tests"]["refutedBy"] = json!(run);
+    }
     next
 }
 

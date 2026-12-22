@@ -240,7 +240,11 @@ pub(super) fn acceptance_lines(result: &Value, field: impl Fn(&Value) -> String)
     let mut lines = Vec::new();
     let acceptance = &result["acceptance"];
     if acceptance.is_object() {
-        lines.push(format!("Acceptance: {}", field(&acceptance["assurance"])));
+        lines.push(format!(
+            "Acceptance: {}{}",
+            field(&acceptance["assurance"]),
+            verdict(acceptance)
+        ));
         for criterion in acceptance["criteria"].as_array().into_iter().flatten() {
             let optional = if criterion["required"] == true {
                 ""
@@ -267,6 +271,24 @@ pub(super) fn acceptance_lines(result: &Value, field: impl Fn(&Value) -> String)
         ));
     }
     lines
+}
+
+/// What an acceptance decides, as its `complete` says in JSON, and what is left. Without a
+/// contract there is nothing to verify; only what holds the task is said.
+fn verdict(acceptance: &Value) -> String {
+    let mut left = craft_engine::session::acceptance::remaining(acceptance);
+    if acceptance["blockers"] == true {
+        if !left.is_empty() {
+            left.push_str("; ");
+        }
+        left.push_str("a failed or blocked attempt is still open");
+    }
+    match (acceptance["assurance"] == "attributed", left.is_empty()) {
+        (true, _) if acceptance["complete"] == true => "; complete".into(),
+        (_, false) => format!("; not complete: {left}"),
+        (true, true) => "; not complete".into(),
+        (false, true) => String::new(),
+    }
 }
 
 fn offer_lines(result: &Value) -> Vec<String> {

@@ -137,6 +137,9 @@ pub fn adopt(
             *state = source.clone();
             Ok(())
         })?;
+        // The runs decide what the task's evidence is worth on this tree: a failure the earlier
+        // session saw holds the task here too.
+        crate::test_runs::adopt(root, session, &directory.path)?;
         if let Some(checkpoint) = &checkpoint {
             crate::checkpoint::adopt(root, session, checkpoint, &task)?;
         }
@@ -171,7 +174,12 @@ pub fn adopt(
     let context = session::context(
         &state,
         &repository,
-        &crate::change_record::sources(root, session, &repository),
+        &crate::change_record::observed(
+            root,
+            session,
+            &repository,
+            state["taskRecord"].get("repositories"),
+        ),
     )?;
     let source = match recovery["changed"] {
         Value::Bool(false) => session::resume::Source::Unchanged,
@@ -217,6 +225,7 @@ pub fn carry(
         return Ok(Value::Null);
     };
     session::validate(source)?;
+    crate::test_runs::adopt(root, session, &directory.path)?;
     records::update_state(root, session, task, recorder, parent, |state| {
         *state = source.clone();
         Ok(())

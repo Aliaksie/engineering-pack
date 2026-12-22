@@ -70,7 +70,7 @@ fn views_read_files_and_refuse_options_outside_their_reader() {
         Some(&input["evidence"]),
         &current,
         Some(&input["focus"]),
-        false,
+        craft_engine::session::acceptance::Held::NOTHING,
     )
     .unwrap();
     assert_eq!(result, expected);

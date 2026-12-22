@@ -814,7 +814,8 @@ pub fn source(repository: &Value) -> Value {
 }
 
 /// What Craft observed of the tree a task is judged on: `sources`, the tree now and then each
-/// one a whole-tree commit of the session carried to it, and `tests`, the status of its tests.
+/// one a whole-tree commit of the session carried to it, and `tests`, the status of its tests
+/// (`Null` when the session saw no run, `{status: "unread"}` when its history cannot be read).
 #[derive(Default)]
 pub struct Observed {
     pub sources: Vec<Value>,
@@ -845,17 +846,25 @@ fn carry(ledger: &mut Value, sources: &[Value]) {
     }
 }
 
-/// The coverage of the task's contract on the current tree: the one decision a completion, a
-/// status, a resume and the change record share.
-pub fn task_acceptance(state: &Value, repository: &Value, sources: &[Value]) -> Result<Value> {
-    let state = &carried_evidence(state, sources);
-    let record = &state["taskRecord"];
+/// Whether the task has a failed or blocked attempt no later one closed.
+pub fn blocked(state: &Value) -> bool {
     let attempts = state["attempts"].as_array().map_or(&[][..], Vec::as_slice);
+    !unresolved(attempts).is_empty()
+}
+
+/// The coverage of the task's contract on the current tree: the one decision a completion, a
+/// status, a resume, a reader's view and the change record share.
+pub fn task_acceptance(state: &Value, repository: &Value, observed: &Observed) -> Result<Value> {
+    let state = &carried_evidence(state, &observed.sources);
+    let record = &state["taskRecord"];
     acceptance::coverage(
         record.get("engineeringContract"),
         record.get("acceptanceEvidence"),
         &json!({"kind": "repository", "identity": source(repository)}),
-        !unresolved(attempts).is_empty(),
+        acceptance::Held {
+            blockers: blocked(state),
+            tests: &observed.tests,
+        },
     )
 }
 
@@ -875,8 +884,7 @@ const CONTEXT_FIELDS: &[&str] = &[
 ];
 
 /// The saved task as current source sees it: stale or unaccepted work reads as working.
-/// `sources` are the trees that stand for the current one, as [`Observed`] holds them.
-pub fn context(state: &Value, repository: &Value, sources: &[Value]) -> Result<Value> {
+pub fn context(state: &Value, repository: &Value, observed: &Observed) -> Result<Value> {
     let record = &state["taskRecord"];
     if !truthy(record) {
         return Ok(json!({"task": {}, "stale": false}));
@@ -900,7 +908,7 @@ pub fn context(state: &Value, repository: &Value, sources: &[Value]) -> Result<V
     let stale_because = if !recorded {
         None
     } else if !source.is_null()
-        && recorded_source.is_some_and(|s| *s != source && !sources.contains(s))
+        && recorded_source.is_some_and(|s| *s != source && !observed.sources.contains(s))
     {
         Some("source")
     } else if record.get("acceptedContract") != Some(&task_contract) {
@@ -921,9 +929,14 @@ pub fn context(state: &Value, repository: &Value, sources: &[Value]) -> Result<V
                 .map(|v| (k.to_string(), v.clone()))
         })
         .collect();
-    let acceptance = task_acceptance(state, repository, sources)?;
+    let acceptance = task_acceptance(state, repository, observed)?;
+    // A completion without a contract is the agent's statement; what would refuse it now, tests
+    // seen failing or an open attempt, holds it after it was recorded too.
+    let refuted = (record["status"] == "completed" && !acceptance["tests"].is_null())
+        || (record["goalComplete"] == true && acceptance["blockers"] == true);
     if stale
         || unknown
+        || refuted
         || (truthy(&record["engineeringContract"]) && acceptance["complete"] != true)
     {
         task.insert("status".into(), json!("working"));

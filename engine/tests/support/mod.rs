@@ -58,7 +58,10 @@ pub fn run(operation: &str, input: &Value) -> Result<Value, String> {
                 input.get("contract"),
                 input.get("evidence"),
                 &input["current"],
-                blockers == &json!(true),
+                acceptance::Held {
+                    blockers: blockers == &json!(true),
+                    tests: &Value::Null,
+                },
             )?;
             if !blockers.is_boolean() && truthy(&input["contract"]) {
                 return Err("acceptance:invalid-value".into());
@@ -80,7 +83,11 @@ pub fn run(operation: &str, input: &Value) -> Result<Value, String> {
         }
         "task-contract" => session::contract(input.get("record").filter(|r| truthy(*r))),
         "task-source" => Ok(session::source(&input["repository"])),
-        "task-context" => session::context(&input["state"], &input["repository"], &[]),
+        "task-context" => session::context(
+            &input["state"],
+            &input["repository"],
+            &session::Observed::default(),
+        ),
         other => panic!("unmapped operation {other}"),
     }
 }
