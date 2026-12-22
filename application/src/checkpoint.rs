@@ -43,8 +43,7 @@ fn given<'a>(map: &'a Map<String, Value>, field: &str) -> Option<&'a Value> {
     map.get(field).filter(|v| !v.is_null())
 }
 
-/// Save a checkpoint unless it is unchanged; `{file, state, unchanged}`. With
-/// `expected_source`, refuse when the current source differs from the accepted one.
+/// [`save_from`] a reading of `root` now.
 pub fn save(
     root: &Path,
     session: &str,
@@ -53,9 +52,23 @@ pub fn save(
     recorder: &mut Recorder,
     parent: &Operation,
 ) -> Result<Value, Failure> {
+    let tree = snapshot::Reading::of(root);
+    save_from(&tree, session, metadata, expected_source, recorder, parent)
+}
+
+/// Save a checkpoint unless it is unchanged; `{file, state, unchanged}`. With
+/// `expected_source`, refuse when the current source differs from the accepted one.
+pub fn save_from(
+    tree: &snapshot::Reading,
+    session: &str,
+    metadata: &Value,
+    expected_source: Option<&Value>,
+    recorder: &mut Recorder,
+    parent: &Operation,
+) -> Result<Value, Failure> {
     let operation = recorder.start("checkpoint.saved", Some(parent));
     let result = save_locked(
-        root,
+        tree,
         session,
         metadata,
         expected_source,
@@ -77,13 +90,14 @@ pub fn save(
 }
 
 fn save_locked(
-    root: &Path,
+    tree: &snapshot::Reading,
     session: &str,
     metadata: &Value,
     expected_source: Option<&Value>,
     recorder: &mut Recorder,
     operation: &Operation,
 ) -> Result<Value, Failure> {
+    let root = tree.root();
     let mut metadata = metadata
         .as_object()
         .cloned()
@@ -109,7 +123,7 @@ fn save_locked(
         None => previous.get("repositories").cloned(),
     }
     .filter(|r| truthy(Some(r)));
-    let repository = snapshot::workspace(root, repositories.as_ref(), false)?;
+    let repository = tree.workspace(repositories.as_ref())?;
     // Git that could not be read is unobserved source, not changed source.
     let current = session::source(&repository);
     let refused = match expected_source {
@@ -246,7 +260,12 @@ fn task_recovery(
     let context = session::context(
         &state,
         &repository,
-        &crate::change_record::observed(root, session, &repository, record.get("repositories")),
+        &crate::change_record::observed(
+            &snapshot::Reading::of(root),
+            session,
+            &repository,
+            record.get("repositories"),
+        ),
     )?;
     let matches = saved.get("taskId") == Some(&json!(task))
         && saved.get("taskContract") == Some(&context["taskContract"]);

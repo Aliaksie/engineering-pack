@@ -7,7 +7,7 @@
 use crate::failure::Failure;
 use crate::session::read_record;
 use craft_engine::{checks, routing, session::test_runs, standards::rules as standards_rules};
-use craft_platform::{process, state};
+use craft_platform::{process, repository::snapshot::Reading, state};
 use serde_json::{Value, json};
 use std::{path::Path, time::Duration};
 
@@ -162,10 +162,11 @@ pub(crate) fn commit_gate(
     }
     let repositories = crate::session::active_binding(root, session)?
         .and_then(|binding| binding.get("repositories").cloned());
-    let source = crate::test_runs::source(root, repositories.as_ref())?;
+    let tree = Reading::of(root);
+    let source = crate::test_runs::source(&tree, repositories.as_ref())?;
     // Staging alone changes the tree digest; a commit that takes the whole working tree
     // commits the content a run checked, whatever was staged when it ran.
-    let (content, unstaged) = crate::test_runs::content(root, repositories.as_ref())?;
+    let (content, unstaged) = crate::test_runs::content(&tree, repositories.as_ref())?;
     let whole = if unstaged { Value::Null } else { content };
     Ok(checks::commit_hold(
         &covering,
@@ -237,8 +238,9 @@ pub fn run(root: &Path, settings: &Value, request: &Request) -> Result<Value, Fa
             .and_then(|binding| binding.get("repositories").cloned()),
         None => None,
     };
-    let before = crate::test_runs::source(root, repositories.as_ref())?;
-    let (content, _) = crate::test_runs::content(root, repositories.as_ref())?;
+    let tree = Reading::of(root);
+    let before = crate::test_runs::source(&tree, repositories.as_ref())?;
+    let (content, _) = crate::test_runs::content(&tree, repositories.as_ref())?;
     // The digest of the tree each command started on: a run is recorded against that tree,
     // so a command that rewrites files leaves a record that no longer matches.
     let mut started_on = before.clone();
@@ -334,7 +336,7 @@ pub fn run(root: &Path, settings: &Value, request: &Request) -> Result<Value, Fa
             }
         }
         results.push(verdict);
-        started_on = crate::test_runs::source(root, repositories.as_ref())?;
+        started_on = crate::test_runs::source(&Reading::of(root), repositories.as_ref())?;
     }
     let after = started_on;
     let mut report = checks::report(&plan, results, &before, &after, &at);
@@ -392,6 +394,6 @@ pub(crate) fn last(root: &Path, session: &str) -> Result<Option<Value>, Failure>
     }
     let repositories = crate::session::active_binding(root, session)?
         .and_then(|binding| binding.get("repositories").cloned());
-    let source = crate::test_runs::source(root, repositories.as_ref())?;
+    let source = crate::test_runs::source(&Reading::of(root), repositories.as_ref())?;
     Ok(checks::latest(&history, &source))
 }

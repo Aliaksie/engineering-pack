@@ -51,7 +51,7 @@ fn repo() -> Repo {
     std::fs::write(root.join("src/lib.rs"), "pub fn one() {}\n").unwrap();
     git(&root, &["add", "-A"]);
     git(&root, &["commit", "-q", "-m", "start"]);
-    let head = worktree::head(&root).unwrap().unwrap();
+    let head = Reading::of(&root).head(&root).unwrap().unwrap();
     write(
         &root,
         STOP_REVIEW,
@@ -73,8 +73,8 @@ fn settings() -> Value {
 
 /// The session's check history with one run of `lint` that `result` on the tree now.
 fn ran(root: &Path, result: &str) {
-    let source = crate::test_runs::source(root, None).unwrap();
-    let (content, _) = crate::test_runs::content(root, None).unwrap();
+    let source = crate::test_runs::source(&Reading::of(root), None).unwrap();
+    let (content, _) = crate::test_runs::content(&Reading::of(root), None).unwrap();
     let report = json!({"at": "2026-12-09T08:00:00Z", "stage": "commit", "result": result,
         "source": source, "content": content, "checks": [{"id": "lint", "result": result}], "skipped": [], "left": []});
     write(
@@ -235,7 +235,7 @@ fn review_state(root: &Path) -> String {
 }
 
 fn reviewed(root: &Path, recommendation: &str) {
-    let head = worktree::head(root).unwrap().unwrap();
+    let head = Reading::of(root).head(root).unwrap().unwrap();
     let snapshot = json!({"baseSha": head, "headSha": head});
     let verdict = json!({"recommendation": recommendation, "findings": 0});
     record_review(root, SESSION, &snapshot, &verdict, "2026-12-09T08:00:00Z").unwrap();

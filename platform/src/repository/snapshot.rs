@@ -9,9 +9,11 @@ use craft_engine::{repository, routing::private_path};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::{
+    collections::HashMap,
     fs::{self, Metadata},
     io::{ErrorKind, Read},
     path::{Path, PathBuf},
+    sync::{Mutex, PoisonError},
     time::{Duration, Instant},
 };
 
@@ -21,12 +23,120 @@ const FILE_BYTES: u64 = 2 * 1024 * 1024;
 const MILLISECONDS: u64 = 5000;
 const OUTPUT: usize = 1024 * 1024;
 
-fn git(root: &Path, args: &[&str], max_bytes: usize) -> Option<String> {
-    // A timed-out, overflowing or failed query is unavailable, never partial.
-    process::git(root, args, max_bytes)
-        .ok()
-        .flatten()
-        .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
+/// The worktrees of a project at one moment: each question to Git is asked once, and everyone
+/// who holds the reading shares the answer. A hook that saves a checkpoint, reviews the turn
+/// and builds its change record then starts one `git status`, not one per step. Take a new
+/// one after anything that may have changed a worktree; never keep one across a command.
+pub struct Reading {
+    root: PathBuf,
+    answers: Mutex<HashMap<Query, Answer>>,
+}
+
+/// Directory, arguments and output bound.
+type Query = (PathBuf, Vec<String>, usize);
+/// As [`process::git`] gives it.
+type Answer = Result<Option<Vec<u8>>, String>;
+
+const STATUS: &[&str] = &["status", "--porcelain=v1", "-z", "--untracked-files=all"];
+const INDEX: &[&str] = &["ls-files", "--stage", "-z"];
+const IDENTITY: &[&str] = &["rev-parse", "HEAD", "--symbolic-full-name", "HEAD"];
+
+impl Reading {
+    pub fn of(root: &Path) -> Self {
+        Self {
+            root: root.to_path_buf(),
+            answers: Mutex::default(),
+        }
+    }
+
+    pub fn root(&self) -> &Path {
+        &self.root
+    }
+
+    /// Git's answer in `directory`. An answer that would repeat is kept: output, a failure of
+    /// Git itself, output past the bound. A Git that did not start or finish is asked again.
+    fn git(&self, directory: &Path, args: &[&str], max_bytes: usize) -> Answer {
+        let query = (
+            directory.to_path_buf(),
+            args.iter().map(|arg| arg.to_string()).collect(),
+            max_bytes,
+        );
+        let kept = |answers: &Mutex<HashMap<Query, Answer>>| {
+            let answers = answers.lock().unwrap_or_else(PoisonError::into_inner);
+            answers.get(&query).cloned()
+        };
+        if let Some(answer) = kept(&self.answers) {
+            return answer;
+        }
+        let answer = process::git(directory, args, max_bytes);
+        if !matches!(&answer, Err(error) if !process::overflowed(error)) {
+            self.answers
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .insert(query, answer.clone());
+        }
+        answer
+    }
+
+    /// [`Self::git`] as text: a timed-out, overflowing or failed query is unavailable, never
+    /// partial.
+    fn text(&self, directory: &Path, args: &[&str], max_bytes: usize) -> Option<String> {
+        self.git(directory, args, max_bytes)
+            .ok()
+            .flatten()
+            .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
+    }
+
+    /// `git status --porcelain=v1 -z --untracked-files=all` in `directory`.
+    pub fn status(&self, directory: &Path) -> Result<Option<Vec<u8>>, String> {
+        self.git(directory, STATUS, OUTPUT)
+    }
+
+    /// The commit `HEAD` names in `directory`, `None` without Git or before the first commit.
+    pub fn head(&self, directory: &Path) -> Result<Option<String>, String> {
+        let commit = |bytes: Vec<u8>| {
+            let text = String::from_utf8_lossy(&bytes);
+            let id = text.lines().next().unwrap_or_default().trim();
+            hex(id).then(|| id.to_owned())
+        };
+        if let Some(head) = self.git(directory, IDENTITY, OUTPUT)?.and_then(commit) {
+            return Ok(Some(head));
+        }
+        let verified = ["rev-parse", "--verify", "-q", "HEAD"];
+        Ok(self.git(directory, &verified, 256)?.and_then(commit))
+    }
+
+    /// [`workspace`] as this reading sees it.
+    pub fn workspace(&self, repositories: Option<&Value>) -> Result<Value, SearchError> {
+        workspace_of(self, repositories, false, false)
+    }
+
+    /// [`earlier`] as this reading sees it.
+    pub fn earlier(&self, repositories: Option<&Value>) -> Result<Value, SearchError> {
+        workspace_of(self, repositories, false, true)
+    }
+
+    /// [`changes`] for the task's source: the worktree at the root, or each selected repository
+    /// with its paths prefixed by the repository path. `bases` maps a repository path (`""` for
+    /// the root) to its base revision.
+    pub fn task_changes(
+        &self,
+        repositories: Option<&Value>,
+        bases: &dyn Fn(&str) -> Option<String>,
+    ) -> Result<Vec<(String, Changes)>, SearchError> {
+        let Some(repositories) = repositories else {
+            let found = changes_of(self, &self.root, bases("").as_deref());
+            return Ok(vec![(String::new(), found)]);
+        };
+        let scopes = repository::scopes(repositories)?;
+        Ok(roots_of(self, &scopes)?
+            .into_iter()
+            .map(|(path, root)| {
+                let found = changes_of(self, &root, bases(&path).as_deref());
+                (path, found)
+            })
+            .collect())
+    }
 }
 
 /// The symbolic ref of `HEAD` (`HEAD` when detached), or `null`.
@@ -182,24 +292,19 @@ fn earlier_inventory<'a>(status: &'a [u8], index: &'a [u8]) -> Vec<&'a [u8]> {
 
 /// One worktree: `{checkout, head, status, gitAvailable, fingerprints}`.
 pub fn state(root: &Path) -> Value {
-    state_of(root, false)
+    state_of(&Reading::of(root), root, false)
 }
 
-fn state_of(root: &Path, earlier: bool) -> Value {
+fn state_of(reading: &Reading, root: &Path, earlier: bool) -> Value {
     let mut issues: Vec<String> = Vec::new();
     // Raw bytes: a name that is not UTF-8 must stay recognizable as such in the inventory.
-    let raw = |args: &[&str]| process::git(root, args, OUTPUT).ok().flatten();
+    let raw = |args: &[&str]| reading.git(root, args, OUTPUT).ok().flatten();
     // The three queries are independent reads; together they cost the slowest one, which
     // matters where starting a process is slow.
     let (identity, status_bytes, index_bytes) = std::thread::scope(|scope| {
-        let status =
-            scope.spawn(|| raw(&["status", "--porcelain=v1", "-z", "--untracked-files=all"]));
-        let index = scope.spawn(|| raw(&["ls-files", "--stage", "-z"]));
-        let identity = git(
-            root,
-            &["rev-parse", "HEAD", "--symbolic-full-name", "HEAD"],
-            OUTPUT,
-        );
+        let status = scope.spawn(|| raw(STATUS));
+        let index = scope.spawn(|| raw(INDEX));
+        let identity = reading.text(root, IDENTITY, OUTPUT);
         (
             identity,
             status.join().ok().flatten(),
@@ -216,7 +321,8 @@ fn state_of(root: &Path, earlier: bool) -> Value {
             json!(lines.get(1).cloned().unwrap_or_default()),
         ),
         None => (
-            git(root, &["rev-parse", "--verify", "HEAD"], OUTPUT)
+            reading
+                .text(root, &["rev-parse", "--verify", "HEAD"], OUTPUT)
                 .map_or(Value::Null, |h| json!(h.trim())),
             self::checkout(root),
         ),
@@ -377,14 +483,21 @@ fn content_digest(root: &Path, relative: &str) -> String {
 
 /// Files changed in the worktree at `root` since the commit `base`, without private state.
 pub fn changes(root: &Path, base: Option<&str>) -> Changes {
-    let head = git(root, &["rev-parse", "--verify", "HEAD"], 16384)
-        .map_or(Value::Null, |h| json!(h.trim()));
+    changes_of(&Reading::of(root), root, base)
+}
+
+fn changes_of(reading: &Reading, root: &Path, base: Option<&str>) -> Changes {
+    let head = reading
+        .head(root)
+        .ok()
+        .flatten()
+        .map_or(Value::Null, Value::from);
     let committed = base.filter(|b| hex(b)).and_then(|base| {
         if head == base {
             return Some(Vec::new());
         }
         let range = format!("{base}..HEAD");
-        let names = git(
+        let names = reading.text(
             root,
             &["diff", "--name-only", "--no-renames", "-z", &range],
             OUTPUT,
@@ -397,11 +510,7 @@ pub fn changes(root: &Path, base: Option<&str>) -> Changes {
                 .collect(),
         )
     });
-    let status = git(
-        root,
-        &["status", "--porcelain=v1", "-z", "--untracked-files=all"],
-        OUTPUT,
-    );
+    let status = reading.text(root, STATUS, OUTPUT);
     let mut complete = status.is_some();
     let mut paths: Vec<String> = Vec::new();
     let mut unstaged = false;
@@ -441,30 +550,22 @@ pub fn changes(root: &Path, base: Option<&str>) -> Changes {
     }
 }
 
-/// [`changes`] for the task's source: the worktree at `root`, or each selected repository
-/// with its paths prefixed by the repository path. `bases` maps a repository path (`""` for
-/// `root`) to its base revision.
+/// [`Reading::task_changes`] of `root` now.
 pub fn task_changes(
     root: &Path,
     repositories: Option<&Value>,
     bases: &dyn Fn(&str) -> Option<String>,
 ) -> Result<Vec<(String, Changes)>, SearchError> {
-    let Some(repositories) = repositories else {
-        return Ok(vec![(String::new(), changes(root, bases("").as_deref()))]);
-    };
-    let scopes = repository::scopes(repositories)?;
-    Ok(roots(root, &scopes)?
-        .into_iter()
-        .map(|(path, root)| {
-            let found = changes(&root, bases(&path).as_deref());
-            (path, found)
-        })
-        .collect())
+    Reading::of(root).task_changes(repositories, bases)
 }
 
 /// Explicitly selected worktree roots below `root`; never sibling repositories.
 pub fn roots(root: &Path, scopes: &[String]) -> Result<Vec<(String, PathBuf)>, SearchError> {
-    let root = state::canonical_root(root)?;
+    roots_of(&Reading::of(root), scopes)
+}
+
+fn roots_of(reading: &Reading, scopes: &[String]) -> Result<Vec<(String, PathBuf)>, SearchError> {
+    let root = state::canonical_root(&reading.root)?;
     let mut seen = Vec::new();
     let mut roots = Vec::new();
     for scope in scopes {
@@ -476,7 +577,8 @@ pub fn roots(root: &Path, scopes: &[String]) -> Result<Vec<(String, PathBuf)>, S
         if canonical != candidate {
             return Err("repository scope must name its directory exactly, without aliases".into());
         }
-        let top = process::git(&canonical, &["rev-parse", "--show-toplevel"], 16384)?
+        let top = reading
+            .git(&canonical, &["rev-parse", "--show-toplevel"], 16384)?
             .ok_or_else(|| format!("repository scope is not a Git worktree root: {scope}"))?;
         let top = String::from_utf8_lossy(&top);
         if state::canonical_root(Path::new(top.trim()))? != canonical {
@@ -498,7 +600,7 @@ pub fn workspace(
     repositories: Option<&Value>,
     checkout_only: bool,
 ) -> Result<Value, SearchError> {
-    workspace_of(root, repositories, checkout_only, false)
+    workspace_of(&Reading::of(root), repositories, checkout_only, false)
 }
 
 /// The current workspace to compare with `saved`. A checkpoint saved by a release that
@@ -519,7 +621,7 @@ pub fn against(root: &Path, saved: &Value) -> Result<Value, SearchError> {
 
 /// The workspace as releases up to 0.0.7 fingerprinted it, to match what they recorded.
 pub fn earlier(root: &Path, repositories: Option<&Value>) -> Result<Value, SearchError> {
-    workspace_of(root, repositories, false, true)
+    Reading::of(root).earlier(repositories)
 }
 
 /// Whether `saved` and `current` differ only in the working-tree fingerprint, as one saved by
@@ -535,13 +637,14 @@ pub fn earlier_only(saved: &Value, current: &Value) -> bool {
 }
 
 fn workspace_of(
-    root: &Path,
+    reading: &Reading,
     repositories: Option<&Value>,
     checkout_only: bool,
     earlier: bool,
 ) -> Result<Value, SearchError> {
     // A checkout Git gave no answer for is marked `checkoutUnread`: its `null` is not the
     // `null` of a directory without Git.
+    let root = &reading.root;
     let Some(repositories) = repositories else {
         return Ok(if checkout_only {
             match checkout_of(root) {
@@ -549,11 +652,11 @@ fn workspace_of(
                 None => json!({"checkout": null, "checkoutUnread": true}),
             }
         } else {
-            state_of(root, earlier)
+            state_of(reading, root, earlier)
         });
     };
     let scopes = repository::scopes(repositories)?;
-    let roots = roots(root, &scopes)?;
+    let roots = roots_of(reading, &scopes)?;
     if checkout_only {
         let mut unread = false;
         let entries: Vec<_> = roots
@@ -576,7 +679,7 @@ fn workspace_of(
         .iter()
         .map(|(path, root)| {
             let mut entry = json!({"path": path});
-            for (key, value) in state_of(root, earlier).as_object().unwrap() {
+            for (key, value) in state_of(reading, root, earlier).as_object().unwrap() {
                 entry[key] = value.clone();
             }
             entry
@@ -661,6 +764,33 @@ mod tests {
         let again = changes(root, Some(&head));
         assert_ne!(again.uncommitted[0].1, dirty.uncommitted[0].1);
         assert!(changes(root, Some("not-a-revision")).committed.is_none());
+    }
+
+    #[test]
+    fn a_reading_keeps_its_answers_and_a_new_one_sees_the_change() {
+        let repository = Repository::new(&["a.txt"]);
+        let root = &repository.0;
+        let reading = Reading::of(root);
+        let before = reading.workspace(None).unwrap();
+        assert_eq!(before, state(root));
+        let head = reading.head(root).unwrap().unwrap();
+        assert_eq!(before["head"], json!(head));
+        fs::write(root.join("b.txt"), "new\n").unwrap();
+        assert_eq!(reading.status(root).unwrap().unwrap(), b"");
+        let now = Reading::of(root);
+        assert_eq!(now.status(root).unwrap().unwrap(), b"?? b.txt\0");
+        assert_ne!(now.workspace(None).unwrap(), before);
+    }
+
+    #[test]
+    fn a_reading_names_no_head_before_the_first_commit() {
+        let repository = Repository::new(&[]);
+        let root = repository.0.join("fresh");
+        fs::create_dir(&root).unwrap();
+        let init = Command::new("git").args(["init", "-q"]).arg(&root).status();
+        assert!(init.unwrap().success());
+        assert_eq!(Reading::of(&root).head(&root).unwrap(), None);
+        assert_eq!(changes(&root, None).head, Value::Null);
     }
 
     #[test]

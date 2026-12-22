@@ -10,7 +10,7 @@ use craft_engine::delivery::{self, answer};
 use craft_engine::session::delivered::{self, Checked, Delivery};
 use craft_engine::session::restore;
 use craft_engine::{hash, identity, routing, standards};
-use craft_platform::repository::worktree;
+use craft_platform::repository::{snapshot::Reading, worktree};
 use craft_platform::{state, telemetry::uuid};
 use serde_json::{Map, Value, json};
 use std::path::{Component, Path, PathBuf};
@@ -1159,6 +1159,9 @@ fn decide(
             }
         }
     }
+    // The checkpoint, the turn's review and its change record describe the same tree: nothing
+    // this hook does changes it.
+    let tree = Reading::of(root);
     let mut saved = None;
     if let (true, Some(session)) = (plan.save_checkpoint, session) {
         // Only state and explicit metadata: never prompts, transcripts or tool output.
@@ -1166,7 +1169,7 @@ fn decide(
         // A checkpoint that cannot be saved, such as one over its size in a worktree with many
         // uncommitted files, is reported as unavailable; the turn's review and the ledger
         // still run.
-        let checkpoint = checkpoint::save(root, session, &metadata, None, recorder, hook);
+        let checkpoint = checkpoint::save_from(&tree, session, &metadata, None, recorder, hook);
         // Whatever tool wrote it (an edit, a shell redirect, a script), a file the turn
         // changed after the plan was requested is the session's planning evidence.
         if let (Ok(checkpoint), true, Some(target), Some(since)) = (
@@ -1298,7 +1301,7 @@ fn decide(
             .flatten()
             .and_then(|binding| binding.get("repositories").cloned());
         let status = if delivery::test_runs(settings) {
-            crate::test_runs::status(root, session, repositories.as_ref())
+            crate::test_runs::status(&tree, session, repositories.as_ref())
         } else {
             Ok(None)
         };
@@ -1457,7 +1460,7 @@ fn decide(
         let intent = record["intent"].as_str();
         let attribute = crate::hook::attributes_writes(event.host);
         let stopped = crate::hook::stop_review::stop(
-            root,
+            &tree,
             session,
             settings,
             intent,

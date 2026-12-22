@@ -186,7 +186,12 @@ pub fn start(
     let context = session::context(
         &current,
         &repository,
-        &crate::change_record::observed(root, name, &repository, repositories.as_ref()),
+        &crate::change_record::observed(
+            &snapshot::Reading::of(root),
+            name,
+            &repository,
+            repositories.as_ref(),
+        ),
     )?;
     // Optional housekeeping must never prevent useful task work.
     let maintain = scratch::Request {
@@ -448,19 +453,20 @@ pub fn step(
     let mut input = input;
     // The source the agent verified; a worktree completion is recorded against it, before
     // craft commits it.
-    let repository = snapshot::workspace(root, repositories, false)?;
+    let tree = snapshot::Reading::of(root);
+    let repository = tree.workspace(repositories)?;
     let sources = crate::change_record::sources(root, name, &repository);
     if let Some(ledger) = input.get_mut("acceptanceEvidence") {
         let kept = &saved["taskRecord"]["acceptanceEvidence"];
         let basis = crate::test_runs::Basis {
             sources: &sources,
-            contents: &crate::change_record::contents(root, name, repositories)?,
+            contents: &crate::change_record::contents(&tree, name, repositories)?,
             declared: &crate::checks::declared(settings)?,
         };
         crate::test_runs::fill_evidence(root, name, &basis, kept, ledger)?;
     }
     let observed = session::Observed {
-        tests: crate::test_runs::status_carried(root, name, repositories, &sources)?
+        tests: crate::test_runs::status_carried(&tree, name, repositories, &sources)?
             .unwrap_or(Value::Null),
         sources,
     };
