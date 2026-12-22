@@ -1,0 +1,4 @@
+caller src/test/java/com/acme/shop/HandlerTest.java#savesTheOrder
+ambiguous src/main/java/com/acme/shop/Restock.java:20
+ambiguous src/main/java/com/acme/shop/Restock.java:26
+unresolved src/main/java/com/acme/shop/Restock.java:26
