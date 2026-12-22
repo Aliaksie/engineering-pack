@@ -9,6 +9,8 @@ use craft_platform::state;
 use serde_json::{Value, json};
 use std::path::Path;
 
+pub(crate) mod pickup;
+
 const RECORD_BYTES: usize = 4096;
 /// How many paths and labels one decision reads.
 const PATHS: usize = 256;
@@ -121,6 +123,16 @@ pub fn run(root: &Path, settings: &Value, request: &Request) -> Result<Value, Fa
         .map(with_issue);
     }
     if let Some(choice) = request.accept {
+        // Where Craft sees the user's answers, only they choose to skip the plan.
+        let source = match request.session {
+            Some(session) if choice == "direct" => {
+                let record = record_file(root, session, false)
+                    .and_then(|file| read_record(&file, RECORD_BYTES))
+                    .unwrap_or(Value::Null);
+                pickup::direct_source(&record, reference, attendance.unattended)?
+            }
+            _ => "agent",
+        };
         return accept(
             root,
             settings,
@@ -128,6 +140,7 @@ pub fn run(root: &Path, settings: &Value, request: &Request) -> Result<Value, Fa
             choice,
             request.session,
             request.host,
+            source,
         )
         .map(with_issue);
     }
@@ -275,7 +288,19 @@ pub fn run(root: &Path, settings: &Value, request: &Request) -> Result<Value, Fa
             )?
         }
         (Some("plan"), Some(tool)) => format!(
-            "Ask the user with {tool} before editing any file: question \"{line}. Plan first?\", options \"Plan first (Recommended)\" (plan, implement, then a review offer) and \"Implement directly\". {}",
+            "Ask the user with {tool} before editing any file: question \"{}\", options \"{} (Recommended)\" (plan, implement, then a review offer) and \"{}\", in the user's language with the option numbers kept. {}",
+            question(reference, &line),
+            ticket::pickup::PLAN_FIRST,
+            ticket::pickup::DIRECT,
+            keep("With their answer,")
+        ),
+        // Work on a tracker's issue is the user's to choose, however small it looks.
+        (Some("direct"), tool) if request.work.is_none() && !attendance.unattended => format!(
+            "Ask the user{} before editing any file: question \"{}\", options \"{}\" and \"{} (Recommended)\", in the user's language with the option numbers kept. {}",
+            tool.map_or(" in your reply".to_owned(), |tool| format!(" with {tool}")),
+            question(reference, &line),
+            ticket::pickup::PLAN_FIRST,
+            ticket::pickup::DIRECT,
             keep("With their answer,")
         ),
         (Some("plan"), None) => format!(
@@ -303,7 +328,14 @@ pub fn run(root: &Path, settings: &Value, request: &Request) -> Result<Value, Fa
                     "direct",
                     request.session,
                     request.host,
+                    BY_CRAFT,
                 )?;
+                if let Some(session) = request.session {
+                    let file = record_file(root, session, true)?;
+                    let mut record = read_record(&file, RECORD_BYTES)?;
+                    record[SCOPE] = json!(modules);
+                    state::write(&file, &record, RECORD_BYTES, false)?;
+                }
             }
             format!("Tell the user this line as is, then implement directly: {line}.")
         }
@@ -506,6 +538,7 @@ fn accept(
     choice: &str,
     session: Option<&str>,
     host: Option<&str>,
+    source: &str,
 ) -> Result<Value, Failure> {
     if !matches!(choice, "plan" | "direct") {
         return Err("--accept takes plan or direct".into());
@@ -514,12 +547,20 @@ fn accept(
         .filter(|session| !session.is_empty())
         .ok_or("--accept requires --session")?;
     let mut record = json!({"formatVersion": 1, "ticket": reference, "delivery": choice,
-        "acceptedAt": crate::telemetry::now_ms()});
+        "source": source, "acceptedAt": crate::telemetry::now_ms()});
     // What the session's hooks saw before this command ran stays evidence of who approves.
     if let Ok(earlier) =
         record_file(root, session, false).and_then(|f| read_record(&f, RECORD_BYTES))
     {
-        for key in [HOOKS_SEEN, AGENT_APPROVAL, WORK_OFFERED, INTAKE, ATTENDANCE] {
+        for key in [
+            HOOKS_SEEN,
+            ANSWERS_SEEN,
+            AGENT_APPROVAL,
+            WORK_OFFERED,
+            INTAKE,
+            ATTENDANCE,
+            SAID,
+        ] {
             if let Some(seen) = earlier.get(key) {
                 record[key] = seen.clone();
             }
@@ -580,6 +621,31 @@ fn plan_write(reference: &str, plan: &str, session: &str, saved: Option<&Value>)
                 .unwrap_or_default()
         ),
     }
+}
+
+/// Issues the session read since its last delivery decision: `{issues, at}`.
+const PICKUP: &str = "pickup";
+/// The user's answer to the delivery question: `{ticket, choice, at}`.
+const ANSWER: &str = "answer";
+/// When the user last wrote a prompt after an intake.
+const SAID: &str = "saidAt";
+/// Set once a hook on a host whose question tool Craft reads saw the session's tool calls:
+/// from then on the user's answers reach Craft.
+const ANSWERS_SEEN: &str = "answersSeen";
+/// A branch or worktree was created since the last delivery decision.
+const BRANCHED: &str = "branched";
+/// The modules of work Craft decided as direct by itself.
+const SCOPE: &str = "scope";
+/// The source of a delivery Craft decided and asked no one about.
+const BY_CRAFT: &str = "craft";
+
+/// The question that asks how to deliver `reference`, naming it so its answer is known.
+fn question(reference: &str, line: &str) -> String {
+    let name = ticket::work_name(reference)
+        .map(str::to_owned)
+        .or_else(|| ticket::issue_id(reference))
+        .unwrap_or_else(|| reference.to_owned());
+    format!("{name}: {line}. Plan first or implement directly?")
 }
 
 /// The session's last intake: its ticket, decision, the digest of the facts it decided on,
@@ -679,6 +745,7 @@ fn unattended_step(
             "plan",
             Some(session),
             request.host,
+            BY_CRAFT,
         )?;
     }
     let plan = ticket::plan_id(reference);
@@ -850,7 +917,7 @@ pub(crate) fn note_attendance(
 
 /// A prompt or a question tool's answer reached the session after its last intake: an
 /// intake repeated from now on is reassessed, not held.
-pub(crate) fn heard(root: &Path, session: &str) -> Result<(), Failure> {
+pub(crate) fn heard(root: &Path, session: &str, prompt: bool) -> Result<(), Failure> {
     let Ok(file) = record_file(root, session, false) else {
         return Ok(());
     };
@@ -858,7 +925,11 @@ pub(crate) fn heard(root: &Path, session: &str) -> Result<(), Failure> {
     if !record[INTAKE].is_object() {
         return Ok(());
     }
-    record[INTAKE]["answeredAt"] = json!(crate::telemetry::now_ms());
+    let now = crate::telemetry::now_ms();
+    record[INTAKE]["answeredAt"] = json!(now);
+    if prompt {
+        record[SAID] = json!(now);
+    }
     Ok(state::write(&file, &record, RECORD_BYTES, false)?)
 }
 
@@ -891,7 +962,7 @@ fn approval_step(
             ),
         };
         return format!(
-            "show the user the plan and ask with {tool} the question \"{question}\"{named}, options \"{}\" and \"Change the plan\", unless they already approved this revision. Craft records the approval from their answer; run no approval command. Once it is approved: {}",
+            "show the user the plan and ask with {tool} the question \"{question}\"{named}, options \"1. {}\" and \"2. Change the plan\", in the user's language with the plan's name, revision and option numbers kept, unless they already approved this revision. Craft records the approval from their answer; run no approval command. Once it is approved: {}",
             ticket::APPROVE,
             implement_step(session, plan, host)
         );
@@ -982,7 +1053,12 @@ const AGENT_APPROVAL: &str = "agentApproval";
 
 /// Before one of the session's tool calls runs: what its hook sees of who approves the plan
 /// of a ticket delivered plan first. A session without such a ticket keeps no record.
-pub(crate) fn tool_seen(root: &Path, session: &str, command: Option<&str>) -> Result<(), Failure> {
+pub(crate) fn tool_seen(
+    root: &Path,
+    session: &str,
+    host: &str,
+    command: Option<&str>,
+) -> Result<(), Failure> {
     // The agent records the user's delivery choice: the step it is told next depends on
     // whether this session's hooks run, so the record keeps that they do.
     let accepting = command.is_some_and(ticket::accept_command);
@@ -999,6 +1075,9 @@ pub(crate) fn tool_seen(root: &Path, session: &str, command: Option<&str>) -> Re
             record = json!({"formatVersion": 1});
         }
         record[HOOKS_SEEN] = json!(true);
+        if crate::hook::host_path(host, "approval").is_some() {
+            record[ANSWERS_SEEN] = json!(true);
+        }
         return Ok(state::write(&file, &record, RECORD_BYTES, false)?);
     }
     let agent = command.is_some_and(ticket::approval_command);
@@ -1125,16 +1204,17 @@ pub(crate) fn plan_first(root: &Path, session: &str) -> bool {
 /// session, never after a ticket's or work's delivery was recorded, and never while
 /// `bound` says a task is already bound. The offer, or the reason it is not due, is kept so
 /// later prompts and edits read one small record. An event `applies` says is no change
-/// leaves the offer for a later one.
+/// leaves the offer for a later one. `again` offers it for other work in the same session.
 pub(crate) fn work_offer_due(
     root: &Path,
     session: &str,
     applies: impl FnOnce() -> bool,
     bound: impl FnOnce() -> bool,
+    again: bool,
 ) -> Result<bool, Failure> {
     let file = record_file(root, session, true)?;
     let mut record = read_record(&file, RECORD_BYTES)?;
-    if record.get("ticket").is_some() || record[WORK_OFFERED] == true || !applies() {
+    if !again && (record.get("ticket").is_some() || record[WORK_OFFERED] == true) || !applies() {
         return Ok(false);
     }
     let due = !bound();

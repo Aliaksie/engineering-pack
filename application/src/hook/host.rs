@@ -63,6 +63,8 @@ struct Facts<'a> {
     /// Whether a shell tool's command is PowerShell's.
     powershell: bool,
     call: Option<&'a str>,
+    /// The issue a tracker's tool call reads; empty when the call does not name it.
+    issue_read: Option<&'a str>,
     /// A file or search filter the tool call names that reaches secret files by a built-in name.
     secret: Option<&'a str>,
     /// What the call names otherwise, for the secret-file patterns a layer declares.
@@ -139,6 +141,7 @@ fn facts(input: &Value) -> Result<Facts<'_>, String> {
         },
         powershell: input["powershell"] == true,
         call: optional("call")?,
+        issue_read: optional("issueRead")?,
         secret: optional("secret")?,
         named: crate::hook::safety::Named::of(&input["named"])?,
         stop_active: input["stopActive"] == true,
@@ -345,6 +348,7 @@ pub fn run(input: &Value) -> Result<Value, String> {
                     command_directory: facts.command_directory,
                     powershell: facts.powershell,
                     call: facts.call,
+                    issue_read: facts.issue_read,
                     secret: facts.secret,
                     named: &facts.named,
                     command: facts.command.as_str(),

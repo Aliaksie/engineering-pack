@@ -5,6 +5,7 @@ use serde_json::{Value, json};
 
 pub mod criteria;
 pub mod facts;
+pub mod pickup;
 
 /// Whether delivery offers are made: unless `routing.ticketOffer` is false.
 pub fn enabled(settings: &Value) -> bool {
@@ -590,24 +591,50 @@ pub fn approval_question(plan: &str, revision: impl std::fmt::Display) -> String
 }
 
 /// The revision of plan `plan` the user approved in one host question, from the
-/// `[{question, answer}]` pairs a hook saw: a question that starts with
-/// [`approval_question`]'s words for this plan, answered with exactly [`APPROVE`] (a host may
-/// mark it recommended). Another answer, a free-text one, several options or another plan
-/// approve nothing.
+/// `[{question, answer, options}]` a hook saw. The question names the plan, then its revision
+/// as the next number, in any language; the answer is the option [`APPROVE`], or the one
+/// numbered `1.` of numbered options (a host may mark it recommended). Another answer, a
+/// free-text one, several options or another plan approve nothing.
 pub fn observed_approval(answers: &Value, plan: &str) -> Option<u64> {
-    let prefix = format!("Approve plan {plan} revision ");
     answers.as_array()?.iter().find_map(|pair| {
-        let rest = pair["question"]
-            .as_str()?
-            .trim_start()
-            .strip_prefix(&prefix)?;
-        let digits: String = rest.chars().take_while(char::is_ascii_digit).collect();
-        if !rest[digits.len()..].starts_with('?') {
+        let question = pair["question"].as_str()?;
+        let answer = pair["answer"].as_str()?.trim();
+        let offered = |number| {
+            pair["options"].as_array().is_some_and(|options| {
+                options
+                    .iter()
+                    .filter_map(Value::as_str)
+                    .any(|label| pickup::option_number(label) == Some(number))
+            })
+        };
+        let listed = pair["options"]
+            .as_array()
+            .is_some_and(|options| options.iter().any(|label| label == answer));
+        let numbered = listed && offered(2) && pickup::option_number(answer) == Some(1);
+        let words = answer.strip_prefix("1. ").unwrap_or(answer);
+        let approves = words == APPROVE || words == format!("{APPROVE} (Recommended)");
+        if !approves && !numbered {
             return None;
         }
-        let answer = pair["answer"].as_str()?.trim();
-        let approves = answer == APPROVE || answer == format!("{APPROVE} (Recommended)");
-        approves.then(|| digits.parse().ok()).flatten()
+        let at = question.find(plan)?;
+        let after = &question[at + plan.len()..];
+        let word = |c: char| c.is_alphanumeric() || matches!(c, '-' | '_');
+        if question[..at].ends_with(word) || after.starts_with(word) {
+            return None;
+        }
+        // The first number after the plan's name, before any other sentence.
+        let digits = after.find(|c: char| c.is_ascii_digit())?;
+        if after[..digits].contains(['?', '\n']) {
+            return None;
+        }
+        let rest = &after[digits..];
+        let end = rest
+            .find(|c: char| !c.is_ascii_digit())
+            .unwrap_or(rest.len());
+        if rest[end..].starts_with(word) {
+            return None;
+        }
+        rest[..end].parse().ok()
     })
 }
 

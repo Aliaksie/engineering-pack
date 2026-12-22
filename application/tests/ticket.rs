@@ -85,7 +85,7 @@ fn a_prompt_that_names_a_ticket_asks_for_its_facts_before_any_edit() {
 }
 
 #[test]
-fn a_direct_decision_is_kept_without_the_agent_recording_a_choice() {
+fn a_small_ticket_is_the_users_choice_and_small_work_with_no_ticket_goes_on() {
     let repo = Repo::new("ticket-direct-kept", &[(".craft/project.json", PROJECT)]);
     hook(
         "claude",
@@ -115,13 +115,13 @@ fn a_direct_decision_is_kept_without_the_agent_recording_a_choice() {
         .unwrap();
     assert_eq!(direct["mode"], "direct", "{direct}");
     let next = direct["next"].as_str().unwrap();
-    assert!(next.contains("implement directly"), "{next}");
-    assert!(!next.contains("--accept"), "{next}");
-    // The session keeps it: the same ticket is not taken in again.
+    // Work on a tracker's issue is asked about, with the smaller step recommended.
+    assert!(next.contains("Ask the user with AskUserQuestion"), "{next}");
     assert!(
-        !prompted(&repo, &format!("continue with {ISSUE}")).contains("ticket intake"),
-        "taken in once"
+        next.contains("2. Implement directly (Recommended)"),
+        "{next}"
     );
+    assert!(next.contains("--accept direct --session S1"), "{next}");
 
     // Work named in a phrase is named by its words joined, not refused.
     let work = Repo::new("work-phrase", &[("package.json", "{}")]);
@@ -139,6 +139,10 @@ fn a_direct_decision_is_kept_without_the_agent_recording_a_choice() {
         ])
         .unwrap();
     assert_eq!(named["ticket"], "work:fix-duration-padding", "{named}");
+    // Craft decides it and keeps that itself: no question and no choice to record.
+    let next = named["next"].as_str().unwrap();
+    assert!(next.contains("implement directly"), "{next}");
+    assert!(!next.contains("--accept"), "{next}");
     assert!(work.cli(&["ticket", "--work", "a/b"]).is_err());
 }
 

@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- Work picked up from a tracker always asks whether to plan first or implement directly, also
+  for a small issue and whatever the prompt said or in which language. Craft sees the agent
+  read an issue (`gh`, `glab`, `acli`, `jira`, `az`, a tracker's MCP tool) and holds the first
+  branch, edit, named shell write or commit until the user chose. Reading issues alone is never
+  held, and after a choice only a new branch for another issue asks again. The hold follows
+  `routing.ticketOffer`. **Before upgrading:** a small ticket no longer starts without a
+  question; work with no ticket still does.
+- "Implement directly" is recorded only when the user chose it, on a host whose question tool
+  Craft reads (Claude Code): `craft ticket --accept direct` is refused when they were not asked.
+- The delivery and plan-approval questions may be asked in the user's language. Their options are
+  numbered, and Craft reads the answer by its number.
+- Work with no ticket is offered the choice when a branch, a worktree or a script starts it, not
+  only at an edit tool; again for other work later in the session; and again when work decided
+  as direct grows into another module.
 - On Cursor, Gemini and Antigravity, which state no cap on hook output, a hook's whole JSON answer
   now stays within 9,000 bytes. Text with many quotes, newlines or control characters could pass
   it, as only the text before JSON encoding was measured. Claude Code, Codex, Copilot and OpenCode

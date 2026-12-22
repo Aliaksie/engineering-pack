@@ -1114,7 +1114,7 @@ pub enum CommitDirectory {
     Unknown,
 }
 
-/// One `git commit` of a shell command.
+/// One `git commit` of a shell command, or another `git` call [`git_directories`] looks for.
 #[derive(Debug, PartialEq)]
 pub struct Commit {
     pub directory: CommitDirectory,
@@ -1127,6 +1127,16 @@ pub struct Commit {
 /// set itself, such as a scratch directory the host names. A directory or variable set in a
 /// subshell ends with it.
 pub fn commit_directories(command: &str, env: &dyn Fn(&str) -> Option<String>) -> Vec<Commit> {
+    git_directories(command, env, &|subcommand, _| subcommand == "commit")
+}
+
+/// Each `git` call in `command` that `wanted` accepts by its subcommand and the words after
+/// it, with where it runs, read as [`commit_directories`] reads a commit.
+pub fn git_directories(
+    command: &str,
+    env: &dyn Fn(&str) -> Option<String>,
+    wanted: &dyn Fn(&str, &[&str]) -> bool,
+) -> Vec<Commit> {
     let mut directory = Some(Vec::new());
     let mut names = Names {
         command,
@@ -1193,7 +1203,7 @@ pub fn commit_directories(command: &str, env: &dyn Fn(&str) -> Option<String>) -
                             words.next();
                         }
                         flag if flag.starts_with('-') => {}
-                        "commit" => {
+                        subcommand if wanted(subcommand, &words.clone().collect::<Vec<_>>()) => {
                             let moved = options.as_ref().is_none_or(|o| !o.is_empty());
                             let directory = match (&directory, options) {
                                 (Some(changes), Some(options)) => CommitDirectory::Changes(

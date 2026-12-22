@@ -52,6 +52,8 @@ pub struct Event<'a> {
     pub powershell: bool,
     /// The host's id of the tool call, when it gives one.
     pub call: Option<&'a str>,
+    /// The issue a tracker's tool call reads; empty when the call does not name it.
+    pub issue_read: Option<&'a str>,
     /// A file or search filter the tool call names that reaches secret files by a built-in name.
     pub secret: Option<&'a str>,
     /// What the call names otherwise, for the secret-file patterns a layer declares.
@@ -250,10 +252,19 @@ fn repository_edit(event: &Event) -> bool {
 /// worktree of the same repository. A commit whose directory cannot be read counts as one; a
 /// commit in another repository, such as a scratch clone, does not.
 fn project_commits(event: &Event, command: &str) -> Vec<standards::Commit> {
+    project_git(event, command, &|subcommand, _| subcommand == "commit").collect()
+}
+
+/// The `git` calls of `command` that `wanted` accepts, in the project's repository.
+fn project_git<'a>(
+    event: &'a Event,
+    command: &str,
+    wanted: &dyn Fn(&str, &[&str]) -> bool,
+) -> impl Iterator<Item = standards::Commit> + 'a {
     let env = |name: &str| std::env::var(name).ok().filter(|value| !value.is_empty());
-    standards::commit_directories(command, &env)
+    standards::git_directories(command, &env, wanted)
         .into_iter()
-        .filter(|commit| match &commit.directory {
+        .filter(move |commit| match &commit.directory {
             standards::CommitDirectory::Unknown => true,
             standards::CommitDirectory::Changes(changes) => {
                 let directory = changes
@@ -264,7 +275,6 @@ fn project_commits(event: &Event, command: &str) -> Vec<standards::Commit> {
                 project_directory(event.root, &directory)
             }
         })
-        .collect()
 }
 
 /// Whether `command` commits in the project's repository.
@@ -339,7 +349,7 @@ pub fn run(event: &Event, recorder: &mut Recorder, hook: &Operation) -> Result<V
     // that records the approval makes it the agent's report, not the user's own run.
     if let ("before-tool", Some(session)) =
         (event.lifecycle, event.session.filter(|s| !s.is_empty()))
-        && crate::ticket::tool_seen(event.root, session, event.command).is_err()
+        && crate::ticket::tool_seen(event.root, session, event.host, event.command).is_err()
     {
         recorder.report("state", "STATE_UNAVAILABLE", Map::new(), hook);
     }
@@ -350,9 +360,34 @@ pub fn run(event: &Event, recorder: &mut Recorder, hook: &Operation) -> Result<V
         event.session.filter(|s| !s.is_empty()),
         event.answers,
     ) && (crate::ticket::answered(event.root, session, answers).is_err()
-        || crate::ticket::heard(event.root, session).is_err())
+        || crate::ticket::pickup::chosen(event.root, session, answers).is_err()
+        || crate::ticket::heard(event.root, session, false).is_err())
     {
         recorder.report("state", "STATE_UNAVAILABLE", Map::new(), hook);
+    }
+    // Work on an issue the session read waits for the user's delivery choice at its first
+    // branch, edit, named shell write or commit.
+    if let ("before-tool", Some(session), true) = (
+        event.lifecycle,
+        event.session.filter(|s| !s.is_empty()),
+        craft_engine::ticket::enabled(&settings) && delivery::session_records(&settings),
+    ) {
+        let read = match (event.issue_read, event.command) {
+            (Some(id), _) => Some(vec![id.to_owned()]),
+            (None, Some(command)) => craft_engine::ticket::pickup::reads(command),
+            (None, None) => None,
+        };
+        if let Some(ids) = read
+            && crate::ticket::pickup::note(event.root, session, &ids).is_err()
+        {
+            recorder.report("state", "STATE_UNAVAILABLE", Map::new(), hook);
+        }
+        let starting = starts_branch(event);
+        if let Some(reason) = crate::ticket::pickup::due(event.root, session, event.host, starting)
+            && (starting || changes_project(event, session))
+        {
+            return Ok(json!({"decision": "deny", "rule": "plan-question", "reason": reason}));
+        }
     }
     // An agent's commit waits for the declared commit-stage checks to pass on its files. A
     // gate that cannot read its facts lets the commit through and says so in telemetry.
@@ -461,7 +496,7 @@ pub fn run(event: &Event, recorder: &mut Recorder, hook: &Operation) -> Result<V
     // A prompt after an intake may answer its questions: a repeated intake is reassessed.
     if let (Some(session), "before-prompt") =
         (event.session.filter(|s| !s.is_empty()), event.lifecycle)
-        && crate::ticket::heard(event.root, session).is_err()
+        && crate::ticket::heard(event.root, session, true).is_err()
     {
         recorder.report("state", "STATE_UNAVAILABLE", Map::new(), hook);
     }
@@ -503,7 +538,8 @@ pub fn run(event: &Event, recorder: &mut Recorder, hook: &Operation) -> Result<V
                                         "read": read.unwrap_or_default()});
             // The ticket's intake is the session's delivery choice: no work offer follows it.
             if let Some(session) = session
-                && crate::ticket::work_offer_due(event.root, session, || true, || true).is_err()
+                && crate::ticket::work_offer_due(event.root, session, || true, || true, false)
+                    .is_err()
             {
                 recorder.report("state", "STATE_UNAVAILABLE", Map::new(), hook);
             }
@@ -511,27 +547,12 @@ pub fn run(event: &Event, recorder: &mut Recorder, hook: &Operation) -> Result<V
     } else if let (Some(session), true) = (
         event.session.filter(|s| !s.is_empty()),
         event.context_supported && craft_engine::ticket::enabled(&settings),
-    ) && starts_work(event)
-        && delivery::session_records(&settings)
+    ) && delivery::session_records(&settings)
+        && let Some(offer) = work_offer(event, &settings, session, recorder, hook)
     {
-        // Work no ticket names is offered the same delivery choice, once per session: only
-        // where the session keeps the record that says it was offered.
-        let bound = || {
-            crate::session::active_task(event.root, Some(session))
-                .map_or(true, |task| task.is_some())
-        };
-        match crate::ticket::work_offer_due(event.root, session, || changes(event, session), bound)
-        {
-            Ok(true) => {
-                decision["work"] = json!({"command": format!(
-                    "{} ticket --work <name> --criteria clear|unclear|missing --questions <n> --path <file> [--path <file>]... --host {} --session {session}",
-                    crate::craft(),
-                    event.host
-                )});
-            }
-            Ok(false) => {}
-            Err(_) => recorder.report("state", "STATE_UNAVAILABLE", Map::new(), hook),
-        }
+        // Work no ticket names is offered the same delivery choice: only where the session
+        // keeps the record that says it was offered.
+        decision["work"] = offer;
     }
     // A decision the user states is cued to be recorded, with or without a bound task.
     if let (Some(prompt), Some(session), true) = (
@@ -587,15 +608,156 @@ fn plan_drift(root: &Path, session: &str) -> Result<Option<Value>, Failure> {
     Ok(named.then_some(found))
 }
 
+/// The offer of a delivery choice for work no ticket names, when this event is its start:
+/// once per piece of work, and once more when work Craft decided as direct grows into another
+/// module.
+fn work_offer(
+    event: &Event,
+    settings: &Value,
+    session: &str,
+    recorder: &mut Recorder,
+    hook: &Operation,
+) -> Option<Value> {
+    let written = written_files(event);
+    let mut failed = false;
+    let mut kept = |result: Result<bool, Failure>| {
+        result.unwrap_or_else(|_| {
+            failed = true;
+            false
+        })
+    };
+    let mut why = None;
+    let mut due = false;
+    if event.lifecycle == "before-tool" && event.edit_context && starts_branch(event) {
+        let again = kept(crate::ticket::pickup::branched(event.root, session));
+        if again {
+            why = Some("this branch starts other work than the session decided on".to_owned());
+        }
+        due = kept(crate::ticket::work_offer_due(
+            event.root,
+            session,
+            || true,
+            || task_bound(event.root, session),
+            again,
+        ));
+    } else if starts_work(event, &written) {
+        due = kept(crate::ticket::work_offer_due(
+            event.root,
+            session,
+            || changes(event, session, &written),
+            || task_bound(event.root, session),
+            false,
+        ));
+    }
+    if !due && event.edit_context && !written.is_empty() {
+        match crate::ticket::pickup::outgrown(event.root, settings, session, &written) {
+            Ok(added) if !added.is_empty() => {
+                why = Some(format!(
+                    "this work was decided as direct and now also changes {}",
+                    added.join(", ")
+                ));
+                due = true;
+            }
+            Ok(_) => {}
+            Err(_) => failed = true,
+        }
+    }
+    if failed {
+        recorder.report("state", "STATE_UNAVAILABLE", Map::new(), hook);
+    }
+    due.then(|| {
+        json!({"why": why, "command": format!(
+            "{} ticket --work <name> --criteria clear|unclear|missing --questions <n> --path <file> [--path <file>]... --host {} --session {session}",
+            crate::craft(),
+            event.host
+        )})
+    })
+}
+
+fn task_bound(root: &Path, session: &str) -> bool {
+    crate::session::active_task(root, Some(session)).map_or(true, |task| task.is_some())
+}
+
+/// Whether a shell command creates a branch or a worktree of the project's repository.
+fn starts_branch(event: &Event) -> bool {
+    event.command.is_some_and(|command| {
+        project_git(event, command, &craft_engine::ticket::pickup::starts_work)
+            .next()
+            .is_some()
+    })
+}
+
+/// The project files this event's edit or shell command names as written, from its root.
+fn written_files(event: &Event) -> Vec<String> {
+    let named: Vec<String> = match (event.edit, event.command) {
+        (true, _) if event.files.is_empty() => {
+            event.file.iter().map(|file| (*file).to_owned()).collect()
+        }
+        (true, _) => event.files.iter().map(|file| (*file).to_owned()).collect(),
+        (false, Some(command)) if event.lifecycle == "before-tool" => {
+            shell_written(event.cwd, command)
+        }
+        _ => Vec::new(),
+    };
+    named
+        .iter()
+        .filter_map(|file| project_file(event.root, event.cwd, Some(file)))
+        .filter(|file| !file.is_empty())
+        .collect()
+}
+
+/// Whether a tool call about to run changes the project's repository: an edit, a commit, or a
+/// shell command that names a file it writes there.
+fn changes_project(event: &Event, session: &str) -> bool {
+    if event
+        .command
+        .is_some_and(|command| project_commit(event, command))
+    {
+        return true;
+    }
+    let written = written_files(event);
+    (event.edit && repository_edit(event) || !written.is_empty())
+        && changes(event, session, &written)
+}
+
+/// Files a program the shell ran wrote without naming them, seen in the working tree.
+fn wrote_unseen(event: &Event) -> bool {
+    worktree::uncommitted(event.root).is_ok_and(|files| {
+        let now = std::time::SystemTime::now();
+        // Craft's own records change with every call.
+        files
+            .iter()
+            .filter(|f| !f.starts_with(".craft/"))
+            .any(|file| {
+                event
+                    .root
+                    .join(file)
+                    .metadata()
+                    .and_then(|meta| meta.modified())
+                    .is_ok_and(|at| now.duration_since(at).map_or(true, |age| age < UNSEEN))
+            })
+    })
+}
+
+/// How recently a file was written to be the work of the command that just ended.
+const UNSEEN: std::time::Duration = std::time::Duration::from_secs(10);
+
 /// Whether this event starts work on a change: a prompt that asks for one, or an edit the
 /// host delivers context for.
-fn starts_work(event: &Event) -> bool {
+fn starts_work(event: &Event, written: &[String]) -> bool {
     match event.lifecycle {
         "before-prompt" => event
             .prompt
             .and_then(delivery::requested_intent)
             .is_some_and(|intent| intent == "implement"),
-        "before-tool" => event.edit && event.edit_context,
+        "before-tool" => event.edit_context && (event.edit || !written.is_empty()),
+        // The tree is read only while the offer is due, see [`changes`].
+        "after-tool" => {
+            event.context_supported
+                && event
+                    .command
+                    .is_some_and(craft_engine::ticket::pickup::writes_unseen)
+        }
         _ => false,
     }
 }
@@ -603,8 +765,8 @@ fn starts_work(event: &Event) -> bool {
 /// Whether work that starts here is a change of the repository: a prompt asking for one, or
 /// an edit while no request established an intent that writes no code (a story, plan,
 /// charter, review or lookup writes its document) of a file Git does not ignore or exclude.
-fn changes(event: &Event, session: &str) -> bool {
-    if event.lifecycle != "before-tool" {
+fn changes(event: &Event, session: &str, written: &[String]) -> bool {
+    if event.lifecycle == "before-prompt" {
         return true;
     }
     let intent = intent_file(event.root, session, false)
@@ -613,16 +775,18 @@ fn changes(event: &Event, session: &str) -> bool {
     if !craft_engine::ticket::delivers_change(intent["intent"].as_str()) {
         return false;
     }
-    let named: Vec<&str> = match (event.files, event.file) {
-        ([], Some(file)) => vec![file],
-        ([], None) => return true,
-        (files, _) => files.to_vec(),
-    };
-    named.iter().any(|file| {
-        project_file(event.root, event.cwd, Some(file))
-            .filter(|path| !path.is_empty())
-            .is_none_or(|path| !worktree::ignored(event.root, &path).unwrap_or(false))
-    })
+    if event.lifecycle == "after-tool" {
+        return wrote_unseen(event);
+    }
+    if event.edit && event.files.is_empty() && event.file.is_none() {
+        return true;
+    }
+    // A file outside the project, such as one in a sibling worktree, counts as a change.
+    let outside = event.edit && written.len() < event.files.len().max(1);
+    outside
+        || written
+            .iter()
+            .any(|path| !worktree::ignored(event.root, path).unwrap_or(false))
 }
 
 /// The answer budget of the session's context window: Project Intelligence answers stay
