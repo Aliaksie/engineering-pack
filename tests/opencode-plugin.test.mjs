@@ -24,13 +24,17 @@ function project(t, config = { review: { readOnly: true } }) {
   return dir;
 }
 
-async function opencode(t, directory) {
-  const hooks = {}, entries = new Map(), prompts = [], waiting = [], queued = [];
+// `idle: false` stands for a build without the experimental idle hook: registering it throws.
+async function opencode(t, directory, { idle = true } = {}) {
+  const hooks = {}, entries = new Map(), prompts = [], synthetic = [], waiting = [], queued = [];
   const ctx = {
     location: { directory },
     tool: { hook: async (name, handler) => { hooks[`tool.${name}`] = handler; } },
     session: {
-      hook: async (name, handler) => { hooks[`session.${name}`] = handler; },
+      hook: async (name, handler) => {
+        if (name === 'experimental.idle' && !idle) throw new Error('unknown session hook');
+        hooks[`session.${name}`] = handler;
+      },
       // Subagent sessions name their parent.
       get: async ({ sessionID }) => ({ id: sessionID, ...(sessionID.startsWith('child') ? { parentID: 'ses-1' } : {}) }),
       instructions: { entry: {
@@ -38,6 +42,7 @@ async function opencode(t, directory) {
         remove: async ({ sessionID, key }) => { entries.delete(`${sessionID} ${key}`); },
       } },
       prompt: async request => { prompts.push(request); },
+      synthetic: async request => { synthetic.push(request); },
     },
     event: { subscribe: ({ signal }) => ({
       [Symbol.asyncIterator]() { return this; },
@@ -49,13 +54,14 @@ async function opencode(t, directory) {
   const cleanup = await plugin.setup(ctx);
   t.after(() => cleanup?.());
   const emit = event => { const next = waiting.shift(); if (next) next({ value: event, done: false }); else queued.push(event); };
-  return { hooks, entries, prompts, emit };
+  return { hooks, entries, prompts, synthetic, emit };
 }
 const shell = command => ({ tool: 'shell', sessionID: 'ses-1', id: 'call-1', input: { command } });
 
-test('the plugin registers at the tool, prompt and compaction hooks', async t => {
+test('the plugin registers at the tool, prompt, compaction and idle hooks', async t => {
   const { hooks } = await opencode(t, project(t));
-  assert.deepEqual(Object.keys(hooks).sort(), ['session.compaction', 'session.prompt', 'tool.execute.after', 'tool.execute.before']);
+  assert.deepEqual(Object.keys(hooks).sort(),
+    ['session.compaction', 'session.experimental.idle', 'session.prompt', 'tool.execute.after', 'tool.execute.before']);
 });
 
 test('a session starts at its first prompt; context stays with the session as instructions', async t => {
@@ -122,31 +128,79 @@ const settled = async (condition, what) => {
   assert.ok(condition(), what);
 };
 
+// A session that skips the committed test, at its first prompt and one edit.
+async function skipping({ hooks }, sessionID, dir) {
+  await hooks['session.prompt']({ sessionID, messageID: 'm1', prompt: { text: 'Skip test a', files: [] } });
+  fs.writeFileSync(path.join(dir, 'test/a.test.mjs'), "import test from 'node:test';\ntest.skip('a', () => {});\n");
+  await hooks['tool.execute.after']({ tool: 'edit', sessionID, id: 'call-1', status: 'completed',
+    input: { path: path.join(dir, 'test/a.test.mjs'), oldString: 'test(', newString: 'test.skip(' },
+    result: { output: 'Edit applied.', content: [{ type: 'text', text: 'Edit applied.' }], metadata: {} } });
+}
+const ledger = dir => JSON.parse(fs.readFileSync(path.join(dir, '.craft/state/ledger.json'), 'utf8'));
+
+test('a turn end is reviewed inside the execution, so a run that stops straight after it still gets the review', async t => {
+  const dir = skippedTest(t);
+  const host = await opencode(t, dir);
+  await skipping(host, 'ses-1', dir);
+  // A one-shot run stops its server once the idle hook returns: the review is submitted by then,
+  // and the session is in the ledger.
+  await host.hooks['session.experimental.idle']({ sessionID: 'ses-1', background: [] });
+  assert.equal(host.synthetic.length, 1);
+  assert.equal(host.synthetic[0].sessionID, 'ses-1');
+  assert.match(host.synthetic[0].text, /skipped-test/);
+  assert.equal(ledger(dir).sessions.length, 1);
+  // The continued turn ends again: no second review, and the event that follows the execution
+  // reviews nothing more.
+  await host.hooks['session.experimental.idle']({ sessionID: 'ses-1', background: [] });
+  host.emit({ type: 'session.execution.succeeded', data: { sessionID: 'ses-1' } });
+  await new Promise(resolve => setTimeout(resolve, 300));
+  assert.equal(host.synthetic.length, 1);
+  assert.equal(host.prompts.length, 0);
+  assert.equal(ledger(dir).sessions.length, 1);
+});
+
+test('a turn end waits for the session\'s own background work; work of another session does not hold it', async t => {
+  const dir = skippedTest(t);
+  const host = await opencode(t, dir);
+  await skipping(host, 'ses-1', dir);
+  await host.hooks['session.experimental.idle']({ sessionID: 'ses-1', background: [{ kind: 'subagent', sessionID: 'ses-1' }] });
+  assert.equal(host.synthetic.length, 0);
+  await host.hooks['session.experimental.idle']({ sessionID: 'ses-1', background: [{ kind: 'shell', sessionID: 'child-1' }] });
+  assert.equal(host.synthetic.length, 1);
+});
+
+test('a failing review leaves the execution to end as it would', async t => {
+  const dir = skippedTest(t);
+  const host = await opencode(t, dir);
+  await skipping(host, 'ses-1', dir);
+  const binary = process.env.CRAFT_NATIVE_BINARY;
+  process.env.CRAFT_NATIVE_BINARY = path.join(dir, 'missing-craft');
+  t.after(() => { if (binary) process.env.CRAFT_NATIVE_BINARY = binary; else delete process.env.CRAFT_NATIVE_BINARY; });
+  await host.hooks['session.experimental.idle']({ sessionID: 'ses-1', background: [] });
+});
+
+test('without the idle hook, the turn end is reviewed at the event that follows the execution', async t => {
+  const dir = skippedTest(t);
+  const host = await opencode(t, dir, { idle: false });
+  assert.ok(!('session.experimental.idle' in host.hooks));
+  await skipping(host, 'ses-1', dir);
+  host.emit({ type: 'session.execution.succeeded', data: { sessionID: 'ses-1' } });
+  await settled(() => host.prompts.length === 1, 'the review is submitted as a prompt');
+  assert.match(host.prompts[0].text, /skipped-test/);
+});
+
 test('on a server shared by two directories, each turn end is reviewed only where its session runs', async t => {
   const first = skippedTest(t), second = skippedTest(t);
   const a = await opencode(t, first), b = await opencode(t, second);
-  await a.hooks['session.prompt']({ sessionID: 'ses-a', messageID: 'm1', prompt: { text: 'Skip test a', files: [] } });
-  await b.hooks['session.prompt']({ sessionID: 'ses-b', messageID: 'm2', prompt: { text: 'Skip test a', files: [] } });
-  for (const [{ hooks }, sessionID, dir] of [[a, 'ses-a', first], [b, 'ses-b', second]]) {
-    fs.writeFileSync(path.join(dir, 'test/a.test.mjs'), "import test from 'node:test';\ntest.skip('a', () => {});\n");
-    await hooks['tool.execute.after']({ tool: 'edit', sessionID, id: 'call-1', status: 'completed',
-      input: { path: path.join(dir, 'test/a.test.mjs'), oldString: 'test(', newString: 'test.skip(' },
-      result: { output: 'Edit applied.', content: [{ type: 'text', text: 'Edit applied.' }], metadata: {} } });
-  }
-  // OpenCode sends every session's events to every instance of the plugin.
-  const ended = sessionID => { for (const { emit } of [a, b]) emit({ type: 'session.execution.succeeded', data: { sessionID } }); };
-  ended('ses-b');
-  await settled(() => b.prompts.length === 1, 'the second directory reviews its own session');
-  assert.equal(b.prompts[0].sessionID, 'ses-b');
-  assert.match(b.prompts[0].text, /skipped-test/);
-  ended('ses-a');
-  await settled(() => a.prompts.length === 1, 'the first directory reviews its own session');
-  assert.equal(a.prompts[0].sessionID, 'ses-a');
-  // Neither reviewed the other's session, and each ledger counts one session.
-  await new Promise(resolve => setTimeout(resolve, 300));
-  assert.deepEqual([a.prompts.length, b.prompts.length], [1, 1]);
-  for (const dir of [first, second]) {
-    const ledger = JSON.parse(fs.readFileSync(path.join(dir, '.craft/state/ledger.json'), 'utf8'));
-    assert.equal(ledger.sessions.length, 1, dir);
-  }
+  await skipping(a, 'ses-a', first);
+  await skipping(b, 'ses-b', second);
+  // Each instance may hear every session's turn end.
+  const ended = async sessionID => { for (const { hooks } of [a, b]) await hooks['session.experimental.idle']({ sessionID, background: [] }); };
+  await ended('ses-b');
+  assert.deepEqual(b.synthetic.map(request => request.sessionID), ['ses-b']);
+  assert.match(b.synthetic[0].text, /skipped-test/);
+  await ended('ses-a');
+  assert.deepEqual(a.synthetic.map(request => request.sessionID), ['ses-a']);
+  assert.deepEqual([a.synthetic.length, b.synthetic.length], [1, 1]);
+  for (const dir of [first, second]) assert.equal(ledger(dir).sessions.length, 1, dir);
 });

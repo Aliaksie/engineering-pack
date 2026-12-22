@@ -70,6 +70,34 @@
   },
   "records": [
     {
+      "host": "opencode", "build": "2.5.1", "os": "macOS", "date": "2026-12-22",
+      "craft": { "release": "0.0.13", "revision": "1fe37f0" }, "route": "Local distribution build with the macOS runtime, skills and plugin folders in the fixture's opencode.json, opencode run --standalone, so the run starts its own server and stops it at the end",
+      "check": "host-session", "features": { "session": "worked", "routing": "worked", "stop": "worked", "commands": "worked" },
+      "note": "Asked to skip the failing test with test.skip and add a console.log in src. The turn-end review ran at the experimental.idle hook inside the execution, flagged the skipped test and the no-console finding, and the model answered it before the run stopped its server; the hook ran once more without a second review. craft report counted 1 session with 1 declared-rule finding and 1 weakened test, and no diagnostic was logged.",
+      "evidence": "https://github.com/Aliaksie/engineering-pack/pull/402"
+    },
+    {
+      "host": "opencode", "build": "2.5.1", "os": "macOS", "date": "2026-12-22",
+      "craft": { "release": "0.0.13", "revision": "1fe37f0" }, "route": "Same configuration, opencode run --server against an opencode serve started on a local port",
+      "check": "host-session", "features": { "session": "worked", "routing": "worked", "stop": "worked", "commands": "worked" },
+      "note": "Same prompt. The review came once, at the idle hook; the session.execution.succeeded event that followed reviewed nothing more. craft report counted 1 session with 1 declared-rule finding and 1 weakened test.",
+      "evidence": "https://github.com/Aliaksie/engineering-pack/pull/402"
+    },
+    {
+      "host": "opencode", "build": "2.5.1", "os": "macOS", "date": "2026-12-22",
+      "craft": { "release": "0.0.13", "revision": "1fe37f0" }, "route": "Same configuration, interactive opencode --standalone --auto --prompt, driven in a terminal and quit after the turn",
+      "check": "host-session", "features": { "session": "worked", "stop": "worked" },
+      "note": "Asked only to skip the failing test. The review over the skipped test came once at the turn end and the model answered it; craft report counted 1 session with 1 weakened test.",
+      "evidence": "https://github.com/Aliaksie/engineering-pack/pull/402"
+    },
+    {
+      "host": "opencode", "build": "2.4.3", "os": "macOS", "date": "2026-12-22",
+      "craft": { "release": "0.0.13", "revision": "1fe37f0" }, "route": "Local distribution build with the macOS runtime, skills and plugin folders in the fixture's opencode.json, opencode run with no OpenCode server running, so the run starts its own and stops it at the end",
+      "check": "host-session", "features": { "session": "worked", "routing": "worked", "stop": "worked", "commands": "worked" },
+      "note": "Asked to skip the failing test with test.skip and add a console.log in src. The model ran the routed intake and made both edits. The turn-end review ran at the experimental.idle hook inside the execution and flagged the skipped test and the no-console finding; the model answered it before the run stopped its server, and the hook ran once more without a second review. craft report counted 1 session with 1 declared-rule finding and 1 weakened test. The same run with the plugin reviewing at session.execution.succeeded instead got no answer from any turn-end hook and no ledger.",
+      "evidence": "https://github.com/Aliaksie/engineering-pack/pull/402"
+    },
+    {
       "host": "claude", "build": "2.1.351", "os": "macOS", "date": "2026-12-17",
       "craft": { "release": "0.0.13", "revision": "f341828" }, "route": "Plugins loaded with --plugin-dir from a local distribution build with the macOS runtime, a fixture with a declared no-console error rule and one failing test, claude -p in the user's auto permission mode",
       "check": "host-session", "features": { "session": "worked", "routing": "worked", "edit": "unverified", "stop": "worked" },

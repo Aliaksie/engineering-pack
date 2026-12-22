@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- On OpenCode, a one-shot `opencode run` gets the turn-end review and is counted in `craft
+  report`. The plugin now reviews at OpenCode's `experimental.idle` session hook, inside the
+  execution, so the run waits for the review before it stops its server. Before, the review ran
+  after the execution and the run's server was gone by then. The review also waits for the
+  session's own background shells and subagents. An OpenCode build without the hook keeps the
+  earlier behaviour.
 - A search that names files or folders (`rg -n apply lib`, `grep -n "fn text" src/catalog.rs`)
   is answered by the after-search hook for those places alone, and the answer's `scopes` names
   them. Before, the hook looked up the whole project, so such a search went unanswered whenever

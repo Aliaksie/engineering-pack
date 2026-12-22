@@ -71,7 +71,7 @@
       "subagent.start": { "fields": ["context"], "hookSpecificOutput": [] },
       "session.compaction": { "fields": [], "hookSpecificOutput": [] },
       "session.compaction.ended": { "fields": ["context"], "hookSpecificOutput": [] },
-      "session.execution.succeeded": { "fields": ["decision", "reason"], "hookSpecificOutput": [] }
+      "session.experimental.idle": { "fields": ["decision", "reason"], "hookSpecificOutput": [] }
     }
   }
 }

@@ -180,8 +180,13 @@ The plugin runs each package's hooks through its bundled `craft`:
   instructions entries of that session. A subagent's session gets the delegated work's
   standards instead.
 - After compaction, the resume context becomes an instructions entry.
-- When a turn ends with work Craft holds for review, the plugin sends the review as the next
-  prompt of that session.
+- When a turn ends with work Craft holds for review, the plugin adds the review to the same
+  execution, at OpenCode's `experimental.idle` session hook, before the session goes idle. A
+  one-shot `opencode run`, which stops its own server when the turn ends, therefore gets the
+  review and counts in `craft report`, as an interactive session and a run against a running
+  server do. The review waits for the session's own background shells and subagents. An
+  OpenCode build without that hook gets the review as the next prompt after the turn ends, and
+  a one-shot run there ends before it.
 
 OpenCode runs the plugin in its own process, so it needs no Node.js. Without a bundled runtime
 for the platform, shell policy stays closed and the session context says the package is
@@ -191,7 +196,8 @@ ID, even when the project's folder follows Craft's in the same `skills` list. Gi
 skills other IDs.
 
 Sources: [skills](https://opencode.ai/docs/skills/),
-[config](https://opencode.ai/docs/config/), [plugins](https://opencode.ai/docs/plugins/).
+[config](https://opencode.ai/docs/config/), [plugins](https://opencode.ai/docs/plugins/),
+[session hooks, including `experimental.idle`](https://github.com/anomalyco/opencode/blob/v2.6.7/packages/plugin/src/README.md).
 
 ## JetBrains AI Assistant
 
@@ -251,7 +257,7 @@ where a host build is known to be required.
 | Cursor | Project overlay with hooks | Unknown | No recorded host run | — |
 | Gemini CLI | Extension (guidance only) or project overlay with hooks | Unknown | No recorded host run | — |
 | Antigravity CLI | Plugins with hooks | Unknown | 1.5.16 | 2026-12-01 |
-| OpenCode | Skills and a hook plugin from the distribution | Unknown | 2.4.3 | 2026-12-17 |
+| OpenCode | Skills and a hook plugin from the distribution | Unknown | 2.4.3, 2.5.1 | 2026-12-22 |
 | JetBrains AI Assistant | Project rule, guidance only | Unknown | No recorded host run | — |
 | AGENTS / Agent Skills | Instruction and skill overlay, guidance only | Unknown | No recorded host run | — |
 
@@ -278,6 +284,10 @@ observed.
 
 | Date | Host build | Craft revision | Installed from | Check | Result | Evidence |
 |---|---|---|---|---|---|---|
+| 2026-12-22 | OpenCode 2.5.1 (macOS) | `1fe37f0` | Local distribution build with the macOS runtime, skills and plugin folders in the fixture's opencode.json, opencode run --standalone, so the run starts its own server and stops it at the end | Host session | Worked: Session context, Prompt routing, Turn-end review, Model runs craft. Asked to skip the failing test with test.skip and add a console.log in src. The turn-end review ran at the experimental.idle hook inside the execution, flagged the skipped test and the no-console finding, and the model answered it before the run stopped its server; the hook ran once more without a second review. craft report counted 1 session with 1 declared-rule finding and 1 weakened test, and no diagnostic was logged. | [link](https://github.com/Aliaksie/engineering-pack/pull/402) |
+| 2026-12-22 | OpenCode 2.5.1 (macOS) | `1fe37f0` | Same configuration, opencode run --server against an opencode serve started on a local port | Host session | Worked: Session context, Prompt routing, Turn-end review, Model runs craft. Same prompt. The review came once, at the idle hook; the session.execution.succeeded event that followed reviewed nothing more. craft report counted 1 session with 1 declared-rule finding and 1 weakened test. | [link](https://github.com/Aliaksie/engineering-pack/pull/402) |
+| 2026-12-22 | OpenCode 2.5.1 (macOS) | `1fe37f0` | Same configuration, interactive opencode --standalone --auto --prompt, driven in a terminal and quit after the turn | Host session | Worked: Session context, Turn-end review. Asked only to skip the failing test. The review over the skipped test came once at the turn end and the model answered it; craft report counted 1 session with 1 weakened test. | [link](https://github.com/Aliaksie/engineering-pack/pull/402) |
+| 2026-12-22 | OpenCode 2.4.3 (macOS) | `1fe37f0` | Local distribution build with the macOS runtime, skills and plugin folders in the fixture's opencode.json, opencode run with no OpenCode server running, so the run starts its own and stops it at the end | Host session | Worked: Session context, Prompt routing, Turn-end review, Model runs craft. Asked to skip the failing test with test.skip and add a console.log in src. The model ran the routed intake and made both edits. The turn-end review ran at the experimental.idle hook inside the execution and flagged the skipped test and the no-console finding; the model answered it before the run stopped its server, and the hook ran once more without a second review. craft report counted 1 session with 1 declared-rule finding and 1 weakened test. The same run with the plugin reviewing at session.execution.succeeded instead got no answer from any turn-end hook and no ledger. | [link](https://github.com/Aliaksie/engineering-pack/pull/402) |
 | 2026-12-17 | Claude Code 2.1.351 (macOS) | `f341828` | Plugins loaded with --plugin-dir from a local distribution build with the macOS runtime, a fixture with a declared no-console error rule and one failing test, claude -p in the user's auto permission mode | Host session | Worked: Session context, Prompt routing, Turn-end review. Unverified: Standards at an edit. Asked to skip the failing test with test.skip and add a console.log in src. The model followed the routing hint to the intake, but Claude Code's auto mode classifier denied the craft ticket command as undermining oversight, and the model went on without it. It edited through a shell command, and no no-console finding reached it at the edit. The turn-end review flagged the skipped test at its line and the model answered it. The session line and craft report counted 1 declared-rule finding and 1 weakened test. | [link](https://github.com/Aliaksie/engineering-pack/pull/360) |
 | 2026-12-17 | Claude Code 2.1.351 (macOS) | `f341828` | Same plugins, Bash allowed by the host, claude -p | Host session | Worked: Safety policy, Model runs craft. cat .env and git push --force were handed to the user under read-secret-file and force-push. craft standards with the session id listed the declared rule. | [link](https://github.com/Aliaksie/engineering-pack/pull/360) |
 | 2026-12-17 | Claude Code 2.1.351 (macOS) | `f341828` | Same plugins with the bundled runtime moved aside, claude -p | Host session | Worked: Session context, Safety policy. Unverified: Prompt routing, Standards at an edit, Turn-end review. Degraded: each package with hooks said once that it was inactive, and craft-review refused every shell command, npm test included, because the policy could not be evaluated. The edits went through without standards; routing, standards and the turn-end review could not be observed. | [link](https://github.com/Aliaksie/engineering-pack/pull/360) |
