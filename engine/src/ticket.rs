@@ -695,7 +695,7 @@ pub fn reviewer(tool: Option<&str>) -> Reviewer {
 /// notes or check claims.
 pub fn review_offer(subject: &str, reviewer: &Reviewer) -> String {
     format!(
-        "before reporting {subject} done, offer the user a review of its commit with {REVIEW_SKILL} in a fresh context (if it is not committed yet, offer it once it is): {}; once it ran, record it with `craft ticket --review done --commit <commit> --session <id>`",
+        "before reporting {subject} done, offer the user a review of its commit with {REVIEW_SKILL} in a fresh context (if it is not committed yet, offer it once it is): {}; once it ran, record it with `craft ticket --review done --commit <commit> --session <id>`, or `--review skip` when they decline",
         review_by(reviewer)
     )
 }

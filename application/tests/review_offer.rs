@@ -152,7 +152,7 @@ fn the_hosts_own_confirmation_carries_the_offer_so_the_user_is_asked_once() {
         (reason.to_owned(), output["additionalContext"].clone())
     };
     let (user, agent) = asked(&repo);
-    assert!(user.contains("No independent review of fix/x"), "{user}");
+    assert!(user.contains("no independent review of fix/x"), "{user}");
     assert!(agent.as_str().unwrap().contains("--review done"), "{agent}");
     review(&repo, &["done", "--commit", &reviewed]).unwrap();
     let (user, agent) = asked(&repo);
@@ -186,4 +186,211 @@ fn nothing_is_held_when_turned_off_or_for_another_repository() {
     let other = repo("review-other", ALLOWED);
     let there = format!("cd {} && gh pr create --fill", other.path());
     assert!(!held(&bash(&on, &there)));
+}
+
+/// The question a host shows the user for `command`: its text.
+fn asked(repo: &Repo, command: &str) -> String {
+    let answer: Value = serde_json::from_str(&bash(repo, command)).unwrap();
+    let output = &answer["hookSpecificOutput"];
+    assert_eq!(output["permissionDecision"], "ask", "{command}: {answer}");
+    output["permissionDecisionReason"]
+        .as_str()
+        .unwrap()
+        .to_owned()
+}
+
+#[test]
+fn the_offer_joins_whatever_question_the_command_asks_and_never_lifts_a_refusal() {
+    let repo = repo("review-compound", r#"{"formatVersion":1}"#);
+    for command in [
+        "git push -f origin fix/x && gh pr create --fill",
+        "gh release create v1 && gh pr create --fill",
+    ] {
+        let user = asked(&repo, command);
+        assert!(user.contains("no independent review"), "{user}");
+    }
+    let forbidden = bash(&repo, "git reset --hard && gh pr create --fill");
+    assert!(
+        forbidden.contains("\"deny\"") && !forbidden.contains("independent review"),
+        "{forbidden}"
+    );
+    // A host that cannot ask refuses the command once, the offer in the same words.
+    let codex = tool("codex", &repo, "Bash", json!({"command": PR}));
+    assert!(
+        codex.contains("safety policy") && codex.contains("no independent review"),
+        "{codex}"
+    );
+    assert!(!held(&codex), "{codex}");
+}
+
+#[test]
+fn a_review_of_an_earlier_pull_request_does_not_count_for_a_later_one() {
+    let repo = repo("review-earlier", ALLOWED);
+    let reviewed = commit(&repo, "fn a() { b() }\n");
+    review(&repo, &["done", "--commit", &reviewed]).unwrap();
+    assert!(!held(&bash(&repo, PR)));
+    // A branch cut from the reviewed one, with no remote that names the base.
+    repo.git(&["switch", "-q", "-c", "fix/stacked"]);
+    commit(&repo, "fn a() { c() }\n");
+    assert!(held(&bash(&repo, "gh pr create --base main")));
+    // The name used again for new work; a skip of the first does not cover it either.
+    hook("claude", "before-prompt", &repo, json!({"prompt": "go"}));
+    review(&repo, &["skip"]).unwrap();
+    assert!(!held(&bash(&repo, PR)));
+    repo.git(&["switch", "-q", "-C", "fix/stacked", "main"]);
+    commit(&repo, "fn a() { d() }\n");
+    assert!(held(&bash(&repo, PR)));
+}
+
+#[test]
+fn the_user_hears_which_commit_the_review_covers_where_nothing_is_asked() {
+    let repo = repo("review-older", ALLOWED);
+    let reviewed = commit(&repo, "fn a() { b() }\n");
+    review(&repo, &["done", "--commit", &reviewed]).unwrap();
+    let covers = format!("covers {}", &reviewed[..7]);
+    assert!(!bash(&repo, PR).contains(&covers));
+    // The command commits once more before it opens the request.
+    assert!(
+        bash(
+            &repo,
+            "git commit -qam x --no-verify && gh pr create --fill"
+        )
+        .contains(&covers)
+    );
+    commit(&repo, "fn a() { c() }\n");
+    assert!(bash(&repo, PR).contains(&covers));
+}
+
+#[test]
+fn a_choice_survives_the_delivery_decision_and_a_chosen_review_is_not_skipped_by_the_agent() {
+    let repo = repo("review-chosen", ALLOWED);
+    assert!(held(&bash(&repo, PR)));
+    let options = ["1. Review first", "2. Open it now"];
+    answer(&repo, "Review? [review fix/x]", options, options[0]);
+    hook(
+        "claude",
+        "before-prompt",
+        &repo,
+        json!({"prompt": "review please"}),
+    );
+    assert!(review(&repo, &["skip"]).is_err());
+    let waiting = bash(&repo, PR);
+    assert!(
+        waiting.contains("ask again"),
+        "a way out is named: {waiting}"
+    );
+    answer(&repo, "Review? [review fix/x]", options, options[1]);
+    repo.cli(&[
+        "ticket",
+        "--ticket",
+        "7",
+        "--accept",
+        "direct",
+        "--session",
+        "S1",
+    ])
+    .unwrap();
+    assert!(!held(&bash(&repo, PR)));
+}
+
+#[test]
+fn a_command_run_in_a_linked_worktree_answers_the_session_of_the_main_checkout() {
+    let repo = repo("review-worktree", ALLOWED);
+    let place = format!("{}-linked", repo.path());
+    repo.git(&["worktree", "add", "-q", "-b", "fix/w", &place]);
+    let opening = format!("cd {place} && gh pr create --fill");
+    let first = bash(&repo, &opening);
+    assert!(held(&first) && first.contains("[review fix/w]"), "{first}");
+    hook(
+        "claude",
+        "before-prompt",
+        &repo,
+        json!({"prompt": "sin revisión"}),
+    );
+    let run = |args: &[&str]| {
+        std::process::Command::new(env!("CARGO_BIN_EXE_craft"))
+            .args(args)
+            .args(["--session", "S1", "--host", "claude"])
+            .current_dir(&place)
+            .output()
+            .unwrap()
+    };
+    let skipped = run(&["ticket", "--review", "skip"]);
+    assert!(
+        skipped.status.success(),
+        "{}",
+        String::from_utf8_lossy(&skipped.stderr)
+    );
+    assert!(!held(&bash(&repo, &opening)));
+    // The delivery choice of an issue is answered from there too.
+    bash(&repo, "gh issue view 7");
+    let start = format!("cd {place} && git switch -c other");
+    assert!(bash(&repo, &start).contains("Craft holds this change"));
+    assert!(
+        run(&["ticket", "--ticket", "7", "--criteria", "clear"])
+            .status
+            .success()
+    );
+    hook(
+        "claude",
+        "before-prompt",
+        &repo,
+        json!({"prompt": "directo"}),
+    );
+    assert!(
+        run(&["ticket", "--ticket", "7", "--accept", "direct"])
+            .status
+            .success()
+    );
+    assert!(!bash(&repo, &start).contains("Craft holds this change"));
+    repo.git(&["worktree", "remove", "--force", &place]);
+}
+
+#[test]
+fn another_repositorys_request_is_not_this_projects() {
+    let repo = repo("review-elsewhere", ALLOWED);
+    repo.git(&["remote", "add", "origin", "git@github.com:acme/shop.git"]);
+    let open = |name: &str| {
+        let input = json!({"owner": "acme", "repo": name, "head": "fix/x"});
+        held(&tool(
+            "claude",
+            &repo,
+            "mcp__github__create_pull_request",
+            input,
+        ))
+    };
+    assert!(!open("other"));
+    assert!(open("shop"));
+    let elsewhere = std::env::temp_dir();
+    let there = format!("cd {} && gh -R acme/other pr create", elsewhere.display());
+    assert!(!held(&bash(&repo, &there)));
+}
+
+#[test]
+fn a_run_no_one_can_answer_is_not_held() {
+    let repo = repo("review-unattended", ALLOWED);
+    let run = |lifecycle: &str, payload: Value| {
+        let mut child = std::process::Command::new(env!("CARGO_BIN_EXE_craft"))
+            .args(["hook", "claude", lifecycle, "--package", "craft-delivery"])
+            .args(["--handler", "deliver"])
+            .current_dir(repo.path())
+            .env("CRAFT_UNATTENDED", "1")
+            .env("CRAFT_EVIDENCE_WARM", "0")
+            .env_remove("CLAUDE_PROJECT_DIR")
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut input = child.stdin.take().unwrap();
+        std::io::Write::write_all(&mut input, payload.to_string().as_bytes()).unwrap();
+        drop(input);
+        String::from_utf8(child.wait_with_output().unwrap().stdout).unwrap()
+    };
+    run(
+        "session-start",
+        json!({"session_id": "S2", "cwd": repo.path(), "source": "startup"}),
+    );
+    let call = json!({"session_id": "S2", "cwd": repo.path(), "tool_name": "Bash",
+        "tool_input": {"command": PR}});
+    assert!(!held(&run("before-tool", call)));
 }

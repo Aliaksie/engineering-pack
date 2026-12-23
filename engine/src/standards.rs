@@ -1212,6 +1212,9 @@ pub fn directories(
                         "-c" | "--git-dir" | "--work-tree" => {
                             words.next();
                         }
+                        "-R" | "--repo" if program != "git" => {
+                            words.next();
+                        }
                         flag if flag.starts_with('-') => {}
                         subcommand if wanted(subcommand, &words.clone().collect::<Vec<_>>()) => {
                             let moved = options.as_ref().is_none_or(|o| !o.is_empty());

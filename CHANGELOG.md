@@ -3,10 +3,12 @@
 ## Unreleased
 
 - Craft offers an independent review before the agent opens a pull or merge request, planned or
-  not. On hosts that show Craft's confirmation for the call (Claude Code, Copilot CLI, Antigravity)
-  the offer is part of it, so there is still one question; elsewhere the call is refused until the
-  user chose `1. Review first` or `2. Open it now`, once per branch. `craft ticket --review
+  not. Where a safety rule asks about the command anyway, as it does by default, the offer is part
+  of that question; where none asks, the call is refused until the user chose `1. Review first` or `2. Open it now`, once per branch. `craft ticket --review
   done|skip` records what happened. `routing.reviewOffer: false` turns it off.
+- `craft ticket` run in a linked worktree reads and writes the record of a session whose host was
+  opened in the main checkout. An answer given from a worktree was kept apart, so the plan
+  question stayed open.
 - `plan-change` settles open decisions before it writes the plan: at most three questions a round,
   each with a recommended answer, only where the code and the ticket cannot answer. The answers are
   kept as the plan's decisions.

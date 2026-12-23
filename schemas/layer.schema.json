@@ -95,7 +95,7 @@
         "reviewOffer": {
           "type": "boolean",
           "default": true,
-          "description": "When the agent is about to open a pull or merge request (`gh pr create`, `glab mr create`, `az repos pr create`, the same through an API call or an MCP tool) and no independent review of its commit is recorded, offer the user a review in a fresh context first. Where the host asks the user to confirm the call anyway, the offer is part of that confirmation; elsewhere the call is refused until the user chose, once per branch. Never holds a run no one can answer. Needs sessionRecords and a host that lets a hook refuse a call. Set false to make no offer."
+          "description": "When the agent is about to open a pull or merge request (`gh pr create`, `glab mr create`, `az repos pr create`, the same through an API call or an MCP tool) and no independent review of its commit is recorded, offer the user a review in a fresh context first. Where a safety rule asks about the command anyway, the offer is part of that question; where none asks, the call is refused until the user chose, once per branch. Never holds a run no one can answer. Needs sessionRecords and a host that lets a hook refuse a call. Set false to make no offer."
         }
       },
       "additionalProperties": false

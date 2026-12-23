@@ -32,6 +32,7 @@ Apply the relevant action checks:
 - **Pull request:** offer an independent review of the commit first, unless one is recorded or the
   user declined it. After a review, record it with `<package-root>/support/craft ticket
   --review done --commit <commit> --session <id>` and name commits it does not cover.
+  `<package-root>`: `../..` is the package root, relative to this skill's directory.
 - **Install:** inspect the consumer's existing setup and use the supported installer without
   overwriting configuration or user data. Verify discovery and a meaningful operation, and
   identify removal or recovery steps.

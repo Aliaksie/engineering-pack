@@ -318,6 +318,7 @@ fn project_directory(root: &Path, directory: &Path) -> bool {
 /// The hook decision `{decision, context?, warning?}` for one delivery event.
 pub fn run(event: &Event, recorder: &mut Recorder, hook: &Operation) -> Result<Value, Failure> {
     let (settings, ignored) = project::hook_loaded_known(recorder, hook, event.root)?;
+    let mut uncovered = None;
     // The project's safety policy speaks first: a refused command gets no routing.
     if event.lifecycle == "before-tool" {
         let secret = crate::hook::safety::secret(&settings, event.secret, event.named);
@@ -330,33 +331,38 @@ pub fn run(event: &Event, recorder: &mut Recorder, hook: &Operation) -> Result<V
             }
             _ => json!({"decision": "allow"}),
         };
-        // Opening a pull request offers its review: with the confirmation the host shows for
-        // the call where it shows one, so the user is asked once, or else before anything is
-        // judged about posting. A call refused for another reason stays refused.
-        let posts = refused["decision"] == "deny"
-            && refused["rule"] == craft_engine::safety::outward::POST
-            && refused["outcome"] == "ask";
+        // Opening a pull request offers its review: with the question a safety rule asks about
+        // the command, so the user is asked once, or else before the call. A command a rule
+        // forbids stays refused as it was.
+        let asks = refused["outcome"] == "ask";
         if let (true, Some(session)) = (
-            refused["decision"] != "deny" || posts,
+            refused["decision"] != "deny" || asks,
             event.session.filter(|s| !s.is_empty()),
         ) && let Some(pull) = opened_pull(event, &settings)
         {
-            if posts && crate::hook::asked(&refused, event.host, event.lifecycle).is_some() {
-                if let Some((user, agent)) =
-                    crate::ticket::review::confirmation(event.root, session, event.host, &pull)
-                {
-                    let ask = refused["ask"].as_str().unwrap_or_default();
-                    refused["ask"] = json!(format!("{ask} {user}"));
-                    refused["askNote"] = json!(agent);
+            use crate::ticket::review;
+            if asks {
+                match review::confirmation(event.root, session, event.host, &pull) {
+                    Ok(Some((user, agent))) => {
+                        // A host that cannot ask refuses the command and the agent tells
+                        // the user why: the offer is part of that.
+                        for field in ["ask", "reason"] {
+                            let text = refused[field].as_str().unwrap_or_default();
+                            refused[field] = json!(format!("{text} {user}"));
+                        }
+                        refused["askNote"] = json!(agent);
+                    }
+                    Ok(None) => {}
+                    Err(_) => recorder.report("state", "STATE_UNAVAILABLE", Map::new(), hook),
                 }
             } else {
-                match crate::ticket::review::hold(event.root, session, event.host, &pull) {
+                match review::hold(event.root, session, event.host, &pull) {
                     Ok(Some(reason)) => {
                         return Ok(
                             json!({"decision": "deny", "rule": "review-offer", "reason": reason}),
                         );
                     }
-                    Ok(None) => {}
+                    Ok(None) => uncovered = review::uncovered(event.root, session, &pull),
                     Err(_) => recorder.report("state", "STATE_UNAVAILABLE", Map::new(), hook),
                 }
             }
@@ -497,6 +503,9 @@ pub fn run(event: &Event, recorder: &mut Recorder, hook: &Operation) -> Result<V
         }
     }
     let mut decision = decide(event, &settings, recorder, hook)?;
+    if let Some(line) = uncovered.filter(|_| event.context_supported || event.edit_context) {
+        decision["uncovered"] = json!(line);
+    }
     // Fields of the project file this build does not know, said once a session starts.
     if !ignored.is_empty()
         && event.lifecycle == "session-start"
@@ -724,8 +733,13 @@ fn opened_pull(event: &Event, settings: &Value) -> Option<crate::ticket::review:
         Some(command) => {
             let opened = pull::opened(command)?;
             let env = |name: &str| std::env::var(name).ok().filter(|value| !value.is_empty());
-            let wanted = |word: &str, _: &[&str]| matches!(word, "pr" | "mr" | "api" | "repos");
-            let call = ["gh", "glab", "az"]
+            let wanted = |word: &str, _: &[&str]| {
+                matches!(
+                    word,
+                    "pr" | "mr" | "api" | "repos" | "rest" | "devops" | "push"
+                )
+            };
+            let call = ["git", "gh", "glab", "az"]
                 .iter()
                 .flat_map(|program| standards::directories(command, &env, program, &wanted))
                 .last();
@@ -736,10 +750,22 @@ fn opened_pull(event: &Event, settings: &Value) -> Option<crate::ticket::review:
             }
             opened
         }
-        None => pull::tool_opened(event.tool_call["tool"].as_str()?, &event.tool_call["input"])?,
+        None => {
+            let input = &event.tool_call["input"];
+            let opened = pull::tool_opened(event.tool_call["tool"].as_str()?, input)?;
+            if pull::tool_repository(input)
+                .is_some_and(|name| !crate::ticket::review::has_remote(&directory, name))
+            {
+                return None;
+            }
+            opened
+        }
     };
+    let moves = event
+        .command
+        .is_some_and(|command| project_commit(event, command));
     project_directory(event.root, &directory)
-        .then(|| crate::ticket::review::pull(&directory, &opened))
+        .then(|| crate::ticket::review::pull(&directory, &opened, moves))
         .flatten()
 }
 

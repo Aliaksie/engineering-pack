@@ -911,6 +911,7 @@ pub(crate) const TESTS: &str = "test evidence";
 pub(crate) const HOOK_GAP: &str = "hook gap";
 pub(crate) const TICKET: &str = "ticket intake";
 pub(crate) const WORK: &str = "work intake";
+const REVIEWED: &str = "review coverage";
 pub(crate) const KEPT_RULES: &str = "kept rules";
 pub(crate) const SCOPE_STANDARDS: &str = "scope standards";
 pub(crate) const SESSION_DECISIONS: &str = "session decisions";
@@ -1041,6 +1042,9 @@ fn pieces(result: &Value, host: &str) -> Vec<Piece> {
     }
     if let Some(offer) = result.get("work") {
         push(WORK, 1, work_line(offer));
+    }
+    if let Some(line) = result["uncovered"].as_str() {
+        push(REVIEWED, 1, line.to_owned());
     }
     for piece in &mut pieces {
         if let std::borrow::Cow::Owned(text) = crate::launched(&piece.text) {

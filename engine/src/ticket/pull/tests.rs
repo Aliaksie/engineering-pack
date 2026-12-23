@@ -41,6 +41,16 @@ fn a_command_that_opens_a_pull_request_is_known_with_its_branches() {
             "git push -o merge_request.create origin f",
             named(None, None),
         ),
+        ("gh pr create -Hfix/x", named(Some("fix/x"), None)),
+        ("gh api repos/o/r/pulls/ -f title=T", named(None, None)),
+        (
+            "az rest --method post --uri https://dev.azure.com/o/p/_apis/git/repositories/r/pullrequests?api-version=7.1",
+            named(None, None),
+        ),
+        (
+            "az devops invoke --area git --resource pullRequests --http-method POST",
+            named(None, None),
+        ),
         ("timeout 60 gh pr create --fill", named(None, None)),
         ("if true; then gh pr create --fill; fi", named(None, None)),
     ] {
@@ -51,6 +61,8 @@ fn a_command_that_opens_a_pull_request_is_known_with_its_branches() {
         "gh pr edit 3 --title x",
         "gh pr merge 3",
         "gh pr create --help",
+        "gh pr create -h",
+        "az rest --method get --uri https://x/pullrequests",
         "gh pr create --dry-run",
         "gh api repos/o/r/pulls",
         "gh api repos/o/r/pulls/3/comments -f body=x",

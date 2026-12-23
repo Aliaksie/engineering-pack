@@ -44,6 +44,7 @@ fn opens(program: &str, args: &[&str]) -> Option<Opened> {
     if args
         .iter()
         .any(|word| matches!(*word, "--help" | "--dry-run"))
+        || args.last() == Some(&"-h")
     {
         return None;
     }
@@ -59,6 +60,7 @@ fn opens(program: &str, args: &[&str]) -> Option<Opened> {
             (&["--source-branch", "-s"], &["--target-branch", "-t"])
         }
         "gh" | "glab" if args.contains(&"api") && opens_by_api(args) => (&[], &[]),
+        "az" if opens_by_az(args) => (&[], &[]),
         "git"
             if args.contains(&"push")
                 && args
@@ -80,6 +82,14 @@ fn opens(program: &str, args: &[&str]) -> Option<Opened> {
             .find(|at| names.contains(&at[0]))
             .and_then(|at| branch(at[1]))
             .or_else(|| field(names))
+            .or_else(|| {
+                // `-Hfix/x`: a short option with its value attached.
+                let short = names.iter().find(|name| !name.starts_with("--"))?;
+                args.iter()
+                    .filter(|word| !word.starts_with("--"))
+                    .find_map(|word| word.strip_prefix(short))
+                    .and_then(branch)
+            })
     };
     Some(Opened {
         head: option(head).or_else(|| field(&["head", "source_branch"])),
@@ -93,9 +103,29 @@ fn opens_by_api(args: &[&str]) -> bool {
     let owned: Vec<String> = args.iter().map(|word| (*word).to_owned()).collect();
     let collection = args.iter().any(|word| {
         let path = word.split('?').next().unwrap_or_default();
+        let path = path.trim_end_matches('/');
         path.ends_with("/pulls") || path.ends_with("/merge_requests")
     });
     collection && api_writes(&owned) || args.iter().any(|word| word.contains("createPullRequest"))
+}
+
+/// The same through Azure's generic calls: `az rest` and `az devops invoke`.
+fn opens_by_az(args: &[&str]) -> bool {
+    let value = |names: &[&str]| {
+        args.windows(2)
+            .find(|at| names.contains(&at[0]))
+            .map(|at| at[1].to_ascii_lowercase())
+            .unwrap_or_default()
+    };
+    if args.first() == Some(&"rest") {
+        let uri = value(&["--uri", "--url", "-u"]);
+        let path = uri.split('?').next().unwrap_or_default();
+        return value(&["--method", "-m"]) == "post"
+            && path.trim_end_matches('/').ends_with("/pullrequests");
+    }
+    args.starts_with(&["devops", "invoke"])
+        && value(&["--http-method"]) == "post"
+        && value(&["--resource"]) == "pullrequests"
 }
 
 /// A branch as Git names it: without an owner (`me:fix/x`) or the `refs/heads/` prefix; a
@@ -130,6 +160,14 @@ pub fn tool_opened(tool: &str, input: &Value) -> Option<Opened> {
         head: field(&["head", "source_branch", "sourceRefName", "sourceBranch"]),
         base: field(&["base", "target_branch", "targetRefName", "targetBranch"]),
     })
+}
+
+/// The repository an MCP tool call names, by its last name; `None` when it names none.
+pub fn tool_repository(input: &Value) -> Option<&str> {
+    let named = input["repo"]
+        .as_str()
+        .or_else(|| input["repository"].as_str())?;
+    named.trim_end_matches('/').rsplit('/').next()
 }
 
 /// The mark the review question about `branch` ends with, so it is known in any language and

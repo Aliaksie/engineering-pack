@@ -305,20 +305,25 @@ prompt: `gh pr create`, `glab mr create`, `az repos pr create`, the same through
 api`, `git push -o merge_request.create`, or an MCP tool such as `create_pull_request`. A script
 that opens one is not seen.
 
-- Where the host shows the user Craft's confirmation for the call (Claude Code, Copilot CLI and
-  Antigravity, while [`safety.outcomes`](PROJECT-CONFIG.md) keeps `post-to-code-host` at `ask`),
-  the offer is one more sentence in it: allow opens the request without a review, decline leaves
-  time for one. The user is asked once.
-- Elsewhere the call is refused with a question for the user: `1. Review first` or `2. Open it
+- Where a safety rule asks about the command anyway, as `post-to-code-host` does by default
+  ([`safety.outcomes`](PROJECT-CONFIG.md)), the offer is one more sentence in that question: allow
+  opens the request without a review, decline leaves time for one. Claude Code, Copilot CLI and
+  Antigravity show it to the user; a host that cannot ask refuses the command, and the refusal
+  carries the offer.
+- Where no rule asks, the call is refused with a question for the user: `1. Review first` or `2. Open it
   now`. It ends with a mark (`[review fix/x]`), so it may be asked in the user's language. It is
   asked once per branch. On a host whose question tool Craft reads (Claude Code), the answer is
   recorded from it; otherwise the agent records it with `craft ticket --review skip --session
-  <id>`, which on Claude Code needs words of the user since the offer.
+  <id>`, which on Claude Code needs words of the user since the offer, and after `1. Review first` a new
+  answer to the question.
 
 A review counts when `craft review-check --session` checked it or the agent reported it with
 `craft ticket --review done --commit <commit> --session <id>`; the report is the agent's
-statement, not evidence. Commits made after the review are not offered another: the confirmation
-says which commit the review covers. A run no one can answer is never held, and
+statement, not evidence. Commits made on the branch after a reported review are not offered
+another: the confirmation, or on Claude Code a line to the agent, says which commit the review
+covers. A review checked with `review-check` covers only its own commit, and no review counts for
+another branch, also one cut from the reviewed branch. `craft ticket` run in a linked worktree
+answers for the session of the main checkout when its hooks run there. A run no one can answer is never held, and
 `routing.reviewOffer: false` turns the offer off.
 
 ### When no one can answer

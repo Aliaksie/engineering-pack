@@ -743,7 +743,11 @@ fn ticket(
             None => None,
         },
     };
-    crate::ticket::run(&root(options), &settings, &request)
+    let mut root = root(options);
+    if let (None, Some(session)) = (options.get("root"), request.session) {
+        root = crate::ticket::session_root(root, session);
+    }
+    crate::ticket::run(&root, &settings, &request)
 }
 
 /// The user's line and the agent's next step, or the recorded choice.

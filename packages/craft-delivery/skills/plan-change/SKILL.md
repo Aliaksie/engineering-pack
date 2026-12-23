@@ -14,7 +14,7 @@ Use `craft-delivery:inspect-architecture` for an unresolved boundary. When work 
 repositories, carry forward supplied ownership of facts, generation, dependencies, tests, CI
 and outputs; inspect only gaps. A data-only consumer stays data-only when a separate engine
 owns execution; unknown ownership is a decision gap, not permission to vendor that engine.
-Revisit ownership when later sources change scope.
+Revisit ownership when later sources change scope; ordinary local work needs no architecture stage.
 
 Settle open decisions with the user before writing the plan:
 
@@ -29,12 +29,12 @@ Settle open decisions with the user before writing the plan:
 
 For substantial work, identify the next unknown, independent evidence requests, dependencies,
 execution owner and acceptance in the existing task record. Use bounded deterministic lookup
-for known symbols, exact text and metadata; inspect coverage and truncation. A
-permitted economical worker may interpret a narrow inventory; keep ambiguous ownership,
+for known symbols, exact text and metadata; inspect coverage and truncation. Stage dependent
+questions after their inputs. A permitted economical worker may interpret a narrow inventory; keep ambiguous ownership,
 architecture and sensitive trust decisions with the main reasoner or a configured strong
 profile, with no failed cheap attempt first.
 Use `craft-engineering:foundations` for model choice, bounded returns, evidence reuse and
-continuation. Recheck affected sources after edits. Tightly coupled work needs one owner.
+continuation. Recheck affected sources after edits. Tiny or tightly coupled work needs one owner.
 
 Write only the detail needed for execution:
 
@@ -43,14 +43,15 @@ Write only the detail needed for execution:
 - Start the implementation sequence with inspecting branch/index/worktree and relevant existing
   changes, then establishing a safe boundary under consumer branching/workspace policy and
   repository protection. Preserve unrelated work; select a task branch/worktree when policy
-  or isolation needs it. Planning-only scope describes this without changing Git state or
-  adding hooks.
+  or isolation needs it. Planning-only scope describes this without changing Git state.
+  Add no repository hooks for it.
 - Order the remaining implementation steps around actual dependencies; name likely paths
   and owners.
 - Attach verification to outcomes, including material rejection, failure and recovery cases.
   Separate structural validity from user-facing usefulness using the artifact's actual criteria.
 - Select security/testing guidance for affected concerns, such as confidential-data egress,
-  renderer escaping or provider failures; reuse current selections.
+  renderer escaping or provider failures; reuse current selections. Carry the approach and
+  checkpoint boundary into delivery.
 - Identify blockers and the decision that removes each.
 - For a replacement claimed compatible, name the baseline and the caller-visible surface.
 
