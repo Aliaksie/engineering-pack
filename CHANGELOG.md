@@ -79,8 +79,8 @@
 - Session start says when the delivery package's runtime is not the one the package was built with:
   changed, or another version's after an incomplete update. Its hooks keep answering, so the safety
   policy stays on; reinstall the package. The check adds about 20 ms to a session start. A
-  runtime of 0.0.14 or earlier left behind by an update does not have it; `craft doctor` of a
-  later version finds that one.
+  runtime of 0.0.14 or earlier left behind by an update does not have it; only `craft doctor`
+  finds that one.
 - `craft report` names the sessions that ran on a version that keeps no counts (0.0.11 and
   earlier), such as after a rollback, instead of leaving them out without a word:
   `Not counted: 2 sessions ran hooks of Craft 0.0.11, …`; `activity.uncounted` in `--json`.
