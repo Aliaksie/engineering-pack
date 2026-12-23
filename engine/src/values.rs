@@ -134,6 +134,20 @@ pub fn number_text(number: &serde_json::Number) -> String {
     }
 }
 
+/// Dotted version numbers compared as numbers: `0.0.10` is newer than `0.0.9`. A segment
+/// that is not a number compares as text after every number.
+pub fn version_order(a: &str, b: &str) -> std::cmp::Ordering {
+    let key = |v: &str| -> Vec<(u64, String)> {
+        v.split(['.', '-', '+'])
+            .map(|part| {
+                part.parse()
+                    .map_or((u64::MAX, part.to_owned()), |n| (n, String::new()))
+            })
+            .collect()
+    };
+    key(a).cmp(&key(b))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

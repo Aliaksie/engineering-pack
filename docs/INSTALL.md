@@ -29,6 +29,36 @@ different bundles. A previous release is available as a GitHub Release asset or 
 commit of `distribution` (for example `Aliaksie/engineering-pack#<commit>` in Claude Code or
 `--ref <commit>` in Codex). Replacing a bundle keeps the consumer's private state.
 
+## Updating, rolling back and restoring
+
+An update, a rollback and a restore are the same operation: install the bundle you want, start a
+new session, then run `craft doctor`. It names the version installed and the version the last
+hook ran, so it shows whether the host runs what is installed. Checked with 0.0.12 and the build
+after 0.0.14 on Claude Code 2.1.357 and Codex CLI 0.179.0 (macOS, `codex exec` with hook trust
+bypassed; no model was involved):
+
+| Moment | Claude Code | Codex CLI |
+|---|---|---|
+| Update while a session is open | The session goes on with the version it started with; its files stay in the plugin cache. Doctor reports the session to restart | The update deletes the earlier version's files, so the open session **runs no Craft hook**, the safety policy included. Codex prints only `hook: <event> Failed`. Restart it at once |
+| New session after the update | Runs the installed version | Runs the installed version, once its hooks are trusted again |
+| Rollback, then restore | Each new session runs the version installed then | The same, with the hooks trusted again each time |
+
+Project, user and organization configuration are not part of a bundle and are not changed. Craft's
+state stays in the project: a version leaves records it cannot read as they are, so their counts
+are back after a restore. What an earlier version ran meanwhile may be uncounted; `craft report` says so (see
+[across sessions](SESSION.md#across-sessions)).
+
+An update that stopped halfway leaves one of two states. A runtime that cannot start makes the
+package say at session start that it is inactive. One that starts but is not the one its package
+was built with (changed bytes, or another version's file) goes on answering, so the safety policy
+stays on. `craft-delivery` says at session start that its runtime does not match the package's
+checksum, and `craft doctor` exits 1 for any enabled package in that state. Reinstall the package in both cases; each package has its own
+runtime, so the others keep working. Hooks download nothing, and a session starts offline.
+
+The checksum detects damage and mixed files. It is no proof of origin: whoever can replace the
+runtime can replace the checksum beside it, or make the runtime skip the check. To verify where a
+release came from, use the attestation of its GitHub Release asset ([releasing](RELEASING.md)).
+
 ## Claude Code
 
 ```sh
@@ -573,7 +603,7 @@ host and tracker can be read:
 - Cursor, Copilot CLI and Gemini CLI project overlays: the bundled runtime each command
   starts;
 - per host and package, the version installed and when (Claude's install record, the time
-  Codex cached the plugin), and the last hook event Craft recorded in this project with the
+  Codex cached the plugin, whatever times its files carry), and the last hook event Craft recorded in this project with the
   version it ran. Those tell apart whether the host runs the installed version: a hook of it
   ran (`ok`); a hook of an older version ran after the install, so a session started before
   the install still runs it (a problem, with the restart to do); every hook recorded ran

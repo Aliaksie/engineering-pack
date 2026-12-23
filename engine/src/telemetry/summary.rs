@@ -8,8 +8,9 @@
 //! and remembers the latest instant it dropped.
 use super::report;
 use crate::timestamp;
-use crate::values::{lower_hex as hex, safe_integer};
+use crate::values::{lower_hex as hex, safe_integer, version_order};
 use serde_json::{Value, json};
+use std::collections::BTreeSet;
 
 /// Default age, in days of a summary's last event, and default number of entries.
 pub const DAYS: i64 = 30;
@@ -463,11 +464,35 @@ pub fn activity(records: &[Value], state: &Value, since: &str) -> Value {
         .collect();
     let fresh = summarize(&recent);
     let kept = self::since(state, since);
-    json!({
+    let mut activity = json!({
         "source": source(!fresh.is_empty(), !kept.is_empty()),
         "failures": failures(fresh.iter().chain(kept.iter().copied())),
         "evictedThrough": state["evicted"]["through"],
-    })
+    });
+    if let Some(uncounted) = uncounted(&recent) {
+        activity["uncounted"] = uncounted;
+    }
+    activity
+}
+
+/// The first release whose turn end writes the value ledger.
+const LEDGER_SINCE: &str = "0.0.12";
+
+/// Sessions whose hooks ran, at least once, in a release that writes no value ledger, such as
+/// after a rollback: `{sessions, versions}`, versions oldest first. What those hooks caught is
+/// unknown, not zero. `None` when there is none among `records`; summaries keep no version.
+fn uncounted(records: &[Value]) -> Option<Value> {
+    let earlier: Vec<(&str, &str)> = records
+        .iter()
+        .filter(|r| r["name"] == "host.hook" && r["attributes"]["identityScope"] == "session")
+        .filter_map(|r| Some((r["sessionId"].as_str()?, r["packVersion"].as_str()?)))
+        .filter(|(_, version)| version_order(version, LEDGER_SINCE).is_lt())
+        .collect();
+    let sessions: BTreeSet<&str> = earlier.iter().map(|(session, _)| *session).collect();
+    let mut versions: Vec<&str> = earlier.iter().map(|(_, version)| *version).collect();
+    versions.sort_by(|a, b| version_order(a, b));
+    versions.dedup();
+    (!sessions.is_empty()).then(|| json!({"sessions": sessions.len(), "versions": versions}))
 }
 
 /// One failure as a line: `craft <command>` for a command, the event name otherwise.

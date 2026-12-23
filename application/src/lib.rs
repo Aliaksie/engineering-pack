@@ -5,6 +5,7 @@ use failure::Failure;
 use serde_json::{Value, json};
 mod acceptance_import;
 mod actions;
+mod altered_runtime;
 mod baseline;
 mod change_record;
 mod checkpoint;

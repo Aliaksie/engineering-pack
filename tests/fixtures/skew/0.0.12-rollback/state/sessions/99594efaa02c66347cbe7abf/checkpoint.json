@@ -1,0 +1,24 @@
+{
+  "formatVersion": 1,
+  "updated": "2026-12-23T09:51:27.109Z",
+  "checkout": "refs/heads/main",
+  "head": "db0f7c23e548404f4f8a3b2565bc0d72bbd2b30c",
+  "status": [
+    " M tests/a.test.js"
+  ],
+  "gitAvailable": true,
+  "fingerprints": {
+    "index": "8c9fe18d7c2c9173f0422cdca7156bccffd86590c25246c7044959abf74d22f2",
+    "workingTree": "bb8ad92b41c83dca752663e44832019e3bda2d759de59b60bdfd6a6bbf4eb48f",
+    "complete": true,
+    "issues": [],
+    "files": 1,
+    "bytes": 119,
+    "limits": {
+      "files": 2000,
+      "bytes": 16777216,
+      "fileBytes": 2097152,
+      "milliseconds": 5000
+    }
+  }
+}

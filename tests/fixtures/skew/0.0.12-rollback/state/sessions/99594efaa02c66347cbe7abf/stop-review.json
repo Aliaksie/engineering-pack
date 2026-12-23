@@ -1,0 +1,1 @@
+{"formatVersion":1,"files":{"tests/a.test.js":"fc64ac03fe833d554d8e8276fb2fb0917b92fda73a9a05878f43f09455ab71ba"},"delivered":["tests/a.test.js\u001fskipped-test\u001fskips a test with test.skip(: test.skip('a', () => { assert.equal(1, 1); });"],"head":"db0f7c23e548404f4f8a3b2565bc0d72bbd2b30c","began":{"head":"db0f7c23e548404f4f8a3b2565bc0d72bbd2b30c"}}

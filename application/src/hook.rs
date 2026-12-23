@@ -1028,6 +1028,10 @@ fn pieces(result: &Value, host: &str) -> Vec<Piece> {
     if let Some(offer) = result.get("conventions") {
         push("undeclared conventions", 6, conventions_line(offer));
     }
+    if let Some(line) = result["alteredRuntime"].as_str() {
+        let text = text::ALTERED_RUNTIME.render(&[("notice", line)]);
+        push("altered runtime", 4, text);
+    }
     if let Some(found) = result.get("hookGap") {
         push(HOOK_GAP, 4, hook_gap_line(found));
     }

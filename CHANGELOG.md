@@ -76,6 +76,19 @@
 - When a required review is missing or out of date, `task-step` and the stop review say how to
   record it with `review-prepare` and `review-check --session`, which also works after a plan's
   last task. A step on a completed plan task says that instead of suggesting `--take-over`.
+- Session start says when the delivery package's runtime is not the one the package was built with:
+  changed, or another version's after an incomplete update. Its hooks keep answering, so the safety
+  policy stays on; reinstall the package. The check adds about 20 ms to a session start. Until
+  now only `craft doctor` compared the checksum.
+- `craft report` names the sessions that ran on a version that keeps no counts (0.0.11 and
+  earlier), such as after a rollback, instead of leaving them out without a word:
+  `Not counted: 2 sessions ran hooks of Craft 0.0.11, …`; `activity.uncounted` in `--json`.
+- `craft doctor` dates a Codex install by when Codex cached it. It used the time the plugin's files
+  had in the marketplace, so after an update it could take the last session of the previous
+  version for one still open.
+- The installation guide says what happens to open and new sessions on an update, a rollback and a
+  restore. On Codex an update deletes the earlier version, and an open session runs no Craft hook
+  until it is restarted.
 - A turn ends sooner. The checkpoint, the stop review and the change record of one stop share one
   reading of the working tree instead of asking Git for it again each: a stop after an edit
   starts 4 Git processes instead of 14, and one with nothing changed 3 instead of 5.

@@ -311,3 +311,106 @@ fn continues(release: &str) {
     // Nothing the previous release wrote failed a hook or a record.
     assert_eq!(reasons(&at.root, earlier), Vec::<String>::new());
 }
+
+/// The suite of the rollback fixture, its two tests declared with `a` and `b`.
+fn suite(a: &str, b: &str) -> String {
+    format!(
+        "import test from 'node:test';\n{a}('a', () => {{ assert.equal(1, 1); }});\n{b}('b', () => {{ assert.equal(2, 2); }});\n"
+    )
+}
+
+/// The project 0.0.12 counted a weakened test in, after 0.0.11 resumed that session and ran
+/// another one.
+fn rolled_back() -> Upgraded {
+    let base = std::env::temp_dir().join(format!("craft-skew-{}-rollback", std::process::id()));
+    let _ = fs::remove_dir_all(&base);
+    fs::create_dir_all(base.join(".craft")).unwrap();
+    fs::create_dir_all(base.join("tests")).unwrap();
+    let canonical = fs::canonicalize(&base).unwrap();
+    let canonical = canonical.to_str().unwrap();
+    let root = PathBuf::from(canonical.strip_prefix(r"\\?\").unwrap_or(canonical));
+    let home = root.with_extension("home");
+    let _ = fs::remove_dir_all(&home);
+    fs::create_dir_all(&home).unwrap();
+    let fixture = fixture("0.0.12-rollback");
+    fs::copy(
+        fixture.join("project.json"),
+        root.join(".craft/project.json"),
+    )
+    .unwrap();
+    fs::write(root.join("tests/a.test.js"), suite("test", "test")).unwrap();
+    git(&root, &["init", "-q", "-b", "main"]);
+    git(&root, &["add", "-A"]);
+    git(&root, &["commit", "-qm", "chore: start"]);
+    fs::write(
+        root.join("tests/a.test.js"),
+        suite("test.skip", "test.skip"),
+    )
+    .unwrap();
+    copy(&fixture.join("state"), &root.join(".craft/state"));
+    // Entries expire 90 days after their last write: date this one now.
+    let file = root.join(".craft/state/ledger.json");
+    let mut ledger: Value = serde_json::from_str(&fs::read_to_string(&file).unwrap()).unwrap();
+    let now = std::time::UNIX_EPOCH.elapsed().unwrap().as_millis() as u64;
+    ledger["sessions"][0]["first"] = json!(now);
+    ledger["sessions"][0]["last"] = json!(now);
+    fs::write(&file, ledger.to_string()).unwrap();
+    Upgraded { root, home }
+}
+
+#[test]
+fn counts_survive_a_rollback_once_and_what_the_earlier_release_ran_is_unknown() {
+    let read = |file: &str| fs::read(fixture("0.0.12-rollback").join(file)).unwrap();
+    assert_eq!(
+        read("ledger-before.json"),
+        read("state/ledger.json"),
+        "0.0.11 left the ledger as 0.0.12 wrote it"
+    );
+    let at = rolled_back();
+    let report = || {
+        // From before the fixture's events, so they are in the period whenever this runs.
+        let args = ["report", "--since", "2026-12-01"];
+        let (code, text, stderr) = craft(&at, &args, None);
+        assert_eq!((code, stderr.as_str()), (0, ""), "{text}");
+        let (_, data, _) = craft(&at, &[&args[..], &["--json"]].concat(), None);
+        (text, serde_json::from_str::<Value>(&data).unwrap())
+    };
+    let weakened = |report: &Value| report["kinds"]["weakened tests"]["raised"].clone();
+
+    let (text, restored) = report();
+    assert_eq!(
+        (&restored["sessions"], weakened(&restored)),
+        (&json!(1), json!(1))
+    );
+    let uncounted = json!({"sessions": 2, "versions": ["0.0.11"]});
+    assert_eq!(restored["activity"]["uncounted"], uncounted, "{restored:#}");
+    assert!(
+        text.contains("Not counted: 2 sessions ran hooks of Craft 0.0.11,")
+            && text.contains("unknown, not zero"),
+        "{text}"
+    );
+
+    // The first session goes on here: its finding is counted once, however often a turn ends.
+    hook(
+        &at,
+        "session-start",
+        "craft-delivery",
+        json!({"source": "resume"}),
+    );
+    for again in [false, true, false] {
+        hook(
+            &at,
+            "turn-end",
+            "craft-delivery",
+            json!({"stop_hook_active": again}),
+        );
+    }
+    let (_, resumed) = report();
+    assert_eq!(resumed["sessions"], 1, "{resumed:#}");
+    assert_eq!(
+        resumed["rules"]["skipped-test"]["raised"],
+        weakened(&resumed)
+    );
+    assert_eq!(weakened(&resumed), 1, "{resumed:#}");
+    assert_eq!(resumed["activity"]["uncounted"], uncounted);
+}
