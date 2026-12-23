@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- On Codex, Cursor, Gemini CLI and OpenCode, whose hooks cannot ask you, a command refused by a
+  safety rule that asks first, such as `gh pr create`, now comes with a way to finish it: the
+  agent gives you the exact command to run yourself, on Codex, Gemini CLI and OpenCode after `!`
+  in the session. It is told that a retry or a yes in chat does not lift the rule; on Codex,
+  with `craft-delivery` installed and session records on, the same command proposed again gets a
+  short refusal. You are not told to run a command in which the policy recognizes a read of a
+  secret file or a recursive delete that depends on a variable. The rule still refuses the
+  agent's own call.
 - Craft offers an independent review before the agent opens a pull or merge request, planned or
   not. Where a safety rule asks about the command anyway, as it does by default, the offer is part
   of that question; where none asks, the call is refused until the user chose `1. Review first` or `2. Open it now`, once per branch. `craft ticket --review

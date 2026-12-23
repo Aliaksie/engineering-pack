@@ -1,0 +1,1 @@
+Refused again: this exact command was already refused in this session. Rule `{rule}` asks the user first, this host cannot, and neither a retry nor approval in chat changes that. Give the user the command to run themselves, {how}, or go on without it.

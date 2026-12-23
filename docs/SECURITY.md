@@ -162,7 +162,8 @@ holds with any one of them.
 
 `ask` hands the call to you on Claude Code, Antigravity and Copilot CLI (where autopilot
 refuses an ask). Codex, Cursor, Gemini CLI and OpenCode cannot hand a call to you from a hook,
-so there it is refused with a reason saying the rule asks first. `allow` never approves
+so there it is refused, and you run it yourself ([below](#when-a-rule-asks-and-the-host-cannot)).
+`allow` never approves
 anything at the host; it only passes the call on to the host's own permissions. The policy
 never approves a tool call, so the host's prompts, sandbox and
 deny rules apply as before, and what the host already blocks stays blocked: Claude Code
@@ -188,6 +189,40 @@ judged as absolute. Nothing else is read from disk, so a link inside the project
 outside is not seen. Commands are read like the review guard reads them, both ways and with the same limits; a
 command nested deeper than 16 levels is refused. Personal preferences and task overrides cannot
 change the policy. Use host permissions, sandboxing and credentials for enforcement.
+
+### When a rule asks and the host cannot
+
+On Codex, Cursor, Gemini CLI and OpenCode a command an `ask` rule matches stays refused. The
+agent is told not to retry or reword it, and to give you the exact command to run yourself:
+
+- On Codex, Gemini CLI and OpenCode, type it in the session after `!`, such as
+  `!gh pr create --fill`. In the host's source a command its user types there goes to no tool
+  hook. On Codex it also runs **outside the sandbox**, so read the line first.
+- Anywhere, and in a run nobody attends such as `codex exec`, run it in your own terminal.
+
+It runs once, exactly as you typed it, so there is no stored approval to expire, replay or
+forge. Telling the agent "yes, go ahead" does not lift the rule: a hook cannot tell your words
+from text the agent was given to read.
+
+The refusal names no way to run a command when any part of it is a read the `read-secret-file`
+rule recognizes, because the model reads what you run in the session, or a recursive delete with
+`rm` or `find` that depends on a variable or substitution, which the policy does not expand. The
+limits of the rules apply: a file passed to a command that publishes it, as in
+`gh gist create .env`, is not recognized as a read. Read the line before you run it.
+
+Where the host gives its hooks an id for each tool call, as Codex does, the same command proposed
+again in the session gets a short refusal. That needs `craft-delivery` installed and
+`routing.sessionRecords` on; the session record then keeps hashes of the last 32 such commands,
+never their text. Gemini CLI and OpenCode pass Craft no such id, so the full refusal is repeated.
+
+To stop being asked, change the rule: `"outcomes": {"post-to-code-host": "allow"}` for all it
+covers, or a `rules` entry with `"outcome": "allow"` for one command.
+
+Craft does not hand the call to Codex's own approval prompt, as of Codex 0.180.0. Codex reports
+a hook's `ask` as unsupported and runs the call. A `prompt` rule in a `.rules` file may be
+answered by a hook or by automatic review instead of a person, and Codex loads the files when it
+starts, so a hook cannot tell which rules are in force. `prompt_user`, which only a person can
+answer, is not accepted in a `.rules` file.
 
 ### When the safety hook fails
 

@@ -34,7 +34,7 @@ fn record() -> Value {
         },
     )
     .unwrap();
-    refusal(&two)
+    refusal(&two, None)
 }
 
 #[test]
@@ -84,7 +84,7 @@ fn a_session_written_again_replaces_its_entry_and_keeps_its_first_write() {
     let earlier = find(&ledger, "S1");
     let again = entry("S1", &record(), NOW + 1000, earlier).unwrap();
     assert!(same(&again, earlier), "only the time changed");
-    let more = entry("S1", &refusal(&record()), NOW + 2000, earlier).unwrap();
+    let more = entry("S1", &refusal(&record(), None), NOW + 2000, earlier).unwrap();
     assert!(!same(&more, earlier));
     let ledger = merged(&ledger, more, NOW + 2000);
     let sessions = ledger["sessions"].as_array().unwrap();

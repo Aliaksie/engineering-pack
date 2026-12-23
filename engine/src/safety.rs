@@ -187,6 +187,42 @@ pub struct Place<'a> {
     pub temp: &'a [String],
 }
 
+/// How the user runs a command themselves, in the words a refusal gives the agent: `prefix`
+/// is what the host puts before a command its user types in the session, where that command is
+/// known to reach no tool hook.
+fn run_themselves(prefix: Option<&str>) -> String {
+    prefix.map_or_else(
+        || "in their own terminal".to_owned(),
+        |prefix| format!("typed in this session after `{prefix}` or in their own terminal"),
+    )
+}
+
+/// Whether the user may be told to run the command `decision` refuses: a rule asks about it, and
+/// no part of it reads a secret file, which the session would show the model, or deletes a
+/// target the policy could not expand. Only such a decision says what its rule `covers`.
+pub fn user_may_run(decision: &Value) -> bool {
+    decision["outcome"] == "ask" && decision["covers"].is_string()
+}
+
+/// `decision` for a host whose hook cannot ask: a command the user may run themselves stays
+/// refused, and the reason says how they run it, in short when the session already `repeated`
+/// it. Any other decision is unchanged.
+pub fn unasked(mut decision: Value, prefix: Option<&str>, repeated: bool) -> Value {
+    if !user_may_run(&decision) {
+        return decision;
+    }
+    let rule = decision["rule"].as_str().unwrap_or_default();
+    let how = run_themselves(prefix);
+    let reason = if repeated {
+        REFUSE_ASK_AGAIN.render(&[("rule", rule), ("how", &how)])
+    } else {
+        let covers = decision["covers"].as_str().unwrap_or_default();
+        REFUSE_ASK.render(&[("rule", rule), ("covers", covers), ("how", &how)])
+    };
+    decision["reason"] = json!(reason);
+    decision
+}
+
 /// Whether the policy is on in resolved settings, where it is on unless a layer or the
 /// project sets `safety.enabled` to false.
 pub fn enabled(settings: &Value) -> bool {
@@ -465,7 +501,7 @@ pub fn listing(settings: &Value) -> Value {
         "rules": rules,
         "disabled": off,
         "secretFiles": patterns,
-        "effect": "A matching rule forbids the call, asks the user first or allows it. `ask` hands the call to the user where the host lets a hook do so (Claude Code, Antigravity, Copilot CLI) and refuses it elsewhere; `allow` only passes the call to the host's own permissions. Approves nothing. A guardrail, not a security boundary.",
+        "effect": "A matching rule forbids the call, asks the user first or allows it. `ask` hands the call to the user where the host lets a hook do so (Claude Code, Antigravity, Copilot CLI) and refuses it elsewhere, saying how you run it yourself; `allow` only passes the call to the host's own permissions. Approves nothing. A guardrail, not a security boundary.",
     })
 }
 
@@ -846,8 +882,23 @@ const REFUSE_COMMAND: Template = Template {
 /// Why a command a rule asks about is refused where the host cannot hand it to the user.
 const REFUSE_ASK: Template = Template {
     id: "safety.refuse-ask",
-    slots: &["rule", "covers"],
+    slots: &["rule", "covers", "how"],
     source: include_str!("../text/safety/refuse-ask.txt"),
+};
+
+/// Why a command a rule asks about that deletes at an unexpanded target is refused where the
+/// host cannot ask the user, who is not told to run it either.
+const REFUSE_ASK_UNEXPANDED: Template = Template {
+    id: "safety.refuse-ask-unexpanded",
+    slots: &["rule", "target"],
+    source: include_str!("../text/safety/refuse-ask-unexpanded.txt"),
+};
+
+/// Why the same command is refused again in a session, where the host cannot ask the user.
+const REFUSE_ASK_AGAIN: Template = Template {
+    id: "safety.refuse-ask-again",
+    slots: &["rule", "how"],
+    source: include_str!("../text/safety/refuse-ask-again.txt"),
 };
 
 /// The question shown to the user where the host hands a command a rule asks about to them.
@@ -878,9 +929,11 @@ const REFUSE_UNEXPANDED: Template = Template {
     source: include_str!("../text/safety/refuse-unexpanded.txt"),
 };
 
-pub(crate) const TEMPLATES: [&Template; 6] = [
+pub(crate) const TEMPLATES: [&Template; 8] = [
     &REFUSE_COMMAND,
     &REFUSE_ASK,
+    &REFUSE_ASK_AGAIN,
+    &REFUSE_ASK_UNEXPANDED,
     &ASK_COMMAND,
     &REFUSE_UNEXPANDED,
     &REFUSE_SECRET,
@@ -921,7 +974,12 @@ impl Verdict {
             let values = [("file", file.as_str()), ("rule", rule)];
             (REFUSE_SECRET.render(&values), ASK_SECRET.render(&values))
         } else {
-            let values = [("rule", rule), ("covers", self.covers.as_str())];
+            let how = run_themselves(None);
+            let values = [
+                ("rule", rule),
+                ("covers", self.covers.as_str()),
+                ("how", &how),
+            ];
             let reason = match &self.target {
                 Some(target) => {
                     let target: String = target.chars().take(MAX_TARGET).collect();
@@ -956,6 +1014,9 @@ impl Verdict {
                     decision["file"] = json!(file);
                 }
                 if asks {
+                    if self.secret.is_none() && self.target.is_none() {
+                        decision["covers"] = json!(self.covers);
+                    }
                     decision["ask"] = json!(ask);
                 }
                 decision
@@ -1066,6 +1127,40 @@ pub fn read_decision(settings: &Value, secret: &str) -> Value {
     }
 }
 
+/// The secret file a command a rule asks about reads, also where a command rule spoke before
+/// the secret-file rule was asked. `None` where the project lets the file be read.
+fn secret_read(
+    settings: &Value,
+    patterns: &secrets::Declared,
+    words: &[String],
+    found: &Verdict,
+) -> Option<String> {
+    if found.outcome != Outcome::Ask {
+        return None;
+    }
+    builtin_outcome(settings, SECRET_RULE)?;
+    patterns.shell_read(words).map(str::to_owned)
+}
+
+/// The first word of `words` holding a variable or substitution, which is not expanded here.
+fn variable(words: &[String]) -> Option<&str> {
+    words
+        .iter()
+        .map(String::as_str)
+        .find(|word| word.contains(['$', '`']))
+}
+
+/// Whether `words` delete recursively, themselves or through a command that runs `rm` (`sudo`,
+/// `xargs`, `find -exec`): broader than the rules judge, as it only holds advice back.
+fn deletes(words: &[String]) -> bool {
+    let removes = words
+        .iter()
+        .position(|word| basename(word) == "rm")
+        .is_some_and(|at| words[at + 1..].iter().any(|word| recursive(word)));
+    let named = |name: &str| words.iter().any(|word| basename(word) == name);
+    removes || named("find") && (named("-delete") || named("rm"))
+}
+
 /// The decision for one shell command run at `place`: `allow`, or `deny` with the rule, its
 /// outcome and a reason, and `ask` where the rule asks the user first. Every command the
 /// script runs is judged and the strictest outcome wins. With the policy off every command is
@@ -1076,10 +1171,24 @@ pub fn decision(settings: &Value, place: &Place, shell: &str) -> Value {
     }
     let patterns = secrets::Declared::of(settings);
     let mut strictest: Option<Verdict> = None;
+    let mut secret: Option<String> = None;
+    // Where the script last moved to a directory it names by a variable, and the unexpanded
+    // word a recursive delete depends on.
+    let mut moved: Option<String> = None;
+    let mut unexpanded: Option<String> = None;
     let too_deep = walk(shell, &mut |words| {
-        let Some(found) = judged(settings, place, &patterns, command(words)) else {
+        let words = command(words);
+        if matches!(words.first().map(String::as_str), Some("cd" | "pushd")) {
+            moved = variable(words).map(str::to_owned);
+        } else if unexpanded.is_none() && deletes(words) {
+            unexpanded = variable(words).map(str::to_owned).or_else(|| moved.clone());
+        }
+        let Some(found) = judged(settings, place, &patterns, words) else {
             return false;
         };
+        if secret.is_none() {
+            secret = secret_read(settings, &patterns, words, &found);
+        }
         let forbids = found.outcome == Outcome::Forbid;
         if strictest
             .as_ref()
@@ -1092,7 +1201,24 @@ pub fn decision(settings: &Value, place: &Place, shell: &str) -> Value {
     match strictest {
         Some(found) if found.outcome == Outcome::Forbid => found.decision(),
         _ if too_deep => Verdict::new(UNREADABLE.0, Outcome::Forbid, UNREADABLE.1).decision(),
-        Some(found) => found.decision(),
+        Some(found) => {
+            let mut decision = found.decision();
+            let reason = if found.outcome != Outcome::Ask {
+                None
+            } else if let Some(target) = unexpanded {
+                let target: String = target.chars().take(MAX_TARGET).collect();
+                Some(json!(
+                    REFUSE_ASK_UNEXPANDED.render(&[("rule", &found.rule), ("target", &target)])
+                ))
+            } else {
+                secret.map(|file| read_decision(settings, &file)["reason"].clone())
+            };
+            if let (Some(reason), Some(fields)) = (reason, decision.as_object_mut()) {
+                fields.insert("reason".into(), reason);
+                fields.remove("covers");
+            }
+            decision
+        }
         None => json!({"decision": "allow"}),
     }
 }

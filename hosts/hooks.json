@@ -170,6 +170,11 @@
       "evidence": "release-notes",
       "source": "https://github.com/openai/codex/releases"
     },
+    "userShell": {
+      "prefix": "!",
+      "evidence": "source",
+      "source": "https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/core/src/tasks/user_shell.rs"
+    },
     "hooksOff": {
       "how": "[features] hooks = false in config.toml or requirements.toml; hooks that are not reviewed and trusted, and hooks of an untrusted project, do not run; /hooks turns off single hooks; requirements.toml allow_managed_hooks_only skips plugin and project hooks.",
       "tell": "/hooks shows each hook and whether it is trusted; craft doctor compares each approval with the installed plugin.",
@@ -419,6 +424,11 @@
       "evidence": "documented",
       "source": "https://geminicli.com/docs/hooks/reference"
     },
+    "userShell": {
+      "prefix": "!",
+      "evidence": "source",
+      "source": "https://github.com/google-gemini/gemini-cli/blob/v0.74.1/packages/cli/src/ui/hooks/useExecutionLifecycle.ts"
+    },
     "hooksOff": {
       "how": "/hooks disable-all or /hooks disable <name>; a changed project hook waits until it is trusted again.",
       "tell": "The /hooks panel shows each hook's status.",
@@ -575,6 +585,11 @@
       "default": "unknown",
       "closed": null,
       "evidence": "unverified"
+    },
+    "userShell": {
+      "prefix": "!",
+      "evidence": "source",
+      "source": "https://github.com/anomalyco/opencode/blob/v2.5.1/packages/core/src/session/shell.ts"
     },
     "hooksOff": {
       "how": "A plugin id prefixed with - in the plugins list of opencode.json turns that plugin off; * covers every plugin.",

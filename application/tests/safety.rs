@@ -588,6 +588,138 @@ fn a_rule_that_asks_goes_to_the_user_where_the_host_can_ask_and_is_refused_elsew
     }
 }
 
+/// The refusal `host` gives for `command` run at tool call `id` of `session`, by the hook of
+/// one package.
+fn proposed(
+    (host, package, handler): (&str, &str, &str),
+    cwd: &str,
+    (session, id): (&str, &str),
+    command: &str,
+) -> String {
+    let args = [
+        host,
+        "before-tool",
+        "--package",
+        package,
+        "--handler",
+        handler,
+    ]
+    .map(str::to_string);
+    let payload = json!({"session_id": session, "cwd": cwd, "hook_event_name": "PreToolUse",
+        "tool_name": "Bash", "tool_use_id": id, "tool_input": {"command": command}});
+    let (wire, _) = craft_application::hook::run(&args, &mut payload.to_string().as_bytes());
+    format!("{}{}", wire.stdout, wire.stderr)
+}
+
+const CODEX: (&str, &str, &str) = ("codex", "craft-delivery", "deliver");
+
+#[test]
+fn a_host_that_cannot_ask_says_how_the_user_runs_the_command() {
+    let repo = Repo::new("safety-user-run", &[(".craft/project.json", ON)]);
+    let create = "gh pr create --title x --body y";
+    for (host, typed) in [("codex", true), ("gemini", true), ("cursor", false)] {
+        let refused = shell(host, repo.path(), create);
+        assert!(refused.starts_with("deny "), "{host}: {refused}");
+        assert!(refused.contains("own terminal"), "{host}: {refused}");
+        assert_eq!(refused.contains("after `!`"), typed, "{host}: {refused}");
+    }
+    // What the user runs in the session reaches the model, so a secret read names no such way,
+    // and a forbidden command has none.
+    for command in [
+        "cat .env",
+        "git reset --hard",
+        "git push --force; cat .env",
+        r#"gh pr create --title x --body "$(cat .env)""#,
+    ] {
+        for _ in 0..2 {
+            let refused = shell("codex", repo.path(), command);
+            assert!(refused.starts_with("deny "), "{refused}");
+            assert!(!refused.contains("after `!`"), "{command}: {refused}");
+            assert!(!refused.contains("before they run"), "{command}: {refused}");
+        }
+    }
+}
+
+#[test]
+fn a_retried_delete_of_an_unexpanded_target_is_never_handed_to_the_user() {
+    let project = r#"{"formatVersion":1,"safety":{"enabled":true,
+        "outcomes":{"delete-outside-project":"ask"}}}"#;
+    let repo = Repo::new("safety-retry-delete", &[(".craft/project.json", project)]);
+    for call in ["c1", "c2"] {
+        let delete = r#"rm -rf "$CACHE_DIR/"*"#;
+        let refused = proposed(CODEX, repo.path(), ("S1", call), delete);
+        assert!(refused.contains(r#""deny""#), "{refused}");
+        assert!(refused.contains("$CACHE_DIR"), "{call}: {refused}");
+        assert!(!refused.contains("themselves"), "{call}: {refused}");
+    }
+}
+
+#[test]
+fn a_call_the_host_does_not_name_gets_the_full_refusal_every_time() {
+    let repo = Repo::new("safety-unnamed-call", &[(".craft/project.json", ON)]);
+    for _ in 0..2 {
+        let refused = shell("gemini", repo.path(), "gh issue close 1");
+        assert!(refused.starts_with("deny "), "{refused}");
+        assert!(!refused.contains("Refused again"), "{refused}");
+    }
+}
+
+#[test]
+fn a_retry_of_a_refused_command_is_refused_in_short_and_nothing_else_is_taken_for_one() {
+    let repo = Repo::new("safety-retry", &[(".craft/project.json", ON)]);
+    let create = "gh pr create --title x --body y";
+    let observer = ("codex", "craft-engineering", "observe");
+    let again = |text: &str| {
+        assert!(text.contains(r#""deny""#), "{text}");
+        text.contains("Refused again")
+    };
+    assert!(!again(&proposed(CODEX, repo.path(), ("S1", "c1"), create)));
+    // Another package's hook judging the same call is no retry; at the next call both are.
+    assert!(!again(&proposed(
+        observer,
+        repo.path(),
+        ("S1", "c1"),
+        create
+    )));
+    assert!(again(&proposed(CODEX, repo.path(), ("S1", "c2"), create)));
+    assert!(again(&proposed(
+        observer,
+        repo.path(),
+        ("S1", "c2"),
+        create
+    )));
+    // Changed arguments, another directory and another session are judged afresh.
+    let changed = "gh pr create --title x --body z";
+    assert!(!again(&proposed(CODEX, repo.path(), ("S1", "c3"), changed)));
+    repo.write("sub/a.txt", "a\n");
+    let sub = format!("{}/sub", repo.path());
+    assert!(!again(&proposed(CODEX, &sub, ("S1", "c4"), create)));
+    assert!(!again(&proposed(CODEX, repo.path(), ("S2", "c5"), create)));
+}
+
+#[test]
+fn an_unreadable_session_record_never_lets_a_refused_command_through() {
+    let repo = Repo::new("safety-retry-record", &[(".craft/project.json", ON)]);
+    let create = "gh pr create --title x --body y";
+    proposed(CODEX, repo.path(), ("S1", "c1"), create);
+    let mut records = Vec::new();
+    let sessions = std::path::Path::new(repo.path()).join(".craft/state/sessions");
+    for session in std::fs::read_dir(sessions).expect("session state") {
+        let file = session.expect("entry").path().join("delivered.json");
+        if file.is_file() {
+            records.push(file);
+        }
+    }
+    assert_eq!(records.len(), 1);
+    let kept = std::fs::read_to_string(&records[0]).expect("record");
+    assert!(kept.contains("asks"), "{kept}");
+    assert!(!kept.contains("gh pr"), "no command text is kept: {kept}");
+    std::fs::write(&records[0], "{broken").expect("record replaced");
+    let refused = proposed(CODEX, repo.path(), ("S1", "c2"), create);
+    assert!(refused.contains(r#""deny""#), "{refused}");
+    assert!(refused.contains("own terminal"), "{refused}");
+}
+
 #[test]
 fn the_project_sets_outcomes_and_rules_of_its_own() {
     let project = r#"{"formatVersion":1,"safety":{"enabled":true,

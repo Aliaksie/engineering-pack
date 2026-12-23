@@ -306,6 +306,19 @@ pub fn run(input: &Value) -> Result<Value, String> {
         {
             let decision =
                 crate::hook::safety::decision(&settings, facts.host, &root, &cwd, command);
+            let proposal = crate::hook::safety::proposal(
+                &cwd,
+                facts.command_directory,
+                Some(command),
+                facts.call,
+            );
+            let decision = crate::hook::safety::unasked(
+                decision,
+                facts.host,
+                &root,
+                facts.session,
+                proposal.as_deref(),
+            );
             refused = (decision["decision"] == "deny").then_some(decision);
         } else if facts.lifecycle == "before-tool"
             && let Some(secret) = facts

@@ -331,6 +331,20 @@ pub fn run(event: &Event, recorder: &mut Recorder, hook: &Operation) -> Result<V
             }
             _ => json!({"decision": "allow"}),
         };
+        let proposal = crate::hook::safety::proposal(
+            event.cwd,
+            event.command_directory,
+            event.command,
+            event.call,
+        )
+        .filter(|_| refused["outcome"] == "ask");
+        refused = crate::hook::safety::unasked(
+            refused,
+            event.host,
+            event.root,
+            event.session,
+            proposal.as_deref(),
+        );
         // Opening a pull request offers its review: with the question a safety rule asks about
         // the command, so the user is asked once, or else before the call. A command a rule
         // forbids stays refused as it was.
@@ -343,14 +357,21 @@ pub fn run(event: &Event, recorder: &mut Recorder, hook: &Operation) -> Result<V
             use crate::ticket::review;
             if asks {
                 match review::confirmation(event.root, session, event.host, &pull) {
-                    Ok(Some((user, agent))) => {
-                        // A host that cannot ask refuses the command and the agent tells
-                        // the user why: the offer is part of that.
-                        for field in ["ask", "reason"] {
+                    Ok(Some(confirmation)) => {
+                        // A host that cannot ask refuses the command, and the agent offers
+                        // the review before the user runs it.
+                        let runs = craft_engine::safety::user_may_run(&refused);
+                        for (field, offer) in [
+                            ("ask", &confirmation.ask),
+                            ("reason", &confirmation.refusal),
+                        ] {
+                            if field == "reason" && !runs {
+                                continue;
+                            }
                             let text = refused[field].as_str().unwrap_or_default();
-                            refused[field] = json!(format!("{text} {user}"));
+                            refused[field] = json!(format!("{text} {offer}"));
                         }
-                        refused["askNote"] = json!(agent);
+                        refused["askNote"] = json!(confirmation.note);
                     }
                     Ok(None) => {}
                     Err(_) => recorder.report("state", "STATE_UNAVAILABLE", Map::new(), hook),
@@ -375,7 +396,7 @@ pub fn run(event: &Event, recorder: &mut Recorder, hook: &Operation) -> Result<V
                 .session
                 .filter(|s| !asked && !s.is_empty() && delivery::session_records(&settings))
                 && crate::hook::delivered::update(event.root, session, |record| {
-                    Some(delivered::refusal(record))
+                    Some(delivered::refusal(record, proposal.as_deref()))
                 })
                 .is_err()
             {

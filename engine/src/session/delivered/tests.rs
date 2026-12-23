@@ -2,9 +2,9 @@ use super::*;
 
 #[test]
 fn a_refused_command_is_counted_and_summarized() {
-    let once = refusal(&Value::Null);
+    let once = refusal(&Value::Null, None);
     validate(&once).expect("valid record");
-    let twice = refusal(&once);
+    let twice = refusal(&once, None);
     assert_eq!(counts(&twice)["commandsRefused"], 2);
     assert_eq!(
         summary(&twice).as_deref(),
@@ -380,7 +380,7 @@ fn a_next_step_is_said_once_while_it_applies_and_again_when_it_returns() {
     validate(&record).unwrap();
     assert_eq!(notice_due(&record, true, check), None);
     // A new summary is said alone while the same next step still applies.
-    let refused = refusal(&record);
+    let refused = refusal(&record, None);
     let (line, record) = notice_due(&refused, true, check).unwrap();
     assert_eq!(
         line.as_deref(),
@@ -391,7 +391,7 @@ fn a_next_step_is_said_once_while_it_applies_and_again_when_it_returns() {
     assert_eq!(line, None);
     assert!(record.get("next").is_none());
     assert_eq!(notice_due(&record, true, None), None);
-    let (line, record) = notice_due(&refusal(&record), true, check).unwrap();
+    let (line, record) = notice_due(&refusal(&record, None), true, check).unwrap();
     assert_eq!(
         line.as_deref(),
         Some(
@@ -402,7 +402,7 @@ fn a_next_step_is_said_once_while_it_applies_and_again_when_it_returns() {
     // Without the summary only the next step speaks.
     let other = Some("context 80 %: save a checkpoint before compacting");
     assert_eq!(
-        notice_due(&refusal(&record), false, other)
+        notice_due(&refusal(&record, None), false, other)
             .unwrap()
             .0
             .as_deref(),
@@ -616,4 +616,36 @@ fn a_malformed_searches_section_is_refused_and_an_older_record_reads() {
         let record = json!({"formatVersion": 1, "searches": searches});
         assert!(validate(&record).is_err(), "{record}");
     }
+}
+
+#[test]
+fn a_retry_is_the_same_command_and_directory_at_another_call() {
+    let first = proposal_key("gh pr create", "/work", "c1");
+    let record = refusal(&Value::Null, Some(&first));
+    assert!(validate(&record).is_ok());
+    assert!(!refused_before(&record, &first), "the same call");
+    let retry = proposal_key("gh pr create", "/work", "c2");
+    assert!(refused_before(&record, &retry));
+    for other in [
+        proposal_key("gh pr create --draft", "/work", "c2"),
+        proposal_key("gh pr create", "/other", "c2"),
+    ] {
+        assert!(!refused_before(&record, &other));
+    }
+    // A retry is counted but not kept again, and an earlier record has nothing to compare.
+    let twice = refusal(&record, Some(&retry));
+    assert_eq!(twice["refused"], 2);
+    assert_eq!(twice["asks"], record["asks"]);
+    assert!(!refused_before(&refusal(&Value::Null, None), &retry));
+}
+
+#[test]
+fn remembered_refusals_are_bounded_and_the_oldest_goes_first() {
+    let key = |n: usize| proposal_key(&format!("gh pr close {n}"), "/work", "c");
+    let record = (0..ASK_KEYS + 3).fold(Value::Null, |record, n| refusal(&record, Some(&key(n))));
+    assert!(validate(&record).is_ok());
+    let kept = keys(&record["asks"]);
+    assert_eq!(kept.len(), ASK_KEYS);
+    assert_eq!(kept.last(), Some(&key(ASK_KEYS + 2)));
+    assert!(!kept.contains(&key(2)));
 }

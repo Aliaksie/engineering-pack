@@ -7,7 +7,7 @@
 //! overBudget, window: {bytes, keys}}, findings: {raised, fixed, open: {<scope>: [key]},
 //! kept: {<scope>: [key]}, kinds: {<kind>: {raised, fixed}}, rules: {<rule>: {id, raised,
 //! fixed}}}, tests: {empty, refuted, refutedBy}, hooks: {failed}, evidence: {overstated, contradicted,
-//! stale}, resumes, refused, shown?, next?}`; `Null` is no record. `tests.refuted` counts
+//! stale}, resumes, refused, asks: [key], shown?, next?}`; `Null` is no record. `tests.refuted` counts
 //! declared passing verifications refused because the test run deciding the tree failed, one per
 //! run (`refutedBy` identifies the last).
 //! `evidence` counts what the change record said: completions reported while steps the
@@ -15,6 +15,7 @@
 //! kept and not counted, so a record a later version wrote still reads. `kept` holds the open findings an edit of their file left in place after the model
 //! was told them: the session's dismissed findings. A finding key is `<kind>:<rule><finding>`,
 //! eight hex digits each, so a fixed or kept finding still names its rule.
+//! `asks` holds hashes of the commands refused because a rule asks first and the host cannot.
 //! `searches` counts the searches the model ran that a hook lookup could answer: `{seen,
 //! answered, skipped: {<reason>: n}, withheld: {<reason>: n}, calls: [key]}`, one outcome per
 //! tool call (`calls` remembers the hashes of recent call ids, so a replayed event counts once),
@@ -31,6 +32,8 @@ pub const ANSWER_WINDOW_BYTES: u64 = 16_384;
 const ANSWER_KEYS: usize = 64;
 /// How many tool calls the record remembers, so an event the host replays counts once.
 const SEARCH_CALLS: usize = 64;
+/// How many refused commands the record remembers, to answer a retry in short.
+const ASK_KEYS: usize = 32;
 /// How many reasons a record counts per map; a later version's reasons fit beside these.
 const SEARCH_REASONS: usize = 32;
 /// Why an eligible search got no answer, and how the session view says it.
@@ -217,6 +220,7 @@ pub fn validate(record: &Value) -> Result<(), String> {
         || !counts.into_iter().all(valid_count)
         || !valid_keys(window.get("keys"), ANSWER_KEYS)
         || !valid_keys(searches.get("calls"), SEARCH_CALLS)
+        || !valid_keys(record.get("asks"), ASK_KEYS)
         || !reasons("skipped")
         || !reasons("withheld")
         || !open
@@ -667,14 +671,40 @@ pub fn searches_line(view: &Value) -> Option<String> {
     Some(line)
 }
 
-/// The record after the project's safety policy refused one command.
-pub fn refusal(record: &Value) -> Value {
+/// The identity of a tool call that proposes `command` from `directory`: the command's half
+/// names it across calls, the call's half tells a retry from another package's hook judging
+/// the same call.
+pub fn proposal_key(command: &str, directory: &str, call: &str) -> String {
+    let command = &crate::identity(&[command, directory])[..KEY];
+    format!("{command}:{}", &crate::identity(&[call])[..PART])
+}
+
+/// Whether the session already had the command of `proposal` refused at another call.
+pub fn refused_before(record: &Value, proposal: &str) -> bool {
+    let command = proposal.split(':').next().unwrap_or(proposal);
+    keys(&record["asks"])
+        .iter()
+        .any(|kept| kept != proposal && kept.split(':').next() == Some(command))
+}
+
+/// The record after the project's safety policy refused one command; `proposal` identifies it
+/// where a rule asks first and the host cannot, so a retry is told apart. The first refusal of
+/// a command stands for its retries, and the oldest command makes room for a new one.
+pub fn refusal(record: &Value, proposal: Option<&str>) -> Value {
     let mut next = if record.is_object() {
         record.clone()
     } else {
         json!({"formatVersion": 1})
     };
     add(&mut next["refused"], 1);
+    if let Some(proposal) = proposal.filter(|proposal| !refused_before(record, proposal)) {
+        let mut asks = keys(&next["asks"]);
+        if !asks.iter().any(|kept| kept == proposal) {
+            asks.push(proposal.to_owned());
+        }
+        let extra = asks.len().saturating_sub(ASK_KEYS);
+        next["asks"] = json!(asks.split_off(extra));
+    }
     next
 }
 
