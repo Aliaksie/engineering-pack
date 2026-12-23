@@ -40,9 +40,9 @@ export function registeredHook(text) {
 const ATTENDANCE = ['CLAUDE_CODE_SESSION_ATTENDED', 'CRAFT_UNATTENDED'];
 const unattended = Object.fromEntries(Object.entries(process.env).filter(([name]) => !ATTENDANCE.includes(name)));
 
-export function runHook(packageRoot, host, hook, { input = '', cwd, env = unattended } = {}) {
+export function runHook(packageRoot, host, hook, { input = '', cwd, env = unattended, timeout } = {}) {
   const { launcher, args } = hookCommand(packageRoot, host, hook);
-  const options = { cwd, env, input, encoding: 'utf8' };
+  const options = { cwd, env, input, timeout, encoding: 'utf8' };
   // Windows runs the cmd launcher; Node starts .cmd files only through a shell.
   return process.platform === 'win32'
     ? spawnSync(`"${launcher}.cmd"`, args, { ...options, shell: true })

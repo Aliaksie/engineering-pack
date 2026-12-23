@@ -19,6 +19,8 @@ const current = nativeTargets.find(entry => entry.platform === process.platform 
 const { CRAFT_NATIVE_BINARY: binary, CLAUDE_PROJECT_DIR, ...plain } = process.env;
 const skip = !current && 'no artifact for this platform';
 const executable = `${current?.target}/native-bin/craft${windows ? '.exe' : ''}`;
+// A process that hangs fails its own test instead of holding the suite until the job ends.
+const timeout = 60_000;
 const runtime = root => path.join(root, 'support/native-bin', executable);
 
 // Put a file in place in one step, as an installer that finished with it does.
@@ -55,7 +57,7 @@ test('sessions starting at once on a new project all answer and leave readable s
   const { packages: [root], project, env } = installed(t, 'craft-delivery');
   const args = ['hook', 'claude', 'session-start', '--package', 'craft-delivery', '--handler', 'deliver', '--scope', 'any'];
   const start = session => new Promise((resolve, reject) => {
-    const child = spawn(runtime(root), args, { cwd: project, env });
+    const child = spawn(runtime(root), args, { cwd: project, env, timeout });
     let stdout = '', stderr = '';
     child.stdout.on('data', chunk => { stdout += chunk; });
     child.stderr.on('data', chunk => { stderr += chunk; });
@@ -83,8 +85,8 @@ test('sessions starting at once on a new project all answer and leave readable s
 test('an update interrupted inside the runtime is said, and finishing it is enough', { skip }, t => {
   const { packages: [root, other], project, env, bytes } = installed(t, 'craft-delivery', 'craft-engineering');
   const hook = (packageRoot, name, input) => {
-    const result = runHook(packageRoot, 'claude', name, { cwd: project, env, input });
-    assert.equal(result.status, 0, result.stderr);
+    const result = runHook(packageRoot, 'claude', name, { cwd: project, env, input, timeout });
+    assert.equal(result.status, 0, `${name}: ${result.error ?? result.stderr}`);
     return result.stdout;
   };
   const config = path.join(project, '.craft/project.json');
@@ -92,7 +94,9 @@ test('an update interrupted inside the runtime is said, and finishing it is enou
   fs.writeFileSync(config, '{"formatVersion":1}');
   assert.match(context(hook(root, 'restore', started('S-1')(project))), /"id":"S-1"/);
 
-  place(runtime(root), bytes.subarray(0, 1_000_000));
+  // On Windows, bytes without an executable's header: starting a truncated one may wait on an
+  // error dialog nobody can close here.
+  place(runtime(root), windows ? Buffer.from('damaged') : bytes.subarray(0, 1_000_000));
   assert.match(context(hook(root, 'restore', started('S-2')(project))), /^craft-delivery is inactive/);
   // The package beside it has its own runtime.
   const observed = hook(other, 'observe-session-start', started('S-2')(project));
@@ -119,8 +123,8 @@ test('a session starts and a lookup answers without a network', { skip: !isolate
   const { packages: [root], project, env } = installed(t, 'craft-delivery');
   const [file, args] = isolated;
   const run = (command, input = '') => {
-    const result = spawnSync(file, [...args, ...command], { cwd: project, env, input, encoding: 'utf8' });
-    assert.equal(result.status, 0, result.stderr);
+    const result = spawnSync(file, [...args, ...command], { cwd: project, env, input, timeout, encoding: 'utf8' });
+    assert.equal(result.status, 0, `${result.error ?? result.stderr}`);
     return result.stdout;
   };
   // The isolation holds: a listener of this machine is reached outside it and not inside.
