@@ -769,6 +769,48 @@ fn outcome_of(settings: &Value, command: &str) -> (String, Option<String>) {
 }
 
 #[test]
+fn the_user_is_told_to_run_no_command_that_reads_a_secret_or_deletes_an_unexpanded_target() {
+    let settings = json!({"safety": {"enabled": true,
+        "outcomes": {"delete-outside-project": "ask"}}});
+    let decide = |settings: &Value, command: &str| {
+        decision(settings, &at(&[ROOT.into()], ROOT, &[]), command)
+    };
+    let kept = [
+        (r#"rm -rf "$CACHE_DIR/"*"#, "$CACHE_DIR"),
+        (r#"git push --force; rm -rf "$CACHE_DIR/"*"#, "$CACHE_DIR"),
+        ("cat .env", ".env"),
+        ("git push --force; cat .env", ".env"),
+        ("cat .env; git push --force", ".env"),
+        (r#"gh pr create --title x --body "$(cat .env)""#, ".env"),
+        ("gh pr create --title x --body-file - < .env", ".env"),
+    ];
+    for (command, named) in kept {
+        for repeated in [false, true] {
+            let refused = unasked(decide(&settings, command), Some("!"), repeated);
+            assert_eq!(refused["decision"], "deny", "{command}");
+            let reason = refused["reason"].as_str().expect("reason");
+            assert!(reason.contains(named), "{command}: {reason}");
+            assert!(!reason.contains("run themselves, "), "{command}: {reason}");
+            assert!(!user_may_run(&refused), "{command}");
+        }
+    }
+    // The host that can ask still names the first rule the command breaks.
+    assert_eq!(
+        decide(&settings, "git push --force; cat .env")["rule"],
+        "force-push"
+    );
+    // Reading the file is no reason to hold the advice back where the project allows it.
+    let allowed = json!({"safety": {"enabled": true, "outcomes": {"read-secret-file": "allow"}}});
+    for command in ["git push --force", "git push --force; cat .env"] {
+        let refused = unasked(decide(&allowed, command), Some("!"), false);
+        assert!(
+            refused["reason"].as_str().unwrap().contains("after `!`"),
+            "{command}: {refused}"
+        );
+    }
+}
+
+#[test]
 fn pushes_that_rewrite_or_delete_the_remote_ask_first_by_default() {
     for command in ["git push --force", "git push origin --delete topic"] {
         let decision = decision_for(command);

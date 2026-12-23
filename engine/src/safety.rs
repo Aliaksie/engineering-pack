@@ -197,27 +197,27 @@ fn run_themselves(prefix: Option<&str>) -> String {
     )
 }
 
-/// Whether `decision` refuses a command only because a rule asks the user first. A secret read
-/// is left out: what the user runs in the session is shown to the model.
-fn asks_about_command(decision: &Value) -> bool {
-    decision["decision"] == "deny" && decision["outcome"] == "ask" && decision.get("file").is_none()
+/// Whether the user may be told to run the command `decision` refuses: a rule asks about it, and
+/// no part of it reads a secret file, which the session would show the model, or deletes a
+/// target the policy could not expand. Only such a decision says what its rule `covers`.
+pub fn user_may_run(decision: &Value) -> bool {
+    decision["outcome"] == "ask" && decision["covers"].is_string()
 }
 
-/// `decision` for a host whose hook cannot ask: a command a rule asks about stays refused, and
-/// the reason says how the user runs it, in short when the session already `repeated` it.
-/// Any other decision is unchanged.
+/// `decision` for a host whose hook cannot ask: a command the user may run themselves stays
+/// refused, and the reason says how they run it, in short when the session already `repeated`
+/// it. Any other decision is unchanged.
 pub fn unasked(mut decision: Value, prefix: Option<&str>, repeated: bool) -> Value {
-    if !asks_about_command(&decision) {
+    if !user_may_run(&decision) {
         return decision;
     }
     let rule = decision["rule"].as_str().unwrap_or_default();
     let how = run_themselves(prefix);
     let reason = if repeated {
         REFUSE_ASK_AGAIN.render(&[("rule", rule), ("how", &how)])
-    } else if let Some(covers) = decision["covers"].as_str() {
-        REFUSE_ASK.render(&[("rule", rule), ("covers", covers), ("how", &how)])
     } else {
-        return decision;
+        let covers = decision["covers"].as_str().unwrap_or_default();
+        REFUSE_ASK.render(&[("rule", rule), ("covers", covers), ("how", &how)])
     };
     decision["reason"] = json!(reason);
     decision
@@ -1118,6 +1118,26 @@ pub fn read_decision(settings: &Value, secret: &str) -> Value {
     }
 }
 
+/// Why the user is not told to run a script holding this command themselves, which a rule asks
+/// about: it reads a secret file, or deletes a target the policy cannot expand.
+fn withheld(
+    settings: &Value,
+    patterns: &secrets::Declared,
+    words: &[String],
+    found: &Verdict,
+) -> Option<Value> {
+    if found.outcome != Outcome::Ask {
+        return None;
+    }
+    if found.secret.is_some() || found.target.is_some() {
+        return Some(found.decision()["reason"].clone());
+    }
+    // A command rule spoke before the secret-file rule was asked.
+    builtin_outcome(settings, SECRET_RULE)?;
+    let file = patterns.shell_read(words)?;
+    Some(read_decision(settings, file)["reason"].clone())
+}
+
 /// The decision for one shell command run at `place`: `allow`, or `deny` with the rule, its
 /// outcome and a reason, and `ask` where the rule asks the user first. Every command the
 /// script runs is judged and the strictest outcome wins. With the policy off every command is
@@ -1128,10 +1148,15 @@ pub fn decision(settings: &Value, place: &Place, shell: &str) -> Value {
     }
     let patterns = secrets::Declared::of(settings);
     let mut strictest: Option<Verdict> = None;
+    let mut instead: Option<Value> = None;
     let too_deep = walk(shell, &mut |words| {
-        let Some(found) = judged(settings, place, &patterns, command(words)) else {
+        let words = command(words);
+        let Some(found) = judged(settings, place, &patterns, words) else {
             return false;
         };
+        if instead.is_none() {
+            instead = withheld(settings, &patterns, words, &found);
+        }
         let forbids = found.outcome == Outcome::Forbid;
         if strictest
             .as_ref()
@@ -1144,7 +1169,16 @@ pub fn decision(settings: &Value, place: &Place, shell: &str) -> Value {
     match strictest {
         Some(found) if found.outcome == Outcome::Forbid => found.decision(),
         _ if too_deep => Verdict::new(UNREADABLE.0, Outcome::Forbid, UNREADABLE.1).decision(),
-        Some(found) => found.decision(),
+        Some(found) => {
+            let mut decision = found.decision();
+            if let (Some(reason), Some(fields)) = (instead, decision.as_object_mut())
+                && found.outcome == Outcome::Ask
+            {
+                fields.insert("reason".into(), reason);
+                fields.remove("covers");
+            }
+            decision
+        }
         None => json!({"decision": "allow"}),
     }
 }

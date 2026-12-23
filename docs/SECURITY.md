@@ -202,9 +202,16 @@ agent is told not to retry or reword it, and to give you the exact command to ru
 
 It runs once, exactly as you typed it, so there is no stored approval to expire, replay or
 forge. Telling the agent "yes, go ahead" does not lift the rule: a hook cannot tell your words
-from text the agent was given to read. The same command proposed again in the session gets a
-short refusal; the session record keeps hashes of the last 32 such commands, never their text.
-A refused secret read names no `!`, because the model reads what you run in the session.
+from text the agent was given to read.
+
+The refusal names no way to run a command when any part of it reads a secret file, because the
+model reads what you run in the session, or recursively deletes a target held in a variable the
+policy does not expand.
+
+Where the host gives its hooks an id for each tool call, as Codex does, the same command proposed
+again in the session gets a short refusal. That needs `craft-delivery` installed and
+`routing.sessionRecords` on; the session record then keeps hashes of the last 32 such commands,
+never their text. Gemini CLI and OpenCode pass Craft no such id, so the full refusal is repeated.
 
 To stop being asked, change the rule: `"outcomes": {"post-to-code-host": "allow"}` for all it
 covers, or a `rules` entry with `"outcome": "allow"` for one command.

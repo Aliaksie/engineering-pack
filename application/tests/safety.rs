@@ -625,10 +625,42 @@ fn a_host_that_cannot_ask_says_how_the_user_runs_the_command() {
     }
     // What the user runs in the session reaches the model, so a secret read names no such way,
     // and a forbidden command has none.
-    for command in ["cat .env", "git reset --hard"] {
-        let refused = shell("codex", repo.path(), command);
+    for command in [
+        "cat .env",
+        "git reset --hard",
+        "git push --force; cat .env",
+        r#"gh pr create --title x --body "$(cat .env)""#,
+    ] {
+        for _ in 0..2 {
+            let refused = shell("codex", repo.path(), command);
+            assert!(refused.starts_with("deny "), "{refused}");
+            assert!(!refused.contains("after `!`"), "{command}: {refused}");
+            assert!(!refused.contains("before they run"), "{command}: {refused}");
+        }
+    }
+}
+
+#[test]
+fn a_retried_delete_of_an_unexpanded_target_is_never_handed_to_the_user() {
+    let project = r#"{"formatVersion":1,"safety":{"enabled":true,
+        "outcomes":{"delete-outside-project":"ask"}}}"#;
+    let repo = Repo::new("safety-retry-delete", &[(".craft/project.json", project)]);
+    for call in ["c1", "c2"] {
+        let delete = r#"rm -rf "$CACHE_DIR/"*"#;
+        let refused = proposed(CODEX, repo.path(), ("S1", call), delete);
+        assert!(refused.contains(r#""deny""#), "{refused}");
+        assert!(refused.contains("$CACHE_DIR"), "{call}: {refused}");
+        assert!(!refused.contains("own terminal"), "{call}: {refused}");
+    }
+}
+
+#[test]
+fn a_call_the_host_does_not_name_gets_the_full_refusal_every_time() {
+    let repo = Repo::new("safety-unnamed-call", &[(".craft/project.json", ON)]);
+    for _ in 0..2 {
+        let refused = shell("gemini", repo.path(), "gh issue close 1");
         assert!(refused.starts_with("deny "), "{refused}");
-        assert!(!refused.contains("after `!`"), "{refused}");
+        assert!(!refused.contains("Refused again"), "{refused}");
     }
 }
 

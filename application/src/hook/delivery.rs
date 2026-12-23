@@ -360,10 +360,14 @@ pub fn run(event: &Event, recorder: &mut Recorder, hook: &Operation) -> Result<V
                     Ok(Some(confirmation)) => {
                         // A host that cannot ask refuses the command, and the agent offers
                         // the review before the user runs it.
+                        let runs = craft_engine::safety::user_may_run(&refused);
                         for (field, offer) in [
                             ("ask", &confirmation.ask),
                             ("reason", &confirmation.refusal),
                         ] {
+                            if field == "reason" && !runs {
+                                continue;
+                            }
                             let text = refused[field].as_str().unwrap_or_default();
                             refused[field] = json!(format!("{text} {offer}"));
                         }
