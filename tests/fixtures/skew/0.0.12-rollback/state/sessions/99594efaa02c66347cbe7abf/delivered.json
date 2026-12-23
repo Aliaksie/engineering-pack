@@ -1,0 +1,1 @@
+{"formatVersion":1,"context":{"hooks":2,"bytes":438},"findings":{"raised":1,"kinds":{"t":{"raised":1}},"rules":{"751f03ce":{"id":"skipped-test","raised":1}},"open":{"tests/a.test.js":["t:751f03ce31d480e4"]}},"ledgered":"1dc4f0ecd9280368","shown":"Craft this session: 1 weakened test flagged, 0 fixed"}

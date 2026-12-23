@@ -30,6 +30,7 @@ hook_template!(UNAVAILABLE, "unavailable", ["reason"]);
 hook_template!(STANDARDS, "standards", ["found"]);
 hook_template!(CONVENTIONS, "conventions", ["offer"]);
 hook_template!(HOOK_GAP, "hook-gap", ["notice"]);
+hook_template!(ALTERED_RUNTIME, "altered-runtime", ["notice"]);
 hook_template!(SERVICE_SETUP, "service-setup", ["notice"]);
 hook_template!(TESTS, "tests", ["summary"]);
 hook_template!(DELEGATION, "delegation", ["delegation"]);
@@ -64,6 +65,7 @@ pub fn templates() -> Vec<&'static Template> {
         &STANDARDS,
         &CONVENTIONS,
         &HOOK_GAP,
+        &ALTERED_RUNTIME,
         &SERVICE_SETUP,
         &TESTS,
         &DELEGATION,

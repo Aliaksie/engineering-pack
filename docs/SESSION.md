@@ -542,9 +542,14 @@ inferred, and no model decides any of it. Limits:
 - A finding is identified by its standard, rule and message, so one fixed and introduced again
   with the same message is raised again.
 - A count or a kind of finding written by a later Craft version is kept in the session record
-  and the ledger and left out of the report. Versions up to 0.0.11 cannot read a session
-  record or ledger that holds weakened tests, refused verifications or change record counts: there the session
-  goes uncounted and `craft report` fails until a newer version is installed.
+  and the ledger and left out of the report.
+- Versions up to 0.0.11 have no ledger and no `craft report`, and cannot read a session record
+  that holds counts they do not know. After a rollback to one, the ledger stays as it was and
+  the sessions it runs go uncounted. Once a later version is back, the earlier counts are there
+  once, and the report says how many sessions ran on such a version, and which:
+  `Not counted: 2 sessions ran hooks of Craft 0.0.11, …; what they caught is unknown, not zero`
+  (`activity.uncounted` in `--json`). It reads that from the retained telemetry events, so with
+  telemetry off, or once those events were rotated out, such sessions are not named.
 
 ## What is measured
 

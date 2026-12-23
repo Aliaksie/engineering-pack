@@ -20,3 +20,9 @@ reader, not a reason to recapture.
 |---|---|
 | `0.0.6/` | `v0.0.6` release asset, `aarch64-apple-darwin` |
 | `0.0.7/` | `v0.0.7` release asset, `aarch64-apple-darwin`; also an explicit `checkpoint-save` handoff |
+| `0.0.12-rollback/` | `v0.0.12` and `v0.0.11` release assets, `aarch64-apple-darwin` |
+
+`0.0.12-rollback/` is a rollback, recorded with
+`node tests/fixtures/skew/capture-rollback.mjs <0.0.12-binary> <0.0.11-binary> <new-directory>`:
+0.0.12 counted a weakened test in one session, then 0.0.11 resumed that session and ran a second
+one. `ledger-before.json` is the value ledger before the rollback.

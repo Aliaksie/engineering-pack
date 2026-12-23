@@ -252,3 +252,42 @@ fn failures_sum_across_bodies_and_order_by_count() {
     assert_eq!(source(true, false), "events");
     assert_eq!(source(false, false), "none");
 }
+
+#[test]
+fn sessions_an_earlier_release_ran_are_named_as_uncounted() {
+    let hook = |session: &str, at: &str, version: &str| {
+        record(
+            "host.hook",
+            at,
+            Some(&session.repeat(32)),
+            json!({"packVersion": version}),
+        )
+    };
+    let command = record(
+        "cli.command",
+        "2026-12-10T00:00:00.000Z",
+        None,
+        json!({"packVersion": "0.0.9"}),
+    );
+    let since = "2026-12-01T00:00:00.000Z";
+    let current = [
+        hook("a", "2026-12-10T00:00:00.000Z", "0.0.12"),
+        hook("b", "2026-12-10T00:00:00.000Z", "0.1.0"),
+        hook("d", "2026-11-10T00:00:00.000Z", "0.0.11"),
+        command,
+    ];
+    assert_eq!(
+        activity(&current, &Value::Null, since).get("uncounted"),
+        None
+    );
+    let mut rolled = current.to_vec();
+    rolled.extend([
+        hook("a", "2026-12-11T00:00:00.000Z", "0.0.11"),
+        hook("a", "2026-12-11T00:00:01.000Z", "0.0.11"),
+        hook("e", "2026-12-12T00:00:00.000Z", "0.0.9"),
+    ]);
+    assert_eq!(
+        activity(&rolled, &Value::Null, since)["uncounted"],
+        json!({"sessions": 2, "versions": ["0.0.9", "0.0.11"]})
+    );
+}

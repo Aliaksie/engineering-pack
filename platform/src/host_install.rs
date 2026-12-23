@@ -723,14 +723,15 @@ pub fn codex_sessions(root: &Path, since_ms: i64) -> Vec<(String, i64)> {
 /// The event type Codex records when a turn starts.
 const TURN: &[u8] = b"\"task_started\"";
 
-/// When the bundle at `path` was installed: the modification time of its plugin manifest,
-/// else of its folder, in ms.
+/// When the bundle at `path` was installed, in ms: the later of its plugin manifest's and its
+/// folder's modification times. Codex makes the folder at the install, but copies the files
+/// with the times they had in the marketplace, which can be days earlier.
 pub fn installed_ms(path: &Path) -> Option<i64> {
     let modified = |path: &Path| fs::metadata(path).and_then(|meta| meta.modified()).ok();
-    let time = [".codex-plugin/plugin.json", ".claude-plugin/plugin.json"]
+    let manifest = [".codex-plugin/plugin.json", ".claude-plugin/plugin.json"]
         .iter()
-        .find_map(|manifest| modified(&path.join(manifest)))
-        .or_else(|| modified(path))?;
+        .find_map(|manifest| modified(&path.join(manifest)));
+    let time = manifest.max(modified(path))?;
     let elapsed = time.duration_since(std::time::UNIX_EPOCH).ok()?;
     i64::try_from(elapsed.as_millis()).ok()
 }
@@ -921,6 +922,24 @@ pub fn overlay(host: &str, root: &Path, relative: &str) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_install_that_kept_its_files_times_is_dated_by_its_folder() {
+        let base = std::env::temp_dir().join(format!("craft-installed-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        let manifest = base.join(".codex-plugin/plugin.json");
+        fs::create_dir_all(manifest.parent().unwrap()).unwrap();
+        fs::write(&manifest, "{}").unwrap();
+        let day = std::time::Duration::from_secs(86_400);
+        let released = std::time::SystemTime::now() - 12 * day;
+        let file = fs::File::options().write(true).open(&manifest).unwrap();
+        file.set_modified(released).unwrap();
+        let recent = std::time::SystemTime::now() - day;
+        let recent = recent.duration_since(std::time::UNIX_EPOCH).unwrap();
+        assert!(installed_ms(&base).unwrap() > recent.as_millis() as i64);
+        fs::remove_dir_all(&base).unwrap();
+        assert_eq!(installed_ms(&base), None);
+    }
 
     #[test]
     fn a_bundle_names_its_launcher_including_one_an_earlier_release_put_in_bin() {

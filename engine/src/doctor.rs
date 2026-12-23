@@ -4,6 +4,7 @@
 //! is enabled (a bundled runtime that is missing, unrunnable or altered, or a registered hook
 //! command whose package is gone) is blocking.
 
+use crate::values::version_order;
 use serde_json::{Value, json};
 
 pub mod host_rules;
@@ -43,6 +44,23 @@ fn runtime(bundle: &Value) -> (Value, bool) {
         (_, other) => format!("bundled runtime is {other}"),
     };
     (check("runtime", "problem", detail), true)
+}
+
+/// One line for the user on `package`, whose running executable is not the one its manifest
+/// names: `{version, runs}` are the versions the manifest and the executable state.
+pub fn altered_runtime_line(package: &str, found: &Value) -> String {
+    let version = found["version"].as_str().unwrap_or("unknown");
+    let runs = found["runs"].as_str().unwrap_or("unknown");
+    let cause = if version == runs {
+        "it was changed after the build".to_owned()
+    } else {
+        format!(
+            "the package is {version} and the runtime {runs}, as an incomplete update leaves them"
+        )
+    };
+    format!(
+        "Craft: the runtime of {package} does not match its package's checksum: {cause}. Its hooks still answer, but reinstall the package before relying on them, then start a new session. `craft doctor` checks every installed package."
+    )
 }
 
 /// The latest hook event of `host` for `name`, from the retained telemetry rows.
@@ -237,20 +255,6 @@ fn host_status(checks: &[Value]) -> &'static str {
     } else {
         "off"
     }
-}
-
-/// Dotted version numbers compared as numbers: `0.0.10` is newer than `0.0.9`. A segment
-/// that is not a number compares as text after every number.
-fn version_order(a: &str, b: &str) -> std::cmp::Ordering {
-    let key = |v: &str| -> Vec<(u64, String)> {
-        v.split(['.', '-', '+'])
-            .map(|part| {
-                part.parse()
-                    .map_or((u64::MAX, part.to_owned()), |n| (n, String::new()))
-            })
-            .collect()
-    };
-    key(a).cmp(&key(b))
 }
 
 /// Each cached package once, at its newest version, with the older versions the cache keeps:

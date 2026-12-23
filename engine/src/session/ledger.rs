@@ -295,7 +295,8 @@ pub fn text(report: &Value) -> String {
     let since = day(report["since"].as_i64().unwrap_or(0));
     if sessions == 0 {
         return format!(
-            "Craft recorded nothing in this project since {since}: no session counted a finding, test run, refused verification, unmet or contradicted report, lookup, restored context, refusal or hook failure.\n{}",
+            "Craft recorded nothing in this project since {since}: no session counted a finding, test run, refused verification, unmet or contradicted report, lookup, restored context, refusal or hook failure.\n{}{}",
+            uncounted_text(&report["activity"]["uncounted"]),
             activity_text(&report["activity"])
         );
     }
@@ -352,8 +353,28 @@ pub fn text(report: &Value) -> String {
     ] {
         out.push_str(&format!("{label}: {}\n", of(name)));
     }
+    out.push_str(&uncounted_text(&report["activity"]["uncounted"]));
     out.push_str(&activity_text(&report["activity"]));
     out
+}
+
+/// The sessions an earlier release ran without writing the ledger: their counts are unknown.
+fn uncounted_text(uncounted: &Value) -> String {
+    let sessions = uncounted["sessions"].as_u64().unwrap_or(0);
+    if sessions == 0 {
+        return String::new();
+    }
+    let versions: Vec<&str> = uncounted["versions"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .collect();
+    format!(
+        "\nNot counted: {sessions} {} ran hooks of Craft {}, which writes no counts here; what they caught is unknown, not zero.\n",
+        if sessions == 1 { "session" } else { "sessions" },
+        versions.join(", ")
+    )
 }
 
 /// Craft's own failures in the period, and where they were read from.

@@ -1518,6 +1518,20 @@ fn decide(
             Err(_) => recorder.report("state", "STATE_UNAVAILABLE", Map::new(), hook),
         }
     }
+    // This package's runtime is not the one it was built with: said, never a reason to stop
+    // answering, which would also drop the safety policy.
+    if event.lifecycle == "session-start"
+        && (event.context_supported || crate::hook::shows_notice(event.host, event.lifecycle))
+        && let Some(found) = crate::altered_runtime::found()
+    {
+        let package = event.package.unwrap_or("this package");
+        let line = craft_engine::doctor::altered_runtime_line(package, &found);
+        decision["notice"] = json!(match decision["notice"].as_str() {
+            Some(earlier) => format!("{line}\n{earlier}"),
+            None => line.clone(),
+        });
+        decision["alteredRuntime"] = json!(line);
+    }
     // Earlier sessions the host ran here without Craft's hooks, said once, when they run again.
     if event.lifecycle == "session-start"
         && (event.context_supported || crate::hook::shows_notice(event.host, event.lifecycle))
