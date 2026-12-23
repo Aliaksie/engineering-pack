@@ -5,6 +5,7 @@ use serde_json::{Value, json};
 
 pub mod criteria;
 pub mod facts;
+pub mod pickup;
 
 /// Whether delivery offers are made: unless `routing.ticketOffer` is false.
 pub fn enabled(settings: &Value) -> bool {
@@ -584,30 +585,43 @@ pub const HOST_OBSERVED: &str = "host-observed";
 pub const APPROVE: &str = "Approve";
 
 /// The question that asks the user to approve revision `revision` of plan `plan`, which a
-/// hook that sees the answer records as the approval of that revision.
+/// hook that sees the answer records as the approval of that revision. Its last word marks
+/// the question, so it is known when the rest is asked in the user's language.
 pub fn approval_question(plan: &str, revision: impl std::fmt::Display) -> String {
-    format!("Approve plan {plan} revision {revision}?")
+    format!("Approve plan {plan} revision {revision}? [{plan}@{revision}]")
 }
 
 /// The revision of plan `plan` the user approved in one host question, from the
-/// `[{question, answer}]` pairs a hook saw: a question that starts with
-/// [`approval_question`]'s words for this plan, answered with exactly [`APPROVE`] (a host may
-/// mark it recommended). Another answer, a free-text one, several options or another plan
-/// approve nothing.
+/// `[{question, answer, options}]` a hook saw: a question that starts with
+/// [`approval_question`]'s English words, answered with exactly [`APPROVE`] (a host may mark
+/// it recommended), or one that carries its `[plan@revision]` mark, answered with the option
+/// numbered `1.` of numbered options. Another answer, a free-text one, several options,
+/// another plan or any other question approve nothing.
 pub fn observed_approval(answers: &Value, plan: &str) -> Option<u64> {
-    let prefix = format!("Approve plan {plan} revision ");
-    answers.as_array()?.iter().find_map(|pair| {
-        let rest = pair["question"]
-            .as_str()?
-            .trim_start()
-            .strip_prefix(&prefix)?;
+    let words = format!("Approve plan {plan} revision ");
+    let mark = format!("[{plan}@");
+    let revision = |rest: &str, end: char| -> Option<u64> {
         let digits: String = rest.chars().take_while(char::is_ascii_digit).collect();
-        if !rest[digits.len()..].starts_with('?') {
-            return None;
-        }
+        rest[digits.len()..]
+            .starts_with(end)
+            .then(|| digits.parse().ok())
+            .flatten()
+    };
+    answers.as_array()?.iter().find_map(|pair| {
+        let question = pair["question"].as_str()?.trim_start();
         let answer = pair["answer"].as_str()?.trim();
-        let approves = answer == APPROVE || answer == format!("{APPROVE} (Recommended)");
-        approves.then(|| digits.parse().ok()).flatten()
+        let plain = answer.strip_prefix("1. ").unwrap_or(answer);
+        if (plain == APPROVE || plain == format!("{APPROVE} (Recommended)"))
+            && let Some(found) = question
+                .strip_prefix(&words)
+                .and_then(|rest| revision(rest, '?'))
+        {
+            return Some(found);
+        }
+        let options = pickup::numbered(pair)?;
+        let first = options.contains(&answer) && pickup::option_number(answer) == Some(1);
+        let (_, rest) = question.split_once(&mark)?;
+        first.then(|| revision(rest, ']')).flatten()
     })
 }
 

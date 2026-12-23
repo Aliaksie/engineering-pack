@@ -36,7 +36,7 @@ hook_template!(DELEGATION, "delegation", ["delegation"]);
 hook_template!(STOP, "stop", ["count", "items", "lines"]);
 hook_template!(TICKET, "ticket", ["reference", "read", "command", "facts"]);
 hook_template!(TICKET_READ, "ticket-read", ["reference", "read"]);
-hook_template!(WORK, "work", ["command"]);
+hook_template!(WORK, "work", ["why", "command"]);
 hook_template!(KEPT_RULES, "kept-rules", ["rules"]);
 hook_template!(SCOPE_STANDARDS, "scope-standards", ["standards"]);
 hook_template!(SESSION_DECISIONS, "session-decisions", ["decisions"]);

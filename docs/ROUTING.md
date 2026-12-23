@@ -208,7 +208,9 @@ Craft decides without a model call:
   declares none), a file holds a contract (a published schema or interface definition, a
   migration, host hook wiring or CI; `--affects state` names one no path shows), the acceptance
   criteria are unclear or missing, or a label such as `epic` or `needs-design` asks for it;
-- **direct** otherwise: one module, no contract change, clear acceptance criteria.
+- **direct** otherwise: one module, no contract change, clear acceptance criteria. For a ticket
+  this is a recommendation the user is asked about; work with no ticket goes on without a
+  question.
 
 A request about the ticket that changes no code, one whose [intent](#hints-and-guidance-size)
 is `story`, `plan`, `explore`, `verify`, `review` or `locate` ("Write user stories for issue
@@ -219,9 +221,14 @@ later request to change the ticket still gets the intake.
 It prints the line for the user, such as `Craft suggests: plan → implement → review (3 modules,
 schema change)`, and the agent's next step on this host. On Claude Code the plan-first offer is
 asked with the host's question tool; on a host without one the agent shows the line and asks in
-its reply. Direct work gets the line and no question, and the session keeps that decision
-with no further command. `craft ticket --accept plan|direct --session <id>` keeps the choice
-the user made when asked. A work name written as words (`--work "fix duration padding"`) is
+its reply. The question ends with a mark (`[deliver 12]`) and its options are numbered
+(`1. Plan first`, `2. Implement directly`), so the agent may ask in the user's language: Craft
+knows the question by its mark and reads the answer by its number. Direct work with no ticket
+gets the line and no question, and the session keeps that decision with no further command.
+`craft ticket --accept plan|direct --session <id>` keeps the choice the user made when asked.
+Where Craft observes the host's question tool, `--accept direct` is refused until the user
+chose it, answered in their own words or wrote a prompt since the question was due; the record
+names its source as `host-observed`, `agent` or, for work Craft decided itself, `craft`. A work name written as words (`--work "fix duration padding"`) is
 joined by `-`. When the host refuses the intake command, the hint tells the agent to say so to
 the user and ask them to run or allow it.
 
@@ -231,7 +238,7 @@ then asks the agent to show the user the plan and get their approval, unless the
 approved it. One path records the approval on each host, as its
 [planning table](ADAPTERS.md#host-planning-features) says. Where Craft observes the host's
 question tool and the session's hooks are seen to run (Claude Code), the agent asks
-`Approve plan <id> revision <n>?` with the options `Approve` and `Change the plan`, and the
+`Approve plan <id> revision <n>? [<id>@<n>]` with the options `Approve` and `Change the plan`, and the
 after-tool hook records an `Approve` answer against that revision with the source
 `host-observed`; no approval command is asked for. An answer for a revision the plan has moved
 past, another answer or another plan records nothing, and a later `--approve` does not replace
@@ -257,9 +264,27 @@ review offer for the ticket, once: a review of the commit with `craft-review:rev
 a reviewer with a fresh context (see [ADAPTERS.md](ADAPTERS.md#host-planning-features)). The
 same ticket in a later prompt of the session is not taken in again.
 
-Work no ticket names gets the same choice once per session: at the first prompt that asks for a
-change, or, when no prompt did, as when the agent picks the work itself, at the session's first
-edit. A session that already named a ticket or bound a task gets no offer. An edit is not
+#### Work picked up without naming a ticket
+
+"Work on the next issue" names none, and a prompt may be in any language. So the pickup is read
+from what the agent does. A tool call that reads one issue counts: `gh issue view`, `gh api
+.../issues/12`, `glab issue view`, `acli jira workitem view`, `jira issue view`, `az boards
+work-item show`, a tracker's MCP tool such as `getJiraIssue`, or the project's configured
+`task.read`. What a subagent reads does not, on a host that names the subagent (Claude Code). A list or a search does not. The
+session's next change of the repository is then refused, with the `craft ticket` command that asks
+the user: a new branch or worktree, an edit, a file a shell command names as written, or a commit.
+Reading is never refused. Once a delivery was chosen, only a new branch or worktree after another
+issue was read is held, so an issue read for background interrupts nothing. Work for no issue is
+named with `--work <name>`, and while an issue read or taken in waits for its choice the user is
+asked about that work too. Nothing is held where no one can answer, in a session bound to a task, for
+a document (`.md`, `.mdx`, `.txt`, `.rst`, `.adoc`) until it is committed, for a second worktree
+at an existing commit or branch, on a host whose hooks cannot refuse a tool, or
+for changes a script makes without naming the files, until the next branch, edit or commit.
+
+Work no ticket names gets the same choice: at the first prompt that asks for a change, or, when no
+prompt did, at the session's first branch, worktree or edit, named shell write or script that
+changed the working tree. It is offered again when a later branch starts other work, and once when
+work Craft decided as direct changes another module. A session that already named a ticket or bound a task gets no offer. An edit is not
 offered it while a request that changes no code established the session's intent (the story,
 decision record or charter it writes is that request's document), nor for a file Git ignores or
 excludes; the offer stays for a later change. The agent names the
