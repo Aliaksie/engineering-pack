@@ -32,7 +32,7 @@ pub fn reads(command: &str) -> Option<Vec<String>> {
 
 /// The command a segment runs: compound openers, assignments, wrapper words and the runners
 /// `timeout`, `nice` and `sudo` with their options removed.
-fn simple(words: &[String]) -> &[String] {
+pub(super) fn simple(words: &[String]) -> &[String] {
     let mut rest = crate::safety::command(words);
     while let Some((first, after)) = rest.split_first() {
         let name = first.rsplit('/').next().unwrap_or(first);

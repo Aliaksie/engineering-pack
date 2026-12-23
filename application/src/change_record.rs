@@ -130,6 +130,17 @@ pub(crate) fn record_review(
     Ok(state::write(&file, &record, REVIEWS_BYTES, false)?)
 }
 
+/// The commits the session's checked reviews covered, newest first.
+pub(crate) fn reviewed_commits(root: &Path, session: &str) -> Vec<String> {
+    let saved = reviews_file(root, session, false)
+        .and_then(|file| read_record(&file, REVIEWS_BYTES))
+        .unwrap_or(Value::Null);
+    let results = saved["results"].as_array().into_iter().flatten().rev();
+    results
+        .filter_map(|result| result["headSha"].as_str().map(str::to_owned))
+        .collect()
+}
+
 /// The commit a checkout was on when the session began, as the stop review keeps it: under
 /// `began` once a stop ran, since each stop moves `head` on; `head` for the root,
 /// `heads[<repository>]` for a selected repository.

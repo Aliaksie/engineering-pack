@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- Craft offers an independent review before the agent opens a pull or merge request, planned or
+  not. Where a safety rule asks about the command anyway, as it does by default, the offer is part
+  of that question; where none asks, the call is refused until the user chose `1. Review first` or `2. Open it now`, once per branch. `craft ticket --review
+  done|skip` records what happened. `routing.reviewOffer: false` turns it off.
+- `craft ticket` run in a linked worktree reads and writes the record of a session whose host was
+  opened in the main checkout. An answer given from a worktree was kept apart, so the plan
+  question stayed open.
+- `plan-change` settles open decisions before it writes the plan: at most three questions a round,
+  each with a recommended answer, only where the code and the ticket cannot answer. The answers are
+  kept as the plan's decisions.
 - Work picked up from a tracker always asks whether to plan first or implement directly, also
   for a small issue and whatever the prompt said or in which language. Craft sees the agent
   read an issue (`gh`, `glab`, `acli`, `jira`, `az`, a tracker's MCP tool or the project's own

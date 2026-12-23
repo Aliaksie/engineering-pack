@@ -1575,6 +1575,11 @@
           "type": "boolean",
           "default": true,
           "description": "When a prompt starts work from a ticket (an issue or tracker URL, a key or number the prompt calls an issue or ticket or names after a start-work phrase such as `start on 12`, or a `#12`), tell the agent to state the ticket's facts to `craft ticket`, which decides direct delivery, plan first, or asking the ticket's open questions; a plan-first offer reaches the user through the host's question tool where it has one, otherwise as a visible line. Work no ticket names gets the same offer once per session, at its first prompt asking for a change or else its first edit, through `craft ticket --work <name>`. Set false to make no offer."
+        },
+        "reviewOffer": {
+          "type": "boolean",
+          "default": true,
+          "description": "When the agent is about to open a pull or merge request (`gh pr create`, `glab mr create`, `az repos pr create`, the same through an API call or an MCP tool) and no independent review of its commit is recorded, offer the user a review in a fresh context first. Where a safety rule asks about the command anyway, the offer is part of that question; where none asks, the call is refused until the user chose, once per branch. Never holds a run no one can answer. Needs sessionRecords and a host that lets a hook refuse a call. Set false to make no offer."
         }
       },
       "additionalProperties": false

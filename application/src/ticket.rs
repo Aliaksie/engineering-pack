@@ -7,11 +7,12 @@ use craft_engine::ticket::facts;
 use craft_engine::{routing, standards, ticket};
 use craft_platform::state;
 use serde_json::{Value, json};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 pub(crate) mod pickup;
+pub(crate) mod review;
 
-const RECORD_BYTES: usize = 4096;
+const RECORD_BYTES: usize = 8192;
 /// How many paths and labels one decision reads.
 const PATHS: usize = 256;
 const LABELS: usize = 32;
@@ -37,6 +38,10 @@ pub struct Request<'a> {
     /// The agent stops the work with the plan written, for `reason`.
     pub stop: bool,
     pub reason: Option<&'a str>,
+    /// `done` or `skip`: what became of the review a pull request is offered.
+    pub review: Option<&'a str>,
+    /// The commit that review covered.
+    pub commit: Option<&'a str>,
     /// The response the tasks service's `task.read` gave the agent for this ticket.
     pub issue: Option<Value>,
 }
@@ -56,8 +61,32 @@ pub(crate) fn read_environment() {
     });
 }
 
-fn record_file(root: &Path, session: &str, create: bool) -> Result<std::path::PathBuf, Failure> {
+fn record_file(root: &Path, session: &str, create: bool) -> Result<PathBuf, Failure> {
     Ok(state::file(root, "ticket.json", create, Some(session))?)
+}
+
+/// Where the session's hooks keep its record: a host opened in the main checkout runs them
+/// there, while the agent's shell may be in a linked worktree. `root` unless only the main
+/// checkout knows the session's ticket or, before any record, the session.
+pub(crate) fn session_root(root: PathBuf, session: &str) -> PathBuf {
+    let knows = |root: &Path, record: &str| {
+        state::file(root, record, false, Some(session)).is_ok_and(|file| file.exists())
+    };
+    let Some(main) = state::canonical_root(&root)
+        .ok()
+        .and_then(|root| state::main_checkout(&root))
+    else {
+        return root;
+    };
+    for record in ["ticket.json", "manifest.json"] {
+        if knows(&root, record) {
+            return root;
+        }
+        if knows(&main, record) {
+            return main;
+        }
+    }
+    root
 }
 
 /// The session record's writer lock, waited for briefly: hooks of parallel tool calls and the
@@ -76,6 +105,9 @@ fn locked(file: &Path) -> Option<state::Lock> {
 
 /// The decision for a ticket, or with `accept`, the user's choice recorded for the session.
 pub fn run(root: &Path, settings: &Value, request: &Request) -> Result<Value, Failure> {
+    if let Some(choice) = request.review {
+        return review::record(root, request.session, choice, request.commit);
+    }
     let named = match request.work {
         Some(_) if !request.ticket.trim().is_empty() => {
             return Err("ticket takes --ticket or --work, not both".into());
@@ -465,7 +497,7 @@ fn shell_word(word: &str) -> String {
     }
 }
 
-fn issue_file(root: &Path, session: &str, create: bool) -> Result<std::path::PathBuf, Failure> {
+fn issue_file(root: &Path, session: &str, create: bool) -> Result<PathBuf, Failure> {
     Ok(state::file(root, "issue.json", create, Some(session))?)
 }
 
@@ -579,6 +611,8 @@ fn accept(
             INTAKE,
             ATTENDANCE,
             SAID,
+            review::OFFER,
+            review::REVIEWED,
         ] {
             if let Some(seen) = earlier.get(key) {
                 record[key] = seen.clone();
@@ -944,11 +978,14 @@ pub(crate) fn heard(root: &Path, session: &str, prompt: bool) -> Result<(), Fail
     };
     let _lock = locked(&file);
     let mut record = read_record(&file, RECORD_BYTES)?;
-    if !record[INTAKE].is_object() {
+    let intake = record[INTAKE].is_object();
+    if !intake && !(prompt && record[review::OFFER].is_object()) {
         return Ok(());
     }
     let now = crate::telemetry::now_ms();
-    record[INTAKE]["answeredAt"] = json!(now);
+    if intake {
+        record[INTAKE]["answeredAt"] = json!(now);
+    }
     if prompt {
         record[SAID] = json!(now);
     }
@@ -1267,7 +1304,7 @@ pub(crate) fn recorded(root: &Path, session: &str) -> Option<String> {
 pub(crate) fn planned(root: &Path, session: &str) -> Option<String> {
     let file = record_file(root, session, false).ok()?;
     let record = read_record(&file, RECORD_BYTES).ok()?;
-    (record["delivery"] == "plan" && record["reviewOffered"] != true)
+    (record["delivery"] == "plan" && record["reviewOffered"] != true && !review::known(&record))
         .then(|| record["ticket"].as_str().map(str::to_owned))
         .flatten()
 }
@@ -1302,5 +1339,9 @@ pub(crate) fn review_offered(root: &Path, session: &str) -> Result<(), Failure> 
     let _lock = locked(&file);
     let mut record = read_record(&file, RECORD_BYTES)?;
     record["reviewOffered"] = json!(true);
+    // The user's answer to it settles the pull request too.
+    if record[review::OFFER].is_null() {
+        record[review::OFFER] = json!({"at": crate::telemetry::now_ms()});
+    }
     Ok(state::write(&file, &record, RECORD_BYTES, false)?)
 }
