@@ -32,6 +32,8 @@ fn repo(name: &str, project: &str) -> Repo {
         name,
         &[(".craft/project.json", project), ("a.rs", "fn a() {}\n")],
     );
+    // Git's own default branch name differs between machines.
+    repo.git(&["branch", "-M", "main"]);
     repo.git(&["switch", "-q", "-c", "fix/x"]);
     hook(
         "claude",
@@ -49,6 +51,11 @@ fn tool(host: &str, repo: &Repo, name: &str, input: Value) -> String {
 
 fn bash(repo: &Repo, command: &str) -> String {
     tool("claude", repo, "Bash", json!({"command": command}))
+}
+
+/// `path` as a POSIX shell takes it unquoted, where a backslash escapes.
+fn shell_path(path: &str) -> String {
+    path.replace('\\', "/")
 }
 
 fn held(answer: &str) -> bool {
@@ -184,7 +191,7 @@ fn nothing_is_held_when_turned_off_or_for_another_repository() {
     assert!(!held(&bash(&off, PR)));
     let on = repo("review-here", ALLOWED);
     let other = repo("review-other", ALLOWED);
-    let there = format!("cd {} && gh pr create --fill", other.path());
+    let there = format!("cd {} && gh pr create --fill", shell_path(other.path()));
     assert!(!held(&bash(&on, &there)));
 }
 
@@ -298,7 +305,8 @@ fn a_command_run_in_a_linked_worktree_answers_the_session_of_the_main_checkout()
     let repo = repo("review-worktree", ALLOWED);
     let place = format!("{}-linked", repo.path());
     repo.git(&["worktree", "add", "-q", "-b", "fix/w", &place]);
-    let opening = format!("cd {place} && gh pr create --fill");
+    let there = shell_path(&place);
+    let opening = format!("cd {there} && gh pr create --fill");
     let first = bash(&repo, &opening);
     assert!(held(&first) && first.contains("[review fix/w]"), "{first}");
     hook(
@@ -324,7 +332,7 @@ fn a_command_run_in_a_linked_worktree_answers_the_session_of_the_main_checkout()
     assert!(!held(&bash(&repo, &opening)));
     // The delivery choice of an issue is answered from there too.
     bash(&repo, "gh issue view 7");
-    let start = format!("cd {place} && git switch -c other");
+    let start = format!("cd {there} && git switch -c other");
     assert!(bash(&repo, &start).contains("Craft holds this change"));
     assert!(
         run(&["ticket", "--ticket", "7", "--criteria", "clear"])
@@ -362,7 +370,10 @@ fn another_repositorys_request_is_not_this_projects() {
     assert!(!open("other"));
     assert!(open("shop"));
     let elsewhere = std::env::temp_dir();
-    let there = format!("cd {} && gh -R acme/other pr create", elsewhere.display());
+    let there = format!(
+        "cd {} && gh -R acme/other pr create",
+        shell_path(elsewhere.to_str().unwrap())
+    );
     assert!(!held(&bash(&repo, &there)));
 }
 
