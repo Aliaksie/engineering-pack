@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Craft offers an independent review before the agent opens a pull or merge request, planned or
+  not. On hosts that show Craft's confirmation for the call (Claude Code, Copilot CLI, Antigravity)
+  the offer is part of it, so there is still one question; elsewhere the call is refused until the
+  user chose `1. Review first` or `2. Open it now`, once per branch. `craft ticket --review
+  done|skip` records what happened. `routing.reviewOffer: false` turns it off.
+- `plan-change` settles open decisions before it writes the plan: at most three questions a round,
+  each with a recommended answer, only where the code and the ticket cannot answer. The answers are
+  kept as the plan's decisions.
 - Work picked up from a tracker always asks whether to plan first or implement directly, also
   for a small issue and whatever the prompt said or in which language. Craft sees the agent
   read an issue (`gh`, `glab`, `acli`, `jira`, `az`, a tracker's MCP tool or the project's own

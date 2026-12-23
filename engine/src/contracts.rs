@@ -357,6 +357,7 @@ pub fn validate_project(project: &Value) -> Result {
                 "projectChecks",
                 "commitGate",
                 "ticketOffer",
+                "reviewOffer",
             ],
             "routing",
         )?;
@@ -376,6 +377,7 @@ pub fn validate_project(project: &Value) -> Result {
             "projectChecks",
             "commitGate",
             "ticketOffer",
+            "reviewOffer",
         ] {
             boolean(
                 routing.get(field),
@@ -670,7 +672,8 @@ pub fn default_settings() -> Value {
             "stopReview": true, "debtMarkers": false, "testHonesty": true, "testRuns": true,
             "workerStandards": true,
             "sessionRecords": true, "sessionSummary": true, "conventionProposals": true,
-            "projectChecks": true, "commitGate": true, "ticketOffer": true
+            "projectChecks": true, "commitGate": true, "ticketOffer": true,
+            "reviewOffer": true
         },
         "checkpoint": { "enabled": true },
         "workspace": {

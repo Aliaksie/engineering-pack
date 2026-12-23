@@ -5586,7 +5586,8 @@
               "conventionProposals": true,
               "projectChecks": true,
               "commitGate": true,
-              "ticketOffer": true
+              "ticketOffer": true,
+              "reviewOffer": true
             },
             "checkpoint": {
               "enabled": true
@@ -5704,6 +5705,7 @@
             "routing.projectChecks": "bundled",
             "routing.commitGate": "bundled",
             "routing.ticketOffer": "bundled",
+            "routing.reviewOffer": "bundled",
             "checkpoint.enabled": "bundled",
             "workspace.enabled": "bundled",
             "workspace.maxSessions": "bundled",

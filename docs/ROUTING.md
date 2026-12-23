@@ -297,6 +297,30 @@ craft ticket --work parser-quotes --criteria clear --path src/parser.ts --host c
 A planned change of such work gets the plan `work-<name>` with no reference, and every later
 step names it again by `--work <name>`. `routing.ticketOffer: false` turns both offers off.
 
+#### A review before the pull request
+
+When the agent is about to open a pull or merge request of the project's repository, planned or
+not, Craft offers an independent review of the branch first. The call is what counts, not the
+prompt: `gh pr create`, `glab mr create`, `az repos pr create`, the same through `gh api` or `glab
+api`, `git push -o merge_request.create`, or an MCP tool such as `create_pull_request`. A script
+that opens one is not seen.
+
+- Where the host shows the user Craft's confirmation for the call (Claude Code, Copilot CLI and
+  Antigravity, while [`safety.outcomes`](PROJECT-CONFIG.md) keeps `post-to-code-host` at `ask`),
+  the offer is one more sentence in it: allow opens the request without a review, decline leaves
+  time for one. The user is asked once.
+- Elsewhere the call is refused with a question for the user: `1. Review first` or `2. Open it
+  now`. It ends with a mark (`[review fix/x]`), so it may be asked in the user's language. It is
+  asked once per branch. On a host whose question tool Craft reads (Claude Code), the answer is
+  recorded from it; otherwise the agent records it with `craft ticket --review skip --session
+  <id>`, which on Claude Code needs words of the user since the offer.
+
+A review counts when `craft review-check --session` checked it or the agent reported it with
+`craft ticket --review done --commit <commit> --session <id>`; the report is the agent's
+statement, not evidence. Commits made after the review are not offered another: the confirmation
+says which commit the review covers. A run no one can answer is never held, and
+`routing.reviewOffer: false` turns the offer off.
+
 ### When no one can answer
 
 A run no one can answer, such as `claude -p` or `codex exec`, would end at the plan-first

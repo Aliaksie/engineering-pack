@@ -10,6 +10,7 @@ use serde_json::{Value, json};
 use std::path::Path;
 
 pub(crate) mod pickup;
+pub(crate) mod review;
 
 const RECORD_BYTES: usize = 4096;
 /// How many paths and labels one decision reads.
@@ -37,6 +38,10 @@ pub struct Request<'a> {
     /// The agent stops the work with the plan written, for `reason`.
     pub stop: bool,
     pub reason: Option<&'a str>,
+    /// `done` or `skip`: what became of the review a pull request is offered.
+    pub review: Option<&'a str>,
+    /// The commit that review covered.
+    pub commit: Option<&'a str>,
     /// The response the tasks service's `task.read` gave the agent for this ticket.
     pub issue: Option<Value>,
 }
@@ -76,6 +81,9 @@ fn locked(file: &Path) -> Option<state::Lock> {
 
 /// The decision for a ticket, or with `accept`, the user's choice recorded for the session.
 pub fn run(root: &Path, settings: &Value, request: &Request) -> Result<Value, Failure> {
+    if let Some(choice) = request.review {
+        return review::record(root, request.session, choice, request.commit);
+    }
     let named = match request.work {
         Some(_) if !request.ticket.trim().is_empty() => {
             return Err("ticket takes --ticket or --work, not both".into());
@@ -944,11 +952,14 @@ pub(crate) fn heard(root: &Path, session: &str, prompt: bool) -> Result<(), Fail
     };
     let _lock = locked(&file);
     let mut record = read_record(&file, RECORD_BYTES)?;
-    if !record[INTAKE].is_object() {
+    let intake = record[INTAKE].is_object();
+    if !intake && !(prompt && review::known(&record)) {
         return Ok(());
     }
     let now = crate::telemetry::now_ms();
-    record[INTAKE]["answeredAt"] = json!(now);
+    if intake {
+        record[INTAKE]["answeredAt"] = json!(now);
+    }
     if prompt {
         record[SAID] = json!(now);
     }
@@ -1267,7 +1278,7 @@ pub(crate) fn recorded(root: &Path, session: &str) -> Option<String> {
 pub(crate) fn planned(root: &Path, session: &str) -> Option<String> {
     let file = record_file(root, session, false).ok()?;
     let record = read_record(&file, RECORD_BYTES).ok()?;
-    (record["delivery"] == "plan" && record["reviewOffered"] != true)
+    (record["delivery"] == "plan" && record["reviewOffered"] != true && !review::known(&record))
         .then(|| record["ticket"].as_str().map(str::to_owned))
         .flatten()
 }

@@ -321,7 +321,7 @@ pub fn run(event: &Event, recorder: &mut Recorder, hook: &Operation) -> Result<V
     // The project's safety policy speaks first: a refused command gets no routing.
     if event.lifecycle == "before-tool" {
         let secret = crate::hook::safety::secret(&settings, event.secret, event.named);
-        let refused = match (event.command, secret) {
+        let mut refused = match (event.command, secret) {
             (Some(command), _) if !command.is_empty() => {
                 crate::hook::safety::decision(&settings, event.host, event.root, event.cwd, command)
             }
@@ -330,6 +330,37 @@ pub fn run(event: &Event, recorder: &mut Recorder, hook: &Operation) -> Result<V
             }
             _ => json!({"decision": "allow"}),
         };
+        // Opening a pull request offers its review: with the confirmation the host shows for
+        // the call where it shows one, so the user is asked once, or else before anything is
+        // judged about posting. A call refused for another reason stays refused.
+        let posts = refused["decision"] == "deny"
+            && refused["rule"] == craft_engine::safety::outward::POST
+            && refused["outcome"] == "ask";
+        if let (true, Some(session)) = (
+            refused["decision"] != "deny" || posts,
+            event.session.filter(|s| !s.is_empty()),
+        ) && let Some(pull) = opened_pull(event, &settings)
+        {
+            if posts && crate::hook::asked(&refused, event.host, event.lifecycle).is_some() {
+                if let Some((user, agent)) =
+                    crate::ticket::review::confirmation(event.root, session, event.host, &pull)
+                {
+                    let ask = refused["ask"].as_str().unwrap_or_default();
+                    refused["ask"] = json!(format!("{ask} {user}"));
+                    refused["askNote"] = json!(agent);
+                }
+            } else {
+                match crate::ticket::review::hold(event.root, session, event.host, &pull) {
+                    Ok(Some(reason)) => {
+                        return Ok(
+                            json!({"decision": "deny", "rule": "review-offer", "reason": reason}),
+                        );
+                    }
+                    Ok(None) => {}
+                    Err(_) => recorder.report("state", "STATE_UNAVAILABLE", Map::new(), hook),
+                }
+            }
+        }
         if refused["decision"] == "deny" {
             // Counted for the session summary; an uncounted refusal still refuses. A call
             // the host hands to the user is a question, which the user may approve.
@@ -363,6 +394,7 @@ pub fn run(event: &Event, recorder: &mut Recorder, hook: &Operation) -> Result<V
         event.answers,
     ) && (crate::ticket::answered(event.root, session, answers).is_err()
         || crate::ticket::pickup::chosen(event.root, session, answers).is_err()
+        || crate::ticket::review::answered(event.root, session, answers).is_err()
         || crate::ticket::heard(event.root, session, false).is_err())
     {
         recorder.report("state", "STATE_UNAVAILABLE", Map::new(), hook);
@@ -680,7 +712,39 @@ fn task_bound(root: &Path, session: &str) -> bool {
     crate::session::active_task(root, Some(session)).map_or(true, |task| task.is_some())
 }
 
-/// Whether a shell command creates a branch or a worktree of the project's repository.
+/// The pull request this event opens for the project's repository, where the project offers
+/// it a review and the session keeps the record of the answer.
+fn opened_pull(event: &Event, settings: &Value) -> Option<crate::ticket::review::Pull> {
+    use craft_engine::ticket::pull;
+    if !pull::enabled(settings) || !delivery::session_records(settings) {
+        return None;
+    }
+    let mut directory = event.cwd.to_path_buf();
+    let opened = match event.command.filter(|command| !command.is_empty()) {
+        Some(command) => {
+            let opened = pull::opened(command)?;
+            let env = |name: &str| std::env::var(name).ok().filter(|value| !value.is_empty());
+            let wanted = |word: &str, _: &[&str]| matches!(word, "pr" | "mr" | "api" | "repos");
+            let call = ["gh", "glab", "az"]
+                .iter()
+                .flat_map(|program| standards::directories(command, &env, program, &wanted))
+                .last();
+            if let Some(standards::CommitDirectory::Changes(changes)) =
+                call.map(|call| call.directory)
+            {
+                directory.extend(changes);
+            }
+            opened
+        }
+        None => pull::tool_opened(event.tool_call["tool"].as_str()?, &event.tool_call["input"])?,
+    };
+    project_directory(event.root, &directory)
+        .then(|| crate::ticket::review::pull(&directory, &opened))
+        .flatten()
+}
+
+/// Whether this event's command creates a branch, or a worktree for one, in the project's
+/// repository.
 fn starts_branch(event: &Event) -> bool {
     event.command.is_some_and(|command| {
         project_git(event, command, &craft_engine::ticket::pickup::starts_work)

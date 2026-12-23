@@ -1137,6 +1137,16 @@ pub fn git_directories(
     env: &dyn Fn(&str) -> Option<String>,
     wanted: &dyn Fn(&str, &[&str]) -> bool,
 ) -> Vec<Commit> {
+    directories(command, env, "git", wanted)
+}
+
+/// Each call of `program` in `command` that `wanted` accepts, as [`git_directories`] does.
+pub fn directories(
+    command: &str,
+    env: &dyn Fn(&str) -> Option<String>,
+    program: &str,
+    wanted: &dyn Fn(&str, &[&str]) -> bool,
+) -> Vec<Commit> {
     let mut directory = Some(Vec::new());
     let mut names = Names {
         command,
@@ -1186,7 +1196,7 @@ pub fn git_directories(
                     _ => None,
                 };
             }
-            _ if first == "git" || first.ends_with("/git") => {
+            _ if first.rsplit('/').next() == Some(program) => {
                 let mut options = Some(Vec::new());
                 while let Some(next) = words.next() {
                     match next {

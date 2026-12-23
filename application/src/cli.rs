@@ -736,6 +736,8 @@ fn ticket(
         proceed: options.values.contains_key("proceed"),
         stop: options.values.contains_key("stop"),
         reason: options.get("reason"),
+        review: options.get("review"),
+        commit: options.get("commit"),
         issue: match options.get("issue-data") {
             Some(file) => Some(project::read_input(recorder, parent, file)?),
             None => None,
@@ -773,6 +775,17 @@ pub(crate) fn issue_line(issue: &Value) -> Option<String> {
 }
 
 fn ticket_lines<'a>(value: &'a Value, text: impl Fn(&str) -> &'a str) -> String {
+    if value.get("review").is_some() {
+        let what = match value["commit"].as_str() {
+            Some(commit) => format!("review of {commit} recorded"),
+            None => format!("{} opens without a review", text("branch")),
+        };
+        return format!(
+            "Craft: {what} ({})\nnext: {}\n",
+            text("source"),
+            text("next")
+        );
+    }
     if let Some(proceeded) = value.get("proceeded") {
         return format!(
             "Craft: plan {} of {} carried out at revision {}; no one can answer ({})\nnext: {}\n",

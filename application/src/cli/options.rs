@@ -121,6 +121,8 @@ const OPTIONS: &[&str] = &[
     "proceed",
     "stop",
     "issue-data",
+    "commit",
+    "review",
     "response",
     "deny-secret-files",
     "fail-closed",
@@ -295,6 +297,8 @@ pub(super) fn parse(action: &str, args: &[String]) -> Result<Options, Failure> {
         "affects",
         "accept",
         "issue-data",
+        "commit",
+        "review",
         "proceed",
         "stop",
     ]

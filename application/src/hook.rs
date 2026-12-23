@@ -1447,12 +1447,18 @@ fn serialize(result: &Value, host: &str, lifecycle: &str) -> Wire {
     // ignores an earlier "always allow"; Copilot's autopilot refuses an ask. Other hosts
     // refuse the call with the reason.
     if denied && let Some(ask) = asked(result, host, lifecycle) {
-        let output = match host {
+        let mut output = match host {
             "antigravity" => json!({"decision": "force_ask", "reason": ask}),
             "copilot" => json!({"permissionDecision": "ask", "permissionDecisionReason": ask}),
             _ => json!({"hookSpecificOutput": {"hookEventName": mapping["name"],
                 "permissionDecision": "ask", "permissionDecisionReason": ask}}),
         };
+        // What the agent does if the user declines, where the host gives it context here.
+        if let (Some(note), true) = (result["askNote"].as_str(), mapping["context"] == true)
+            && output["hookSpecificOutput"].is_object()
+        {
+            output["hookSpecificOutput"]["additionalContext"] = json!(crate::launched(note));
+        }
         return Wire {
             stdout: format!("{output}\n"),
             ..empty

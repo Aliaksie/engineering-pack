@@ -6,6 +6,7 @@ use serde_json::{Value, json};
 pub mod criteria;
 pub mod facts;
 pub mod pickup;
+pub mod pull;
 
 /// Whether delivery offers are made: unless `routing.ticketOffer` is false.
 pub fn enabled(settings: &Value) -> bool {
@@ -693,16 +694,21 @@ pub fn reviewer(tool: Option<&str>) -> Reviewer {
 /// a reviewer that gets the raw change, the ticket and the project's rules, not the author's
 /// notes or check claims.
 pub fn review_offer(subject: &str, reviewer: &Reviewer) -> String {
+    format!(
+        "before reporting {subject} done, offer the user a review of its commit with {REVIEW_SKILL} in a fresh context (if it is not committed yet, offer it once it is): {}; once it ran, record it with `craft ticket --review done --commit <commit> --session <id>`",
+        review_by(reviewer)
+    )
+}
+
+/// Who runs the review and what they are given.
+pub fn review_by(reviewer: &Reviewer) -> String {
     let fresh = "handing it only the commit range, the ticket and the project's rules, not your notes or check results";
-    let who = match reviewer {
+    match reviewer {
         Reviewer::Separate(tool) => format!("start a separate agent with {tool}, {fresh}"),
         Reviewer::IfAvailable => format!(
             "a separate agent, {fresh}; where you cannot start one, say the review runs in this session and is not independent"
         ),
-    };
-    format!(
-        "before reporting {subject} done, offer the user a review of its commit with {REVIEW_SKILL} in a fresh context (if it is not committed yet, offer it once it is): {who}"
-    )
+    }
 }
 
 #[cfg(test)]
