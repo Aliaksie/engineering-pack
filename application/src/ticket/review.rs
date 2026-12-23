@@ -248,38 +248,61 @@ pub(crate) fn hold(
     )))
 }
 
-/// What Craft's own confirmation of a command that opens the pull request adds: for the user
-/// who is asked, and for the agent. One question both offers the review and confirms the
-/// command. `None` when a review covers the commit, the user chose, or no one can answer.
+/// What a safety rule's question about a command that opens the pull request says of its review.
+pub(crate) struct Confirmation {
+    /// For the user, where the host asks them about the command.
+    pub ask: String,
+    /// For the agent, where the host cannot ask and the user runs the command themselves.
+    pub refusal: String,
+    /// For the agent beside the question: what to do if the user declines.
+    pub note: Option<String>,
+}
+
+/// What Craft's own confirmation of a command that opens the pull request adds. Where the host
+/// asks, one question both offers the review and confirms the command. `None` when a review
+/// covers the commit, the user chose, or no one can answer.
 pub(crate) fn confirmation(
     root: &Path,
     session: &str,
     host: &str,
     pull: &Pull,
-) -> Result<Option<(String, Option<String>)>, Failure> {
+) -> Result<Option<Confirmation>, Failure> {
     let (branch, commit) = (&pull.branch, short(&pull.head));
     Ok(match standing(root, session, pull) {
         Standing::Settled => {
             bind(root, session, pull)?;
             None
         }
-        Standing::Older(commit) => Some((
-            format!("The review covers {commit}, not the commits after it."),
-            None,
-        )),
+        Standing::Older(commit) => {
+            let text = format!("The review covers {commit}, not the commits after it.");
+            Some(Confirmation {
+                ask: text.clone(),
+                refusal: text,
+                note: None,
+            })
+        }
         Standing::Due { .. } => {
             offered(root, session, host, pull)?;
-            Some((
-                format!(
-                    "It opens a pull request, and no independent review of {branch} at {commit} is recorded: allow it to open without one, or decline to have it reviewed first."
+            let unreviewed = format!(
+                "It opens a pull request, and no independent review of {branch} at {commit} is recorded"
+            );
+            let review = format!(
+                "review {branch} with {}: {}; then record it with `{} --commit {commit}`.",
+                ticket::REVIEW_SKILL,
+                ticket::review_by(&crate::hook::reviewer(Some(host))),
+                record_command(session, "done"),
+            );
+            Some(Confirmation {
+                ask: format!(
+                    "{unreviewed}: allow it to open without one, or decline to have it reviewed first."
                 ),
-                Some(format!(
-                    "If the user declines the pull request to have it reviewed, review {branch} with {}: {}; then record it with `{} --commit {commit}`.",
-                    ticket::REVIEW_SKILL,
-                    ticket::review_by(&crate::hook::reviewer(Some(host))),
-                    record_command(session, "done"),
+                refusal: format!(
+                    "{unreviewed}: offer the user one before they run the command. If they want it, {review}"
+                ),
+                note: Some(format!(
+                    "If the user declines the pull request to have it reviewed, {review}"
                 )),
-            ))
+            })
         }
     })
 }

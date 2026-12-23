@@ -154,7 +154,12 @@ test('the adapter report names what the host table leaves out, and only that', (
     assert.equal(/Prompt routing does not reach the model/.test(limits), !shows('before-prompt'), `${host}: ${limits}`);
     assert.equal(/No subagent start event/.test(limits), !shows('agent-start'), `${host}: ${limits}`);
     assert.equal(/after compaction/.test(limits), !shows('after-compact'), `${host}: ${limits}`);
-    assert.equal(/asks first refuses/.test(limits), Boolean(events['before-tool']?.deny && !events['before-tool'].ask), `${host}: ${limits}`);
+    const unasked = Boolean(events['before-tool']?.deny && !events['before-tool'].ask);
+    assert.equal(/asks first refuses/.test(limits), unasked, `${host}: ${limits}`);
+    // A way past the hook is named only where the table records why the host's hook misses it.
+    const typed = HOSTS[host].userShell;
+    assert.equal(/in the session or in their own terminal/.test(limits), Boolean(unasked && typed), `${host}: ${limits}`);
+    if (typed) assert.ok(typed.prefix && typed.evidence !== 'unverified' && /^https:/.test(typed.source), host);
   }
 });
 

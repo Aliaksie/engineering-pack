@@ -221,13 +221,19 @@ fn the_offer_joins_whatever_question_the_command_asks_and_never_lifts_a_refusal(
         forbidden.contains("\"deny\"") && !forbidden.contains("independent review"),
         "{forbidden}"
     );
-    // A host that cannot ask refuses the command once, the offer in the same words.
+    // A host that cannot ask refuses the command once and has the agent offer the review: the
+    // user has no question there to allow or decline.
     let codex = tool("codex", &repo, "Bash", json!({"command": PR}));
     assert!(
         codex.contains("safety policy") && codex.contains("no independent review"),
         "{codex}"
     );
     assert!(!held(&codex), "{codex}");
+    assert!(
+        codex.contains("offer the user one") && codex.contains("--review done"),
+        "{codex}"
+    );
+    assert!(!codex.contains("allow it to open"), "{codex}");
 }
 
 #[test]

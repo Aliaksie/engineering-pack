@@ -187,6 +187,42 @@ pub struct Place<'a> {
     pub temp: &'a [String],
 }
 
+/// How the user runs a command themselves, in the words a refusal gives the agent: `prefix`
+/// is what the host puts before a command its user types in the session, where that command is
+/// known to reach no tool hook.
+fn run_themselves(prefix: Option<&str>) -> String {
+    prefix.map_or_else(
+        || "in their own terminal".to_owned(),
+        |prefix| format!("typed in this session after `{prefix}` or in their own terminal"),
+    )
+}
+
+/// Whether `decision` refuses a command only because a rule asks the user first. A secret read
+/// is left out: what the user runs in the session is shown to the model.
+fn asks_about_command(decision: &Value) -> bool {
+    decision["decision"] == "deny" && decision["outcome"] == "ask" && decision.get("file").is_none()
+}
+
+/// `decision` for a host whose hook cannot ask: a command a rule asks about stays refused, and
+/// the reason says how the user runs it, in short when the session already `repeated` it.
+/// Any other decision is unchanged.
+pub fn unasked(mut decision: Value, prefix: Option<&str>, repeated: bool) -> Value {
+    if !asks_about_command(&decision) {
+        return decision;
+    }
+    let rule = decision["rule"].as_str().unwrap_or_default();
+    let how = run_themselves(prefix);
+    let reason = if repeated {
+        REFUSE_ASK_AGAIN.render(&[("rule", rule), ("how", &how)])
+    } else if let Some(covers) = decision["covers"].as_str() {
+        REFUSE_ASK.render(&[("rule", rule), ("covers", covers), ("how", &how)])
+    } else {
+        return decision;
+    };
+    decision["reason"] = json!(reason);
+    decision
+}
+
 /// Whether the policy is on in resolved settings, where it is on unless a layer or the
 /// project sets `safety.enabled` to false.
 pub fn enabled(settings: &Value) -> bool {
@@ -465,7 +501,7 @@ pub fn listing(settings: &Value) -> Value {
         "rules": rules,
         "disabled": off,
         "secretFiles": patterns,
-        "effect": "A matching rule forbids the call, asks the user first or allows it. `ask` hands the call to the user where the host lets a hook do so (Claude Code, Antigravity, Copilot CLI) and refuses it elsewhere; `allow` only passes the call to the host's own permissions. Approves nothing. A guardrail, not a security boundary.",
+        "effect": "A matching rule forbids the call, asks the user first or allows it. `ask` hands the call to the user where the host lets a hook do so (Claude Code, Antigravity, Copilot CLI) and refuses it elsewhere, saying how you run it yourself; `allow` only passes the call to the host's own permissions. Approves nothing. A guardrail, not a security boundary.",
     })
 }
 
@@ -846,8 +882,15 @@ const REFUSE_COMMAND: Template = Template {
 /// Why a command a rule asks about is refused where the host cannot hand it to the user.
 const REFUSE_ASK: Template = Template {
     id: "safety.refuse-ask",
-    slots: &["rule", "covers"],
+    slots: &["rule", "covers", "how"],
     source: include_str!("../text/safety/refuse-ask.txt"),
+};
+
+/// Why the same command is refused again in a session, where the host cannot ask the user.
+const REFUSE_ASK_AGAIN: Template = Template {
+    id: "safety.refuse-ask-again",
+    slots: &["rule", "how"],
+    source: include_str!("../text/safety/refuse-ask-again.txt"),
 };
 
 /// The question shown to the user where the host hands a command a rule asks about to them.
@@ -878,9 +921,10 @@ const REFUSE_UNEXPANDED: Template = Template {
     source: include_str!("../text/safety/refuse-unexpanded.txt"),
 };
 
-pub(crate) const TEMPLATES: [&Template; 6] = [
+pub(crate) const TEMPLATES: [&Template; 7] = [
     &REFUSE_COMMAND,
     &REFUSE_ASK,
+    &REFUSE_ASK_AGAIN,
     &ASK_COMMAND,
     &REFUSE_UNEXPANDED,
     &REFUSE_SECRET,
@@ -921,7 +965,12 @@ impl Verdict {
             let values = [("file", file.as_str()), ("rule", rule)];
             (REFUSE_SECRET.render(&values), ASK_SECRET.render(&values))
         } else {
-            let values = [("rule", rule), ("covers", self.covers.as_str())];
+            let how = run_themselves(None);
+            let values = [
+                ("rule", rule),
+                ("covers", self.covers.as_str()),
+                ("how", &how),
+            ];
             let reason = match &self.target {
                 Some(target) => {
                     let target: String = target.chars().take(MAX_TARGET).collect();
@@ -956,6 +1005,9 @@ impl Verdict {
                     decision["file"] = json!(file);
                 }
                 if asks {
+                    if self.secret.is_none() && self.target.is_none() {
+                        decision["covers"] = json!(self.covers);
+                    }
                     decision["ask"] = json!(ask);
                 }
                 decision

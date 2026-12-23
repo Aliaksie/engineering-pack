@@ -98,6 +98,15 @@ pub(crate) fn asked<'a>(result: &'a Value, host: &str, lifecycle: &str) -> Optio
         .and(result["ask"].as_str())
 }
 
+/// What `host` puts before a shell command its user types in the session, where that command
+/// is known to reach no tool hook; `None` where it has no such command or that is unknown.
+pub(crate) fn user_shell(host: &str) -> Option<String> {
+    let table: Value = serde_json::from_str(HOSTS).expect("embedded host hook table");
+    table[host]["userShell"]["prefix"]
+        .as_str()
+        .map(str::to_owned)
+}
+
 /// The directory `host` was opened in, where it names one to its hooks in the environment:
 /// the shell's directory in the payload moves with the session, this one does not.
 fn project_directory(host: &str) -> Option<String> {
@@ -789,8 +798,8 @@ fn test_run(payload: &Value, host: &str, lifecycle: &str, command: &str) -> Opti
 }
 
 /// Facts for the native `host` handler; shell-scoped hooks, delivery and any hook before a
-/// shell command (which the safety policy judges) receive the command, and only delivery the
-/// file, prompt and search pattern.
+/// shell command (which the safety policy judges) receive the command with its folder and call
+/// id, and only delivery the file, prompt and search pattern.
 fn facts(hook: &Hook, event: &Value, named: &Value, status: &str) -> Value {
     let mut facts = json!({
         "handler": hook.handler, "host": hook.host, "package": hook.package, "lifecycle": hook.lifecycle,
@@ -802,6 +811,11 @@ fn facts(hook: &Hook, event: &Value, named: &Value, status: &str) -> Value {
     }
     if hook.shell || hook.lifecycle == "before-tool" && event["tool"] == "shell" {
         facts["command"] = event["command"].clone();
+        for key in ["commandDirectory", "call"] {
+            if let Some(value) = event.get(key) {
+                facts[key] = value.clone();
+            }
+        }
     }
     if let Some(secret) = event.get("secret") {
         facts["secret"] = secret.clone();

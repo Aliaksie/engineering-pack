@@ -37,6 +37,53 @@ pub(crate) fn decision(
     craft_engine::safety::decision(settings, &place, command)
 }
 
+/// The identity of the command a tool call proposes, for telling a retry from the first call;
+/// `None` for a call without an id.
+pub(crate) fn proposal(
+    cwd: &Path,
+    directory: Option<Option<&str>>,
+    command: Option<&str>,
+    call: Option<&str>,
+) -> Option<String> {
+    // The folder the call names is judged as written; one Craft cannot read stays distinct.
+    let named = match directory {
+        None => "",
+        Some(None) => "?",
+        Some(Some(folder)) => folder,
+    };
+    let place = format!("{}\n{named}", cwd.display());
+    Some(craft_engine::session::delivered::proposal_key(
+        command.filter(|command| !command.is_empty())?,
+        &place,
+        call.filter(|call| !call.is_empty())?,
+    ))
+}
+
+/// `decision` as `host` can carry it out: where its hook cannot ask the user, a command a rule
+/// asks about is refused with the way the user runs it, and in short when the session already
+/// had it refused. An unreadable session record leaves the full reason.
+pub(crate) fn unasked(
+    decision: Value,
+    host: &str,
+    root: &Path,
+    session: Option<&str>,
+    proposal: Option<&str>,
+) -> Value {
+    if decision["outcome"] != "ask" || crate::hook::asked(&decision, host, "before-tool").is_some()
+    {
+        return decision;
+    }
+    let repeated = session
+        .filter(|session| !session.is_empty())
+        .zip(proposal)
+        .is_some_and(|(session, proposal)| {
+            crate::hook::delivered::read(root, session).is_ok_and(|record| {
+                craft_engine::session::delivered::refused_before(&record, proposal)
+            })
+        });
+    craft_engine::safety::unasked(decision, crate::hook::user_shell(host).as_deref(), repeated)
+}
+
 /// `allow`, or the secret-file refusal, for a tool call that names `secret`, a file or
 /// search filter that reaches secret files. A call that `rewrites` a file is judged only when
 /// the file exists: its old content comes back to the model, while a new file holds nothing.

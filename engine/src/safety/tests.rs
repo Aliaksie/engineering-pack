@@ -787,6 +787,10 @@ fn pushes_that_rewrite_or_delete_the_remote_ask_first_by_default() {
     let forbidden = decision_for("git reset --hard");
     assert_eq!(forbidden["outcome"], "forbid");
     assert!(forbidden["ask"].is_null());
+    // Only a command a rule asks about gets a way to run it.
+    for kept in [forbidden, read_decision(&on(), ".env")] {
+        assert_eq!(unasked(kept.clone(), Some("!"), true), kept);
+    }
 }
 
 #[test]
