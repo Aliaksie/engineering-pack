@@ -204,9 +204,11 @@ It runs once, exactly as you typed it, so there is no stored approval to expire,
 forge. Telling the agent "yes, go ahead" does not lift the rule: a hook cannot tell your words
 from text the agent was given to read.
 
-The refusal names no way to run a command when any part of it reads a secret file, because the
-model reads what you run in the session, or recursively deletes a target held in a variable the
-policy does not expand.
+The refusal names no way to run a command when any part of it is a read the `read-secret-file`
+rule recognizes, because the model reads what you run in the session, or a recursive delete with
+`rm` or `find` that depends on a variable or substitution, which the policy does not expand. The
+limits of the rules apply: a file passed to a command that publishes it, as in
+`gh gist create .env`, is not recognized as a read. Read the line before you run it.
 
 Where the host gives its hooks an id for each tool call, as Codex does, the same command proposed
 again in the session gets a short refusal. That needs `craft-delivery` installed and

@@ -886,6 +886,14 @@ const REFUSE_ASK: Template = Template {
     source: include_str!("../text/safety/refuse-ask.txt"),
 };
 
+/// Why a command a rule asks about that deletes at an unexpanded target is refused where the
+/// host cannot ask the user, who is not told to run it either.
+const REFUSE_ASK_UNEXPANDED: Template = Template {
+    id: "safety.refuse-ask-unexpanded",
+    slots: &["rule", "target"],
+    source: include_str!("../text/safety/refuse-ask-unexpanded.txt"),
+};
+
 /// Why the same command is refused again in a session, where the host cannot ask the user.
 const REFUSE_ASK_AGAIN: Template = Template {
     id: "safety.refuse-ask-again",
@@ -921,10 +929,11 @@ const REFUSE_UNEXPANDED: Template = Template {
     source: include_str!("../text/safety/refuse-unexpanded.txt"),
 };
 
-pub(crate) const TEMPLATES: [&Template; 7] = [
+pub(crate) const TEMPLATES: [&Template; 8] = [
     &REFUSE_COMMAND,
     &REFUSE_ASK,
     &REFUSE_ASK_AGAIN,
+    &REFUSE_ASK_UNEXPANDED,
     &ASK_COMMAND,
     &REFUSE_UNEXPANDED,
     &REFUSE_SECRET,
@@ -1118,24 +1127,38 @@ pub fn read_decision(settings: &Value, secret: &str) -> Value {
     }
 }
 
-/// Why the user is not told to run a script holding this command themselves, which a rule asks
-/// about: it reads a secret file, or deletes a target the policy cannot expand.
-fn withheld(
+/// The secret file a command a rule asks about reads, also where a command rule spoke before
+/// the secret-file rule was asked. `None` where the project lets the file be read.
+fn secret_read(
     settings: &Value,
     patterns: &secrets::Declared,
     words: &[String],
     found: &Verdict,
-) -> Option<Value> {
+) -> Option<String> {
     if found.outcome != Outcome::Ask {
         return None;
     }
-    if found.secret.is_some() || found.target.is_some() {
-        return Some(found.decision()["reason"].clone());
-    }
-    // A command rule spoke before the secret-file rule was asked.
     builtin_outcome(settings, SECRET_RULE)?;
-    let file = patterns.shell_read(words)?;
-    Some(read_decision(settings, file)["reason"].clone())
+    patterns.shell_read(words).map(str::to_owned)
+}
+
+/// The first word of `words` holding a variable or substitution, which is not expanded here.
+fn variable(words: &[String]) -> Option<&str> {
+    words
+        .iter()
+        .map(String::as_str)
+        .find(|word| word.contains(['$', '`']))
+}
+
+/// Whether `words` delete recursively, themselves or through a command that runs `rm` (`sudo`,
+/// `xargs`, `find -exec`): broader than the rules judge, as it only holds advice back.
+fn deletes(words: &[String]) -> bool {
+    let removes = words
+        .iter()
+        .position(|word| basename(word) == "rm")
+        .is_some_and(|at| words[at + 1..].iter().any(|word| recursive(word)));
+    let named = |name: &str| words.iter().any(|word| basename(word) == name);
+    removes || named("find") && (named("-delete") || named("rm"))
 }
 
 /// The decision for one shell command run at `place`: `allow`, or `deny` with the rule, its
@@ -1148,14 +1171,23 @@ pub fn decision(settings: &Value, place: &Place, shell: &str) -> Value {
     }
     let patterns = secrets::Declared::of(settings);
     let mut strictest: Option<Verdict> = None;
-    let mut instead: Option<Value> = None;
+    let mut secret: Option<String> = None;
+    // Where the script last moved to a directory it names by a variable, and the unexpanded
+    // word a recursive delete depends on.
+    let mut moved: Option<String> = None;
+    let mut unexpanded: Option<String> = None;
     let too_deep = walk(shell, &mut |words| {
         let words = command(words);
+        if matches!(words.first().map(String::as_str), Some("cd" | "pushd")) {
+            moved = variable(words).map(str::to_owned);
+        } else if unexpanded.is_none() && deletes(words) {
+            unexpanded = variable(words).map(str::to_owned).or_else(|| moved.clone());
+        }
         let Some(found) = judged(settings, place, &patterns, words) else {
             return false;
         };
-        if instead.is_none() {
-            instead = withheld(settings, &patterns, words, &found);
+        if secret.is_none() {
+            secret = secret_read(settings, &patterns, words, &found);
         }
         let forbids = found.outcome == Outcome::Forbid;
         if strictest
@@ -1171,9 +1203,17 @@ pub fn decision(settings: &Value, place: &Place, shell: &str) -> Value {
         _ if too_deep => Verdict::new(UNREADABLE.0, Outcome::Forbid, UNREADABLE.1).decision(),
         Some(found) => {
             let mut decision = found.decision();
-            if let (Some(reason), Some(fields)) = (instead, decision.as_object_mut())
-                && found.outcome == Outcome::Ask
-            {
+            let reason = if found.outcome != Outcome::Ask {
+                None
+            } else if let Some(target) = unexpanded {
+                let target: String = target.chars().take(MAX_TARGET).collect();
+                Some(json!(
+                    REFUSE_ASK_UNEXPANDED.render(&[("rule", &found.rule), ("target", &target)])
+                ))
+            } else {
+                secret.map(|file| read_decision(settings, &file)["reason"].clone())
+            };
+            if let (Some(reason), Some(fields)) = (reason, decision.as_object_mut()) {
                 fields.insert("reason".into(), reason);
                 fields.remove("covers");
             }

@@ -790,9 +790,50 @@ fn the_user_is_told_to_run_no_command_that_reads_a_secret_or_deletes_an_unexpand
             assert_eq!(refused["decision"], "deny", "{command}");
             let reason = refused["reason"].as_str().expect("reason");
             assert!(reason.contains(named), "{command}: {reason}");
-            assert!(!reason.contains("run themselves, "), "{command}: {reason}");
+            assert!(!reason.contains("themselves"), "{command}: {reason}");
             assert!(!user_may_run(&refused), "{command}");
         }
+    }
+    // Whichever rule speaks, and wherever the variable stands.
+    let removal = |outcomes: Value| {
+        json!({"safety": {"enabled": true, "outcomes": outcomes,
+            "rules": [{"id": "any-rm", "command": ["rm"], "outcome": "ask"}]}})
+    };
+    let asks = json!({"safety": {"enabled": true, "outcomes": {"delete-outside-project": "ask",
+        "delete-project-root": "ask", "system-administration": "ask"}}});
+    for (settings, command) in [
+        (&asks, r#"rm -rf "$V/"* /var/outside-x"#),
+        (&asks, r#"rm -rf ~/"$V"/*"#),
+        (&asks, "rm -rf ~$V"),
+        (&asks, r#"find "$V" /etc -delete"#),
+        (&asks, r#"sudo rm -rf "$V/"*"#),
+        (&asks, r#"git push --force; timeout 5 rm -rf "$V/"*"#),
+        (&asks, r#"cd "$V" && rm -rf *"#),
+        (
+            &removal(json!({"delete-outside-project": "ask"})),
+            r#"rm -rf "$V/"*"#,
+        ),
+        (
+            &removal(json!({"delete-outside-project": "allow"})),
+            r#"rm -rf "$V/"*"#,
+        ),
+    ] {
+        let first = decide(settings, command);
+        assert_eq!(first["outcome"], "ask", "{command}: {first}");
+        for repeated in [false, true] {
+            let refused = unasked(first.clone(), Some("!"), repeated);
+            let reason = refused["reason"].as_str().expect("reason");
+            assert!(reason.contains("$V"), "{command}: {reason}");
+            assert!(!reason.contains("themselves"), "{command}: {reason}");
+        }
+    }
+    // A delete written out is the user's to run, also beside a variable that deletes nothing.
+    for command in ["rm -rf /var/x", r#"git push --force "$REMOTE" main"#] {
+        let refused = unasked(decide(&asks, command), Some("!"), false);
+        assert!(
+            refused["reason"].as_str().unwrap().contains("after `!`"),
+            "{command}: {refused}"
+        );
     }
     // The host that can ask still names the first rule the command breaks.
     assert_eq!(

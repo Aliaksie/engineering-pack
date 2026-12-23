@@ -650,7 +650,7 @@ fn a_retried_delete_of_an_unexpanded_target_is_never_handed_to_the_user() {
         let refused = proposed(CODEX, repo.path(), ("S1", call), delete);
         assert!(refused.contains(r#""deny""#), "{refused}");
         assert!(refused.contains("$CACHE_DIR"), "{call}: {refused}");
-        assert!(!refused.contains("own terminal"), "{call}: {refused}");
+        assert!(!refused.contains("themselves"), "{call}: {refused}");
     }
 }
 
