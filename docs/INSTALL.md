@@ -52,7 +52,9 @@ An update that stopped halfway leaves one of two states. A runtime that cannot s
 package say at session start that it is inactive. One that starts but is not the one its package
 was built with (changed bytes, or another version's file) goes on answering, so the safety policy
 stays on. `craft-delivery` says at session start that its runtime does not match the package's
-checksum, and `craft doctor` exits 1 for any enabled package in that state. Reinstall the package in both cases; each package has its own
+checksum, and `craft doctor` exits 1 for any enabled package in that state. The runtime makes the
+session-start check itself, and 0.0.14 and earlier have none: when an update leaves one of those
+in place, only `craft doctor`, run by a later version, finds it. Reinstall the package in both cases; each package has its own
 runtime, so the others keep working. Hooks download nothing, and a session starts offline.
 
 The checksum detects damage and mixed files. It is no proof of origin: whoever can replace the

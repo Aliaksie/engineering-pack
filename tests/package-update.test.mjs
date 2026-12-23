@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
+import net from 'node:net';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { nativeTargets } from '../tooling/native-release.mjs';
@@ -114,7 +115,7 @@ function isolation() {
 }
 const isolated = !windows && !skip && isolation();
 
-test('a session starts and a lookup answers without a network', { skip: !isolated && 'no network isolation here' }, t => {
+test('a session starts and a lookup answers without a network', { skip: !isolated && 'no network isolation here' }, async t => {
   const { packages: [root], project, env } = installed(t, 'craft-delivery');
   const [file, args] = isolated;
   const run = (command, input = '') => {
@@ -122,9 +123,14 @@ test('a session starts and a lookup answers without a network', { skip: !isolate
     assert.equal(result.status, 0, result.stderr);
     return result.stdout;
   };
-  // The isolation holds: a connection to a listener of this machine fails inside it.
-  const probe = "require('net').connect(9, '127.0.0.1').on('error', e => { console.log(e.code); })";
-  assert.match(run([process.execPath, '-e', probe]), process.platform === 'darwin' ? /EPERM/ : /ENETUNREACH|ECONNREFUSED/);
+  // The isolation holds: a listener of this machine is reached outside it and not inside.
+  const server = net.createServer().listen(0, '127.0.0.1');
+  t.after(() => server.close());
+  await new Promise(resolve => { server.once('listening', resolve); });
+  const probe = [process.execPath, '-e', `const s = require('net').connect(${server.address().port}, '127.0.0.1');
+    s.on('connect', () => { console.log('reached'); s.destroy(); }).on('error', () => { console.log('refused'); });`];
+  assert.equal(spawnSync(probe[0], probe.slice(1), { encoding: 'utf8' }).stdout.trim(), 'reached');
+  assert.equal(run(probe).trim(), 'refused');
   const before = fs.readdirSync(root, { recursive: true }).sort();
   const craft = path.join(root, 'support/craft');
   const hook = ['hook', 'claude', 'session-start', '--package', 'craft-delivery', '--handler', 'deliver', '--scope', 'any'];

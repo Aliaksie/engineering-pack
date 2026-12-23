@@ -9,6 +9,21 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use support::Repo;
 
+/// One test at a time: on Linux a process another test starts while an executable is being
+/// written keeps it open for writing, and running it then fails.
+static ALONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+/// The package and home beside a repository, removed with it: the package holds an executable.
+struct Beside(PathBuf);
+
+impl Drop for Beside {
+    fn drop(&mut self) {
+        for name in ["package", "home"] {
+            let _ = fs::remove_dir_all(self.0.with_extension(name));
+        }
+    }
+}
+
 /// This build installed as the delivery package of `version` beside `repo`; returns its runtime.
 fn installed(repo: &Repo, version: &str) -> PathBuf {
     let package = PathBuf::from(repo.path()).with_extension("package");
@@ -62,9 +77,11 @@ const NOTICE: &str = "does not match its package's checksum";
 
 #[test]
 fn a_changed_runtime_is_named_at_session_start_and_goes_on_answering() {
+    let _alone = ALONE.lock().unwrap_or_else(|held| held.into_inner());
     let current = env!("CARGO_PKG_VERSION");
     let config = r#"{"formatVersion":1,"safety":{"enabled":true}}"#;
     let repo = Repo::new("altered-runtime", &[(".craft/project.json", config)]);
+    let _beside = Beside(repo.root.clone());
     let home = PathBuf::from(repo.path()).with_extension("home");
     let preferences = home.join(".config/craft/preferences.json");
     fs::create_dir_all(preferences.parent().unwrap()).unwrap();
@@ -77,10 +94,14 @@ fn a_changed_runtime_is_named_at_session_start_and_goes_on_answering() {
         "a development build has no package to compare with"
     );
 
-    // Bytes after the executable's own leave it runnable on every platform.
-    let mut file = fs::OpenOptions::new().append(true).open(&runtime).unwrap();
-    file.write_all(b"x").unwrap();
-    drop(file);
+    // Bytes after the executable's own leave it runnable. A new file takes its place, as an
+    // update does it: macOS can kill an executable changed in place after it ran.
+    let changed = runtime.with_extension("new");
+    let mut bytes = fs::read(&runtime).unwrap();
+    bytes.push(b'x');
+    fs::write(&changed, bytes).unwrap();
+    fs::set_permissions(&changed, fs::metadata(&runtime).unwrap().permissions()).unwrap();
+    fs::rename(&changed, &runtime).unwrap();
     let answer: Value = serde_json::from_str(&started(&repo, &runtime)).unwrap();
     let shown = answer["systemMessage"].as_str().unwrap();
     assert!(
@@ -117,7 +138,9 @@ fn a_changed_runtime_is_named_at_session_start_and_goes_on_answering() {
 
 #[test]
 fn a_runtime_of_another_version_names_both() {
+    let _alone = ALONE.lock().unwrap_or_else(|held| held.into_inner());
     let repo = Repo::new("mixed-runtime", &[("README.md", "x\n")]);
+    let _beside = Beside(repo.root.clone());
     // The package's manifest arrived, its executable did not: another version's still runs.
     let runtime = installed(&repo, "9.9.9");
     let manifest = runtime.ancestors().nth(3).unwrap().join("runtime.json");
