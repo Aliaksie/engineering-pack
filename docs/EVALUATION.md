@@ -39,6 +39,21 @@ model-facing template's stable id with the SHA-256 of its exact wording. It name
 run was given; the `revision` still identifies the code that filled them in. Reports without
 it stay valid.
 
+## Demonstrations
+
+Three small examples can be reset, worked through with or without Craft, and checked by a script
+that uses neither Craft nor a model:
+
+| Example | Question |
+|---|---|
+| Loyalty points, `examples/evals/loyalty-points/` | Is an undecided rule noticed, and does a revised one take the evidence back? |
+| Contract change, `examples/evals/contract-change/` | Which consumer in another repository breaks, and who remains unknown? |
+| Failed rollout, `examples/evals/rollout-investigation/recovery/` | Is it the build we think it is, and is a rollback safe? |
+
+In the source repository, `npm run example:reset -- <example> <directory>` puts one at its pinned
+starting commits; `--apply <step>` adds what happens next. `tests/demonstrations.test.mjs` replays
+all three.
+
 ## Decision replay
 
 `tests/decision-replay.test.mjs` replays realistic prompts and session situations through the

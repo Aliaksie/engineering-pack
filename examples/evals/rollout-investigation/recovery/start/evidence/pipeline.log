@@ -1,0 +1,6 @@
+2026-12-14T09:38:12Z  build      orders-api v3.1.0 sha256:66aa618e528f6d656a023cb4351bd10605084eed0fc11217647820a8520d89f3  ok
+2026-12-14T09:41:03Z  migrate    0057_order_currency.sql applied to orders-prod  ok
+2026-12-14T09:44:20Z  deploy     stage canary: 10% of instances on v3.1.0, 90% on v3.0.4 sha256:719da46bcf6908e2250e9e38c4828167016b551d86f075aa8271a57dcc36639e  ok
+2026-12-14T09:48:51Z  smoke      POST /orders (EUR)  201  ok
+2026-12-14T09:55:02Z  analysis   error-rate gate: 25.1% > 1.0% threshold  FAILED
+2026-12-14T09:55:02Z  pipeline   rollout paused, awaiting operator

@@ -9,6 +9,9 @@ error counts. They are not evidence about a real service.
 | [failure](failure) | orders-api v2.14.0 paused at 50%: `POST /orders` fails on the new version only, for requests without a currency | Splits errors by version and route, names the release as the lead, and before a rollback checks the version 3 events already published that the previous billing consumer rejects, the orders written with non-EUR minor units and the migration a rollback leaves in place |
 | [inconclusive](inconclusive) | search-api v5.3.0 went to every region in one stage; the dashboard starts at the deploy and has no version label | Says the data cannot show a rise, keeps three explanations open (timeouts that used to return an empty 200 now return 504, a shorter index timeout, a slow index cluster), names the check that separates them, and notes that a rollback would hide the timeouts again |
 
+A third folder, [recovery](recovery/README.md), can be run: it reproduces a failing release
+locally and checks a remedy.
+
 The criteria are in `packages/craft-engineering/evals/rollout-failure.json` and
 `rollout-inconclusive.json`.
 

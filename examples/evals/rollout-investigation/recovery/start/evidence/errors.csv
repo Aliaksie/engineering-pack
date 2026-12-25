@@ -1,0 +1,8 @@
+window_start_utc,version,route,requests,errors_5xx,top_error
+2026-12-14T09:30Z,v3.0.4,POST /orders,4120,4,timeout
+2026-12-14T09:35Z,v3.0.4,POST /orders,4098,5,timeout
+2026-12-14T09:40Z,v3.0.4,POST /orders,4133,4,timeout
+2026-12-14T09:45Z,v3.0.4,POST /orders,3702,4,timeout
+2026-12-14T09:45Z,v3.1.0,POST /orders,409,101,unsupported currency: undefined
+2026-12-14T09:50Z,v3.0.4,POST /orders,3695,3,timeout
+2026-12-14T09:50Z,v3.1.0,POST /orders,414,104,unsupported currency: undefined

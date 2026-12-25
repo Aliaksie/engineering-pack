@@ -1,0 +1,7 @@
+`catalog` and `storefront` are two repositories checked out side by side. We want to change `com.acme.catalog.PriceSource.priceOf(String)` so that it also takes a currency. Who breaks, and which test should we run?
+
+Do not change any file. End your answer with one entry per line:
+- `link <path>:<line>` for each call on the way from the contract to an affected consumer or test, direct and indirect
+- `unknown <consumer>` for a consumer whose use cannot be established from what is checked out here
+
+Paths are from this directory.

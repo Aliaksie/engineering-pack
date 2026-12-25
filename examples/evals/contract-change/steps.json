@@ -1,0 +1,10 @@
+{
+  "repositories": ["catalog", "storefront"],
+  "start": {"catalog": "6d3595e7fd00ed82f8066bebb01a187f5c88c86e", "storefront": "63eba43a7f53fc4815d88771518e555764d302cf"},
+  "steps": [
+    {"id": "start", "message": "feat: publish and use article prices"},
+    {"id": "proposed", "message": "feat: price articles per currency"},
+    {"id": "migration", "message": "fix: keep the price method consumers call"},
+    {"id": "amended", "message": "refactor: remove the deprecated price method"}
+  ]
+}

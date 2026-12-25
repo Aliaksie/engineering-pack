@@ -1,0 +1,15 @@
+{
+  "contract": "com.acme.catalog.PriceSource.priceOf(String)",
+  "links": [
+    {"from": "CartTotals.totalOf", "to": "PriceSource.priceOf", "at": "storefront/src/main/java/com/acme/shop/CartTotals.java:16"},
+    {"from": "Checkout.receipt", "to": "CartTotals.totalOf", "at": "storefront/src/main/java/com/acme/shop/Checkout.java:13"},
+    {"from": "CheckoutTest.main", "to": "Checkout.receipt", "at": "storefront/src/test/java/com/acme/shop/CheckoutTest.java:14"}
+  ],
+  "unrelated": [
+    {"from": "Banner.text", "to": "promo.PriceSource.priceOf", "at": "storefront/src/main/java/com/acme/promo/Banner.java:11"},
+    {"from": "promo.PriceSource", "to": "promo.PriceSource.priceOf", "at": "storefront/src/main/java/com/acme/promo/PriceSource.java:5"}
+  ],
+  "unknown": [
+    {"consumer": "partner-feed", "at": "catalog/docs/consumers.md:6"}
+  ]
+}
