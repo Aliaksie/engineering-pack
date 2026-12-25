@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Ordinary questions now reach the guidance that answers them, without naming a command: "can I
+  approve this story?", "what does changing this limit affect?", "this used to work", "how do I
+  reproduce this by hand?", "can I trust these tests?", "should we roll back?", "is this PR safe to
+  merge?". "Should we roll back?" was read as planning and most of the others as nothing. Matching
+  is in English and an unusual wording still gets no hint.
+- Hints for story approval, change impact, manual checks, test credibility, rollouts and reviews
+  carry one concrete step each, sent once per session until a compaction. The story step asks
+  about an undecided rule, such as whether a threshold includes tax, before any verdict.
 - The turn-end review now names an existing test assertion whose expected value was rewritten, with
   its file, line, new and old value: `'1h 0m' (was: '1h 00m')`. It is said once per change and
   counts with the weakened tests. The change may well be right, so nothing is refused.

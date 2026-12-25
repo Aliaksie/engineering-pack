@@ -735,3 +735,158 @@ fn a_decision_the_user_states_is_read_from_their_own_words() {
         assert!(!states_decision(not_stated), "{not_stated}");
     }
 }
+
+/// An ordinary request, the intent it reads as and the risks that select its guidance.
+type Asked = (&'static str, Option<&'static str>, &'static [&'static str]);
+
+fn read(cases: &[Asked]) {
+    for (prompt, expected, named) in cases {
+        assert_eq!(intent(prompt), *expected, "{prompt}");
+        if let Some(expected) = expected {
+            assert_eq!(super::risks(prompt, expected), *named, "{prompt}");
+        }
+    }
+}
+
+#[test]
+fn ordinary_questions_reach_the_workflow_that_answers_them() {
+    const IMPACT: &[&str] = &["change-impact"];
+    const CREDIBLE: &[&str] = &["test-credibility"];
+    read(&[
+        (
+            "Can I approve this story: 10 points for orders over $50?",
+            Some("story"),
+            &[],
+        ),
+        ("Would you sign off on this story?", Some("story"), &[]),
+        (
+            "Does this story have enough detail for the team?",
+            Some("story"),
+            &[],
+        ),
+        (
+            "We want to change the threshold to $75. What does that affect?",
+            Some("investigate"),
+            IMPACT,
+        ),
+        (
+            "I want to raise the limit to $75. What does it impact?",
+            Some("investigate"),
+            IMPACT,
+        ),
+        (
+            "Where is the shipping rule defined and what happens if we change it?",
+            Some("investigate"),
+            IMPACT,
+        ),
+        (
+            "What are the current business rules for loyalty points?",
+            Some("investigate"),
+            &[],
+        ),
+        (
+            "If we rename this field in the order API, who breaks?",
+            Some("investigate"),
+            IMPACT,
+        ),
+        (
+            "Is it safe to remove the legacy endpoint?",
+            Some("investigate"),
+            IMPACT,
+        ),
+        (
+            "Will removing this column break any reports?",
+            Some("investigate"),
+            IMPACT,
+        ),
+        (
+            "Can we safely drop support for v1 clients?",
+            Some("investigate"),
+            IMPACT,
+        ),
+        (
+            "This used to work before the update",
+            Some("investigate"),
+            &["regression"],
+        ),
+        (
+            "Search doesn't work anymore",
+            Some("investigate"),
+            &["regression"],
+        ),
+        (
+            "Export no longer works, please fix it",
+            Some("implement"),
+            &["regression"],
+        ),
+        ("How do I reproduce this bug by hand?", Some("explore"), &[]),
+        (
+            "Give me steps to check the points feature manually",
+            Some("explore"),
+            &[],
+        ),
+        (
+            "How would I test this without running the code?",
+            Some("explore"),
+            &[],
+        ),
+        ("Can I trust these tests?", Some("verify"), CREDIBLE),
+        (
+            "Do our tests catch it if the threshold is wrong?",
+            Some("verify"),
+            CREDIBLE,
+        ),
+        (
+            "The tests pass but are they any good?",
+            Some("verify"),
+            CREDIBLE,
+        ),
+        (
+            "Errors went up after the deploy, should we roll back?",
+            Some("investigate"),
+            &["rollback"],
+        ),
+        (
+            "Health checks fail since this morning's release",
+            Some("investigate"),
+            &["rollout"],
+        ),
+        (
+            "Is the new version healthy?",
+            Some("investigate"),
+            &["rollout"],
+        ),
+        ("Is this PR safe to merge?", Some("review"), &[]),
+        ("Can I merge this PR?", Some("review"), &[]),
+        ("Anything wrong with my changes?", Some("review"), &[]),
+    ]);
+}
+
+#[test]
+fn one_shared_word_does_not_reach_a_workflow() {
+    read(&[
+        ("Can I trust this website?", None, &[]),
+        ("Is this restaurant good?", None, &[]),
+        ("Is it safe to drink?", None, &[]),
+        ("Is version 3 stable?", None, &[]),
+        ("What are the rules of chess?", None, &[]),
+        ("What impact did Turing have?", None, &[]),
+        ("What happens if I update macOS?", None, &[]),
+        ("The meeting after the release was fun", None, &[]),
+        ("Write a haiku about autumn", None, &[]),
+        ("Can we merge main into my branch?", None, &[]),
+        // A request to do it stays one, whatever risk word it carries.
+        ("Can we remove the unused import?", Some("implement"), &[]),
+        (
+            "Add an alert for errors after a release",
+            Some("implement"),
+            &[],
+        ),
+        ("Should we support rollback in the API?", Some("plan"), &[]),
+        (
+            "Rename the field. What does that affect?",
+            Some("implement"),
+            &[],
+        ),
+    ]);
+}
