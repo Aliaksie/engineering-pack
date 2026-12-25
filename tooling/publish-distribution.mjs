@@ -8,6 +8,7 @@ import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { copy } from './export/export.mjs';
 
+// `{packBytes}` of the published branch, or null when it already holds this tree.
 export function publishDistribution(directory, remote, revision, environment = process.env) {
   const temporary = fs.mkdtempSync(path.join(os.tmpdir(), 'engineering-publish-'));
   try {
@@ -22,14 +23,17 @@ export function publishDistribution(directory, remote, revision, environment = p
     const tree = git(['write-tree']).trim();
     if (previous) {
       git(['fetch', '--depth=1', 'origin', 'refs/heads/distribution-next']);
-      if (git(['rev-parse', 'FETCH_HEAD^{tree}']).trim() === tree) return false;
+      if (git(['rev-parse', 'FETCH_HEAD^{tree}']).trim() === tree) return null;
     }
     // One parentless commit replaces the branch, so it holds one set of native binaries rather
     // than one more per publish. The lease refuses the push if the branch moved since it was read.
     const commit = git(['-c', 'user.name=github-actions[bot]', '-c', 'user.email=41898282+github-actions[bot]@users.noreply.github.com',
       'commit-tree', tree, '-m', `Generate Craft Capabilities from ${revision}`]).trim();
+    // What a fresh clone of the branch downloads: this commit's objects, packed.
+    const packBytes = execFileSync('git', ['pack-objects', '--revs', '--stdout', '-q'],
+      { cwd: temporary, env: environment, input: `${commit}\n`, maxBuffer: 2 ** 30, stdio: ['pipe', 'pipe', 'pipe'] }).length;
     git(['push', `--force-with-lease=refs/heads/distribution-next:${previous}`, 'origin', `${commit}:refs/heads/distribution-next`]);
-    return true;
+    return { packBytes };
   } finally {
     fs.rmSync(temporary, { recursive: true, force: true });
   }
@@ -52,8 +56,8 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   };
   delete environment.GH_TOKEN;
   try {
-    const changed = publishDistribution(path.join(repo, 'dist/distribution'), `https://github.com/${repository}.git`, revision, environment);
-    process.stdout.write(changed ? `Published distribution-next from ${revision}.\n` : 'Distribution-next is unchanged.\n');
+    const published = publishDistribution(path.join(repo, 'dist/distribution'), `https://github.com/${repository}.git`, revision, environment);
+    process.stdout.write(published ? `Published distribution-next from ${revision}: one commit, a fresh clone downloads ${(published.packBytes / 2 ** 20).toFixed(1)} MiB.\n` : 'Distribution-next is unchanged.\n');
   } catch (error) {
     // Never serialize subprocess options/environment containing transport credentials.
     process.stderr.write(`Distribution publish failed: ${error.stderr?.toString().trim() || error.message}\n`);

@@ -74,6 +74,17 @@ test('incomplete target collection leaves host exports untouched', t => {
   assert.throws(() => installNativeArtifacts(options));
   assert.equal(fs.existsSync(path.join(options.destination, 'packages/example/support/native-bin')), false);
 });
+test('an assembly interrupted halfway is refused, not completed over partial files', t => {
+  const options = fixture(t);
+  fs.mkdirSync(path.join(options.destination, 'packages/untouched/support'), { recursive: true });
+  fs.writeFileSync(path.join(options.destination, 'packages/untouched/support/craft'), '#!/bin/sh\n');
+  // The first run stopped after one target of one package, before its runtime list.
+  fs.cpSync(path.join(options.input, nativeTargets[0].target),
+    path.join(options.destination, 'packages/example/support/native-bin', nativeTargets[0].target), { recursive: true });
+  const before = fs.readdirSync(options.destination, { recursive: true }).sort();
+  assert.throws(() => installNativeArtifacts(options), /already installed/);
+  assert.deepEqual(fs.readdirSync(options.destination, { recursive: true }).sort(), before);
+});
 const bundle = process.env.CRAFT_PROJECT_EVIDENCE_BUNDLE;
 test('cached plugin runs native refresh/query after relocation and bundle rollback', { skip: !bundle }, async t => {
   const options = fixture(t), metadata = JSON.parse(fs.readFileSync(path.join(bundle, 'native-bundle.json')));

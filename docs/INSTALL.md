@@ -27,7 +27,38 @@ damage; release assets also carry GitHub artifact attestations ([releasing](RELE
 To roll back, reselect the complete previous bundle; never mix executables and adapters from
 different bundles. A previous release is available as a GitHub Release asset or as an earlier
 commit of `distribution` (for example `Aliaksie/engineering-pack#<commit>` in Claude Code or
-`--ref <commit>` in Codex). Replacing a bundle keeps the consumer's private state.
+`--ref <commit>` in Codex, with the `--sparse` options of the install commands). Replacing a bundle keeps the consumer's private state.
+
+## Size on disk
+
+The install commands for Claude Code, Codex, Antigravity and OpenCode check out only that host's
+folder; Gemini CLI installs and a downloaded branch archive hold the whole branch. Release 0.0.14 with all five packages,
+on macOS arm64:
+
+| Host | Sparse checkout | Whole branch | Host's own copy of the packages |
+|---|---|---|---|
+| Claude Code | 546 MiB | 3,118 MiB | 514 MiB |
+| Codex CLI | 546 MiB | 3,300 MiB | 514 MiB |
+| Antigravity | 546 MiB | about 3,100 MiB | 126 MiB for `craft-delivery`; the others not measured |
+| OpenCode | 547 MiB | about 3,100 MiB | none |
+| Gemini CLI | not known | about 3,100 MiB | not measured |
+
+`craft-artifacts` is 13 MiB of a host's copy, each other package about 125 MiB. Claude Code also
+keeps a replaced version for a while after an update. Release notes list the size of every export.
+Each package holds executables for all four platforms, so it installs and runs offline anywhere
+([why](adr/0004-executables-per-package.md)).
+
+An update keeps the checkout sparse. To shrink an existing Claude Code or Codex install, remove the
+marketplace and install again; adding it a second time is refused. On Claude Code the removal also
+uninstalls its plugins **and deletes their saved options**:
+
+```sh
+claude plugin marketplace remove craft-capabilities   # then the commands under Claude Code
+codex plugin marketplace remove engineering-pack      # then the commands under Codex CLI
+```
+
+A clone for Antigravity or OpenCode shrinks in place, except for the history it already holds:
+`git -C ~/craft sparse-checkout set opencode` (or `antigravity`).
 
 ## Updating, rolling back and restoring
 
@@ -64,7 +95,7 @@ release came from, use the attestation of its GitHub Release asset ([releasing](
 ## Claude Code
 
 ```sh
-claude plugin marketplace add Aliaksie/engineering-pack#distribution
+claude plugin marketplace add Aliaksie/engineering-pack#distribution --sparse .claude-plugin claude
 claude plugin install craft-engineering@craft-capabilities
 claude plugin install craft-delivery@craft-capabilities
 ```
@@ -88,7 +119,7 @@ Sources: [plugins](https://code.claude.com/docs/en/plugins),
 ## Codex CLI
 
 ```sh
-codex plugin marketplace add Aliaksie/engineering-pack --ref distribution
+codex plugin marketplace add Aliaksie/engineering-pack --ref distribution --sparse .agents --sparse codex
 codex plugin add craft-engineering@engineering-pack
 codex plugin add craft-delivery@engineering-pack
 codex plugin list
@@ -155,7 +186,8 @@ Each package is a native Antigravity plugin with its skills, hooks and bundled `
 Install each plugin from its folder:
 
 ```sh
-git clone --depth 1 --branch distribution https://github.com/Aliaksie/engineering-pack craft
+git clone --depth 1 --filter=blob:none --sparse --branch distribution https://github.com/Aliaksie/engineering-pack craft
+git -C craft sparse-checkout set antigravity
 agy plugin install craft/antigravity/plugins/craft-engineering
 agy plugin install craft/antigravity/plugins/craft-delivery
 agy plugin list
@@ -186,7 +218,8 @@ OpenCode reads Craft's skills and loads its hook plugin from a clone of the dist
 it once, outside your projects:
 
 ```sh
-git clone --depth 1 --branch distribution https://github.com/Aliaksie/engineering-pack ~/craft
+git clone --depth 1 --filter=blob:none --sparse --branch distribution https://github.com/Aliaksie/engineering-pack ~/craft
+git -C ~/craft sparse-checkout set opencode
 ```
 
 Then add the clone's `opencode/skills` and `opencode/plugin` folders to

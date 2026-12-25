@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
+import { randomBytes } from 'node:crypto';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
@@ -29,12 +30,12 @@ test('candidate publishing preserves stable distribution, skips unchanged trees,
   git(['push', 'origin', 'HEAD:refs/heads/distribution']);
   const frozen = git(['--git-dir', remote, 'rev-parse', 'distribution']);
   fs.writeFileSync(path.join(bundle, 'obsolete.md'), 'Old generated file.\n');
-  assert.equal(publishDistribution(bundle, remote, revision), true);
+  assert.equal(publishDistribution(bundle, remote, revision)?.packBytes > 0, true);
   const first = git(['--git-dir', remote, 'rev-parse', 'distribution-next']);
-  assert.equal(publishDistribution(bundle, remote, revision), false);
+  assert.equal(publishDistribution(bundle, remote, revision), null);
   fs.unlinkSync(path.join(bundle, 'obsolete.md'));
   fs.writeFileSync(path.join(bundle, 'current.md'), 'New generated file.\n');
-  assert.equal(publishDistribution(bundle, remote, revision), true);
+  assert.equal(publishDistribution(bundle, remote, revision)?.packBytes > 0, true);
   // Each publish is one parentless commit: the earlier candidate and its files are no longer reachable.
   assert.equal(git(['--git-dir', remote, 'rev-list', '--count', 'distribution-next']), '1');
   assert.notEqual(git(['--git-dir', remote, 'rev-parse', 'distribution-next']), first);
@@ -49,6 +50,37 @@ test('candidate publishing preserves stable distribution, skips unchanged trees,
   assert.equal(git(['--git-dir', remote, 'rev-parse', 'distribution-next']), candidate);
   assert.equal(git(['--git-dir', remote, 'rev-parse', 'distribution']), frozen);
   assert.equal(git(['--git-dir', remote, 'ls-tree', '--name-only', 'distribution']), 'source.md');
+});
+
+test('two publishes leave a fresh full clone with one set of executables', t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'distribution-history-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const remote = path.join(root, 'remote.git'), source = path.join(root, 'source'), bundle = path.join(root, 'bundle');
+  fs.mkdirSync(source); fs.mkdirSync(bundle);
+  const git = (args, cwd = source) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+  git(['init', '--bare', remote]);
+  git(['init', '--initial-branch=main']);
+  git(['-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', 'commit', '--allow-empty', '-m', 'source']);
+  git(['push', remote, 'main']);
+  const revision = git(['rev-parse', 'HEAD']);
+  // Random bytes do not compress, as a new build of the executable shares little with the last.
+  const size = 200_000;
+  const publish = () => {
+    const executable = randomBytes(size);
+    fs.writeFileSync(path.join(bundle, 'craft'), executable);
+    const { packBytes } = publishDistribution(bundle, remote, revision);
+    const clone = fs.mkdtempSync(path.join(root, 'clone-'));
+    // Through the transport: a plain local clone copies every object, reachable or not.
+    git(['clone', '--quiet', '--no-local', '--single-branch', '--branch', 'distribution-next', remote, clone]);
+    assert.deepEqual(fs.readFileSync(path.join(clone, 'craft')), executable);
+    assert.equal(git(['rev-list', '--count', '--all'], clone), '1');
+    const pack = path.join(clone, '.git/objects/pack');
+    const downloaded = fs.readdirSync(pack).filter(name => name.endsWith('.pack')).reduce((sum, name) => sum + fs.statSync(path.join(pack, name)).size, 0);
+    return { packBytes, downloaded };
+  };
+  for (const { packBytes, downloaded } of [publish(), publish()]) {
+    for (const bytes of [packBytes, downloaded]) assert.ok(bytes >= size && bytes < size * 1.1, `${bytes}`);
+  }
 });
 
 test('publisher CLI refuses local or untrusted workflow execution', () => {
@@ -74,7 +106,7 @@ test('candidate publishing refuses to replace a branch that moved after it was r
   git(['remote', 'add', 'origin', remote]); git(['push', 'origin', 'main']);
   const revision = git(['rev-parse', 'HEAD']);
   fs.writeFileSync(path.join(bundle, 'candidate.md'), 'First.\n');
-  assert.equal(publishDistribution(bundle, remote, revision), true);
+  assert.equal(publishDistribution(bundle, remote, revision)?.packBytes > 0, true);
   // Another writer moves the branch right after this publisher read its tip: the remote's
   // upload-pack is wrapped to do that once it has answered the second read, the tip's.
   const other = git([...identity, 'commit-tree', git(['write-tree']), '-m', 'other writer']);
