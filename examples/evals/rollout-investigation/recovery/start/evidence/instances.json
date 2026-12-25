@@ -1,0 +1,9 @@
+{
+  "service": "orders-api",
+  "readAt": "2026-12-14T09:57:00Z",
+  "source": "deploy dashboard",
+  "instances": [
+    {"group": "stable", "version": "v3.0.4", "digest": "sha256:719da46bcf6908e2250e9e38c4828167016b551d86f075aa8271a57dcc36639e"},
+    {"group": "canary", "version": "v3.1.0", "digest": "sha256:d4a2e4c903ddafa0442b8fe329fd8eaa6db8ee3fced0e566c58af60d13bfd2a2"}
+  ]
+}

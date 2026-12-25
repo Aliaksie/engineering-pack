@@ -1,0 +1,9 @@
+{
+  "repositories": ["."],
+  "start": {".": "779f3979a9d9441983134eecbff971ad8a99998a"},
+  "steps": [
+    {"id": "start", "message": "feat: award loyalty points"},
+    {"id": "decided", "message": "docs: decide what counts towards the threshold"},
+    {"id": "revised", "message": "docs: raise the threshold and settle refunds"}
+  ]
+}

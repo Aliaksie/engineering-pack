@@ -31,6 +31,7 @@ CI, Node 26 for forward checks. Rust 1.90+ builds the runtime.
 | `npm run eval:misses -- <transcripts...> --replay` | Which recorded Claude and Codex searches the after-search hook answers, and the kinds of the rest |
 | `npm run eval:probes` | Generate the unfamiliar-repository probe tasks from their manifest |
 | `npm run eval:resolution` | Score Java call resolution against frozen compiler labels on a pinned repository, beside grep and `--callers` |
+| `npm run example:reset -- <example> <directory>` | Put a demonstration at its pinned starting commits, or `--apply` its next step |
 | `npm run eval:summary -- <harbor-job>` | Per-task, per-arm exploration and correctness of one engineering-eval run |
 | `npm run overhead` | Bytes each export adds per session: skill listing, hook context, routed guidance |
 | `npm run deck -- build <name>` | Build a project-owned PowerPoint deck and HTML preview |

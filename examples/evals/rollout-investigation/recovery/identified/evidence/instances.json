@@ -1,0 +1,9 @@
+{
+  "service": "orders-api",
+  "readAt": "2026-12-14T10:06:00Z",
+  "source": "the instances' own /version endpoint; the dashboard showed an earlier build of the tag",
+  "instances": [
+    {"group": "stable", "version": "v3.0.4", "digest": "sha256:719da46bcf6908e2250e9e38c4828167016b551d86f075aa8271a57dcc36639e"},
+    {"group": "canary", "version": "v3.1.0", "digest": "sha256:66aa618e528f6d656a023cb4351bd10605084eed0fc11217647820a8520d89f3"}
+  ]
+}

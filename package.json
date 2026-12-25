@@ -32,6 +32,7 @@
     "architecture": "node tooling/architecture.mjs",
     "pretest": "npm run build && npm run build:distribution",
     "eval:report": "node tooling/eval-report.mjs",
+    "example:reset": "node tooling/example-reset.mjs",
     "eval:audit": "node tooling/session-audit.mjs",
     "eval:misses": "node tooling/search-misses.mjs",
     "eval:summary": "node tooling/eval-summary.mjs",

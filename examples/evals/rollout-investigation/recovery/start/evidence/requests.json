@@ -1,0 +1,10 @@
+[
+  {"id": "r-01", "amount": "19.90", "currency": "EUR"},
+  {"id": "r-02", "amount": "5.00", "currency": "USD"},
+  {"id": "r-03", "amount": "42.00"},
+  {"id": "r-04", "amount": "1200", "currency": "JPY"},
+  {"id": "r-05", "amount": "7.25", "currency": "EUR"},
+  {"id": "r-06", "amount": "12.50"},
+  {"id": "r-07", "amount": "99.99", "currency": "EUR"},
+  {"id": "r-08", "amount": "3.10", "currency": "USD"}
+]

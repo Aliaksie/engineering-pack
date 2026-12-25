@@ -1,0 +1,8 @@
+{
+  "repositories": ["."],
+  "start": {".": "435607908021d7a4e69383bba175204edeafc7ef"},
+  "steps": [
+    {"id": "start", "message": "docs: collect the evidence of the paused rollout"},
+    {"id": "identified", "message": "docs: read the digests from the instances"}
+  ]
+}
