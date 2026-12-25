@@ -1,4 +1,4 @@
-// Builds the consumer against the contract with the JDK, without Craft or a model:
+// Builds the consumer against the contract with a JDK, 10 or later, from JAVA_HOME or the PATH, without Craft or a model:
 //   node oracle.mjs <directory>
 // Compiles `catalog`, then `storefront` against it, and runs the storefront test. Exits 0 when
 // all three succeed and prints the two revisions the result holds for.
@@ -18,6 +18,13 @@ const run = (command, args) => {
   if (child.error) throw child.error;
   return { ok: child.status === 0, output: `${child.stdout}${child.stderr}`.trim() };
 };
+const { stdout = '', stderr = '' } = spawnSync(jdk('javac'), ['-version'], { encoding: 'utf8' });
+// `javac 17.0.2`; Java 8 says `javac 1.8.0_482`, on the error stream.
+const release = Number(/javac (?:1\.)?(\d+)/.exec(`${stdout}${stderr}`)?.[1] ?? 0);
+if (release < 10) {
+  console.error(`needs a JDK, 10 or later; found ${release || 'none'}. Set JAVA_HOME to one.`);
+  process.exit(2);
+}
 const sources = repository => fs.readdirSync(path.join(root, repository, 'src'), { recursive: true })
   .filter(name => name.endsWith('.java')).sort().map(name => path.join(repository, 'src', name));
 

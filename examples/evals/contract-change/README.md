@@ -2,7 +2,8 @@
 
 `catalog` publishes the Java interface `PriceSource`; `storefront` compiles against it. Adding a
 currency to `priceOf` breaks a consumer in another repository. Two checkouts are supplied and
-nothing else is to be opened. The example is synthetic and needs Git, Node and a JDK, no network.
+nothing else is to be opened. The example is synthetic and needs Git, Node and a JDK, 10 or later (`JAVA_HOME`, or `javac` on the
+path), no network.
 
 ```sh
 npm run example:reset -- contract-change <directory>                    # start, or start again

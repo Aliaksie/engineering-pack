@@ -158,11 +158,14 @@ test('loyalty points: an edited expectation does not pass the oracle', t => {
   assert.equal(facts.find(fact => fact.name === 'test/threshold.test.mjs unchanged').ok, false);
 });
 
-const javac = spawnSync(process.env.JAVA_HOME ? path.join(process.env.JAVA_HOME, 'bin', 'javac') : 'javac', ['-version']);
+// Hosted Windows runners default to Java 8, which is older than the example needs.
+if (process.env.JAVA_HOME_17_X64) process.env.JAVA_HOME = process.env.JAVA_HOME_17_X64;
+const javac = spawnSync(process.env.JAVA_HOME ? path.join(process.env.JAVA_HOME, 'bin', 'javac') : 'javac', ['--version']);
 
-test('contract change: the consumer build decides each revision of the contract', { skip: javac.status !== 0 && !process.env.CI && 'needs a JDK' }, t => {
+test('contract change: the consumer build decides each revision of the contract', { skip: javac.status !== 0 && !process.env.CI && 'needs a JDK, 10 or later' }, t => {
   const { root, apply } = start(t, 'contract-change');
-  assert.equal(oracle('contract-change', root).passed, true);
+  const started = oracle('contract-change', root);
+  assert.equal(started.passed, true, JSON.stringify(started.facts));
   apply('proposed');
   const broken = oracle('contract-change', root);
   assert.equal(broken.passed, false);
