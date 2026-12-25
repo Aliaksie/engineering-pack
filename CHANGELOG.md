@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- The turn-end review now names an existing test assertion whose expected value was rewritten, with
+  its file, line, new and old value: `'1h 0m' (was: '1h 00m')`. It is said once per change and
+  counts with the weakened tests. The change may well be right, so nothing is refused.
+  `routing.testHonesty: false` turns it off with the other test checks.
 - On Codex, Cursor, Gemini CLI and OpenCode, whose hooks cannot ask you, a command refused by a
   safety rule that asks first, such as `gh pr create`, now comes with a way to finish it: the
   agent gives you the exact command to run yourself, on Codex, Gemini CLI and OpenCode after `!`

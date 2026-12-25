@@ -50,7 +50,7 @@
         "testHonesty": {
           "type": "boolean",
           "default": true,
-          "description": "Report test changes that weaken what a suite checks in the stop summary: a skip or focus marker added, a test or test file removed, an assertion removed, commented out or replaced by a weaker one. Read against HEAD in test files and Rust `#[cfg(test)]` code. Set false to report none."
+          "description": "Report test changes that weaken what a suite checks in the stop summary: a skip or focus marker added, a test or test file removed, an assertion removed, commented out or replaced by a weaker one, an assertion whose expected value was rewritten. Read against HEAD in test files and Rust `#[cfg(test)]` code. Set false to report none."
         },
         "testRuns": {
           "type": "boolean",

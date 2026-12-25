@@ -1051,6 +1051,64 @@ fn a_turn_that_weakens_tests_says_where_with_no_configuration_and_counts_them() 
     assert!(turn_end(root, json!({})).get("stop").is_none());
 }
 
+/// The change an agent made to get a failing test to pass: the assertion stays and its expected
+/// value becomes what the defect returns.
+#[test]
+fn a_rewritten_expected_value_is_said_once_and_counted() {
+    let fixture = project("stop-expectation", Some(r#"{"formatVersion":1}"#));
+    let root = &fixture.0;
+    fs::remove_dir_all(root.join(".git")).unwrap();
+    fs::create_dir_all(root.join("test")).unwrap();
+    let file = root.join("test/duration.test.js");
+    let tests =
+        "test('formats hours', () => {\n  assert.equal(formatDuration(3600), '1h 00m');\n});\n";
+    fs::write(&file, tests).unwrap();
+    git_in(root, &["init", "-q"]);
+    git_in(root, &["add", "test"]);
+    git_in(root, &["commit", "-qm", "init"]);
+    lifecycle(root, "session-start", json!({}));
+
+    let changed = tests.replace("1h 00m", "1h 0m");
+    tool_call(root, json!({}), || fs::write(&file, &changed).unwrap());
+    let decision = turn_end(root, json!({}));
+    assert_eq!(
+        decision["stop"]["findings"],
+        json!([{
+            "rule": "changed-expectation",
+            "file": "test/duration.test.js",
+            "line": 2,
+            "message": "changes the value a test expects of formatDuration(3600): '1h 0m' (was: '1h 00m')",
+        }]),
+        "{decision}"
+    );
+    let record = delivered(root);
+    assert_eq!(record["findings"]["kinds"]["t"]["raised"], 1, "{record}");
+    assert!(
+        craft_engine::session::delivered::summary(&record)
+            .unwrap()
+            .contains("1 weakened test flagged, 0 fixed"),
+        "{record}"
+    );
+
+    // The same change on another line is not said again.
+    tool_call(root, json!({}), || {
+        fs::write(&file, format!("// Durations.\n{changed}")).unwrap()
+    });
+    assert!(turn_end(root, json!({})).get("stop").is_none());
+    assert_eq!(delivered(root)["findings"]["kinds"]["t"]["raised"], 1);
+
+    // Off when the project says so.
+    fs::write(
+        root.join(".craft/project.json"),
+        r#"{"formatVersion":1,"routing":{"testHonesty":false}}"#,
+    )
+    .unwrap();
+    tool_call(root, json!({}), || {
+        fs::write(&file, tests.replace("1h 00m", "1 h")).unwrap()
+    });
+    assert!(turn_end(root, json!({})).get("stop").is_none());
+}
+
 /// A worktree that already holds more changed files than one stop reads, such as a project
 /// overlay not yet committed, still has the session's own change reviewed and counted: the
 /// stop reads the most recently written files, not the first by name, and a checkpoint too
