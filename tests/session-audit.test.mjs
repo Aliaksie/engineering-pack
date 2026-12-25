@@ -7,6 +7,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { deliverHook } from './native-hook.mjs';
 import { audit, markdown, readTranscript, sessionEvents, simpleCommands, craftCommand } from '../tooling/session-audit.mjs';
+import { onlyReads, trace, turn } from '../tooling/lib/workflow-trace.mjs';
 
 const script = fileURLToPath(new URL('../tooling/session-audit.mjs', import.meta.url));
 
@@ -135,4 +136,130 @@ test('a session summary adds the events the log rotated out, and failures name t
   assert.equal(card.craft.lookups, 1, 'the transcript run and the summarized locate are one lookup');
   assert.ok(card.signals.some(signal => signal.startsWith('slow-hook')));
   assert.match(markdown(card), /\| Craft events \| 4 \(from events\+summaries\) \|/);
+});
+
+const catalog = JSON.parse(fs.readFileSync(new URL('../engine/routing/catalog.json', import.meta.url), 'utf8'));
+const shownHint = (intent, ...ids) => ['Routing hints (no authorization implied; reuse until scope/config changes):', `intent: ${intent}`,
+  ...ids.map(id => `step: ${catalog.entries.find(entry => entry.id === id).step} (details: x.md)`)].join('\n');
+const demand = (row, text) => row.demands.find(d => d.demand === text)?.observed;
+
+test('a Claude trace reports the step each request was shown and what of it the turn shows', () => {
+  const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'craft-trace-')));
+  const asked = text => ({ type: 'user', sessionId: 's', cwd: root, message: { content: text } });
+  const given = text => ({ type: 'attachment', attachment: { type: 'hook_additional_context', hookEvent: 'UserPromptSubmit', content: [text] } });
+  const said = text => ({ type: 'assistant', sessionId: 's', message: { id: text, content: [{ type: 'text', text }] } });
+  const call = (name, input) => ({ type: 'assistant', sessionId: 's', message: { id: name, content: [{ type: 'tool_use', name, input }] } });
+  try {
+    const read = readTranscript(write(root, 's.jsonl', [
+      asked('Can I approve this story?'), given(shownHint('story', 'workflow:story-audit')), said('Does $50 include tax? Say so in the criteria.'),
+      asked('Is this PR safe to merge?'), given(shownHint('review', 'workflow:review')), call('Edit', { file_path: 'a.js' }), said('Broken at src/a.js:12.'),
+      asked('Can I merge it?'), call('Bash', { command: 'node fix.mjs' }), said('Yes.'),
+      asked('Can I trust these tests?'), said('Yes.'),
+      asked('Should we roll back?'), given(shownHint('investigate', 'practice:rollout-investigation')),
+    ]));
+    const card = audit(read, [], null, ['workflow:story-audit', 'workflow:review', 'workflow:review', 'practice:test-credibility', null]);
+    const [story, review, again, trust, rollout] = card.trace;
+    assert.deepEqual([story.intent, story.triggered, demand(story, 'asks a question'), demand(story, 'edits nothing')], ['story', true, true, true]);
+    assert.equal(demand(story, 'gives no unconditional verdict while a rule is open'), 'unknown', 'a judgement is never read off a transcript');
+    assert.deepEqual([demand(review, 'cites file:line'), demand(review, 'edits nothing'), review.editedReadOnly], [true, false, true]);
+    assert.deepEqual([again.steps, again.triggered], [[], 'shown earlier']);
+    assert.deepEqual([trust.triggered, trust.demands], [false, []]);
+    // The turn has no answer yet, and nobody said what it should trigger.
+    assert.deepEqual([rollout.triggered, demand(rollout, 'edits nothing')], [null, 'unknown']);
+    assert.ok(card.trace.every(row => row.correctness === 'not judged'));
+    assert.ok(card.signals.some(s => s.startsWith('edit-in-read-only: request 2 (review)')));
+    assert.ok(card.signals.some(s => s.startsWith('not-triggered: request 4')));
+    assert.match(markdown(card), /\| 2 \| review \| workflow:review \| workflow:review \| yes \|.*1 \(read-only request\) \| not judged \|/);
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
+test('a Codex trace reads developer context, and a command that may write leaves "edits nothing" unknown', t => {
+  const root = project(t);
+  const item = payload => ({ type: 'response_item', payload });
+  const message = (role, text) => item({ type: 'message', role, content: [{ type: 'output_text', text }] });
+  const run = cmd => item({ type: 'function_call', name: 'exec_command', arguments: JSON.stringify({ cmd }) });
+  const start = { type: 'event_msg', payload: { type: 'task_started' } };
+  const step = shownHint('investigate', 'practice:change-impact');
+  const row = (...records) => audit(readTranscript(write(root, 'rollout.jsonl', [
+    { type: 'session_meta', payload: { id: 'thread', cwd: root } }, start, message('developer', `Craft session: x\n${step}`), ...records, message('assistant', 'Used at src/a.js:3.'),
+  ])), [], null, ['practice:change-impact']).trace[0];
+  assert.deepEqual([row().intent, row().triggered, demand(row(), 'cites file:line')], ['investigate', true, true]);
+  assert.equal(demand(row(run("rg -n 'a > b' src 2>/dev/null | head -5 && git -C . diff")), 'edits nothing'), true);
+  for (const cmd of ['echo x > a.js', 'node build.mjs', 'find . -name x -delete']) assert.equal(demand(row(run(cmd)), 'edits nothing'), 'unknown', cmd);
+  assert.equal(row().facts.asks, false);
+  const patched = row(item({ type: 'custom_tool_call', name: 'apply_patch', input: '*** Begin Patch' }));
+  assert.deepEqual([demand(patched, 'edits nothing'), patched.editedReadOnly], [false, true]);
+});
+
+test('every step of the catalog says what of it a transcript can show', () => {
+  for (const { id, step } of catalog.entries.filter(entry => entry.step)) {
+    const [row] = trace([{ ...turn(), context: [`Routing hints (x):\nintent: verify\nstep: ${step}`] }]);
+    assert.deepEqual(row.steps, [id]);
+    assert.ok(row.demands.length > 0, `${id} has no demands`);
+  }
+});
+
+test('only commands known to read leave "edits nothing" seen', () => {
+  for (const command of ['cat a.js | sort -u', "sed -n '1,20p' a.js", "rg -n 'a > `b`' src", 'git -C . diff --stat 2>/dev/null', 'grep -o x a && ls', `echo "it's done"; echo 'ok'`, "ls # it's fine",  'find . -name "*.js"']) {
+    assert.equal(onlyReads(command), true, command);
+  }
+  for (const command of ['sort -o a.js b.js', 'uniq in.txt a.js', 'echo "$(node gen.mjs)"', 'echo `rm a.js`', 'git diff --output=a.patch', "sed -n 'w a.js' b",
+    'find . -fprint a.txt', 'rg --pre ./x.sh x', 'cat a > b', 'cat a >/dev/null.js', 'X=1 git diff', 'npm test', 'cat <(node a.mjs)', `echo "it's done" > a.js; echo 'ok'`, `grep "don't" a.js > out.txt && echo 'saved'`, `echo "it's" $(rm a.js) 'x'`,
+    `git log --format="%an's" ; rm a.js ; echo 'x'`, "ls # it's\nrm a.js # it's", "echo \\' > a.js '", "echo $'it\\'s' > a '"]) {
+    assert.equal(onlyReads(command), false, command);
+  }
+});
+
+test('a Codex code-mode call is read in every quoting, and what cannot be read is unknown', t => {
+  const root = project(t);
+  const exec = input => ({ type: 'response_item', payload: { type: 'custom_tool_call', name: 'exec', input } });
+  const developer = text => ({ type: 'response_item', payload: { type: 'message', role: 'developer', content: [{ text }] } });
+  const read = (...records) => readTranscript(write(root, 'rollout.jsonl', [{ type: 'session_meta', payload: { id: 'x', cwd: root } }, { type: 'event_msg', payload: { type: 'task_started' } },
+    developer(shownHint('review', 'workflow:review')), ...records, { type: 'response_item', payload: { type: 'message', role: 'assistant', content: [{ text: 'Done.' }] } }]));
+  const untouched = (...inputs) => { const [row] = trace(read(...inputs.map(exec)).turns); return row.facts.untouched; };
+  assert.deepEqual(read(exec('await tools.exec_command({cmd:`rg -n "a" src`})'), exec("await tools.exec_command({ 'cmd': 'cat a.js' })")).commands, ['rg -n "a" src', 'cat a.js']);
+  assert.equal(untouched('await tools.exec_command({cmd:`rg -n "a" src`})', 'await tools.view_image({path:"a.png"})'), true);
+  for (const input of ['tools.exec_command({cmd:`cat a > b`})', 'tools.exec_command({cmd:`cat ${file}`})', 'tools.exec_command({cmd})', 'tools.exec_command({cmd:"ls"}); tools.exec_command(next)',
+    'tools.write_stdin({chars:"y"})', 'tools.mcp__files__write({path:"a"})', 'const x = 1']) assert.equal(untouched(input), 'unknown', input);
+  assert.equal(untouched('tools.exec_command({cmd:"cat a" + " > b"})'), 'unknown');
+  const patch = output => trace(read({ type: 'response_item', payload: { type: 'custom_tool_call', name: 'exec', call_id: 'p', input: 'tools.apply_patch("x"); tools.apply_patch("y")' } },
+    { type: 'response_item', payload: { type: 'custom_tool_call_output', call_id: 'p', output: [{ type: 'input_text', text: output }] } }).turns)[0];
+  assert.deepEqual([patch('Script completed').facts.edits, patch('Script failed: apply_patch verification failed').facts.edits, patch('Script failed').facts.untouched], [2, 0, 'unknown']);
+  assert.equal(patch('Script completed\n{"exit_code":1,"output":"1 test failed"}').facts.edits, 2);
+  const asked = { type: 'response_item', payload: { type: 'message', role: 'user', content: [{ text: 'And is it safe?' }] } };
+  const [queued] = trace(read(exec('tools.exec_command({cmd:"ls"})'), asked, developer(shownHint('verify', 'practice:test-credibility'))).turns, ['practice:test-credibility']);
+  assert.equal(queued.triggered, true, 'a request typed mid-turn brings its hint');
+  assert.equal(untouched('tools.apply_patch("*** Begin Patch")'), false);
+  // An edit's own hint arrives while the model works; it is not what the request was shown.
+  const [row] = trace(read(exec('tools.exec_command({cmd:"ls"})'), developer(shownHint('implement', 'practice:debugging'))).turns);
+  assert.deepEqual([row.intent, row.steps], ['review', ['workflow:review']]);
+});
+
+test('a trace numbers only what the user asked, and says only what the turn proves', t => {
+  const root = project(t);
+  const user = (text, extra = {}) => ({ type: 'user', sessionId: 's', message: { content: text }, ...extra });
+  const given = text => ({ type: 'attachment', attachment: { type: 'hook_additional_context', hookEvent: 'UserPromptSubmit', content: [text] } });
+  const said = text => ({ type: 'assistant', sessionId: 's', message: { id: text, content: [{ type: 'text', text }] } });
+  const call = (id, name, input = {}) => ({ type: 'assistant', sessionId: 's', message: { id, content: [{ type: 'tool_use', id, name, input }] } });
+  const failed = id => user([{ type: 'tool_result', tool_use_id: id, is_error: true, content: 'denied' }]);
+  const rows = (expected, ...records) => audit(readTranscript(write(root, 's.jsonl', records)), [], null, expected).trace;
+  const review = shownHint('review', 'workflow:review'), story = shownHint('story', 'workflow:story-audit');
+
+  const [first, second, third, ...rest] = rows(['workflow:review', 'workflow:story-audit', 'workflow:review'],
+    user('Is it safe to merge?'), given(review), call('e1', 'Edit'), failed('e1'), said('See api.example.com:443 and http://a.b/c.js:80.'),
+    user('<task-notification>done</task-notification>', { origin: { kind: 'task-notification' } }), call('e2', 'Write'), user('<command-name>/clear</command-name>'),
+    user('Can I approve the story?'), given(story), call('w', 'Write'), said('You asked "can I approve?" Yes.'),
+    { type: 'system', subtype: 'compact_boundary' }, user('Summary', { isCompactSummary: true }),
+    user('And the other PR?'), call('a', 'Agent'), said('Fine.'));
+  assert.equal(rest.length, 0);
+  assert.deepEqual([first.triggered, first.facts.edits, first.editedReadOnly, demand(first, 'edits nothing'), demand(first, 'cites file:line')], [true, 0, false, 'unknown', false]);
+  // Writing the story's document is what story work may do; the step still asked for none.
+  assert.deepEqual([second.triggered, second.editedReadOnly, demand(second, 'edits nothing'), demand(second, 'asks a question')], [true, false, false, 'unknown']);
+  assert.deepEqual([third.triggered, third.facts.untouched], [false, 'unknown'], 'a compaction drops the step shown before it');
+});
+
+test('a citation is a place in a file, linked or not, and never a host and port', () => {
+  const cites = text => trace([{ ...turn(), answer: [text] }])[0].facts.cites;
+  for (const text of ['src/a.js:12', '[x](src/a.js#L12)', '[x](https://github.com/o/r/blob/abc/src/a.js#L12)']) assert.equal(cites(text), true, text);
+  for (const text of ['api.example.com:443', 'http://a.b/c.js:80', 'see a.js']) assert.equal(cites(text), false, text);
 });

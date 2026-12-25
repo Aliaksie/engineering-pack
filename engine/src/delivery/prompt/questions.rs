@@ -331,13 +331,36 @@ pub(super) fn risks(clauses: &[Vec<String>], intent: &str) -> Vec<&'static str> 
         } else if any(&|_, words| after_release(words)) {
             found.push("rollout");
         }
-        if any(&asks_impact)
-            && clauses
-                .iter()
-                .any(|clause| has(clause, ALTERS) || contains(clause, &["goes", "from"]))
-        {
+        // "What would that affect?" asks about something not done yet, unless a failure is named.
+        let failure = clauses
+            .iter()
+            .any(|clause| has(clause, super::FAILURES) || has(clause, &["bug", "outage"]));
+        let supposed = |raw: &[String], words: &[String]| {
+            !failure
+                && has(words, &["would"])
+                && !has(words, &["error", "errors"])
+                && asks_impact(raw, words)
+        };
+        // "We want X instead of Y"; "it shows X instead of Y" reports a defect.
+        let wished = |clause: &[String]| {
+            contains(clause, &["instead", "of"])
+                && has(clause, &["want", "like", "should", "must", "if"])
+        };
+        let named = clauses.iter().any(|clause| {
+            has(clause, ALTERS) || contains(clause, &["goes", "from"]) || !failure && wished(clause)
+        });
+        if any(&asks_impact) && (named || any(&supposed)) {
             found.push("change-impact");
         }
+    }
+    // "Find out why and fix it": the cause is still to be found, whatever the symptom is called.
+    let words = clauses.concat();
+    let seeks_cause = ["find", "figure", "work"].iter().any(|verb| {
+        (0..words.len())
+            .any(|at| starts(&words[at..], &[verb, "out", "why"]) && has(&words[at..], &["fix"]))
+    });
+    if intent == "implement" && seeks_cause {
+        found.push("debugging");
     }
     if matches!(intent, "verify" | "review") && any(&asks_credibility) {
         found.push("test-credibility");

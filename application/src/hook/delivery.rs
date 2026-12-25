@@ -65,6 +65,8 @@ pub struct Event<'a> {
     pub stop_active: bool,
     /// The session started by clearing another one in this worktree.
     pub cleared: bool,
+    /// The host reopened an earlier session.
+    pub resumed: bool,
     /// The runner's verdict on a test command the host just ran.
     pub test_run: Option<&'a Value>,
     /// The questions the host's approval tool asked and the user's answers.
@@ -1039,6 +1041,38 @@ fn account(
     } else {
         Vec::new()
     };
+    // A hint that gave the model all of its scope's standards, whole, spares a resume them.
+    let mut sections = shaped.sections.clone();
+    if kept(ROUTING)
+        && let Some(given) = context["data"]["standards"].as_array()
+        && crate::hook::resume_keeps_context(event.host)
+        && let Some(session) = event.session.filter(|s| !s.is_empty())
+    {
+        let (record, task) = session_scope(event.root, session, recorder, hook);
+        let files = record["files"].as_array().cloned().unwrap_or_default();
+        let pinned = standards::pinned(settings, record["intent"].as_str(), &files, task.as_ref());
+        let whole = !shaped.truncated
+            && pinned.iter().all(|standard| {
+                given.iter().any(|shown| {
+                    shown["id"] == standard["id"] && shown["checklist"] == standard["checklist"]
+                })
+            });
+        if let Some((name, key)) = crate::hook::scope_section(&pinned) {
+            // Shown in part, a changed text is neither the one held before nor the new one.
+            let held = || {
+                crate::hook::delivered::read(event.root, session)
+                    .ok()
+                    .and_then(|record| {
+                        Some(delivered::held_sections(&record)?.get(name)? == key.as_str())
+                    })
+            };
+            if whole {
+                sections.push((name, Some(key)));
+            } else if held() == Some(false) {
+                sections.push((name, None));
+            }
+        }
+    }
     let delivery = Delivery {
         context_bytes: shaped.bytes(),
         dropped: shaped.dropped.len(),
@@ -1053,6 +1087,7 @@ fn account(
         // headless run starts the session at every turn.
         resume: (kept(RESUME) || kept(CHECKPOINT))
             && !matches!(event.lifecycle, "before-compact" | "session-start"),
+        sections: &sections,
     };
     decision["delivered"] = json!({
         "contextBytes": delivery.context_bytes, "droppedPieces": delivery.dropped,
@@ -1285,6 +1320,15 @@ fn decide(
     {
         recorder.report("state", "STATE_UNAVAILABLE", Map::new(), hook);
     }
+    // What the record says a reopened session still holds. Without a record, after a compaction
+    // or on a host not known to keep its context, everything is given again.
+    let reopened = session
+        .filter(|_| event.resumed && records && crate::hook::resume_keeps_context(event.host))
+        .and_then(|session| crate::hook::delivered::read(root, session).ok())
+        .filter(Value::is_object);
+    let held_sections = reopened
+        .as_ref()
+        .and_then(|record| delivered::held_sections(record).cloned());
     let facts = delivery::Facts {
         session: session.is_some(),
         context_supported: event.context_supported,
@@ -1298,6 +1342,7 @@ fn decide(
         started: event.lifecycle == "session-start",
         context_changing: event.lifecycle == "before-compact",
         context_restored: event.lifecycle == "after-compact",
+        context_kept: reopened.is_some(),
         turn_finished: event.lifecycle == "turn-end",
         // Marked only when there is something to restate: a bound task's records, kept rules
         // or the scope's standards. Prompts and tool results carry it.
@@ -1580,6 +1625,26 @@ fn decide(
     {
         let _ = craft_platform::host_launcher::repoint_if_gone(&file, &launcher);
     }
+    // A reopened session whose tree is as its checkpoint left it learns nothing from it: what
+    // the start would say without one is compared instead.
+    let data = &decision["context"]["data"];
+    if held_sections.is_some()
+        && decision["context"]["kind"] == "checkpoint"
+        && data["changed"] == false
+        && data["changeDetection"]["complete"] == true
+    {
+        match &services {
+            Some(services) => {
+                decision["context"] = json!({"kind": "services", "data": services["services"]});
+            }
+            None => {
+                decision
+                    .as_object_mut()
+                    .expect("decision object")
+                    .remove("context");
+            }
+        }
+    }
     // A resumed session restates the checked and reviewed standards of its scope: rules a
     // compaction dropped from context come back with the work they govern, whether or not
     // a task was bound to it.
@@ -1593,7 +1658,12 @@ fn decide(
         let files = record["files"].as_array().cloned().unwrap_or_default();
         let pinned = standards::pinned(settings, record["intent"].as_str(), &files, task.as_ref());
         if !pinned.is_empty() {
-            decision["context"]["data"]["standards"] = json!(pinned);
+            // On their own they are left out where the session still holds them.
+            if held_sections.is_some() && decision["context"]["kind"] == "checkpoint" {
+                decision["scopeStandards"] = json!(pinned);
+            } else {
+                decision["context"]["data"]["standards"] = json!(pinned);
+            }
         }
         // Whether the tests the session ran still speak for the tree it resumes on.
         let repositories = crate::session::active_binding(root, session)
@@ -1699,6 +1769,9 @@ fn decide(
         Some(delivered::Answer::Repeated) => decision["held"] = json!("repeated"),
         Some(_) => decision["held"] = json!("over-budget"),
         None => {}
+    }
+    if let Some(held) = held_sections {
+        decision["heldSections"] = Value::Object(held);
     }
     // The session identity a started or restored session needs for task commands.
     if let (true, Some(session)) = (plan.identify_session, session) {

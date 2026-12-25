@@ -23,6 +23,8 @@ pub struct Facts<'a> {
     pub started: bool,
     pub context_changing: bool,
     pub context_restored: bool,
+    /// The host reopened the session with the context it had, so nothing was lost.
+    pub context_kept: bool,
     pub turn_finished: bool,
     /// Context changed and no restored-context event delivered the task since, at a prompt
     /// or tool event: hosts without one get the resume at the next event that can show it.
@@ -150,7 +152,9 @@ pub fn plan(facts: &Facts, settings: &Value) -> Plan {
         establish,
         invalidate_hint: facts.session
             && settings["routing"]["dedupeHints"] == true
-            && (facts.started || facts.context_changing || facts.context_restored),
+            && ((facts.started && !facts.context_kept)
+                || facts.context_changing
+                || facts.context_restored),
         services: facts.started && services,
         save_checkpoint: checkpoint && (facts.turn_finished || facts.context_changing),
         recover_checkpoint: checkpoint

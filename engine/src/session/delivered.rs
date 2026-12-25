@@ -4,7 +4,7 @@
 //! summary counts. It holds counts and short hashes, never the delivered text.
 //!
 //! `{formatVersion: 1, context: {hooks, bytes, dropped}, answers: {delivered, bytes, repeated,
-//! overBudget, window: {bytes, keys}}, findings: {raised, fixed, open: {<scope>: [key]},
+//! overBudget, window: {bytes, keys, sections}}, findings: {raised, fixed, open: {<scope>: [key]},
 //! kept: {<scope>: [key]}, kinds: {<kind>: {raised, fixed}}, rules: {<rule>: {id, raised,
 //! fixed}}}, tests: {empty, refuted, refutedBy}, hooks: {failed}, evidence: {overstated, contradicted,
 //! stale}, resumes, refused, asks: [key], shown?, next?}`; `Null` is no record. `tests.refuted` counts
@@ -15,6 +15,8 @@
 //! kept and not counted, so a record a later version wrote still reads. `kept` holds the open findings an edit of their file left in place after the model
 //! was told them: the session's dismissed findings. A finding key is `<kind>:<rule><finding>`,
 //! eight hex digits each, so a fixed or kept finding still names its rule.
+//! `answers.window.sections` maps each part of the start text the model holds to a hash of the
+//! text it was last given; a compaction drops it with the rest of the window.
 //! `asks` holds hashes of the commands refused because a rule asks first and the host cannot.
 //! `searches` counts the searches the model ran that a hook lookup could answer: `{seen,
 //! answered, skipped: {<reason>: n}, withheld: {<reason>: n}, calls: [key]}`, one outcome per
@@ -32,6 +34,9 @@ pub const ANSWER_WINDOW_BYTES: u64 = 16_384;
 const ANSWER_KEYS: usize = 64;
 /// How many tool calls the record remembers, so an event the host replays counts once.
 const SEARCH_CALLS: usize = 64;
+/// How many parts of the start text a window remembers, and the longest name of one.
+const SECTIONS: usize = 32;
+const SECTION_BYTES: usize = 64;
 /// How many refused commands the record remembers, to answer a retry in short.
 const ASK_KEYS: usize = 32;
 /// How many reasons a record counts per map; a later version's reasons fit beside these.
@@ -219,6 +224,7 @@ pub fn validate(record: &Value) -> Result<(), String> {
     if record["formatVersion"] != 1
         || !counts.into_iter().all(valid_count)
         || !valid_keys(window.get("keys"), ANSWER_KEYS)
+        || !valid_sections(window.get("sections"))
         || !valid_keys(searches.get("calls"), SEARCH_CALLS)
         || !valid_keys(record.get("asks"), ASK_KEYS)
         || !reasons("skipped")
@@ -229,6 +235,31 @@ pub fn validate(record: &Value) -> Result<(), String> {
         return Err(invalid());
     }
     Ok(())
+}
+
+fn valid_sections(value: Option<&Value>) -> bool {
+    value.is_none_or(|sections| {
+        sections.as_object().is_some_and(|sections| {
+            sections.len() <= SECTIONS
+                && sections.iter().all(|(name, key)| {
+                    name.len() <= SECTION_BYTES
+                        && key.as_str().is_some_and(|k| !k.is_empty() && k.len() <= 64)
+                })
+        })
+    })
+}
+
+/// The identity of a part of the start text.
+pub fn section_key(text: &str) -> String {
+    crate::identity(&["start-section", text])[..KEY].to_string()
+}
+
+/// The parts of the start text the model holds in this context window, by name; `None` when
+/// the record knows of none.
+pub fn held_sections(record: &Value) -> Option<&Map<String, Value>> {
+    record["answers"]["window"]["sections"]
+        .as_object()
+        .filter(|sections| !sections.is_empty())
 }
 
 /// The identity of an answer's text within a context window.
@@ -378,6 +409,9 @@ pub struct Delivery<'a> {
     pub empty_test: bool,
     /// The task or checkpoint was restated after the host compacted the context.
     pub resume: bool,
+    /// Parts of the start text in this output: name and, for one given whole, [`section_key`].
+    /// One cut or left out is forgotten: what the model last read of it is not known.
+    pub sections: &'a [(&'static str, Option<String>)],
 }
 
 fn add(target: &mut Value, by: u64) {
@@ -408,6 +442,19 @@ pub fn recorded(record: &Value, delivery: &Delivery) -> Option<Value> {
         let excess = seen.len().saturating_sub(ANSWER_KEYS);
         seen.drain(..excess);
         next["answers"]["window"]["keys"] = json!(seen);
+    }
+    for (name, key) in delivery.sections {
+        let held = held_sections(&next).map_or(0, Map::len);
+        let Some(key) = key else {
+            if let Some(sections) = next["answers"]["window"]["sections"].as_object_mut() {
+                sections.shift_remove(*name);
+            }
+            continue;
+        };
+        let sections = &mut next["answers"]["window"]["sections"];
+        if held < SECTIONS || sections.get(name).is_some() {
+            sections[*name] = json!(key);
+        }
     }
     match delivery.held {
         Some(Answer::Repeated) => add(&mut next["answers"]["repeated"], 1),
