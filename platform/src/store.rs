@@ -11,10 +11,21 @@ use std::{
 
 /// Refresh writes share one transaction per batch so a large refresh syncs per batch, not
 /// per source, and a 64 MiB page cache keeps random-ID index inserts from rereading pages.
+/// The first fill of a store writes no index at all ([`Store::index`]).
 /// Closing the store with a batch open rolls back only that batch. A batch opens at the first
 /// write, so a refresh that changes nothing takes no write lock and commits nothing.
 const BATCH_SOURCES: usize = 512;
 const BATCH_TIME: Duration = Duration::from_secs(1);
+
+/// The indexes of `evidence`, made together once a fill ends. IDs, names and targets arrive in
+/// random order, so keeping an index current during a fill rewrites its pages for every batch,
+/// which took most of the time of indexing a large repository; sorting once does not.
+const INDEXES: &str = "CREATE UNIQUE INDEX evidence_id ON evidence(id);
+    CREATE INDEX evidence_name ON evidence(name);
+    CREATE INDEX evidence_source ON evidence(sid);
+    CREATE INDEX evidence_target ON evidence(target);";
+const DROP_INDEXES: &str = "DROP INDEX evidence_id; DROP INDEX evidence_name;
+    DROP INDEX evidence_source; DROP INDEX evidence_target;";
 
 pub struct Store {
     connection: Connection,
@@ -26,6 +37,18 @@ pub struct Store {
     /// at its first write, recording that one was needed.
     reading: bool,
     needs_writing: bool,
+    /// Whether `evidence` has its indexes. Without them the store is being filled: rows are
+    /// only appended, and nothing may look one up until [`Store::index`].
+    indexed: bool,
+    /// What the store held of each source as the inventory began, by path.
+    known: HashMap<String, Known>,
+}
+
+struct Known {
+    sid: i64,
+    provider: String,
+    stamp: Option<String>,
+    pending: bool,
 }
 
 /// Why a reading store refused a write.
@@ -71,7 +94,8 @@ impl Store {
     }
 
     /// Open an existing store of this schema to read beside other readers, without creating,
-    /// discarding or converting anything; `None` when only a writer could use it.
+    /// discarding or converting anything; `None` when only a writer could use it, as while it
+    /// is being filled.
     pub fn open_reader(path: &Path) -> Result<Option<Self>, Error> {
         use rusqlite::OpenFlags;
         if !path.is_file() {
@@ -87,6 +111,9 @@ impl Store {
         if !mode.eq_ignore_ascii_case("wal") || version != SCHEMA_VERSION {
             return Ok(None);
         }
+        if !has_indexes(&connection)? {
+            return Ok(None);
+        }
         connection.execute_batch("PRAGMA foreign_keys=ON;")?;
         Ok(Some(Self {
             connection,
@@ -95,6 +122,8 @@ impl Store {
             inventory: None,
             reading: true,
             needs_writing: false,
+            indexed: true,
+            known: HashMap::new(),
         }))
     }
 
@@ -164,25 +193,97 @@ impl Store {
                     hash TEXT NOT NULL, outcome TEXT NOT NULL, diagnostic TEXT, observed_at TEXT NOT NULL,
                     epoch INTEGER NOT NULL DEFAULT 0, records INTEGER NOT NULL DEFAULT 0, stamp TEXT, UNIQUE(path,provider));
                 -- IDs are SHA-256 digests stored as 32-byte blobs; byte order equals hex order.
-                CREATE TABLE evidence (id BLOB PRIMARY KEY,
+                -- Rows are stored in the order they arrive; the indexes follow the first fill.
+                CREATE TABLE evidence (id BLOB NOT NULL,
                     sid INTEGER NOT NULL REFERENCES sources(sid) ON DELETE CASCADE,
                     kind TEXT NOT NULL, name TEXT NOT NULL, target TEXT, line INTEGER NOT NULL,
                     col INTEGER NOT NULL, start_byte INTEGER NOT NULL, end_byte INTEGER NOT NULL,
-                    container BLOB) WITHOUT ROWID;
-                CREATE INDEX evidence_name ON evidence(name);
-                CREATE INDEX evidence_source ON evidence(sid);
-                CREATE INDEX evidence_target ON evidence(target);
+                    container BLOB);
                 PRAGMA user_version={SCHEMA_VERSION};
                 COMMIT;"))?;
         }
         Ok(Self {
+            indexed: has_indexes(&connection)?,
             connection,
             batching: false,
             batch: None,
             inventory: None,
             reading: false,
             needs_writing: false,
+            known: HashMap::new(),
         })
+    }
+
+    /// Whether the store can answer lookups: its fill ended and its indexes are made.
+    pub fn indexed(&self) -> bool {
+        self.indexed
+    }
+
+    /// End a fill: make the indexes, in one transaction with whatever batch is open.
+    pub fn index(&mut self) -> Result<(), Error> {
+        if !self.indexed {
+            self.writable()?;
+            // A sort takes as much memory as the page cache may, several times over.
+            let cache: i64 = self
+                .connection
+                .pragma_query_value(None, "cache_size", |r| r.get(0))?;
+            self.connection.execute_batch("PRAGMA cache_size=-8192")?;
+            let tx = self.connection.savepoint()?;
+            tx.execute_batch(INDEXES)?;
+            tx.commit()?;
+            self.connection
+                .execute_batch(&format!("PRAGMA cache_size={cache}"))?;
+            self.indexed = true;
+        }
+        Ok(())
+    }
+
+    /// Return to filling where most sources still wait for extraction: a lookup indexed the
+    /// little there was, and keeping those indexes current would slow the rest down. For a
+    /// store kept open while others may write it, so this first looks whether they did.
+    pub fn resume_fill(&mut self) -> Result<(), Error> {
+        self.indexed = has_indexes(&self.connection)?;
+        if self.indexed {
+            let (sources, pending): (i64, i64) = self.connection.query_row(
+                "SELECT count(*), count(*) FILTER (WHERE outcome='pending') FROM sources",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )?;
+            if pending * 2 > sources {
+                self.unindex()?;
+            }
+        }
+        Ok(())
+    }
+
+    fn unindex(&mut self) -> Result<(), Error> {
+        self.writable()?;
+        let tx = self.connection.savepoint()?;
+        tx.execute_batch(DROP_INDEXES)?;
+        tx.commit()?;
+        self.indexed = false;
+        Ok(())
+    }
+
+    /// The evidence rows the store holds, as its sources count them.
+    pub fn rows(&self) -> Result<i64, Error> {
+        Ok(self
+            .connection
+            .query_row("SELECT coalesce(sum(records),0) FROM sources", [], |r| {
+                r.get(0)
+            })?)
+    }
+
+    /// Whether rows are stored for a source. Changing them looks them up, so it ends a fill.
+    fn stored_rows(&mut self, path: &str, provider: &str) -> Result<bool, Error> {
+        let stored = self
+            .connection
+            .prepare_cached("SELECT 1 FROM sources WHERE path=?1 AND provider=?2 AND records>0")?
+            .exists(params![path, provider])?;
+        if stored {
+            self.index()?;
+        }
+        Ok(stored)
     }
 
     pub fn replace(
@@ -194,15 +295,20 @@ impl Store {
     ) -> Result<(), Error> {
         extraction.validate()?;
         self.before_write()?;
+        let known = self.stored_rows(&extraction.path, &extraction.provider)?;
         let tx = self.connection.savepoint()?;
-        let sid: i64 = tx.query_row("INSERT INTO sources(path,provider,hash,outcome,observed_at,epoch,records,stamp) VALUES (?1,?2,?3,?7,?4,?5,?6,?8)
+        let sid: i64 = tx.prepare_cached("INSERT INTO sources(path,provider,hash,outcome,observed_at,epoch,records,stamp) VALUES (?1,?2,?3,?7,?4,?5,?6,?8)
             ON CONFLICT(path,provider) DO UPDATE SET hash=excluded.hash,outcome=excluded.outcome,diagnostic=NULL,observed_at=excluded.observed_at,epoch=excluded.epoch,records=excluded.records,stamp=excluded.stamp
-            RETURNING sid",
+            RETURNING sid")?.query_row(
             params![extraction.path, extraction.provider, extraction.hash, observed_at, epoch, extraction.evidence.len() as i64,
                 if extraction.partial { "partial" } else { "ok" }, stamp], |r| r.get(0))?;
-        // Only rows that differ are written: each one touches a page of four trees, and in a
+        // Only rows that differ are written: each one touches a page of every index, and in a
         // large store rewriting a source's every row costs far more than reading them.
-        let mut stored = stored(&tx, sid)?;
+        let mut stored = if known {
+            stored(&tx, sid)?
+        } else {
+            HashMap::new()
+        };
         let kept: HashSet<&str> = extraction
             .evidence
             .iter()
@@ -236,10 +342,8 @@ impl Store {
             ])?;
         }
         drop(insert);
-        tx.execute(
-            "UPDATE metadata SET value=value+1 WHERE key='generation'",
-            [],
-        )?;
+        tx.prepare_cached("UPDATE metadata SET value=value+1 WHERE key='generation'")?
+            .execute([])?;
         tx.commit()?;
         self.saw(sid);
         self.written()
@@ -260,6 +364,7 @@ impl Store {
             return Err("invalid source path".into());
         }
         self.before_write()?;
+        let known = self.stored_rows(path, provider)?;
         let tx = self.connection.savepoint()?;
         // Failed content is cached so repeated bounded refreshes can advance.
         // Retire old facts rather than bind them to the failed content hash.
@@ -267,11 +372,11 @@ impl Store {
             ON CONFLICT(path,provider) DO UPDATE SET hash=excluded.hash,outcome='failed',diagnostic=excluded.diagnostic,observed_at=excluded.observed_at,epoch=excluded.epoch,records=0,stamp=excluded.stamp
             RETURNING sid",
             params![path,provider,hash,diagnostic,observed_at,epoch,stamp], |r| r.get(0))?;
-        tx.execute("DELETE FROM evidence WHERE sid=?1", [sid])?;
-        tx.execute(
-            "UPDATE metadata SET value=value+1 WHERE key='generation'",
-            [],
-        )?;
+        if known {
+            tx.execute("DELETE FROM evidence WHERE sid=?1", [sid])?;
+        }
+        tx.prepare_cached("UPDATE metadata SET value=value+1 WHERE key='generation'")?
+            .execute([])?;
         tx.commit()?;
         self.saw(sid);
         self.written()
@@ -280,6 +385,17 @@ impl Store {
     pub fn defer(&mut self, path: &str, provider: &str, epoch: i64) -> Result<(), Error> {
         if !valid_path(path) {
             return Err("invalid source path".into());
+        }
+        // Already waiting: nothing to write, or every bounded refresh of a large project would
+        // rewrite all it leaves. A store opened to read still asks for its turn to extract.
+        if !self.reading
+            && let Some(known) = self.known.get(path)
+            && known.pending
+            && known.provider == provider
+        {
+            let sid = known.sid;
+            self.saw(sid);
+            return Ok(());
         }
         self.before_write()?;
         // Cached: a cold index of a large project defers nearly every source.
@@ -306,13 +422,20 @@ impl Store {
             }
             self.writable()?;
         }
-        let tx = self.connection.transaction()?;
         let providers = {
-            let mut statement = tx.prepare("SELECT DISTINCT provider FROM sources")?;
+            let mut statement = self
+                .connection
+                .prepare("SELECT DISTINCT provider FROM sources")?;
             statement
                 .query_map([], |row| row.get::<_, String>(0))?
                 .collect::<Result<Vec<_>, _>>()?
         };
+        if providers.iter().all(|p| active.contains(&p.as_str())) {
+            return Ok(0);
+        }
+        // Retiring a source looks its rows up.
+        self.index()?;
+        let tx = self.connection.transaction()?;
         let mut removed = 0;
         for provider in providers {
             if !active.contains(&provider.as_str()) {
@@ -330,6 +453,9 @@ impl Store {
             )?;
         }
         tx.commit()?;
+        if self.rows()? == 0 {
+            self.unindex()?;
+        }
         Ok(removed)
     }
 
@@ -340,35 +466,58 @@ impl Store {
             [],
             |r| r.get(0),
         )?;
+        // One pass over the sources: a lookup per path took longer than all else an unchanged
+        // refresh of a large repository does with the store.
+        let sources: i64 = self
+            .connection
+            .query_row("SELECT count(*) FROM sources", [], |r| r.get(0))?;
+        self.known = HashMap::with_capacity(sources as usize);
+        let mut statement = self
+            .connection
+            .prepare("SELECT path,sid,provider,stamp,outcome='pending' FROM sources")?;
+        let mut rows = statement.query([])?;
+        while let Some(r) = rows.next()? {
+            let known = Known {
+                sid: r.get(1)?,
+                provider: r.get(2)?,
+                stamp: r.get(3)?,
+                pending: r.get(4)?,
+            };
+            self.known.insert(r.get(0)?, known);
+        }
+        drop(rows);
+        drop(statement);
         self.inventory = Some(Pass {
             epoch: epoch + 1,
             recorded: false,
-            seen: HashSet::new(),
+            seen: HashSet::with_capacity(sources as usize),
         });
         Ok(epoch + 1)
     }
 
-    /// Whether the source was stored from a file with this settled stamp; a read, so the
-    /// file need not be read or hashed.
-    pub fn reuse_stamped(
-        &mut self,
-        path: &str,
-        provider: &str,
-        stamp: &str,
-    ) -> Result<bool, Error> {
-        let sid: Option<i64> = self.connection.prepare_cached("SELECT sid FROM sources WHERE path=?1 AND provider=?2 AND stamp=?3 AND outcome IN ('ok','failed','partial')")?
-            .query_row(params![path,provider,stamp], |r| r.get(0)).optional()?;
+    /// Whether the source was stored from a file with this settled stamp as the inventory
+    /// began, so the file need not be read or hashed.
+    pub fn reuse_stamped(&mut self, path: &str, provider: &str, stamp: &str) -> bool {
+        let sid = self
+            .extracted(path, provider)
+            .filter(|known| known.stamp.as_deref() == Some(stamp))
+            .map(|known| known.sid);
         if let Some(sid) = sid {
             self.saw(sid);
         }
-        Ok(sid.is_some())
+        sid.is_some()
     }
 
-    /// Whether the store holds an extraction outcome for the source, which unchanged content
-    /// could reuse; a source never extracted, or deferred, holds none.
-    pub fn holds(&self, path: &str, provider: &str) -> Result<bool, Error> {
-        Ok(self.connection.prepare_cached("SELECT 1 FROM sources WHERE path=?1 AND provider=?2 AND outcome IN ('ok','failed','partial')")?
-            .exists(params![path, provider])?)
+    /// Whether the store held an extraction outcome for the source as the inventory began,
+    /// which unchanged content could reuse; a source never extracted, or deferred, holds none.
+    pub fn holds(&self, path: &str, provider: &str) -> bool {
+        self.extracted(path, provider).is_some()
+    }
+
+    fn extracted(&self, path: &str, provider: &str) -> Option<&Known> {
+        self.known
+            .get(path)
+            .filter(|known| known.provider == provider && !known.pending)
     }
 
     /// Whether the source still holds evidence for this content; a read, so a refresh over
@@ -488,8 +637,14 @@ impl Store {
             }
             self.writable()?;
         }
+        let sources: i64 = self
+            .connection
+            .query_row("SELECT count(*) FROM sources", [], |r| r.get(0))?;
+        if sources as usize != pass.seen.len() {
+            // Retiring a source looks its rows up.
+            self.index()?;
+        }
         let tx = self.connection.transaction()?;
-        let sources: i64 = tx.query_row("SELECT count(*) FROM sources", [], |r| r.get(0))?;
         let mut removed = 0;
         // Every seen source is stored, so equal counts leave nothing unseen.
         if sources as usize != pass.seen.len() {
@@ -558,6 +713,8 @@ impl Store {
     /// Rebuild only derived evidence, preserving the store identity and generation history.
     pub fn clear(&mut self) -> Result<(), Error> {
         let tx = self.connection.transaction()?;
+        // Rows before their sources: deleting every row at once needs no lookup.
+        tx.execute("DELETE FROM evidence", [])?;
         tx.execute("DELETE FROM sources", [])?;
         tx.execute(
             "UPDATE metadata SET value=0 WHERE key='inventory_complete'",
@@ -567,7 +724,12 @@ impl Store {
             "UPDATE metadata SET value=value+1 WHERE key='generation'",
             [],
         )?;
-        tx.commit().map_err(Error::from)
+        if self.indexed {
+            tx.execute_batch(DROP_INDEXES)?;
+        }
+        tx.commit()?;
+        self.indexed = false;
+        Ok(())
     }
 
     /// Counts come from the sources table; `records` is written with each source's evidence.
@@ -922,6 +1084,12 @@ impl Row {
             && self.end_byte == item.end_byte as i64
             && self.container == item.container
     }
+}
+
+fn has_indexes(connection: &Connection) -> Result<bool, Error> {
+    Ok(connection
+        .prepare("SELECT 1 FROM sqlite_master WHERE type='index' AND name='evidence_id'")?
+        .exists([])?)
 }
 
 /// The rows stored for a source, by hex ID.

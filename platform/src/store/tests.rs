@@ -210,13 +210,18 @@ fn a_reading_store_checks_an_inventory_and_refuses_every_write() {
     writer
         .finish_inventory(epoch, &json!({"kind": "git"}), &[], 0)
         .unwrap();
+    assert!(
+        Store::open_reader(&database).unwrap().is_none(),
+        "no reader beside a fill"
+    );
+    writer.index().unwrap();
     let generation = writer.generation().unwrap();
 
     // The same inventory again: the reader finds nothing to write and stays clean.
     let mut reader = Store::open_reader(&database).unwrap().unwrap();
     assert_eq!(reader.retain_providers(&[PROVIDER]).unwrap(), 0);
     let epoch = reader.begin_inventory().unwrap();
-    assert!(reader.reuse_stamped("a.js", PROVIDER, "s1").unwrap());
+    assert!(reader.reuse_stamped("a.js", PROVIDER, "s1"));
     assert!(reader.reuse("b.js", PROVIDER, &b.hash, None).unwrap());
     assert_eq!(
         reader
@@ -262,12 +267,12 @@ fn a_settled_stamp_reuses_a_source_without_its_content() {
 
     // A source stored without a stamp is read; its settled stamp is then recorded.
     let epoch = store.begin_inventory().unwrap();
-    assert!(!store.reuse_stamped("a.js", PROVIDER, "s1").unwrap());
+    assert!(!store.reuse_stamped("a.js", PROVIDER, "s1"));
     assert!(store.reuse("a.js", PROVIDER, &a.hash, Some("s1")).unwrap());
     store.finish_inventory(epoch, &Value::Null, &[], 0).unwrap();
     let changes = store.connection.total_changes();
     let epoch = store.begin_inventory().unwrap();
-    assert!(store.reuse_stamped("a.js", PROVIDER, "s1").unwrap());
+    assert!(store.reuse_stamped("a.js", PROVIDER, "s1"));
     assert_eq!(
         store.finish_inventory(epoch, &Value::Null, &[], 0).unwrap(),
         0
@@ -276,14 +281,16 @@ fn a_settled_stamp_reuses_a_source_without_its_content() {
 
     // Another stamp is not this content; a replacement carries its own stamp.
     let epoch = store.begin_inventory().unwrap();
-    assert!(!store.reuse_stamped("a.js", PROVIDER, "s2").unwrap());
+    assert!(!store.reuse_stamped("a.js", PROVIDER, "s2"));
     let b = extract("a.js", b"const b = 1;").unwrap();
     store.replace(&b, "2", epoch, Some("s2")).unwrap();
-    assert!(!store.reuse_stamped("a.js", PROVIDER, "s1").unwrap());
-    assert!(store.reuse_stamped("a.js", PROVIDER, "s2").unwrap());
+    let epoch = store.begin_inventory().unwrap();
+    assert!(!store.reuse_stamped("a.js", PROVIDER, "s1"));
+    assert!(store.reuse_stamped("a.js", PROVIDER, "s2"));
     // Deferred work has no evidence for any stamp.
     store.defer("a.js", PROVIDER, epoch).unwrap();
-    assert!(!store.reuse_stamped("a.js", PROVIDER, "s2").unwrap());
+    let epoch = store.begin_inventory().unwrap();
+    assert!(!store.reuse_stamped("a.js", PROVIDER, "s2"));
     store
         .fail(
             "a.js",
@@ -295,8 +302,9 @@ fn a_settled_stamp_reuses_a_source_without_its_content() {
             Some("s3"),
         )
         .unwrap();
+    store.begin_inventory().unwrap();
     assert!(
-        store.reuse_stamped("a.js", PROVIDER, "s3").unwrap(),
+        store.reuse_stamped("a.js", PROVIDER, "s3"),
         "failed content is not retried"
     );
 }
@@ -732,4 +740,147 @@ fn an_edited_source_rewrites_only_the_rows_that_differ() {
         written < 10,
         "{written} rows written for one added function"
     );
+}
+
+/// Every stored row without its row ID, and whether the store is indexed.
+fn contents(store: &Store) -> (Vec<Vec<rusqlite::types::Value>>, bool) {
+    let mut statement = store
+        .connection
+        .prepare("SELECT s.path,hex(e.id),e.kind,e.name,e.target,e.line,e.col,e.start_byte,e.end_byte,hex(e.container)
+            FROM evidence e JOIN sources s USING(sid) ORDER BY e.id")
+        .unwrap();
+    let rows = statement
+        .query_map([], |r| (0..10).map(|column| r.get(column)).collect())
+        .unwrap()
+        .collect::<Result<_, _>>()
+        .unwrap();
+    (rows, store.indexed())
+}
+
+#[test]
+fn a_fill_stays_unindexed_across_restarts_until_it_ends() {
+    let database =
+        std::env::temp_dir().join(format!("craft-store-fill-{}.sqlite", std::process::id()));
+    let remove = || {
+        for suffix in ["", "-wal", "-shm"] {
+            let _ = std::fs::remove_file(format!("{}{suffix}", database.display()));
+        }
+    };
+    remove();
+    let source = |n: usize| {
+        extract(
+            &format!("s{n}.js"),
+            format!("function f{n}() {{ return g(1); }}").as_bytes(),
+        )
+        .unwrap()
+    };
+    let mut store = Store::open(&database).unwrap();
+    let epoch = store.begin_inventory().unwrap();
+    store.replace(&source(0), "1", epoch, None).unwrap();
+    for n in 1..4 {
+        store.defer(&format!("s{n}.js"), PROVIDER, epoch).unwrap();
+    }
+    store.finish_inventory(epoch, &Value::Null, &[], 0).unwrap();
+    assert!(!store.indexed());
+    drop(store);
+
+    // The next refresh goes on filling; a source that already waits is not written again.
+    let mut store = Store::open(&database).unwrap();
+    assert!(!store.indexed());
+    let epoch = store.begin_inventory().unwrap();
+    assert!(
+        store
+            .reuse("s0.js", PROVIDER, &source(0).hash, None)
+            .unwrap()
+    );
+    let changes = store.connection.total_changes();
+    store.defer("s3.js", PROVIDER, epoch).unwrap();
+    assert_eq!(store.connection.total_changes(), changes);
+    store.replace(&source(1), "2", epoch, None).unwrap();
+    assert!(!store.indexed());
+
+    // Another process indexed what there was between two steps of this one.
+    Store::open(&database).unwrap().index().unwrap();
+    store.resume_fill().unwrap();
+    assert!(store.indexed(), "half extracted: not worth starting over");
+    store.index().unwrap();
+    let epoch = store.begin_inventory().unwrap();
+    assert!(
+        store
+            .reuse("s0.js", PROVIDER, &source(0).hash, None)
+            .unwrap()
+    );
+    store.defer("s1.js", PROVIDER, epoch).unwrap();
+    store.resume_fill().unwrap();
+    assert!(!store.indexed(), "most sources wait: the fill resumes");
+    store.replace(&source(1), "2", epoch, None).unwrap();
+    store.unindex().unwrap();
+    store.replace(&source(2), "2", epoch, None).unwrap();
+    store.replace(&source(3), "2", epoch, None).unwrap();
+    assert_eq!(
+        store.finish_inventory(epoch, &Value::Null, &[], 0).unwrap(),
+        0
+    );
+    store.index().unwrap();
+    drop(store);
+    let store = Store::open_reader(&database).unwrap().unwrap();
+    let found = store.query(&Query::new("name", "g")).unwrap();
+    assert_eq!(found["results"].as_array().unwrap().len(), 4);
+    assert_eq!(found["results"][0]["container"]["name"], "f0");
+    drop(store);
+    remove();
+}
+
+#[test]
+fn a_source_changed_or_gone_during_a_fill_leaves_no_earlier_rows() {
+    let (a, b) = (
+        extract("a.js", b"function a() { return old(1); }").unwrap(),
+        extract("b.js", b"function b() {}").unwrap(),
+    );
+    let changed = extract("a.js", b"function a() { return new_(1); }").unwrap();
+    let filled = || {
+        let mut store = Store::initialize(Connection::open_in_memory().unwrap()).unwrap();
+        let epoch = store.begin_inventory().unwrap();
+        store.replace(&a, "1", epoch, None).unwrap();
+        store.replace(&b, "1", epoch, None).unwrap();
+        store.finish_inventory(epoch, &Value::Null, &[], 0).unwrap();
+        assert!(!store.indexed());
+        let epoch = store.begin_inventory().unwrap();
+        (store, epoch)
+    };
+    let expected = |extractions: &[&Extraction]| {
+        let mut store = Store::initialize(Connection::open_in_memory().unwrap()).unwrap();
+        let epoch = store.begin_inventory().unwrap();
+        for extraction in extractions {
+            store.replace(extraction, "1", epoch, None).unwrap();
+        }
+        store.index().unwrap();
+        contents(&store)
+    };
+    let (mut store, epoch) = filled();
+    store.begin_batch().unwrap();
+    store.replace(&changed, "2", epoch, None).unwrap();
+    store.commit_batch().unwrap();
+    assert_eq!(contents(&store), expected(&[&changed, &b]));
+
+    let (mut store, epoch) = filled();
+    store
+        .fail("a.js", PROVIDER, "", "unreadable", "2", epoch, None)
+        .unwrap();
+    assert_eq!(contents(&store), expected(&[&b]));
+
+    let (mut store, epoch) = filled();
+    store.reuse("b.js", PROVIDER, &b.hash, None).unwrap();
+    assert_eq!(
+        store.finish_inventory(epoch, &Value::Null, &[], 0).unwrap(),
+        1
+    );
+    assert_eq!(contents(&store), expected(&[&b]));
+
+    // Emptied, whether cleared or left by a retired provider, a store fills afresh.
+    store.clear().unwrap();
+    assert_eq!(contents(&store), (vec![], false));
+    let (mut store, _) = filled();
+    assert_eq!(store.retain_providers(&["another"]).unwrap(), 2);
+    assert_eq!(contents(&store), (vec![], false));
 }

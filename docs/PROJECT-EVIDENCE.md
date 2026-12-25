@@ -218,7 +218,12 @@ owner-readable only. Writes go through a write-ahead log (`project.sqlite-wal`, 
 `-shm` index, same mode) that is synced at checkpoints rather than at every commit: a power
 failure may lose the last commits, which the next `refresh` extracts again. A filesystem
 that refuses the log (some network shares and mounts) keeps the rollback journal with full
-syncs. Evidence is
+syncs. The first fill of a store only appends rows and makes the indexes once at the end,
+which is several times faster than keeping them current throughout. Until then a lookup that
+could index the stored rows within its own refresh budget does so and answers with what is
+there; in a larger store it is told the index is busy, as while a refresh holds it. The
+session's warm-up, `refresh`, or a `craft locate` that finds nothing left to extract ends the
+fill. Evidence is
 derived, so a store written by another schema version is discarded and the next `refresh`
 rebuilds it. Corrupt stores refuse writes; preserve them for
 diagnosis rather than rebuilding blindly. Per source: 2 MiB, 20,000 records and a two-second

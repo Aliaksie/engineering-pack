@@ -60,6 +60,16 @@ test('takes peak memory measured outside Hyperfine only where Hyperfine recorded
   assert.equal(metrics['hook/stop/native']['peak-memory'].value, 4194304);
 });
 
+test('reports the indexing of each large checkout by phase with its bytes', () => {
+  const index = { bytes: 5000, phasesMs: { extract: 30, store: 90 }, unchanged: { phasesMs: { store: 2 } }, warmUp: { wallTimeMs: 400 } };
+  const metrics = bencherMetrics({ ...results, afterSearch: { datasets: [{ name: 'big', index }, { name: 'unmeasured' }] } }, file => exports[file]);
+  assert.deepEqual(metrics['after-search/big/index/store'], { 'file-size': { value: 5000 }, latency: { value: 90e6 } });
+  assert.deepEqual(metrics['after-search/big/index/extract'], { latency: { value: 30e6 } });
+  assert.deepEqual(metrics['after-search/big/index/unchanged-store'], { latency: { value: 2e6 } });
+  assert.deepEqual(metrics['after-search/big/index/warm-up'], { latency: { value: 400e6 } });
+  assert.equal(Object.keys(metrics).some(name => name.includes('unmeasured')), false);
+});
+
 test('names the testbed by runner label and CPU model', () => {
   assert.equal(testbed('windows-latest', 'AMD EPYC 7763 64-Core Processor                '), 'windows-latest-amd-epyc-7763');
   assert.equal(testbed('windows-latest', 'INTEL(R) XEON(R) PLATINUM 8573C'), 'windows-latest-intel-xeon-platinum-8573c');

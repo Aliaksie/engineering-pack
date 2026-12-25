@@ -11,7 +11,8 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { DATASETS, fetchDataset } from './datasets.mjs';
 import { deadlineFor, deadlines, overDeadline, overNoop } from './deadline.mjs';
-import { directoryBytes, git, quote, run, slash } from './fixture.mjs';
+import { git, quote, run, slash } from './fixture.mjs';
+import { largeIndex } from './large-index.mjs';
 
 const ARGS = 'hook claude after-tool --package craft-delivery --handler deliver --scope any';
 const SESSION = 'bench-search';
@@ -26,7 +27,7 @@ function searches(root) {
   return { records: records.length, searches: answered + Object.values(skipped).reduce((a, b) => a + b, 0), answered, skipped, withheld: section.withheld ?? {} };
 }
 
-export function afterSearch({ native, directory, workspace, home, runs, coldRuns, measure, output, results }) {
+export function afterSearch({ native, directory, workspace, home, runs, coldRuns, measure, remember, output, results }) {
   const deadline = deadlineFor('claude');
   results.afterSearch = { deadlines: deadlines(), deadlineMs: deadline, datasets: [] };
   const prepare = fileURLToPath(new URL('./after-search-prepare.mjs', import.meta.url));
@@ -85,10 +86,15 @@ export function afterSearch({ native, directory, workspace, home, runs, coldRuns
     }
     // Cold: each run starts without an index and may only say it is not ready.
     timed('cold', search, 'cold', coldRuns, (_, outcome) => once(outcome));
-    // Indexing, separate from lookups: one full refresh, as the session's background warm-up builds it.
-    const refreshed = JSON.parse(run(native, ['project-evidence', 'refresh', '--enable', '--root', '.', '--json'], { cwd: root, env }));
-    report.index = { files: refreshed.files, failed: refreshed.failed, wallTimeMs: refreshed.wallTimeMs, phasesMs: refreshed.phasesMs,
-      bytes: directoryBytes(path.join(root, '.craft/state/intelligence')) };
+    // Indexing, separate from lookups. One more full refresh from nothing for its peak memory,
+    // which the report cannot carry; one run, since it takes minutes on the slowest platform.
+    const indexing = `after-search/${dataset.name}/index/native`, refresh = ['project-evidence', 'refresh', '--enable', '--root', slash(root), '--json'];
+    measure(indexing, root, ['-N', '--runs', '1', '--prepare', `node ${quote(prepare)} ${quote(root)} cold`,
+      `${quote(native)} project-evidence refresh --enable --root ${quote(root)} --json`], env);
+    const empty = path.join(workspace, 'no-index');
+    fs.mkdirSync(empty, { recursive: true });
+    remember(indexing, root, refresh, null, [empty, path.join(root, '.craft/state/intelligence')], null, 1);
+    report.index = largeIndex(native, root, env);
     const known = (out, outcome) => once(outcome) ?? (!dataset.answers ? null
       : outcome.answered !== 1 || !out.includes(dataset.search.file) ? `did not answer ${dataset.search.name} from ${dataset.search.file}` : null);
     timed('warm', search, 'warm', runs, known);
