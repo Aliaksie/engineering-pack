@@ -41,6 +41,8 @@ for (const host of exports) {
         assert.ok(file && fs.statSync(file).isFile(), `${host}: ${reference} has no installed file`);
       }
       for (const step of plan.steps ?? []) {
+        // A workflow's own step comes from its skill and names no file.
+        if (!step.reference) continue;
         seen.add(step.reference);
         assert.ok(step.path && fs.statSync(step.path).isFile(), `${host}: step ${step.id} has no installed file`);
       }
