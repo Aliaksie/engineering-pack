@@ -331,13 +331,30 @@ pub(super) fn risks(clauses: &[Vec<String>], intent: &str) -> Vec<&'static str> 
         } else if any(&|_, words| after_release(words)) {
             found.push("rollout");
         }
-        if any(&asks_impact)
-            && clauses
-                .iter()
-                .any(|clause| has(clause, ALTERS) || contains(clause, &["goes", "from"]))
-        {
+        // "What would that affect?" asks about something not done yet, unless it is a failure.
+        let supposed = |raw: &[String], words: &[String]| {
+            has(words, &["would"])
+                && !has(words, SYMPTOMS)
+                && !has(words, &["bug", "outage"])
+                && asks_impact(raw, words)
+        };
+        let named = clauses.iter().any(|clause| {
+            has(clause, ALTERS)
+                || contains(clause, &["goes", "from"])
+                || contains(clause, &["instead", "of"])
+        });
+        if any(&asks_impact) && (named || any(&supposed)) {
             found.push("change-impact");
         }
+    }
+    // "Find out why and fix it": the cause is still to be found, whatever the symptom is called.
+    let seeks_cause = clauses.iter().any(|clause| {
+        ["find", "figure", "work"]
+            .iter()
+            .any(|verb| contains(clause, &[verb, "out", "why"]))
+    });
+    if intent == "implement" && seeks_cause && clauses.iter().any(|clause| has(clause, &["fix"])) {
+        found.push("debugging");
     }
     if matches!(intent, "verify" | "review") && any(&asks_credibility) {
         found.push("test-credibility");

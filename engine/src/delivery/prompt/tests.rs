@@ -980,3 +980,38 @@ fn a_release_a_rollback_or_a_check_of_another_kind_is_not_an_operator_question()
         &[] as &[&str]
     );
 }
+
+#[test]
+fn a_supposed_change_and_an_unknown_cause_name_their_guidance() {
+    let named = |prompt: &str| {
+        let intent = request(prompt).map_or("none", |r| r.intent);
+        (intent, super::risks(prompt, intent))
+    };
+    for prompt in [
+        "We want free shipping from $75 instead of $50. What would that affect?",
+        "What would a $75 threshold affect?",
+        "Prices should include tax instead of leaving it out. What breaks?",
+    ] {
+        assert_eq!(
+            named(prompt),
+            ("investigate", vec!["change-impact"]),
+            "{prompt}"
+        );
+    }
+    for prompt in [
+        "Orders of exactly $50 are charged for shipping but should ship free. Find out why and fix it.",
+        "Figure out why the invoice is empty and fix it",
+    ] {
+        assert_eq!(named(prompt), ("implement", vec!["debugging"]), "{prompt}");
+    }
+    // What a failure affects is no change, and neither a reason nor a fix alone is a diagnosis.
+    for prompt in [
+        "What would this outage affect?",
+        "What does the discount affect?",
+        "Find out why we chose Redis",
+        "Fix the typo in the README",
+    ] {
+        let (_, risks) = named(prompt);
+        assert!(risks.is_empty(), "{prompt}: {risks:?}");
+    }
+}
