@@ -97,6 +97,12 @@ fn database(repo: &Repo) -> std::path::PathBuf {
         .join("project.sqlite")
 }
 
+/// The store held alone, as a refresh holds it. A process another test starts at that moment
+/// can keep a finished lookup's lock open until it runs its own program, so this waits.
+fn hold(database: &Path) -> std::fs::File {
+    craft_platform::repository::database_guard_within(database, Duration::from_secs(10)).unwrap()
+}
+
 #[test]
 fn lookups_over_an_unchanged_index_run_in_parallel() {
     let repo = project("lookup-parallel");
@@ -133,7 +139,7 @@ fn a_lookup_waits_for_a_refresh_writing_the_store_and_reads_its_result() {
     let database = database(&repo);
 
     // A refresh holding the store past a lookup's wait: the lookup names it as the cause.
-    let refreshing = craft_platform::repository::database_guard(&database).unwrap();
+    let refreshing = hold(&database);
     let outcome = locate(root, "p.Store1.save1(long)");
     assert_ne!(outcome.exit_code, 0);
     assert!(
@@ -152,7 +158,7 @@ fn a_lookup_waits_for_a_refresh_writing_the_store_and_reads_its_result() {
         "p/Again.java",
         "package p;\nclass Again {\n  long twice(Store1 s) {\n    return s.save1(20);\n  }\n}\n",
     );
-    let refreshing = craft_platform::repository::database_guard(&database).unwrap();
+    let refreshing = hold(&database);
     let outcomes = std::thread::scope(|scope| {
         let lookups: Vec<_> = (0..PARALLEL)
             .map(|_| scope.spawn(|| locate(root, "p.Store1.save1(long)")))
