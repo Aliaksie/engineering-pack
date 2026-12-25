@@ -1080,7 +1080,7 @@ Continue with --after next
         // One asked for by itself ends a complete fill and answers.
         let found = look(5_000).unwrap();
         assert!(found.store.indexed());
-        assert_eq!(found.store.rows().unwrap(), 600);
+        assert_eq!(found.store.status().unwrap()["evidence"], 600);
         drop(found);
 
         fill();

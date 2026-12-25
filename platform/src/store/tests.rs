@@ -872,6 +872,8 @@ fn a_source_changed_or_gone_during_a_fill_leaves_no_earlier_rows() {
         1
     );
     assert!(!store.indexed(), "nor does a source that went");
+    let gone = a.evidence.len() + b.evidence.len();
+    assert_eq!(store.rows().unwrap(), gone as i64, "still in the way");
     store.index().unwrap();
     assert_eq!(contents(&store), expected(&[&b]));
 

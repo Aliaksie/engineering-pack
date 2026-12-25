@@ -271,11 +271,12 @@ impl Store {
         Ok(())
     }
 
-    /// The evidence rows the store holds, as its sources count them.
+    /// How many rows making the indexes would go through: everything appended in this fill,
+    /// also for sources replaced or gone since. Zero only when no row is stored.
     pub fn rows(&self) -> Result<i64, Error> {
         Ok(self
             .connection
-            .query_row("SELECT coalesce(sum(records),0) FROM sources", [], |r| {
+            .query_row("SELECT coalesce(max(rowid),0) FROM evidence", [], |r| {
                 r.get(0)
             })?)
     }
