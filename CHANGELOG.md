@@ -10,6 +10,8 @@
 - Hints for story approval, change impact, manual checks, test credibility, rollouts and reviews
   carry one concrete step each, sent once per session until a compaction. The story step asks
   about an undecided rule, such as whether a threshold includes tax, before any verdict.
+- A repeated request no longer sends the project's unchanged standards again because the first hint
+  carried a step.
 - The turn-end review now names an existing test assertion whose expected value was rewritten, with
   its file, line, new and old value: `'1h 0m' (was: '1h 00m')`. It is said once per change and
   counts with the weakened tests. The change may well be right, so nothing is refused.

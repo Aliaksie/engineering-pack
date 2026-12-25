@@ -554,6 +554,7 @@
                 "craft-review:review-change": "craft-delivery:review-code"
               },
               "references": [],
+              "step": "Name the exact diff or revision reviewed, give each finding its file:line and the input that triggers it, and say which checks ran and which did not; finding nothing does not prove it safe. Report first; edit, merge or post only when asked.",
               "when": {
                 "intents": [
                   "review"
@@ -668,6 +669,12 @@
         "modules": [],
         "affectedDependents": [],
         "checks": [],
+        "steps": [
+          {
+            "id": "workflow:review",
+            "step": "Name the exact diff or revision reviewed, give each finding its file:line and the input that triggers it, and say which checks ran and which did not; finding nothing does not prove it safe. Report first; edit, merge or post only when asked."
+          }
+        ],
         "operations": [],
         "missing": [],
         "reasons": [

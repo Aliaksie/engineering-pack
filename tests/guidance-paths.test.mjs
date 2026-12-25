@@ -19,6 +19,7 @@ const files = ['a.js', 'a.ts', 'a.py', 'a.go', 'a.cs', 'A.java', '.github/workfl
 const routes = [
   ['--intent', 'investigate', ...risks.flatMap(risk => ['--risk', risk]), ...files.flatMap(file => ['--file', file])],
   ['--intent', 'plan'],
+  ['--intent', 'verify', ...risks.flatMap(risk => ['--risk', risk])],
 ];
 // Provider guidance needs a project that declares the provider; every other reference is reached.
 const reachable = new Set(catalog.entries.filter(entry => !entry.when.providers).flatMap(entry => entry.references ?? []));

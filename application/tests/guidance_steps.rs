@@ -229,3 +229,27 @@ fn ordinary_questions_get_the_step_of_their_workflow_once() {
         assert!(!repeated.contains(step), "{again}: {repeated}");
     }
 }
+
+#[test]
+fn unchanged_standards_are_not_resent_once_their_step_was() {
+    let repo = started("steps-standards");
+    let project = std::path::Path::new(repo.path()).join(".craft");
+    std::fs::create_dir_all(&project).unwrap();
+    std::fs::write(
+        project.join("project.json"),
+        r#"{"formatVersion": 1, "standards": [{"id": "commits", "anchor": "conventional-commits"}]}"#,
+    )
+    .unwrap();
+    let first = prompt(&repo, "Investigate why the rounding test fails");
+    assert!(
+        first.contains(DEBUGGING) && first.contains("- commits"),
+        "{first}"
+    );
+    assert_eq!(prompt(&repo, "Debug why the rounding test is failing"), "");
+    // A step the session has not seen is still sent.
+    let rollout = prompt(
+        &repo,
+        "Errors went up after the deploy, should we roll back?",
+    );
+    assert!(rollout.contains("the operator decides"), "{rollout}");
+}
