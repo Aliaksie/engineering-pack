@@ -91,6 +91,7 @@
         "context": true,
         "deny": false,
         "notice": true,
+        "resumeKeepsContext": true,
         "matcher": "startup|resume|clear"
       },
       "before-compact": {
@@ -201,6 +202,7 @@
         "context": true,
         "deny": false,
         "notice": true,
+        "resumeKeepsContext": true,
         "matcher": "startup|resume|clear"
       },
       "before-compact": {

@@ -75,6 +75,8 @@ struct Facts<'a> {
     stop_active: bool,
     /// The session started by clearing another one.
     cleared: bool,
+    /// The host reopened an earlier session.
+    resumed: bool,
     /// The runner's verdict on a test command the host just ran.
     test_run: Option<&'a Value>,
     /// The questions the host's approval tool asked and the user's answers.
@@ -149,6 +151,7 @@ fn facts(input: &Value) -> Result<Facts<'_>, String> {
         named: crate::hook::safety::Named::of(&input["named"])?,
         stop_active: input["stopActive"] == true,
         cleared: input["cleared"] == true,
+        resumed: input["resumed"] == true,
         test_run: match &input["testRun"] {
             Value::Null => None,
             run @ Value::Object(_) => Some(run),
@@ -372,6 +375,7 @@ pub fn run(input: &Value) -> Result<Value, String> {
                     context_supported: facts.context_supported,
                     stop_active: facts.stop_active,
                     cleared: facts.cleared,
+                    resumed: facts.resumed,
                     test_run: facts.test_run,
                     answers: facts.answers,
                 };

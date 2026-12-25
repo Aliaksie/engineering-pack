@@ -677,6 +677,9 @@ fn normalized(payload: &Value, host: &str, lifecycle: &str) -> (Value, Value) {
     if lifecycle == "session-start" && payload["source"] == "clear" {
         event["cleared"] = json!(true);
     }
+    if lifecycle == "session-start" && payload["source"] == "resume" {
+        event["resumed"] = json!(true);
+    }
     // The host is already continuing a stop a hook held: Claude, Codex, Gemini and
     // Antigravity say so, Cursor counts the follow-ups it submitted.
     if payload["stop_hook_active"] == true
@@ -859,6 +862,9 @@ fn facts(hook: &Hook, event: &Value, named: &Value, status: &str) -> Value {
         if event["cleared"] == true {
             facts["cleared"] = json!(true);
         }
+        if event["resumed"] == true {
+            facts["resumed"] = json!(true);
+        }
     }
     facts
 }
@@ -931,6 +937,38 @@ pub(crate) const SCOPE_STANDARDS: &str = "scope standards";
 pub(crate) const SESSION_DECISIONS: &str = "session decisions";
 pub(crate) const DECISION_CUE: &str = "decision cue";
 pub(crate) const PLAN_DRIFT: &str = "plan drift";
+
+/// The parts of the start text a resumed session need not be given twice. A bound task's
+/// records and a checkpoint are not among them: they are what a resume continues from.
+const START_SECTIONS: &[&str] = &[
+    "session identity",
+    "unfinished tasks of earlier sessions",
+    "planning evidence of earlier sessions",
+    "open work plans",
+    "service map",
+    KEPT_RULES,
+    SESSION_DECISIONS,
+    SCOPE_STANDARDS,
+    "undeclared conventions",
+    "altered runtime",
+    HOOK_GAP,
+    "service setup",
+];
+
+/// Whether `host` reopens a session with the conversation it had, hook context included.
+pub(crate) fn resume_keeps_context(host: &str) -> bool {
+    mapping(host, "session-start").is_some_and(|m| m["resumeKeepsContext"] == true)
+}
+
+/// The start section the standards of a session's scope would be, with its text's identity.
+pub(crate) fn scope_section(pinned: &[Value]) -> Option<(&'static str, String)> {
+    let piece = pieces(&json!({"scopeStandards": pinned}), "")
+        .into_iter()
+        .next()
+        .filter(|_| !pinned.is_empty())?;
+    let key = craft_engine::session::delivered::section_key(&piece.text);
+    Some((piece.name, key))
+}
 
 /// The host session identity, then what earlier sessions left that it may adopt: each a
 /// piece of its own, so a long list never costs the identity.
@@ -1068,6 +1106,14 @@ fn pieces(result: &Value, host: &str) -> Vec<Piece> {
         if let std::borrow::Cow::Owned(text) = crate::launched(&piece.text) {
             piece.text = text;
         }
+    }
+    // A resumed session holds what its record says it was given; only a changed part is new.
+    if let Some(held) = result["heldSections"].as_object() {
+        pieces.retain(|piece| {
+            !START_SECTIONS.contains(&piece.name)
+                || held.get(piece.name).and_then(Value::as_str)
+                    != Some(craft_engine::session::delivered::section_key(&piece.text).as_str())
+        });
     }
     pieces
 }
@@ -1343,6 +1389,8 @@ pub(crate) struct Shaped {
     /// Names of the context pieces delivered and of those left out to fit.
     pub kept: Vec<&'static str>,
     pub dropped: Vec<&'static str>,
+    /// The start sections delivered whole, with the identity of their text.
+    pub sections: Vec<(&'static str, String)>,
     /// The reason a held stop continues the turn with.
     pub stop: Option<String>,
 }
@@ -1360,6 +1408,7 @@ pub(crate) fn shaped(result: &Value, host: &str, lifecycle: &str) -> Shaped {
         context: String::new(),
         kept: Vec::new(),
         dropped: Vec::new(),
+        sections: Vec::new(),
         stop: None,
     };
     let Some(mapping) = mapping(host, lifecycle) else {
@@ -1373,6 +1422,16 @@ pub(crate) fn shaped(result: &Value, host: &str, lifecycle: &str) -> Shaped {
             .filter(|piece| !piece.text.is_empty())
             .map(|piece| piece.name)
             .collect();
+        let sections: Vec<(&'static str, String)> = pieces
+            .iter()
+            .filter(|piece| !piece.text.is_empty() && START_SECTIONS.contains(&piece.name))
+            .map(|piece| {
+                (
+                    piece.name,
+                    craft_engine::session::delivered::section_key(&piece.text),
+                )
+            })
+            .collect();
         let notice = result["notice"]
             .as_str()
             .filter(|_| mapping["notice"] == true);
@@ -1381,6 +1440,12 @@ pub(crate) fn shaped(result: &Value, host: &str, lifecycle: &str) -> Shaped {
             .into_iter()
             .filter(|name| !fitted.dropped.contains(name))
             .collect();
+        if !fitted.truncated {
+            shaped.sections = sections
+                .into_iter()
+                .filter(|(name, _)| !fitted.dropped.contains(name))
+                .collect();
+        }
         shaped.context = fitted.text;
         shaped.dropped = fitted.dropped;
     }

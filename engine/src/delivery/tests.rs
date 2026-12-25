@@ -29,6 +29,7 @@ fn plans_replay_the_frozen_corpus() {
             started: flag(facts, "started"),
             context_changing: flag(facts, "contextChanging"),
             context_restored: flag(facts, "contextRestored"),
+            context_kept: false,
             turn_finished: flag(facts, "turnFinished"),
             restore_pending: false,
         };

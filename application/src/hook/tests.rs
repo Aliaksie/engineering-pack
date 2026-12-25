@@ -931,3 +931,34 @@ fn a_stop_names_the_unmet_steps_of_the_change_record_as_one_item() {
     assert!(text.contains("craft review-check --snapshot"), "{text}");
     assert!(change_record_lines(&Value::Null).is_empty());
 }
+
+#[test]
+fn a_resume_withholds_only_whole_unchanged_start_sections() {
+    let mut start = json!({
+        "decision": "allow",
+        "session": {"id": "S1", "task": null},
+        "context": {"kind": "resume", "data": {"task": "t1"}},
+    });
+    let first = shaped(&start, "claude", "session-start");
+    assert_eq!(
+        first.sections.len(),
+        1,
+        "a task's records are no start section"
+    );
+    start["heldSections"] = first
+        .sections
+        .iter()
+        .map(|(name, key)| ((*name).to_owned(), json!(key)))
+        .collect::<serde_json::Map<_, _>>()
+        .into();
+    let again = shaped(&start, "claude", "session-start");
+    assert_eq!(again.kept, vec![RESUME], "{}", again.context);
+    // A section the ceiling leaves out or cuts did not reach the model.
+    let long = json!({"decision": "allow", "session": {"id": "S1", "task": null,
+        "plans": ["x".repeat(200_000)]}});
+    let fitted = shaped(&long, "claude", "session-start");
+    assert_eq!(fitted.dropped, vec!["open work plans"]);
+    assert_eq!(fitted.sections.len(), 1);
+    let cut = json!({"decision": "allow", "session": {"id": "x".repeat(200_000), "task": null}});
+    assert!(shaped(&cut, "claude", "session-start").sections.is_empty());
+}
