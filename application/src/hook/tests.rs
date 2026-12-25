@@ -958,13 +958,15 @@ fn a_resume_withholds_only_whole_unchanged_start_sections() {
         "plans": ["x".repeat(200_000)]}});
     let fitted = shaped(&long, "claude", "session-start");
     assert_eq!(fitted.dropped, vec!["open work plans"]);
-    let whole = |name| {
-        fitted
-            .sections
-            .iter()
-            .any(|(n, key)| *n == name && key.is_some())
-    };
-    assert!(whole("session identity") && !whole("open work plans"));
+    let sections: Vec<_> = fitted
+        .sections
+        .iter()
+        .map(|(name, key)| (*name, key.is_some()))
+        .collect();
+    assert_eq!(
+        sections,
+        vec![("session identity", true), ("open work plans", false)]
+    );
     let cut = json!({"decision": "allow", "session": {"id": "x".repeat(200_000), "task": null}});
     let cut = shaped(&cut, "claude", "session-start");
     assert!(cut.truncated && cut.sections.iter().all(|(_, key)| key.is_none()));
