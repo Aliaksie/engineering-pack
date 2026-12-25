@@ -7,6 +7,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { deliverHook } from './native-hook.mjs';
 import { audit, markdown, readTranscript, sessionEvents, simpleCommands, craftCommand } from '../tooling/session-audit.mjs';
+import { trace, turn } from '../tooling/lib/workflow-trace.mjs';
 
 const script = fileURLToPath(new URL('../tooling/session-audit.mjs', import.meta.url));
 
@@ -135,4 +136,64 @@ test('a session summary adds the events the log rotated out, and failures name t
   assert.equal(card.craft.lookups, 1, 'the transcript run and the summarized locate are one lookup');
   assert.ok(card.signals.some(signal => signal.startsWith('slow-hook')));
   assert.match(markdown(card), /\| Craft events \| 4 \(from events\+summaries\) \|/);
+});
+
+const catalog = JSON.parse(fs.readFileSync(new URL('../engine/routing/catalog.json', import.meta.url), 'utf8'));
+const shownHint = (intent, ...ids) => ['Routing hints (no authorization implied; reuse until scope/config changes):', `intent: ${intent}`,
+  ...ids.map(id => `step: ${catalog.entries.find(entry => entry.id === id).step} (details: x.md)`)].join('\n');
+const demand = (row, text) => row.demands.find(d => d.demand === text)?.observed;
+
+test('a Claude trace reports the step each request was shown and what of it the turn shows', () => {
+  const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'craft-trace-')));
+  const asked = text => ({ type: 'user', sessionId: 's', cwd: root, message: { content: text } });
+  const given = text => ({ type: 'attachment', attachment: { type: 'hook_additional_context', hookEvent: 'UserPromptSubmit', content: [text] } });
+  const said = text => ({ type: 'assistant', sessionId: 's', message: { id: text, content: [{ type: 'text', text }] } });
+  const call = (name, input) => ({ type: 'assistant', sessionId: 's', message: { id: name, content: [{ type: 'tool_use', name, input }] } });
+  try {
+    const read = readTranscript(write(root, 's.jsonl', [
+      asked('Can I approve this story?'), given(shownHint('story', 'workflow:story-audit')), said('Does $50 include tax?'),
+      asked('Is this PR safe to merge?'), given(shownHint('review', 'workflow:review')), call('Edit', { file_path: 'a.js' }), said('Broken at src/a.js:12.'),
+      asked('Can I merge it?'), call('Bash', { command: 'node fix.mjs' }), said('Yes.'),
+      asked('Can I trust these tests?'), said('Yes.'),
+      asked('Should we roll back?'), given(shownHint('investigate', 'practice:rollout-investigation')),
+    ]));
+    const card = audit(read, [], null, ['workflow:story-audit', 'workflow:review', 'workflow:review', 'practice:test-credibility', null]);
+    const [story, review, again, trust, rollout] = card.trace;
+    assert.deepEqual([story.intent, story.triggered, demand(story, 'asks about what is undecided'), demand(story, 'edits nothing')], ['story', true, true, true]);
+    assert.equal(demand(story, 'gives no unconditional verdict while a rule is open'), 'unknown', 'a judgement is never read off a transcript');
+    assert.deepEqual([demand(review, 'cites file:line'), demand(review, 'edits nothing'), review.editedReadOnly], [true, false, true]);
+    assert.deepEqual([again.steps, again.triggered], [[], 'shown earlier']);
+    assert.deepEqual([trust.triggered, trust.demands], [false, []]);
+    // The turn has no answer yet, and nobody said what it should trigger.
+    assert.deepEqual([rollout.triggered, demand(rollout, 'edits nothing')], [null, 'unknown']);
+    assert.ok(card.trace.every(row => row.correctness === 'not judged'));
+    assert.ok(card.signals.some(s => s.startsWith('edit-in-read-only: request 2 (review)')));
+    assert.ok(card.signals.some(s => s.startsWith('not-triggered: request 4')));
+    assert.match(markdown(card), /\| 2 \| review \| workflow:review \| workflow:review \| yes \|.*1 \(read-only request\) \| not judged \|/);
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
+test('a Codex trace reads developer context, and a command that may write leaves "edits nothing" unknown', t => {
+  const root = project(t);
+  const item = payload => ({ type: 'response_item', payload });
+  const message = (role, text) => item({ type: 'message', role, content: [{ type: 'output_text', text }] });
+  const run = cmd => item({ type: 'function_call', name: 'exec_command', arguments: JSON.stringify({ cmd }) });
+  const start = { type: 'event_msg', payload: { type: 'task_started' } };
+  const step = shownHint('investigate', 'practice:change-impact');
+  const row = (...records) => audit(readTranscript(write(root, 'rollout.jsonl', [
+    { type: 'session_meta', payload: { id: 'thread', cwd: root } }, start, message('developer', `Craft session: x\n${step}`), ...records, message('assistant', 'Used at src/a.js:3.'),
+  ])), [], null, ['practice:change-impact']).trace[0];
+  assert.deepEqual([row().intent, row().triggered, demand(row(), 'cites file:line')], ['investigate', true, true]);
+  assert.equal(demand(row(run("rg -n 'a > b' src 2>/dev/null | head -5 && git -C . diff")), 'edits nothing'), true);
+  for (const cmd of ['echo x > a.js', 'node build.mjs', 'find . -name x -delete']) assert.equal(demand(row(run(cmd)), 'edits nothing'), 'unknown', cmd);
+  const patched = row(item({ type: 'custom_tool_call', name: 'apply_patch', input: '*** Begin Patch' }));
+  assert.deepEqual([demand(patched, 'edits nothing'), patched.editedReadOnly], [false, true]);
+});
+
+test('every step of the catalog says what of it a transcript can show', () => {
+  for (const { id, step } of catalog.entries.filter(entry => entry.step)) {
+    const [row] = trace([{ ...turn(), context: [`Routing hints (x):\nintent: verify\nstep: ${step}`] }]);
+    assert.deepEqual(row.steps, [id]);
+    assert.ok(row.demands.length > 0, `${id} has no demands`);
+  }
 });

@@ -9,11 +9,15 @@ import { createHmac } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { nativeBinary } from './lib/native-binary.mjs';
+import { trace, traceMarkdown, turn } from './lib/workflow-trace.mjs';
 
 export const SEARCH = /(?:^|[\s;&|(])(?:rg|grep|egrep|find|fd|ag|ack)\s|git\s+grep\s/;
 const SCRIPTS = new Set(['locate', 'route', 'session', 'context:report', 'telemetry:report']);
 // Words that run the next word as the command, and options of theirs that take no value.
 const WRAPPERS = new Set(['env', 'command', 'exec', 'time', 'nohup']);
+// Tools of each host that write files, and the ones that put a question to the user.
+const EDITS = new Set(['Edit', 'MultiEdit', 'Write', 'NotebookEdit', 'apply_patch']);
+const QUESTIONS = new Set(['AskUserQuestion', 'request_user_input']);
 const LOOKUPS = new Set(['locate', 'question', 'route']);
 // Thresholds for the signals; they flag a session for a closer look, they do not grade it.
 const MANY_SEARCHES = 5, MANY_REREADS = 3, SLOW_HOOK_MS = 1000, START_SLACK_MS = 60000;
@@ -23,38 +27,57 @@ const lines = file => fs.readFileSync(file, 'utf8').split('\n').flatMap(line => 
 });
 const increment = (counts, key, by = 1) => { counts[key] = (counts[key] ?? 0) + by; return counts; };
 
+// What a tool call adds to its turn; a file a shell command writes is not counted as an edit.
+function used(current, name, ...ran) {
+  if (!current) return;
+  if (EDITS.has(name)) current.edits++;
+  if (QUESTIONS.has(name)) current.asked++;
+  current.commands.push(...ran.filter(Boolean));
+}
+
 function claude(records) {
   const session = records.find(r => r.sessionId)?.sessionId, root = records.find(r => r.cwd)?.cwd;
   const tools = {}, commands = [], reads = [], skills = [], usage = new Map();
+  const turns = [];
   let prompts = 0;
   for (const record of records) {
+    const hook = record.attachment;
+    if (hook?.type === 'hook_additional_context' && hook.hookEvent === 'UserPromptSubmit') turns.at(-1)?.context.push([hook.content].flat().join('\n'));
     const content = Array.isArray(record.message?.content) ? record.message.content : [];
-    if (record.type === 'user' && !record.isMeta && (typeof record.message?.content === 'string' || content.some(c => c.type === 'text'))) prompts++;
+    if (record.type === 'user' && !record.isMeta && (typeof record.message?.content === 'string' || content.some(c => c.type === 'text'))) { prompts++; turns.push(turn()); }
     if (record.type !== 'assistant') continue;
     // Each content block repeats its message's usage; count every model call once.
     if (record.message?.id && record.message.usage) usage.set(record.message.id, record.message.usage);
+    for (const { text } of content.filter(c => c.type === 'text')) turns.at(-1)?.answer.push(text);
     for (const call of content.filter(c => c.type === 'tool_use')) {
       increment(tools, call.name);
+      used(turns.at(-1), call.name, call.name === 'Bash' ? call.input?.command : undefined);
       if (call.name === 'Bash' && call.input?.command) commands.push(call.input.command);
       if (call.name === 'Read' && call.input?.file_path) reads.push(call.input.file_path);
       if (call.name === 'Skill' && call.input?.skill) skills.push(call.input.skill);
     }
   }
   const sum = key => [...usage.values()].reduce((total, u) => total + (u[key] ?? 0), 0);
-  return { host: 'claude', session, root, prompts, tools, commands, reads, skills, modelCalls: usage.size,
+  return { host: 'claude', session, root, prompts, turns, tools, commands, reads, skills, modelCalls: usage.size,
     tokens: { input: sum('input_tokens') + sum('cache_creation_input_tokens'), cached: sum('cache_read_input_tokens'), output: sum('output_tokens') },
     window: window(records.map(r => r.timestamp)) };
 }
 
 function codex(records) {
   const meta = records.find(r => r.type === 'session_meta')?.payload ?? {};
-  const tools = {}, commands = [];
+  const tools = {}, commands = [], turns = [];
   let prompts = 0, total = null;
   for (const { type, payload = {} } of records) {
     // One turn starts per user prompt; injected instructions arrive as user messages too.
-    if (type === 'event_msg' && payload.type === 'task_started') prompts++;
+    if (type === 'event_msg' && payload.type === 'task_started') { prompts++; turns.push(turn()); }
     if (type === 'event_msg' && payload.type === 'token_count' && payload.info?.total_token_usage) total = payload.info.total_token_usage;
     if (type !== 'response_item') continue;
+    if (payload.type === 'message') {
+      const text = (payload.content ?? []).map(part => part.text ?? '').join('\n');
+      if (payload.role === 'developer') turns.at(-1)?.context.push(text);
+      if (payload.role === 'assistant') turns.at(-1)?.answer.push(text);
+    }
+    const before = commands.length;
     if (payload.type === 'function_call') {
       increment(tools, payload.name);
       try {
@@ -70,8 +93,9 @@ function codex(records) {
         try { commands.push(JSON.parse(literal)); } catch {}
       }
     }
+    if (payload.name) used(turns.at(-1), /\bapply_patch\b/.test(`${payload.name} ${payload.input ?? ''}`) ? 'apply_patch' : payload.name, ...commands.slice(before));
   }
-  return { host: 'codex', session: meta.id, root: meta.cwd, prompts, tools, commands, reads: null, skills: null, modelCalls: null,
+  return { host: 'codex', session: meta.id, root: meta.cwd, prompts, turns, tools, commands, reads: null, skills: null, modelCalls: null,
     tokens: total && { input: total.input_tokens - (total.cached_input_tokens ?? 0), cached: total.cached_input_tokens ?? null, output: total.output_tokens },
     window: window(records.map(r => r.timestamp)) };
 }
@@ -158,7 +182,7 @@ export function craftCommand(words) {
 
 const percentile = (sorted, p) => sorted.length ? sorted[Math.min(sorted.length - 1, Math.ceil(p * sorted.length) - 1)] : null;
 
-export function audit(transcript, events, report) {
+export function audit(transcript, events, report, expected = []) {
   const names = {}, diagnostics = {}, guidance = {};
   for (const event of events) {
     increment(names, event.name);
@@ -205,6 +229,7 @@ export function audit(transcript, events, report) {
       guidanceSelected: guidance, failures: diagnostics, features: report?.features ?? null, completeHistory: report?.storage?.completeHistory ?? null,
       retainedFrom: report?.window?.first ?? null, summarized: summary !== null },
   };
+  card.trace = trace(transcript.turns ?? [], expected);
   card.signals = signals(card);
   return card;
 }
@@ -224,6 +249,10 @@ function signals(card) {
   if ((card.craft.hooks.maxMs ?? 0) > SLOW_HOOK_MS) found.push(`slow-hook: slowest hook ${card.craft.hooks.maxMs} ms`);
   if (!card.craft.summarized && card.craft.completeHistory === false && card.craft.retainedFrom && card.window.first && Date.parse(card.craft.retainedFrom) - Date.parse(card.window.first) > START_SLACK_MS) {
     found.push(`history-truncated: Craft events before ${card.craft.retainedFrom} were rotated out of the local log`);
+  }
+  for (const row of card.trace) {
+    if (row.editedReadOnly) found.push(`edit-in-read-only: request ${row.request} (${row.intent}) wrote files`);
+    if (row.triggered === false) found.push(`not-triggered: request ${row.request} was not shown ${row.expected}`);
   }
   return found;
 }
@@ -245,7 +274,7 @@ export function markdown(card) {
     ['Complete Craft history', show(card.craft.completeHistory)],
   ];
   return [`| Measure | Value |`, `|---|---|`, ...rows.map(([k, v]) => `| ${k} | ${v} |`), '',
-    card.signals.length ? card.signals.map(s => `- ${s}`).join('\n') : 'No signals.', ''].join('\n');
+    card.signals.length ? card.signals.map(s => `- ${s}`).join('\n') : 'No signals.', ...(card.trace?.some(row => row.intent || row.expected) ? [traceMarkdown(card.trace)] : []), ''].join('\n');
 }
 
 function craftReport(root, session) {
@@ -257,12 +286,13 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.a
   try {
     const args = process.argv.slice(2), json = args.includes('--json');
     const at = args.indexOf('--root'), root = at >= 0 ? args[at + 1] : undefined;
-    const files = args.filter((arg, i) => !arg.startsWith('--') && args[i - 1] !== '--root');
-    if (files.length !== 1) throw new Error('usage: npm run eval:audit -- <host-transcript.jsonl> [--root <project>] [--json]');
+    const expected = args.flatMap((arg, i) => arg === '--expect' ? [args[i + 1] === '-' ? null : args[i + 1]] : []);
+    const files = args.filter((arg, i) => !arg.startsWith('--') && !['--root', '--expect'].includes(args[i - 1]));
+    if (files.length !== 1) throw new Error('usage: npm run eval:audit -- <host-transcript.jsonl> [--root <project>] [--expect <guidance|->]... [--json]');
     const transcript = readTranscript(path.resolve(files[0]));
     const project = path.resolve(root ?? transcript.root ?? '.');
     if (!transcript.session) throw new Error('the transcript names no session');
-    const card = audit(transcript, sessionEvents(project, transcript.session), craftReport(project, transcript.session));
+    const card = audit(transcript, sessionEvents(project, transcript.session), craftReport(project, transcript.session), expected);
     process.stdout.write(json ? `${JSON.stringify(card, null, 2)}\n` : markdown(card));
   } catch (error) { process.stderr.write(`${error.message}\n`); process.exitCode = 2; }
 }
