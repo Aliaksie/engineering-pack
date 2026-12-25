@@ -169,6 +169,7 @@
         "craft-review:review-change": "craft-delivery:review-code"
       },
       "references": [],
+      "step": "Name the exact diff or revision reviewed, give each finding its file:line and the input that triggers it, and say which checks ran and which did not; finding nothing does not prove it safe. Report first; edit, merge or post only when asked.",
       "when": {
         "intents": [
           "review"
@@ -190,6 +191,7 @@
         "craft-stories:audit-specs"
       ],
       "references": [],
+      "step": "List each undecided rule that changes the outcome, such as whether a threshold includes tax, with the wording it comes from and who decides. While one is open, ask it and give no unconditional verdict. Return questions and findings; do not edit the story.",
       "when": {
         "intents": [
           "story"
@@ -990,6 +992,7 @@
         "craft-engineering:backend-engineering/references/observability-logging.md",
         "craft-engineering:foundations/references/infrastructure.md"
       ],
+      "step": "Put release and signal on one timeline with sources, confirm the running version is the released one, and separate observed, inferred and unknown. Name the next read-only check and what a rollback would not undo; the operator decides.",
       "when": {
         "intents": [
           "investigate"
@@ -1008,6 +1011,57 @@
         "boundaries": "No production access, deploy, rollback, notification or sharing of sensitive logs implied; no guaranteed root cause.",
         "consumer": "Investigate requests about a release, rollout or incident.",
         "evidence": "Deterministic routing fixtures verify selection; manual host runs are recorded in examples/evals/rollout-investigation."
+      }
+    },
+    {
+      "id": "practice:change-impact",
+      "skills": [],
+      "references": [
+        "craft-delivery:inspect-architecture/references/change-impact.md"
+      ],
+      "step": "Pin the one rule or contract that changes; cite each affected caller, test and stored value as file:line; keep consumers outside this checkout unknown. A search that finds none does not prove it safe. Name the check to run first and change nothing.",
+      "when": {
+        "intents": [
+          "investigate"
+        ],
+        "risks": [
+          "change-impact"
+        ]
+      },
+      "value": {
+        "problem": "A rule or contract is called safe to change because one search found no use of it.",
+        "contribution": "Keep confirmed, possible and unknown consumers apart and name the first check.",
+        "inputs": "The rule or contract, the proposed change and the checkout.",
+        "result": "Impact brief with citations, open questions and the next check.",
+        "boundaries": "Read-only; no change, other checkout or release is implied.",
+        "consumer": "Investigate requests that ask what a change affects.",
+        "evidence": "Deterministic routing fixtures verify selection; model outcomes remain pending."
+      }
+    },
+    {
+      "id": "practice:test-credibility",
+      "skills": [],
+      "references": [
+        "craft-engineering:testing-engineering/references/testing-strategy.md"
+      ],
+      "step": "Name a plausible defect the tests should catch and the assertion that would fail on it; show it by running them against that defect in a scratch copy, or say it was not run. A green run or a coverage figure alone does not show it.",
+      "when": {
+        "intents": [
+          "verify",
+          "review"
+        ],
+        "risks": [
+          "test-credibility"
+        ]
+      },
+      "value": {
+        "problem": "Passing tests are trusted although no assertion would notice the defect that matters.",
+        "contribution": "Tie trust to a named defect and the assertion that detects it.",
+        "inputs": "The tests, the behavior they claim and an authorized way to run them.",
+        "result": "Which defects the tests detect, which they miss and what was not run.",
+        "boundaries": "No product change; a deliberate defect stays in a scratch copy.",
+        "consumer": "Verify and review requests that ask whether tests can be trusted.",
+        "evidence": "Deterministic routing fixtures verify selection; model outcomes remain pending."
       }
     },
     {
@@ -1158,6 +1212,7 @@
         "craft-engineering:workflow-explore-testing"
       ],
       "references": [],
+      "step": "Give build, precondition, test data, exact actions and the expected result with its source, so someone without the code can follow; ask when the expected result is undecided. A step nobody ran is not-run, never passed.",
       "when": {
         "intents": [
           "explore"

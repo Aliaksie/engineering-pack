@@ -634,11 +634,25 @@ fn standard_lines(standard: &Value) -> Vec<String> {
 
 /// The identity of a routing hint: the routing rules, the invalidation `generation`, the
 /// effective settings and what the host would be shown, so a hint that reads the same is
-/// not sent twice even when the route behind it (files, reasons) differs.
+/// not sent twice even when the route behind it (files, reasons) differs. Steps and their
+/// references are left out: [`unsent_steps`] tracks those, and the rest of a hint must read
+/// the same once its step was sent.
 pub fn hint_key(generation: Option<&str>, settings: &Value, context: &Value) -> String {
     let rules = [env!("CARGO_PKG_VERSION"), &crate::hash(SOURCE.as_bytes())];
+    let mut context = context.clone();
+    if let Some(data) = context.get_mut("data").and_then(Value::as_object_mut)
+        && let Some(steps) = data.remove("steps")
+        && let Some(references) = data.get_mut("references").and_then(Value::as_array_mut)
+    {
+        let explained = |reference: &Value| {
+            steps
+                .as_array()
+                .is_some_and(|steps| steps.iter().any(|step| step["reference"] == *reference))
+        };
+        references.retain(|reference| !explained(reference));
+    }
     crate::digest(
-        &json!({"rules": rules, "generation": generation, "settings": settings, "context": shown(context)}),
+        &json!({"rules": rules, "generation": generation, "settings": settings, "context": shown(&context)}),
     )
 }
 

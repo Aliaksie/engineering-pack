@@ -9,6 +9,8 @@
 use crate::values::{js_blank, js_space};
 use std::borrow::Cow;
 
+mod questions;
+
 /// Openers that do not change what is asked: "please", "can you", "I'd like you to".
 const OPENERS: &[&[&str]] = &[
     &["please"],
@@ -636,9 +638,20 @@ fn third_party(words: &[String]) -> bool {
             .any(|w| REPORTS.contains(&w.as_str()))
 }
 
+/// "Write a haiku about autumn": text for the conversation. "Write a joke endpoint" is code.
+fn verse(words: &[String]) -> bool {
+    starts(words, &["write"])
+        && words.iter().enumerate().any(|(at, w)| {
+            matches!(w.as_str(), "poem" | "haiku" | "limerick" | "joke")
+                && words
+                    .get(at + 1)
+                    .is_none_or(|next| matches!(next.as_str(), "about" | "on" | "for"))
+        })
+}
+
 /// The intent one sub-clause leads with.
-fn lead(words: &[String]) -> Option<&'static str> {
-    let words = skip_openers(words);
+fn lead(raw: &[String]) -> Option<&'static str> {
+    let words = skip_openers(raw);
     // "Do not repeat work that is already complete": a prohibition bounds a request, it is
     // never one.
     let prohibition = [&["do", "not"][..], &["don", "t"], &["never"]]
@@ -653,6 +666,12 @@ fn lead(words: &[String]) -> Option<&'static str> {
         .is_some_and(|w| matches!(w.as_str(), "asked" | "asks" | "wonders" | "wondered"))
     {
         return lead(&words[1..]);
+    }
+    if let Some(intent) = questions::asked(raw, words) {
+        return Some(intent);
+    }
+    if questions::reports_lost(words) {
+        return Some("investigate");
     }
     let first = words.first()?.as_str();
     let next = |at: usize| words.get(at).map(String::as_str);
@@ -671,6 +690,7 @@ fn lead(words: &[String]) -> Option<&'static str> {
     match first {
         _ if statement && (CREATE.contains(&first) || ASSESS.contains(&first)) => None,
         _ if asks_feedback => feedback(about, change),
+        _ if verse(words) => None,
         _ if CREATE.contains(&first) => created(about),
         _ if ASSESS.contains(&first) => assessed(first, about),
         "do" if names(&["review"]) => assessed("review", about),
@@ -798,8 +818,10 @@ fn lead(words: &[String]) -> Option<&'static str> {
         _ => {
             let Some((phrase, intent)) = LEADS.iter().find(|(phrase, _)| starts(words, phrase))
             else {
-                return (names_failure(words) || reports_failing_check(words))
-                    .then_some("investigate");
+                return (names_failure(words)
+                    || reports_failing_check(words)
+                    || questions::reports_trouble(words))
+                .then_some("investigate");
             };
             // A verb led by a statement is its subject; question words take auxiliaries.
             let question = matches!(first, "why" | "where" | "should");
@@ -1041,10 +1063,27 @@ fn requested(prompt: &str) -> Option<Request> {
     let mut found: Option<Request> = None;
     // Whether an earlier clause stated the behavior a later request for tests covers.
     let mut changed = false;
+    // Whether the change so far is only wished for: "I want to raise the limit". "We need to
+    // fix the crash" states the work.
+    let mut wished = false;
+    // Whether what was found is a question, which a later instruction answers for itself.
+    let mut asked = false;
     for clause in clauses {
         // A failure anywhere in the clause makes it a report: "the total becomes NaN and throws".
         let stated = !names_failure(&clause) && parts(&clause).any(states_change);
         for (index, part) in parts(&clause).enumerate() {
+            if asked && !unchanged {
+                match questions::then(part, skip_openers(part)) {
+                    Some(questions::Then::Change) => {
+                        return Some(Request {
+                            intent: "implement",
+                            artifact: None,
+                        });
+                    }
+                    Some(questions::Then::Deliver) => return None,
+                    None => {}
+                }
+            }
             // A later sub-clause counts only when it leads with a request of its own.
             let Some(intent) = lead(part) else {
                 // Only an opener ("go ahead and …") or a statement about someone else
@@ -1068,8 +1107,26 @@ fn requested(prompt: &str) -> Option<Request> {
                 } else {
                     intent
                 };
+            let impact = questions::asks_impact(part, skip_openers(part));
             match &mut found {
-                None => found = Some(Request { intent, artifact }),
+                None => {
+                    wished = starts(part, &["i", "want", "to"]) && questions::alters(&part[3..]);
+                    asked = questions::asked(part, skip_openers(part)).is_some();
+                    found = Some(Request { intent, artifact });
+                }
+                // "Where is the rule and what breaks if we change it?", "I want to raise the
+                // limit. What does that affect?": the impact is what the user needs first.
+                Some(earlier)
+                    if impact
+                        && (earlier.intent == "locate"
+                            || earlier.intent == "implement" && wished) =>
+                {
+                    *earlier = Request { intent, artifact };
+                }
+                // "Is my change ok? If not, fix it": the instruction outranks the question.
+                Some(_) if asked && intent == "implement" && !unchanged => {
+                    return Some(Request { intent, artifact });
+                }
                 // "Write a failing test, then fix it": the change includes its tests, while a
                 // testing-only route would exclude the change.
                 Some(Request {
@@ -1168,20 +1225,32 @@ fn unfenced(prompt: &str) -> String {
     out
 }
 
-/// The risks a request with `intent` names, in [`RISKS`] order. A review keeps its own
-/// workflow for a failure it reads about, so diagnosis risks do not route a review.
+/// The risks a request with `intent` names: [`RISKS`] in order, then those its questions name.
 pub(super) fn risks(prompt: &str, intent: &str) -> Vec<&'static str> {
     let clauses = clauses(&unfenced(&own(prompt)));
     let words: Vec<&String> = clauses.iter().flatten().collect();
     let failure = clauses.iter().any(|clause| names_failure(clause));
-    RISKS
+    let asked = questions::risks(&clauses, intent);
+    // A review, a manual check, a question about the tests and a rollout each have guidance of
+    // their own for a failure they mention.
+    let diagnosed = !matches!(intent, "review" | "explore")
+        && !asked
+            .iter()
+            .any(|risk| matches!(*risk, "test-credibility" | "rollback" | "rollout"));
+    let mut found: Vec<&'static str> = RISKS
         .iter()
         .filter(|(risk, named)| {
             (words.iter().any(|w| named.contains(&w.as_str())) || (*risk == "debugging" && failure))
-                && !(intent == "review" && matches!(*risk, "debugging" | "regression"))
+                && (diagnosed || !matches!(*risk, "debugging" | "regression"))
         })
         .map(|(risk, _)| *risk)
-        .collect()
+        .collect();
+    for risk in asked {
+        if !found.contains(&risk) && (diagnosed || risk != "regression") {
+            found.push(risk);
+        }
+    }
+    found
 }
 
 /// How a clause states a decision the user made: what was decided, chosen or settled on.

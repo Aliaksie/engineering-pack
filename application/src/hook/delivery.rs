@@ -2784,7 +2784,8 @@ fn reuse_hint(
     }
     let key = delivery::hint_key(generation["key"].as_str(), settings, &decision["context"]);
     let now = now_ms();
-    let reused = delivery::hint_valid(&previous, &key, now as f64);
+    let fresh_step = decision["context"]["data"]["steps"].is_array();
+    let reused = !fresh_step && delivery::hint_valid(&previous, &key, now as f64);
     let (hits, misses) = if reused { (1, 0) } else { (0, 1) };
     let attributes = Map::from_iter([
         ("reused".to_string(), json!(reused)),

@@ -181,3 +181,75 @@ fn references_and_steps_name_the_file_the_installed_layout_holds() {
         assert!(std::path::Path::new(plan["paths"][reference].as_str().unwrap()).is_file());
     }
 }
+
+#[test]
+fn ordinary_questions_get_the_step_of_their_workflow_once() {
+    for (name, first, again, step) in [
+        (
+            "steps-story",
+            "Can I approve this story: 10 points for orders over $50?",
+            "Is this story ready to approve?",
+            "While one is open, ask it and give no unconditional verdict",
+        ),
+        (
+            "steps-impact",
+            "We want to change the threshold to $75. What does that affect?",
+            "Is it safe to remove the old threshold?",
+            "keep consumers outside this checkout unknown",
+        ),
+        (
+            "steps-manual",
+            "How do I reproduce this bug by hand?",
+            "Give me steps to check it manually",
+            "A step nobody ran is not-run, never passed",
+        ),
+        (
+            "steps-credibility",
+            "Can I trust these tests?",
+            "Are these tests reliable?",
+            "Name a plausible defect the tests should catch",
+        ),
+        (
+            "steps-rollout",
+            "Errors went up after the deploy, should we roll back?",
+            "Is the new release healthy?",
+            "what a rollback would not undo; the operator decides",
+        ),
+        (
+            "steps-review",
+            "Is this PR safe to merge?",
+            "Can I merge this PR?",
+            "finding nothing does not prove it safe",
+        ),
+    ] {
+        let repo = started(name);
+        let said = prompt(&repo, first);
+        assert!(said.contains(step), "{first}: {said}");
+        let repeated = prompt(&repo, again);
+        assert!(!repeated.contains(step), "{again}: {repeated}");
+    }
+}
+
+#[test]
+fn unchanged_standards_are_not_resent_once_their_step_was() {
+    let repo = started("steps-standards");
+    let project = std::path::Path::new(repo.path()).join(".craft");
+    std::fs::create_dir_all(&project).unwrap();
+    std::fs::write(
+        project.join("project.json"),
+        r#"{"formatVersion": 1, "standards": [{"id": "commits", "anchor": "conventional-commits"}]}"#,
+    )
+    .unwrap();
+    let first = prompt(&repo, "Investigate why the rounding test fails");
+    assert!(
+        first.contains(DEBUGGING) && first.contains("- commits"),
+        "{first}"
+    );
+    assert_eq!(prompt(&repo, "Debug why the rounding test is failing"), "");
+    // A step the session has not seen is still sent.
+    let rollout = prompt(
+        &repo,
+        "Errors went up after the deploy, should we roll back?",
+    );
+    assert!(rollout.contains("the operator decides"), "{rollout}");
+}

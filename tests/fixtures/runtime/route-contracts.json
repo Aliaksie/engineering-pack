@@ -3183,6 +3183,7 @@
                   "craft-review:review-change": "craft-delivery:review-code"
                 },
                 "references": [],
+                "step": "Name the exact diff or revision reviewed, give each finding its file:line and the input that triggers it, and say which checks ran and which did not; finding nothing does not prove it safe. Report first; edit, merge or post only when asked.",
                 "when": {
                   "intents": [
                     "review"
@@ -3291,6 +3292,12 @@
           "modules": [],
           "affectedDependents": [],
           "checks": [],
+          "steps": [
+            {
+              "id": "workflow:review",
+              "step": "Name the exact diff or revision reviewed, give each finding its file:line and the input that triggers it, and say which checks ran and which did not; finding nothing does not prove it safe. Report first; edit, merge or post only when asked."
+            }
+          ],
           "operations": [],
           "missing": [],
           "reasons": [
@@ -3529,6 +3536,7 @@
                   "craft-review:review-change": "craft-delivery:review-code"
                 },
                 "references": [],
+                "step": "Name the exact diff or revision reviewed, give each finding its file:line and the input that triggers it, and say which checks ran and which did not; finding nothing does not prove it safe. Report first; edit, merge or post only when asked.",
                 "when": {
                   "intents": [
                     "review"
@@ -4039,6 +4047,12 @@
                 "--all"
               ],
               "execution": "not-run"
+            }
+          ],
+          "steps": [
+            {
+              "id": "workflow:review",
+              "step": "Name the exact diff or revision reviewed, give each finding its file:line and the input that triggers it, and say which checks ran and which did not; finding nothing does not prove it safe. Report first; edit, merge or post only when asked."
             }
           ],
           "operations": [],
@@ -7183,6 +7197,7 @@
                   "craft-engineering:workflow-explore-testing"
                 ],
                 "references": [],
+                "step": "Give build, precondition, test data, exact actions and the expected result with its source, so someone without the code can follow; ask when the expected result is undecided. A step nobody ran is not-run, never passed.",
                 "when": {
                   "intents": [
                     "explore"
@@ -7214,6 +7229,12 @@
           "modules": [],
           "affectedDependents": [],
           "checks": [],
+          "steps": [
+            {
+              "id": "workflow:explore",
+              "step": "Give build, precondition, test data, exact actions and the expected result with its source, so someone without the code can follow; ask when the expected result is undecided. A step nobody ran is not-run, never passed."
+            }
+          ],
           "operations": [],
           "missing": [],
           "reasons": [
@@ -7390,6 +7411,7 @@
                   "craft-engineering:workflow-explore-testing"
                 ],
                 "references": [],
+                "step": "Give build, precondition, test data, exact actions and the expected result with its source, so someone without the code can follow; ask when the expected result is undecided. A step nobody ran is not-run, never passed.",
                 "when": {
                   "intents": [
                     "explore"
@@ -7450,6 +7472,12 @@
                 "--all"
               ],
               "execution": "not-run"
+            }
+          ],
+          "steps": [
+            {
+              "id": "workflow:explore",
+              "step": "Give build, precondition, test data, exact actions and the expected result with its source, so someone without the code can follow; ask when the expected result is undecided. A step nobody ran is not-run, never passed."
             }
           ],
           "operations": [],
@@ -15885,6 +15913,7 @@
                   "craft-review:review-change": "craft-delivery:review-code"
                 },
                 "references": [],
+                "step": "Name the exact diff or revision reviewed, give each finding its file:line and the input that triggers it, and say which checks ran and which did not; finding nothing does not prove it safe. Report first; edit, merge or post only when asked.",
                 "when": {
                   "intents": [
                     "review"
@@ -16270,6 +16299,12 @@
           "modules": [],
           "affectedDependents": [],
           "checks": [],
+          "steps": [
+            {
+              "id": "workflow:review",
+              "step": "Name the exact diff or revision reviewed, give each finding its file:line and the input that triggers it, and say which checks ran and which did not; finding nothing does not prove it safe. Report first; edit, merge or post only when asked."
+            }
+          ],
           "operations": [],
           "missing": [],
           "reasons": [
@@ -20683,6 +20718,7 @@
                   "craft-review:review-change": "craft-delivery:review-code"
                 },
                 "references": [],
+                "step": "Name the exact diff or revision reviewed, give each finding its file:line and the input that triggers it, and say which checks ran and which did not; finding nothing does not prove it safe. Report first; edit, merge or post only when asked.",
                 "when": {
                   "intents": [
                     "review"
@@ -20977,6 +21013,12 @@
                 "--all"
               ],
               "execution": "not-run"
+            }
+          ],
+          "steps": [
+            {
+              "id": "workflow:review",
+              "step": "Name the exact diff or revision reviewed, give each finding its file:line and the input that triggers it, and say which checks ran and which did not; finding nothing does not prove it safe. Report first; edit, merge or post only when asked."
             }
           ],
           "operations": [],
@@ -31519,6 +31561,7 @@
                   "craft-review:review-change": "craft-delivery:review-code"
                 },
                 "references": [],
+                "step": "Name the exact diff or revision reviewed, give each finding its file:line and the input that triggers it, and say which checks ran and which did not; finding nothing does not prove it safe. Report first; edit, merge or post only when asked.",
                 "when": {
                   "intents": [
                     "review"
@@ -31627,6 +31670,12 @@
           "modules": [],
           "affectedDependents": [],
           "checks": [],
+          "steps": [
+            {
+              "id": "workflow:review",
+              "step": "Name the exact diff or revision reviewed, give each finding its file:line and the input that triggers it, and say which checks ran and which did not; finding nothing does not prove it safe. Report first; edit, merge or post only when asked."
+            }
+          ],
           "operations": [],
           "missing": [],
           "reasons": [
@@ -33069,6 +33118,7 @@
                   "craft-review:review-change": "craft-delivery:review-code"
                 },
                 "references": [],
+                "step": "Name the exact diff or revision reviewed, give each finding its file:line and the input that triggers it, and say which checks ran and which did not; finding nothing does not prove it safe. Report first; edit, merge or post only when asked.",
                 "when": {
                   "intents": [
                     "review"
@@ -33177,6 +33227,12 @@
           "modules": [],
           "affectedDependents": [],
           "checks": [],
+          "steps": [
+            {
+              "id": "workflow:review",
+              "step": "Name the exact diff or revision reviewed, give each finding its file:line and the input that triggers it, and say which checks ran and which did not; finding nothing does not prove it safe. Report first; edit, merge or post only when asked."
+            }
+          ],
           "operations": [],
           "missing": [],
           "reasons": [
@@ -33884,6 +33940,7 @@
                   "craft-review:review-change": "craft-delivery:review-code"
                 },
                 "references": [],
+                "step": "Name the exact diff or revision reviewed, give each finding its file:line and the input that triggers it, and say which checks ran and which did not; finding nothing does not prove it safe. Report first; edit, merge or post only when asked.",
                 "when": {
                   "intents": [
                     "review"
@@ -33992,6 +34049,12 @@
           "modules": [],
           "affectedDependents": [],
           "checks": [],
+          "steps": [
+            {
+              "id": "workflow:review",
+              "step": "Name the exact diff or revision reviewed, give each finding its file:line and the input that triggers it, and say which checks ran and which did not; finding nothing does not prove it safe. Report first; edit, merge or post only when asked."
+            }
+          ],
           "operations": [],
           "missing": [],
           "reasons": [

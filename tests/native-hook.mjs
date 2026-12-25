@@ -21,7 +21,7 @@ export function routingHint(text) {
       else hint[key] = JSON.parse(value);
     } else if (line.startsWith('- ')) {
       (hint.standards ??= []).push({ id: line.slice(2).split(/[: ]/)[0] });
-    } else if (line !== 'standards:' && !line.startsWith('  - ')) {
+    } else if (line !== 'standards:' && !/^(?:step: |  - )/.test(line)) {
       break;
     }
   }

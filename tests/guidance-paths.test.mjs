@@ -19,6 +19,7 @@ const files = ['a.js', 'a.ts', 'a.py', 'a.go', 'a.cs', 'A.java', '.github/workfl
 const routes = [
   ['--intent', 'investigate', ...risks.flatMap(risk => ['--risk', risk]), ...files.flatMap(file => ['--file', file])],
   ['--intent', 'plan'],
+  ['--intent', 'verify', ...risks.flatMap(risk => ['--risk', risk])],
 ];
 // Provider guidance needs a project that declares the provider; every other reference is reached.
 const reachable = new Set(catalog.entries.filter(entry => !entry.when.providers).flatMap(entry => entry.references ?? []));
@@ -40,6 +41,8 @@ for (const host of exports) {
         assert.ok(file && fs.statSync(file).isFile(), `${host}: ${reference} has no installed file`);
       }
       for (const step of plan.steps ?? []) {
+        // A workflow's own step comes from its skill and names no file.
+        if (!step.reference) continue;
         seen.add(step.reference);
         assert.ok(step.path && fs.statSync(step.path).isFile(), `${host}: step ${step.id} has no installed file`);
       }
