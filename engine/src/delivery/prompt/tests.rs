@@ -890,3 +890,93 @@ fn one_shared_word_does_not_reach_a_workflow() {
         ),
     ]);
 }
+
+#[test]
+fn an_instruction_after_a_question_is_the_request() {
+    let change = Some("implement");
+    for (prompt, expected) in [
+        (
+            "Anything wrong with my changes? Please fix them and add tests",
+            change,
+        ),
+        ("Is my change ok? If not, fix it", change),
+        ("Can we merge this? Fix the conflicts first", change),
+        ("Can I approve this story? If so, implement it", change),
+        ("How do I reproduce this by hand? Then fix it", change),
+        ("Is it safe to remove the legacy endpoint? Do it", change),
+        ("Can I remove this flag now? Please do it", change),
+        ("Is it safe to remove the flag? Go ahead", change),
+        ("Are these changes ready? Ship it", None),
+        ("Are my changes good? Commit them", None),
+        // A prohibition keeps the question.
+        (
+            "Is my change ok? Do not change the code, just fix nothing",
+            Some("review"),
+        ),
+        // Work that is stated, not considered.
+        (
+            "We need to add tax to the total. Which tests will break?",
+            change,
+        ),
+        (
+            "I want to fix the login bug, which callers does it affect?",
+            change,
+        ),
+        ("I need to rename Foo to Bar. What breaks?", change),
+        // "Safely" bounds a command; only the question asks about impact.
+        ("Safely remove the legacy endpoint", None),
+        (
+            "Can we safely remove the legacy endpoint?",
+            Some("investigate"),
+        ),
+        ("Add a joke endpoint", change),
+        ("Write a joke endpoint", change),
+        ("Create a haiku generator function", change),
+    ] {
+        assert_eq!(intent(prompt), expected, "{prompt}");
+    }
+    assert_ne!(
+        intent("Can you safely remove the endpoint?"),
+        Some("investigate")
+    );
+}
+
+#[test]
+fn a_release_a_rollback_or_a_check_of_another_kind_is_not_an_operator_question() {
+    read(&[
+        ("The cursor moves down after the key release", None, &[]),
+        ("Latency spikes after the mutex release", None, &[]),
+        (
+            "Scroll is slow after the new version of the library",
+            None,
+            &[],
+        ),
+        (
+            "Do I need to roll back the transaction on error?",
+            None,
+            &[],
+        ),
+        (
+            "Can we roll back the migration in the test database?",
+            None,
+            &[],
+        ),
+        (
+            "Build fails after upgrading to the new version",
+            Some("investigate"),
+            &["debugging"],
+        ),
+        ("Tests fail after the new version of serde", None, &[]),
+        ("Is it ok to merge main into this branch?", None, &[]),
+        ("Is the branch safe to delete?", None, &[]),
+        ("Does this change break anything?", Some("review"), &[]),
+        ("How do I reproduce the build locally?", None, &[]),
+    ]);
+    assert_eq!(
+        super::risks(
+            "I used to work at Google, help me write a letter",
+            "implement"
+        ),
+        &[] as &[&str]
+    );
+}

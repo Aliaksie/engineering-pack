@@ -307,8 +307,7 @@ const SUBJECTS: &[(Subject, &[&str])] = &[
     (
         Subject::Report,
         &[
-            "report", "reports", "message", "summary", "notes", "email", "findings", "poem",
-            "haiku", "limerick", "joke",
+            "report", "reports", "message", "summary", "notes", "email", "findings",
         ],
     ),
     (
@@ -639,6 +638,17 @@ fn third_party(words: &[String]) -> bool {
             .any(|w| REPORTS.contains(&w.as_str()))
 }
 
+/// "Write a haiku about autumn": text for the conversation. "Write a joke endpoint" is code.
+fn verse(words: &[String]) -> bool {
+    starts(words, &["write"])
+        && words.iter().enumerate().any(|(at, w)| {
+            matches!(w.as_str(), "poem" | "haiku" | "limerick" | "joke")
+                && words
+                    .get(at + 1)
+                    .is_none_or(|next| matches!(next.as_str(), "about" | "on" | "for"))
+        })
+}
+
 /// The intent one sub-clause leads with.
 fn lead(raw: &[String]) -> Option<&'static str> {
     let words = skip_openers(raw);
@@ -680,6 +690,7 @@ fn lead(raw: &[String]) -> Option<&'static str> {
     match first {
         _ if statement && (CREATE.contains(&first) || ASSESS.contains(&first)) => None,
         _ if asks_feedback => feedback(about, change),
+        _ if verse(words) => None,
         _ if CREATE.contains(&first) => created(about),
         _ if ASSESS.contains(&first) => assessed(first, about),
         "do" if names(&["review"]) => assessed("review", about),
@@ -1042,13 +1053,6 @@ fn question(prompt: &str) -> &str {
     }
 }
 
-/// How a user states a change they consider, as opposed to asking for it outright.
-const WISHES: &[&[&str]] = &[
-    &["i", "want", "to"],
-    &["i", "need", "to"],
-    &["we", "need", "to"],
-];
-
 fn requested(prompt: &str) -> Option<Request> {
     let clauses = clauses(prompt);
     // "Find out whether users are affected. Do not change the code. Write …": a request that
@@ -1059,12 +1063,27 @@ fn requested(prompt: &str) -> Option<Request> {
     let mut found: Option<Request> = None;
     // Whether an earlier clause stated the behavior a later request for tests covers.
     let mut changed = false;
-    // Whether the change so far is only wished for: "I want to raise the limit".
+    // Whether the change so far is only wished for: "I want to raise the limit". "We need to
+    // fix the crash" states the work.
     let mut wished = false;
+    // Whether what was found is a question, which a later instruction answers for itself.
+    let mut asked = false;
     for clause in clauses {
         // A failure anywhere in the clause makes it a report: "the total becomes NaN and throws".
         let stated = !names_failure(&clause) && parts(&clause).any(states_change);
         for (index, part) in parts(&clause).enumerate() {
+            if asked && !unchanged {
+                match questions::then(part, skip_openers(part)) {
+                    Some(questions::Then::Change) => {
+                        return Some(Request {
+                            intent: "implement",
+                            artifact: None,
+                        });
+                    }
+                    Some(questions::Then::Deliver) => return None,
+                    None => {}
+                }
+            }
             // A later sub-clause counts only when it leads with a request of its own.
             let Some(intent) = lead(part) else {
                 // Only an opener ("go ahead and …") or a statement about someone else
@@ -1091,7 +1110,8 @@ fn requested(prompt: &str) -> Option<Request> {
             let impact = questions::asks_impact(part, skip_openers(part));
             match &mut found {
                 None => {
-                    wished = WISHES.iter().any(|wish| starts(part, wish));
+                    wished = starts(part, &["i", "want", "to"]) && questions::alters(&part[3..]);
+                    asked = questions::asked(part, skip_openers(part)).is_some();
                     found = Some(Request { intent, artifact });
                 }
                 // "Where is the rule and what breaks if we change it?", "I want to raise the
@@ -1102,6 +1122,10 @@ fn requested(prompt: &str) -> Option<Request> {
                             || earlier.intent == "implement" && wished) =>
                 {
                     *earlier = Request { intent, artifact };
+                }
+                // "Is my change ok? If not, fix it": the instruction outranks the question.
+                Some(_) if asked && intent == "implement" && !unchanged => {
+                    return Some(Request { intent, artifact });
                 }
                 // "Write a failing test, then fix it": the change includes its tests, while a
                 // testing-only route would exclude the change.

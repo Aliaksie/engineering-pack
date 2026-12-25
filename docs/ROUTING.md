@@ -872,9 +872,10 @@ A question needs no command name. These read as the work that answers them:
 | "Errors went up after the deploy, should we roll back?" | `investigate` with `rollout` or `rollback` |
 | "Is this PR safe to merge?" | `review` |
 
-A reading needs two signals ("tests" and "trust", a release and a symptom after it), so an
-unusual wording gets no hint. A change you ask for stays a change; only one you
-consider ("I want to raise the limit. What does it affect?") is answered first. The words are English and matched deterministically;
+One shared word is not enough ("can I trust this website?" gets no hint), and an unusual wording
+gets none. An instruction after the question is the request: "is my change ok? If not, fix it" is
+a change. A change to something that exists, stated as a wish and followed by a question about its
+effect ("I want to raise the limit. What does it affect?"), is answered first. The words are English and matched deterministically;
 an unrecognized request simply gets none. A lookup prompt gets a hint only when the hook
 answers it (below): a hint that merely pointed at a command cost the model one or two turns
 more than its own search. An answered hint also carries `lookup`: the `craft locate` command
