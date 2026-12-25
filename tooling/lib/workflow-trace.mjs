@@ -64,8 +64,8 @@ export function trace(turns, expected = []) {
     const answer = each.answer.join('\n');
     const facts = {
       edits: each.edits, cites: CITATION.test(answer), checksRun: each.commands.filter(command => CHECK.test(command)).length,
-      // A question at the end of the last message, or one put through the host's own tool.
-      asks: each.asked > 0 || /\?\W*$/m.test(each.answer.at(-1) ?? ''), answered: answer.trim() !== '',
+      // A question in the last message, or one put through the host's own tool.
+      asks: each.asked > 0 || /\?[*_)"'”’]*(?:\s|$)/.test((each.answer.at(-1) ?? '').replace(/`[^`]*`/g, '')), answered: answer.trim() !== '',
     };
     const demands = steps.flatMap(id => {
       const { judged = [], ...observed } = DEMANDS[id] ?? {};

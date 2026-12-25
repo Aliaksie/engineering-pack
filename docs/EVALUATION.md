@@ -59,6 +59,23 @@ repeated on every prompt point at sessions worth a closer look; they are not a g
 `--json` prints the same card as data and `--root` names the project when the transcript
 does not.
 
+When a prompt was shown a routing hint, the card adds a trace with one row per request: the
+intent and steps the model was given, and what of each step the turn shows: whether files were
+edited, a `file:line` cited, a question asked or a check run. `--expect <guidance>`, repeated in
+the order of the requests (`-` for one without an expectation), names the catalog entry each
+should have triggered:
+
+```sh
+npm run eval:audit -- <transcript.jsonl> --expect workflow:story-audit --expect -
+```
+
+`Triggered` means the model was shown the step, now or earlier in the session; a skill name alone
+does not count. A judgement a step asks for, such as separating observed from inferred, reads
+`unknown`, and so does "edits nothing" once the turn ran a command that may write. Whether the
+answer was right is a separate column that always says `not judged`. `edit-in-read-only` and
+`not-triggered` join the signals. A change request gets no prompt hint by design, so its guidance
+shows as not triggered. A request typed while the agent works counts with the one before it.
+
 Nothing leaves the machine. Transcript formats belong to each host, so values a transcript
 does not carry show as unknown. Craft's local log rotates, so audit a session soon after it
 ends, or retain its summary with `npm run telemetry:capture -- --session <id>`.

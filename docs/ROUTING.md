@@ -865,7 +865,7 @@ A question needs no command name. These read as the work that answers them:
 | Question | Intent and guidance |
 |---|---|
 | "Can I approve this story?" | `story`: undecided rules first, no unconditional verdict |
-| "What does changing the limit affect?", "is it safe to remove this endpoint?" | `investigate` with `change-impact` |
+| "What does changing the limit affect?", "$75 instead of $50: what would that affect?", "is it safe to remove this endpoint?" | `investigate` with `change-impact` |
 | "This used to work", "it stopped working" | `investigate` with `regression` |
 | "How do I reproduce this by hand?" | `explore`: steps someone without the code can follow |
 | "Can I trust these tests?" | `verify` with `test-credibility` |
@@ -887,7 +887,8 @@ A change request (`implement`) gets no prompt hint either, unless a task is boun
 reports a missing input or the hook answers a lookup in it. Its skill names sent models to read
 every skill before a one-line fix, at 1.76 times the tokens of the same fix without Craft. The
 request still establishes the session's intent, so the first edit's hint names the standards,
-project skills and references for the edited scope where the change happens.
+project skills and references for the edited scope where the change happens. `craft route` names
+the guidance of a change too: "find out why and fix it" selects the debugging reference.
 
 A hint is a few lines to act on, not a list of skills: in recorded sessions agents followed a
 concrete next step every time, such as a command `craft ticket` gave, and opened none of the
@@ -907,7 +908,8 @@ routed by the failure it reads about. A prompt that names a skill itself (`/test
 `craft-engineering:testing-engineering`, "the testing-engineering skill") chose its guidance and
 gets no step. A step leaves with its guidance: not offered when its package is not installed or
 the project's own skill replaced the one it belongs to. A step the session was shown is not
-sent again, nor its reference, until a compaction or a new session; a hint left with nothing new
+sent again, nor its reference, until a compaction or a new session (on Claude Code and Codex a
+resumed session is not a new one); a hint left with nothing new
 is not sent. Where hooks show no context, `craft route --prompt "<request>"` gives the same
 steps, and `--explain` says which entry and selector chose each.
 The project's own skills for the scope follow.

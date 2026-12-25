@@ -151,7 +151,7 @@ test('a Claude trace reports the step each request was shown and what of it the 
   const call = (name, input) => ({ type: 'assistant', sessionId: 's', message: { id: name, content: [{ type: 'tool_use', name, input }] } });
   try {
     const read = readTranscript(write(root, 's.jsonl', [
-      asked('Can I approve this story?'), given(shownHint('story', 'workflow:story-audit')), said('Does $50 include tax?'),
+      asked('Can I approve this story?'), given(shownHint('story', 'workflow:story-audit')), said('Does $50 include tax? Say so in the criteria.'),
       asked('Is this PR safe to merge?'), given(shownHint('review', 'workflow:review')), call('Edit', { file_path: 'a.js' }), said('Broken at src/a.js:12.'),
       asked('Can I merge it?'), call('Bash', { command: 'node fix.mjs' }), said('Yes.'),
       asked('Can I trust these tests?'), said('Yes.'),
@@ -186,6 +186,7 @@ test('a Codex trace reads developer context, and a command that may write leaves
   assert.deepEqual([row().intent, row().triggered, demand(row(), 'cites file:line')], ['investigate', true, true]);
   assert.equal(demand(row(run("rg -n 'a > b' src 2>/dev/null | head -5 && git -C . diff")), 'edits nothing'), true);
   for (const cmd of ['echo x > a.js', 'node build.mjs', 'find . -name x -delete']) assert.equal(demand(row(run(cmd)), 'edits nothing'), 'unknown', cmd);
+  assert.equal(row().facts.asks, false);
   const patched = row(item({ type: 'custom_tool_call', name: 'apply_patch', input: '*** Begin Patch' }));
   assert.deepEqual([demand(patched, 'edits nothing'), patched.editedReadOnly], [false, true]);
 });
