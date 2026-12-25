@@ -70,11 +70,16 @@ npm run eval:audit -- <transcript.jsonl> --expect workflow:story-audit --expect 
 ```
 
 `Triggered` means the model was shown the step, now or earlier in the session; a skill name alone
-does not count. A judgement a step asks for, such as separating observed from inferred, reads
-`unknown`, and so does "edits nothing" once the turn ran a command that may write. Whether the
-answer was right is a separate column that always says `not judged`. `edit-in-read-only` and
-`not-triggered` join the signals. A change request gets no prompt hint by design, so its guidance
-shows as not triggered. A request typed while the agent works counts with the one before it.
+does not count. After a compaction an earlier step no longer counts. A judgement a step asks for,
+such as separating observed from inferred, reads `unknown`. "Edits nothing" is seen only when every
+tool and command of the turn is one known to read; a subagent, an MCP tool, a failed edit or any
+other command makes it `unknown`. Whether the answer was right is a separate column that always says
+`not judged`. `edit-in-read-only` and `not-triggered` join the signals.
+
+Only what the user asked is numbered: a finished background task, a local command or a compaction
+summary is not a request, and neither is a skill started by its slash command. A change request
+gets no prompt hint by design, so its guidance shows as not triggered. A request typed while the
+agent works counts with the one before it.
 
 Nothing leaves the machine. Transcript formats belong to each host, so values a transcript
 does not carry show as unknown. Craft's local log rotates, so audit a session soon after it

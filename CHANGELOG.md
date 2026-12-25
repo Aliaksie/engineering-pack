@@ -18,7 +18,11 @@
   checkpoint whose tree moved, is given. A bound task's records, a compaction, `/clear` and the
   other hosts work as before.
 - `npm run eval:audit` shows for each request of a session which guidance the model was given and
-  what of its step the turn shows, apart from whether the answer was right.
+  what of its step the turn shows, apart from whether the answer was right. It also counts Codex
+  commands written as template literals, which it missed before, and no longer counts background
+  notices and local commands as prompts.
+- `craft route` selects the debugging guidance for "find out why and fix it" without a word such as
+  "bug" or "fails".
 - The turn-end review now names an existing test assertion whose expected value was rewritten, with
   its file, line, new and old value: `'1h 0m' (was: '1h 00m')`. It is said once per change and
   counts with the weakened tests. The change may well be right, so nothing is refused.

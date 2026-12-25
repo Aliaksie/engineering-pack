@@ -1041,19 +1041,26 @@ fn account(
     } else {
         Vec::new()
     };
-    // A hint gives the model its scope's standards, which a resume then need not restate.
+    // A hint that gave the model all of its scope's standards, whole, spares a resume them.
     let mut sections = shaped.sections.clone();
     if kept(ROUTING)
-        && context["data"]["standards"]
-            .as_array()
-            .is_some_and(|s| !s.is_empty())
+        && !shaped.truncated
+        && let Some(given) = context["data"]["standards"].as_array()
         && crate::hook::resume_keeps_context(event.host)
         && let Some(session) = event.session.filter(|s| !s.is_empty())
     {
         let (record, task) = session_scope(event.root, session, recorder, hook);
         let files = record["files"].as_array().cloned().unwrap_or_default();
         let pinned = standards::pinned(settings, record["intent"].as_str(), &files, task.as_ref());
-        sections.extend(crate::hook::scope_section(&pinned));
+        let whole = pinned.iter().all(|standard| {
+            given.iter().any(|shown| {
+                shown["id"] == standard["id"] && shown["checklist"] == standard["checklist"]
+            })
+        });
+        if whole {
+            let section = crate::hook::scope_section(&pinned);
+            sections.extend(section.map(|(name, key)| (name, Some(key))));
+        }
     }
     let delivery = Delivery {
         context_bytes: shaped.bytes(),
@@ -1304,10 +1311,13 @@ fn decide(
     }
     // What the record says a reopened session still holds. Without a record, after a compaction
     // or on a host not known to keep its context, everything is given again.
-    let held_sections = session
+    let reopened = session
         .filter(|_| event.resumed && records && crate::hook::resume_keeps_context(event.host))
         .and_then(|session| crate::hook::delivered::read(root, session).ok())
-        .and_then(|record| delivered::held_sections(&record).cloned());
+        .filter(Value::is_object);
+    let held_sections = reopened
+        .as_ref()
+        .and_then(|record| delivered::held_sections(record).cloned());
     let facts = delivery::Facts {
         session: session.is_some(),
         context_supported: event.context_supported,
@@ -1321,7 +1331,7 @@ fn decide(
         started: event.lifecycle == "session-start",
         context_changing: event.lifecycle == "before-compact",
         context_restored: event.lifecycle == "after-compact",
-        context_kept: held_sections.is_some(),
+        context_kept: reopened.is_some(),
         turn_finished: event.lifecycle == "turn-end",
         // Marked only when there is something to restate: a bound task's records, kept rules
         // or the scope's standards. Prompts and tool results carry it.

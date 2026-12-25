@@ -27,31 +27,70 @@ const lines = file => fs.readFileSync(file, 'utf8').split('\n').flatMap(line => 
 });
 const increment = (counts, key, by = 1) => { counts[key] = (counts[key] ?? 0) + by; return counts; };
 
+// Tools that write no project file. Any other one, a subagent or an MCP tool included, may have.
+const READING = new Set(['Read', 'Grep', 'Glob', 'LS', 'ToolSearch', 'WebSearch', 'WebFetch', 'Skill', 'ListAgents', 'TaskList', 'TaskGet',
+  'view_image', 'update_plan', 'list_agents', 'list_agent_models', 'web__run', 'text', ...QUESTIONS]);
+const SHELLS = new Set(['Bash', 'shell', 'local_shell', 'exec_command', 'shell_command']);
+// Records the host writes as the user: a finished task, a local command, an interruption.
+const HOST_TEXT = /^\s*(?:<(?:task-notification|command-name|command-message|local-command-\w+|bash-\w+|system-reminder)>|\[Request interrupted)/;
+
 // What a tool call adds to its turn; a file a shell command writes is not counted as an edit.
-function used(current, name, ...ran) {
+function used(current, name, ran = []) {
   if (!current) return;
   if (EDITS.has(name)) current.edits++;
-  if (QUESTIONS.has(name)) current.asked++;
-  current.commands.push(...ran.filter(Boolean));
+  else if (QUESTIONS.has(name)) current.questions++;
+  else if (SHELLS.has(name) ? !ran.length : !READING.has(name)) current.opaque++;
+  current.commands.push(...ran);
+}
+
+// A call that failed changed no file as far as the transcript says, which is not proof.
+function undone(current) {
+  if (!current) return;
+  current.edits--;
+  current.opaque++;
+}
+
+// The shell commands in a code-mode call, which embeds them as `cmd:"..."` literals of any
+// quote; `whole` is false when the text of one is not all there.
+function embedded(input) {
+  const found = [...input.matchAll(/\bcmd["']?\s*:\s*("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|`(?:[^`\\]|\\.)*`)/g)].map(([, literal]) => literal);
+  const plain = literal => literal.slice(1, -1).replace(/\\(.)/gs, (_, c) => ({ n: '\n', t: '\t', r: '\r' })[c] ?? c);
+  const commands = found.map(literal => { try { return JSON.parse(literal); } catch { return plain(literal); } });
+  const calls = [...input.matchAll(/\btools\.(\w+)/g)].map(([, name]) => name);
+  const shells = calls.filter(name => SHELLS.has(name)).length;
+  const whole = shells === commands.length && !found.some(literal => literal[0] === '`' && literal.includes('${'));
+  return { commands, calls, whole };
 }
 
 function claude(records) {
   const session = records.find(r => r.sessionId)?.sessionId, root = records.find(r => r.cwd)?.cwd;
   const tools = {}, commands = [], reads = [], skills = [], usage = new Map();
-  const turns = [];
+  const turns = [], edited = new Map();
   let prompts = 0;
   for (const record of records) {
     const hook = record.attachment;
     if (hook?.type === 'hook_additional_context' && hook.hookEvent === 'UserPromptSubmit') turns.at(-1)?.context.push([hook.content].flat().join('\n'));
     const content = Array.isArray(record.message?.content) ? record.message.content : [];
-    if (record.type === 'user' && !record.isMeta && (typeof record.message?.content === 'string' || content.some(c => c.type === 'text'))) { prompts++; turns.push(turn()); }
+    if (record.subtype === 'compact_boundary' && turns.length) turns.at(-1).compacted = true;
+    const typed = typeof record.message?.content === 'string' ? record.message.content : content.find(c => c.type === 'text')?.text;
+    if (record.type === 'user' && !record.isMeta && !record.isCompactSummary && typed !== undefined) {
+      // What follows a record of the host is not the previous request's work.
+      const asked = (record.origin?.kind ?? 'human') === 'human' && !HOST_TEXT.test(typed);
+      if (asked) prompts++;
+      turns.push(turn(asked));
+    }
+    for (const result of record.type === 'user' ? content.filter(c => c.type === 'tool_result' && c.is_error) : []) {
+      undone(edited.get(result.tool_use_id));
+      edited.delete(result.tool_use_id);
+    }
     if (record.type !== 'assistant') continue;
     // Each content block repeats its message's usage; count every model call once.
     if (record.message?.id && record.message.usage) usage.set(record.message.id, record.message.usage);
     for (const { text } of content.filter(c => c.type === 'text')) turns.at(-1)?.answer.push(text);
     for (const call of content.filter(c => c.type === 'tool_use')) {
       increment(tools, call.name);
-      used(turns.at(-1), call.name, call.name === 'Bash' ? call.input?.command : undefined);
+      used(turns.at(-1), call.name, call.name === 'Bash' && call.input?.command ? [call.input.command] : []);
+      if (EDITS.has(call.name) && call.id) edited.set(call.id, turns.at(-1));
       if (call.name === 'Bash' && call.input?.command) commands.push(call.input.command);
       if (call.name === 'Read' && call.input?.file_path) reads.push(call.input.file_path);
       if (call.name === 'Skill' && call.input?.skill) skills.push(call.input.skill);
@@ -66,34 +105,42 @@ function claude(records) {
 function codex(records) {
   const meta = records.find(r => r.type === 'session_meta')?.payload ?? {};
   const tools = {}, commands = [], turns = [];
-  let prompts = 0, total = null;
+  let prompts = 0, total = null, answering = false;
   for (const { type, payload = {} } of records) {
     // One turn starts per user prompt; injected instructions arrive as user messages too.
-    if (type === 'event_msg' && payload.type === 'task_started') { prompts++; turns.push(turn()); }
+    if (type === 'event_msg' && payload.type === 'task_started') { prompts++; answering = false; turns.push(turn()); }
+    if (type === 'compacted' && turns.length) turns.at(-1).compacted = true;
     if (type === 'event_msg' && payload.type === 'token_count' && payload.info?.total_token_usage) total = payload.info.total_token_usage;
     if (type !== 'response_item') continue;
     if (payload.type === 'message') {
       const text = (payload.content ?? []).map(part => part.text ?? '').join('\n');
-      if (payload.role === 'developer') turns.at(-1)?.context.push(text);
+      // Context added once the model works belongs to a tool call, not to the request.
+      if (payload.role === 'developer' && !answering) turns.at(-1)?.context.push(text);
       if (payload.role === 'assistant') turns.at(-1)?.answer.push(text);
     }
-    const before = commands.length;
+    if (payload.role === 'assistant' || payload.name) answering = true;
     if (payload.type === 'function_call') {
       increment(tools, payload.name);
       try {
         const { cmd, command } = JSON.parse(payload.arguments);
         const text = cmd ?? command;
-        if (text) commands.push(Array.isArray(text) ? text.join(' ') : text);
-      } catch {}
+        const ran = text ? [Array.isArray(text) ? text.join(' ') : text] : [];
+        commands.push(...ran);
+        used(turns.at(-1), payload.name, ran);
+      } catch { used(turns.at(-1), 'unreadable'); }
     }
     if (payload.type === 'custom_tool_call') {
       increment(tools, payload.name);
-      // Code-mode calls embed shell commands as `cmd:"..."` string literals.
-      for (const [, literal] of String(payload.input).matchAll(/cmd:\s*("(?:[^"\\]|\\.)*")/g)) {
-        try { commands.push(JSON.parse(literal)); } catch {}
+      const { commands: ran, calls, whole } = embedded(String(payload.input));
+      commands.push(...ran);
+      if (payload.name === 'apply_patch') used(turns.at(-1), 'apply_patch');
+      else if (!calls.length) used(turns.at(-1), 'unreadable');
+      else {
+        for (const name of calls.filter(name => !SHELLS.has(name))) used(turns.at(-1), name);
+        if (!whole) used(turns.at(-1), 'unreadable');
+        turns.at(-1)?.commands.push(...ran);
       }
     }
-    if (payload.name) used(turns.at(-1), /\bapply_patch\b/.test(`${payload.name} ${payload.input ?? ''}`) ? 'apply_patch' : payload.name, ...commands.slice(before));
   }
   return { host: 'codex', session: meta.id, root: meta.cwd, prompts, turns, tools, commands, reads: null, skills: null, modelCalls: null,
     tokens: total && { input: total.input_tokens - (total.cached_input_tokens ?? 0), cached: total.cached_input_tokens ?? null, output: total.output_tokens },

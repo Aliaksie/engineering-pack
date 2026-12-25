@@ -409,8 +409,9 @@ pub struct Delivery<'a> {
     pub empty_test: bool,
     /// The task or checkpoint was restated after the host compacted the context.
     pub resume: bool,
-    /// Parts of the start text the model was given whole: name and [`section_key`].
-    pub sections: &'a [(&'static str, String)],
+    /// Parts of the start text in this output: name and, for one given whole, [`section_key`].
+    /// One cut or left out is forgotten: what the model last read of it is not known.
+    pub sections: &'a [(&'static str, Option<String>)],
 }
 
 fn add(target: &mut Value, by: u64) {
@@ -444,6 +445,12 @@ pub fn recorded(record: &Value, delivery: &Delivery) -> Option<Value> {
     }
     for (name, key) in delivery.sections {
         let held = held_sections(&next).map_or(0, Map::len);
+        let Some(key) = key else {
+            if let Some(sections) = next["answers"]["window"]["sections"].as_object_mut() {
+                sections.shift_remove(*name);
+            }
+            continue;
+        };
         let sections = &mut next["answers"]["window"]["sections"];
         if held < SECTIONS || sections.get(name).is_some() {
             sections[*name] = json!(key);

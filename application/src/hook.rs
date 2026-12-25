@@ -1389,8 +1389,11 @@ pub(crate) struct Shaped {
     /// Names of the context pieces delivered and of those left out to fit.
     pub kept: Vec<&'static str>,
     pub dropped: Vec<&'static str>,
-    /// The start sections delivered whole, with the identity of their text.
-    pub sections: Vec<(&'static str, String)>,
+    /// The start sections of this output, with the identity of the text of those delivered
+    /// whole.
+    pub sections: Vec<(&'static str, Option<String>)>,
+    /// The one piece left was cut to fit.
+    pub truncated: bool,
     /// The reason a held stop continues the turn with.
     pub stop: Option<String>,
 }
@@ -1409,6 +1412,7 @@ pub(crate) fn shaped(result: &Value, host: &str, lifecycle: &str) -> Shaped {
         kept: Vec::new(),
         dropped: Vec::new(),
         sections: Vec::new(),
+        truncated: false,
         stop: None,
     };
     let Some(mapping) = mapping(host, lifecycle) else {
@@ -1440,12 +1444,14 @@ pub(crate) fn shaped(result: &Value, host: &str, lifecycle: &str) -> Shaped {
             .into_iter()
             .filter(|name| !fitted.dropped.contains(name))
             .collect();
-        if !fitted.truncated {
-            shaped.sections = sections
-                .into_iter()
-                .filter(|(name, _)| !fitted.dropped.contains(name))
-                .collect();
-        }
+        shaped.truncated = fitted.truncated;
+        shaped.sections = sections
+            .into_iter()
+            .map(|(name, key)| {
+                let whole = !fitted.truncated && !fitted.dropped.contains(&name);
+                (name, whole.then_some(key))
+            })
+            .collect();
         shaped.context = fitted.text;
         shaped.dropped = fitted.dropped;
     }

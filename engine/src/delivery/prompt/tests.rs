@@ -1009,6 +1009,9 @@ fn a_supposed_change_and_an_unknown_cause_name_their_guidance() {
         "What would this outage affect?",
         "What does the discount affect?",
         "Find out why we chose Redis",
+        "Customers are charged twice instead of once. What does that affect?",
+        "Why does the total show 0 instead of 50? What is affected?",
+        "Add a fix-it button and work out why users want it",
         "Fix the typo in the README",
     ] {
         let (_, risks) = named(prompt);

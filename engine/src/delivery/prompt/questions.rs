@@ -331,29 +331,32 @@ pub(super) fn risks(clauses: &[Vec<String>], intent: &str) -> Vec<&'static str> 
         } else if any(&|_, words| after_release(words)) {
             found.push("rollout");
         }
-        // "What would that affect?" asks about something not done yet, unless it is a failure.
+        // "What would that affect?" asks about something not done yet, unless a failure is named.
+        let failure = clauses.iter().any(|clause| {
+            has(clause, super::FAILURES) || has(clause, &["bug", "error", "errors", "outage"])
+        });
         let supposed = |raw: &[String], words: &[String]| {
-            has(words, &["would"])
-                && !has(words, SYMPTOMS)
-                && !has(words, &["bug", "outage"])
-                && asks_impact(raw, words)
+            !failure && has(words, &["would"]) && asks_impact(raw, words)
+        };
+        // "We want X instead of Y"; "it shows X instead of Y" reports a defect.
+        let wished = |clause: &[String]| {
+            contains(clause, &["instead", "of"])
+                && has(clause, &["want", "like", "should", "must", "if"])
         };
         let named = clauses.iter().any(|clause| {
-            has(clause, ALTERS)
-                || contains(clause, &["goes", "from"])
-                || contains(clause, &["instead", "of"])
+            has(clause, ALTERS) || contains(clause, &["goes", "from"]) || !failure && wished(clause)
         });
         if any(&asks_impact) && (named || any(&supposed)) {
             found.push("change-impact");
         }
     }
     // "Find out why and fix it": the cause is still to be found, whatever the symptom is called.
-    let seeks_cause = clauses.iter().any(|clause| {
-        ["find", "figure", "work"]
-            .iter()
-            .any(|verb| contains(clause, &[verb, "out", "why"]))
+    let words = clauses.concat();
+    let seeks_cause = ["find", "figure", "work"].iter().any(|verb| {
+        (0..words.len())
+            .any(|at| starts(&words[at..], &[verb, "out", "why"]) && has(&words[at..], &["fix"]))
     });
-    if intent == "implement" && seeks_cause && clauses.iter().any(|clause| has(clause, &["fix"])) {
+    if intent == "implement" && seeks_cause {
         found.push("debugging");
     }
     if matches!(intent, "verify" | "review") && any(&asks_credibility) {

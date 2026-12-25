@@ -105,11 +105,13 @@ session line: `{"id": <host session id>, "task": <bound task or null>}`. Use tha
 A session reopened on Claude Code or Codex still holds the conversation it had, hook context
 included. Its start then gives only what differs from the text the session last received: a
 changed service map, kept rule, session decision or standard, or a checkpoint whose tree has
-moved since. A bound task's records are always given. Craft compares short hashes in
-`delivered.json`; the text is not stored. Everything is given again after a compaction or
-`/clear`, when the host names no known start source, when the record is missing or unreadable
-(also with `routing.sessionRecords: false`), when the output ceiling left a part out, and on
-the other hosts, where it has not been checked that a resume keeps hook context.
+moved since. A checkpoint of an unchanged tree is left out with the test status it would carry:
+the conversation holds that run. A bound task's records are always given. Craft compares short
+hashes in `delivered.json`; the text is not stored. A part the output ceiling cut or left out
+counts as not received. Everything is given again after a compaction or `/clear`, when the host
+names no known start source, when the record is missing or unreadable (also with
+`routing.sessionRecords: false`), and on the other hosts, where it has not been checked that a
+resume keeps hook context.
 
 All task records belong to one session. A new session (a new conversation, `/clear`, or after
 "checkpoint, then new session") starts without a task. If it starts without one and

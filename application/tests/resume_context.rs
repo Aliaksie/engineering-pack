@@ -191,3 +191,36 @@ fn a_resume_after_a_finished_turn_says_only_what_changed_in_the_tree_or_the_rule
     assert!(!ruled.contains(CHECKPOINT), "{ruled}");
     assert_eq!(start(&repo, "resume"), "");
 }
+
+#[test]
+fn a_standard_a_cut_hint_left_out_comes_back_on_resume() {
+    let standards: Vec<Value> = ["alpha", "beta", "gamma", "omega"]
+        .iter()
+        .map(|id| {
+            let rules: Vec<String> = (0..16)
+                .map(|n| format!("{id} rule {n} {}", "says more ".repeat(17)))
+                .collect();
+            json!({"id": id, "summary": id, "checklist": rules})
+        })
+        .collect();
+    let settings = json!({"formatVersion": 1, "standards": standards}).to_string();
+    let repo = Repo::new("resume-cut", &[(".craft/project.json", &settings)]);
+    start(&repo, "startup");
+    assert!(!review(&repo).contains("omega rule 11"), "the hint is cut");
+    assert!(
+        start(&repo, "resume").contains("alpha rule 0"),
+        "cut standards are not held"
+    );
+}
+
+#[test]
+fn a_step_stays_shown_where_a_start_says_nothing() {
+    let settings = json!({"formatVersion": 1, "checkpoint": {"enabled": false}}).to_string();
+    let repo = Repo::new("resume-quiet", &[(".craft/project.json", &settings)]);
+    assert_eq!(start(&repo, "startup"), "");
+    assert!(review(&repo).contains(STEP));
+    start(&repo, "resume");
+    assert!(!review(&repo).contains(STEP));
+    start(&repo, "clear");
+    assert!(review(&repo).contains(STEP));
+}
