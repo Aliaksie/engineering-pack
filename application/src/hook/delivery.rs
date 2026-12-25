@@ -1044,7 +1044,6 @@ fn account(
     // A hint that gave the model all of its scope's standards, whole, spares a resume them.
     let mut sections = shaped.sections.clone();
     if kept(ROUTING)
-        && !shaped.truncated
         && let Some(given) = context["data"]["standards"].as_array()
         && crate::hook::resume_keeps_context(event.host)
         && let Some(session) = event.session.filter(|s| !s.is_empty())
@@ -1052,14 +1051,26 @@ fn account(
         let (record, task) = session_scope(event.root, session, recorder, hook);
         let files = record["files"].as_array().cloned().unwrap_or_default();
         let pinned = standards::pinned(settings, record["intent"].as_str(), &files, task.as_ref());
-        let whole = pinned.iter().all(|standard| {
-            given.iter().any(|shown| {
-                shown["id"] == standard["id"] && shown["checklist"] == standard["checklist"]
-            })
-        });
-        if whole {
-            let section = crate::hook::scope_section(&pinned);
-            sections.extend(section.map(|(name, key)| (name, Some(key))));
+        let whole = !shaped.truncated
+            && pinned.iter().all(|standard| {
+                given.iter().any(|shown| {
+                    shown["id"] == standard["id"] && shown["checklist"] == standard["checklist"]
+                })
+            });
+        if let Some((name, key)) = crate::hook::scope_section(&pinned) {
+            // Shown in part, a changed text is neither the one held before nor the new one.
+            let held = || {
+                crate::hook::delivered::read(event.root, session)
+                    .ok()
+                    .and_then(|record| {
+                        Some(delivered::held_sections(&record)?.get(name)? == key.as_str())
+                    })
+            };
+            if whole {
+                sections.push((name, Some(key)));
+            } else if held() == Some(false) {
+                sections.push((name, None));
+            }
         }
     }
     let delivery = Delivery {

@@ -224,3 +224,31 @@ fn a_step_stays_shown_where_a_start_says_nothing() {
     start(&repo, "clear");
     assert!(review(&repo).contains(STEP));
 }
+
+#[test]
+fn standards_reverted_after_a_cut_hint_showed_new_ones_come_back_on_resume() {
+    let settings = |word: &str, rules: usize| {
+        let standards: Vec<Value> = ["alpha", "beta", "gamma", "omega"]
+            .iter()
+            .map(|id| {
+                let rules: Vec<String> = (0..rules)
+                    .map(|n| format!("{id} rule {n} {}", word.repeat(17)))
+                    .collect();
+                json!({"id": id, "summary": id, "checklist": rules})
+            })
+            .collect();
+        json!({"formatVersion": 1, "standards": standards}).to_string()
+    };
+    let repo = Repo::new(
+        "resume-revert",
+        &[(".craft/project.json", &settings("old text ", 2))],
+    );
+    start(&repo, "startup");
+    assert!(review(&repo).contains("omega rule 1 old text"));
+    assert_eq!(start(&repo, "resume"), "");
+    repo.write(".craft/project.json", &settings("new text ", 16));
+    let hint = review(&repo);
+    assert!(hint.contains("alpha rule 0 new text") && !hint.contains("omega rule 15"));
+    repo.write(".craft/project.json", &settings("old text ", 2));
+    assert!(start(&repo, "resume").contains("alpha rule 0 old text"));
+}

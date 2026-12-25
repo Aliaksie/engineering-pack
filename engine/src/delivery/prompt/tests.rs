@@ -991,6 +991,7 @@ fn a_supposed_change_and_an_unknown_cause_name_their_guidance() {
         "We want free shipping from $75 instead of $50. What would that affect?",
         "What would a $75 threshold affect?",
         "Prices should include tax instead of leaving it out. What breaks?",
+        "We should return an error instead of null. What breaks?",
     ] {
         assert_eq!(
             named(prompt),
@@ -1007,6 +1008,7 @@ fn a_supposed_change_and_an_unknown_cause_name_their_guidance() {
     // What a failure affects is no change, and neither a reason nor a fix alone is a diagnosis.
     for prompt in [
         "What would this outage affect?",
+        "What would this error affect?",
         "What does the discount affect?",
         "Find out why we chose Redis",
         "Customers are charged twice instead of once. What does that affect?",

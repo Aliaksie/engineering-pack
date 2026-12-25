@@ -44,21 +44,23 @@ function used(current, name, ran = []) {
 }
 
 // A call that failed changed no file as far as the transcript says, which is not proof.
-function undone(current) {
+function undone(current, edits = 1) {
   if (!current) return;
-  current.edits--;
+  current.edits -= edits;
   current.opaque++;
 }
 
 // The shell commands in a code-mode call, which embeds them as `cmd:"..."` literals of any
 // quote; `whole` is false when the text of one is not all there.
 function embedded(input) {
-  const found = [...input.matchAll(/\bcmd["']?\s*:\s*("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|`(?:[^`\\]|\\.)*`)/g)].map(([, literal]) => literal);
+  const found = [...input.matchAll(/\bcmd["']?\s*:\s*("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|`(?:[^`\\]|\\.)*`)(\s*(?:[,})]|$))?/gs)];
+  // An expression continues past its first literal: `"cat a" + target`.
+  const ended = found.every(([, , end]) => end !== undefined);
   const plain = literal => literal.slice(1, -1).replace(/\\(.)/gs, (_, c) => ({ n: '\n', t: '\t', r: '\r' })[c] ?? c);
-  const commands = found.map(literal => { try { return JSON.parse(literal); } catch { return plain(literal); } });
+  const commands = found.map(([, literal]) => { try { return JSON.parse(literal); } catch { return plain(literal); } });
   const calls = [...input.matchAll(/\btools\.(\w+)/g)].map(([, name]) => name);
   const shells = calls.filter(name => SHELLS.has(name)).length;
-  const whole = shells === commands.length && !found.some(literal => literal[0] === '`' && literal.includes('${'));
+  const whole = ended && shells === commands.length && !found.some(([, literal]) => literal[0] === '`' && literal.includes('${'));
   return { commands, calls, whole };
 }
 
@@ -104,7 +106,7 @@ function claude(records) {
 
 function codex(records) {
   const meta = records.find(r => r.type === 'session_meta')?.payload ?? {};
-  const tools = {}, commands = [], turns = [];
+  const tools = {}, commands = [], turns = [], patched = new Map();
   let prompts = 0, total = null, answering = false;
   for (const { type, payload = {} } of records) {
     // One turn starts per user prompt; injected instructions arrive as user messages too.
@@ -119,6 +121,9 @@ function codex(records) {
       if (payload.role === 'assistant') turns.at(-1)?.answer.push(text);
     }
     if (payload.role === 'assistant' || payload.name) answering = true;
+    // A request typed while the model works brings its own hint.
+    if (payload.role === 'user') answering = false;
+    const before = turns.at(-1)?.edits;
     if (payload.type === 'function_call') {
       increment(tools, payload.name);
       try {
@@ -140,7 +145,12 @@ function codex(records) {
         if (!whole) used(turns.at(-1), 'unreadable');
         turns.at(-1)?.commands.push(...ran);
       }
+      const edits = turns.length ? turns.at(-1).edits - before : 0;
+      if (edits) patched.set(payload.call_id, { at: turns.at(-1), edits });
     }
+    // The exit code of a command in the same script says nothing about the patch.
+    const patch = payload.type === 'custom_tool_call_output' && patched.get(payload.call_id);
+    if (patch && /^Script failed|verification failed|patch rejected/im.test([payload.output].flat().map(part => part?.text ?? part).join('\n'))) undone(patch.at, patch.edits);
   }
   return { host: 'codex', session: meta.id, root: meta.cwd, prompts, turns, tools, commands, reads: null, skills: null, modelCalls: null,
     tokens: total && { input: total.input_tokens - (total.cached_input_tokens ?? 0), cached: total.cached_input_tokens ?? null, output: total.output_tokens },

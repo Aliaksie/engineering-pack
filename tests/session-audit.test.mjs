@@ -200,11 +200,12 @@ test('every step of the catalog says what of it a transcript can show', () => {
 });
 
 test('only commands known to read leave "edits nothing" seen', () => {
-  for (const command of ['cat a.js | sort -u', "sed -n '1,20p' a.js", "rg -n 'a > `b`' src", 'git -C . diff --stat 2>/dev/null', 'grep -o x a && ls', 'find . -name "*.js"']) {
+  for (const command of ['cat a.js | sort -u', "sed -n '1,20p' a.js", "rg -n 'a > `b`' src", 'git -C . diff --stat 2>/dev/null', 'grep -o x a && ls', `echo "it's done"; echo 'ok'`, "ls # it's fine",  'find . -name "*.js"']) {
     assert.equal(onlyReads(command), true, command);
   }
   for (const command of ['sort -o a.js b.js', 'uniq in.txt a.js', 'echo "$(node gen.mjs)"', 'echo `rm a.js`', 'git diff --output=a.patch', "sed -n 'w a.js' b",
-    'find . -fprint a.txt', 'rg --pre ./x.sh x', 'cat a > b', 'cat a >/dev/null.js', 'X=1 git diff', 'npm test', 'cat <(node a.mjs)']) {
+    'find . -fprint a.txt', 'rg --pre ./x.sh x', 'cat a > b', 'cat a >/dev/null.js', 'X=1 git diff', 'npm test', 'cat <(node a.mjs)', `echo "it's done" > a.js; echo 'ok'`, `grep "don't" a.js > out.txt && echo 'saved'`, `echo "it's" $(rm a.js) 'x'`,
+    `git log --format="%an's" ; rm a.js ; echo 'x'`, "ls # it's\nrm a.js # it's", "echo \\' > a.js '", "echo $'it\\'s' > a '"]) {
     assert.equal(onlyReads(command), false, command);
   }
 });
@@ -220,6 +221,14 @@ test('a Codex code-mode call is read in every quoting, and what cannot be read i
   assert.equal(untouched('await tools.exec_command({cmd:`rg -n "a" src`})', 'await tools.view_image({path:"a.png"})'), true);
   for (const input of ['tools.exec_command({cmd:`cat a > b`})', 'tools.exec_command({cmd:`cat ${file}`})', 'tools.exec_command({cmd})', 'tools.exec_command({cmd:"ls"}); tools.exec_command(next)',
     'tools.write_stdin({chars:"y"})', 'tools.mcp__files__write({path:"a"})', 'const x = 1']) assert.equal(untouched(input), 'unknown', input);
+  assert.equal(untouched('tools.exec_command({cmd:"cat a" + " > b"})'), 'unknown');
+  const patch = output => trace(read({ type: 'response_item', payload: { type: 'custom_tool_call', name: 'exec', call_id: 'p', input: 'tools.apply_patch("x"); tools.apply_patch("y")' } },
+    { type: 'response_item', payload: { type: 'custom_tool_call_output', call_id: 'p', output: [{ type: 'input_text', text: output }] } }).turns)[0];
+  assert.deepEqual([patch('Script completed').facts.edits, patch('Script failed: apply_patch verification failed').facts.edits, patch('Script failed').facts.untouched], [2, 0, 'unknown']);
+  assert.equal(patch('Script completed\n{"exit_code":1,"output":"1 test failed"}').facts.edits, 2);
+  const asked = { type: 'response_item', payload: { type: 'message', role: 'user', content: [{ text: 'And is it safe?' }] } };
+  const [queued] = trace(read(exec('tools.exec_command({cmd:"ls"})'), asked, developer(shownHint('verify', 'practice:test-credibility'))).turns, ['practice:test-credibility']);
+  assert.equal(queued.triggered, true, 'a request typed mid-turn brings its hint');
   assert.equal(untouched('tools.apply_patch("*** Begin Patch")'), false);
   // An edit's own hint arrives while the model works; it is not what the request was shown.
   const [row] = trace(read(exec('tools.exec_command({cmd:"ls"})'), developer(shownHint('implement', 'practice:debugging'))).turns);
@@ -247,4 +256,10 @@ test('a trace numbers only what the user asked, and says only what the turn prov
   // Writing the story's document is what story work may do; the step still asked for none.
   assert.deepEqual([second.triggered, second.editedReadOnly, demand(second, 'edits nothing'), demand(second, 'asks a question')], [true, false, false, 'unknown']);
   assert.deepEqual([third.triggered, third.facts.untouched], [false, 'unknown'], 'a compaction drops the step shown before it');
+});
+
+test('a citation is a place in a file, linked or not, and never a host and port', () => {
+  const cites = text => trace([{ ...turn(), answer: [text] }])[0].facts.cites;
+  for (const text of ['src/a.js:12', '[x](src/a.js#L12)', '[x](https://github.com/o/r/blob/abc/src/a.js#L12)']) assert.equal(cites(text), true, text);
+  for (const text of ['api.example.com:443', 'http://a.b/c.js:80', 'see a.js']) assert.equal(cites(text), false, text);
 });

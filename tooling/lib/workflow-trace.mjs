@@ -18,12 +18,19 @@ const CHECK = /(?:^|[\s;&|(])(?:(?:npm|pnpm|yarn)\s+(?:run\s+)?test|node\s+--tes
 const READERS = /^(?:cat|cd|echo|false|find|grep|head|jq|ls|nl|printf|pwd|rg|sort|tail|test|true|wc|which|sed-range|git\s+(?:-C\s+\S+\s+)?(?:blame|branch\s+--show-current|diff|grep|log|ls-files|rev-parse|show|status)|(?:\S*\/)?craft\s+(?:locate|question|route|session))(?:\s|$)/;
 // Options with which one of them writes a file or runs a program.
 const WRITES = /(?:^|[\s'"])(?:--output|--pre|--open-files|--ext-diff|--textconv|-O|-delete|-exec|-ok|-fprint|-fls)|\bsort\b[^|;&\n]*\s-\w*o/;
+// Comments and quoted or escaped text, found in one pass: a quote inside another kind is text.
+const QUOTED = /(?<=^|\s)#[^\n]*|\\[\s\S]|'[^']*'|"(?:[^"\\]|\\[\s\S])*"/g;
 export const onlyReads = command => {
-  const plain = command.replace(/\bsed -n (['"])[\d,$]+p\1/g, 'sed-range').replace(/'[^']*'/g, 'x');
-  // A substitution runs inside double quotes too.
-  if (WRITES.test(command) || /`|\$\(|[<>]\(/.test(plain)) return false;
-  const bare = plain.replace(/"(?:[^"\\]|\\.)*"/g, 'x').replace(/\d?>(?:&\d|\s*\/dev\/null(?=[\s;&|]|$))/g, '');
-  return !bare.includes('>') && bare.split(/[;&|\n]+/).map(part => part.trim()).filter(Boolean).every(part => READERS.test(part));
+  if (WRITES.test(command) || /<<|\$'/.test(command)) return false;
+  let runs = false;
+  const bare = command.replace(/\bsed -n (['"])[\d,$]+p\1/g, 'sed-range').replace(QUOTED, text => {
+    // A substitution runs inside double quotes too.
+    if (text[0] === '"' && /`|\$\(/.test(text)) runs = true;
+    return text[0] === '#' ? '' : 'x';
+  }).replace(/\d?>(?:&\d|\s*\/dev\/null(?=[\s;&|]|$))/g, '');
+  // A quote left over means the text was not understood.
+  if (runs || /[>'"`]|\$\(|<\(/.test(bare)) return false;
+  return bare.split(/[;&|\n]+/).map(part => part.trim()).filter(Boolean).every(part => READERS.test(part));
 };
 
 // The facts each step asks for that a turn can show; every other demand is a judgement.
@@ -61,7 +68,7 @@ export function hint(text) {
 export const turn = (request = true) => ({ request, context: [], answer: [], commands: [], edits: 0, questions: 0, opaque: 0, compacted: false });
 
 function facts(each) {
-  const answer = each.answer.join('\n').replace(/https?:\/\/\S+/g, ''), last = (each.answer.at(-1) ?? '').replace(/`[^`]*`/g, '');
+  const answer = each.answer.join('\n').replace(/https?:\/\/[^\s)]+/g, url => /#L\d/.test(url) ? url : ''), last = (each.answer.at(-1) ?? '').replace(/`[^`]*`/g, '');
   const question = /\?[*_)]*(?:\s|$)/;
   // A quoted question may be the user's own, or the one proposed.
   const asks = each.questions > 0 || question.test(last.replace(/"[^"\n]*"|“[^”\n]*”/g, '')) || (/\?/.test(last) ? 'unknown' : false);

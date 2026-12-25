@@ -332,11 +332,14 @@ pub(super) fn risks(clauses: &[Vec<String>], intent: &str) -> Vec<&'static str> 
             found.push("rollout");
         }
         // "What would that affect?" asks about something not done yet, unless a failure is named.
-        let failure = clauses.iter().any(|clause| {
-            has(clause, super::FAILURES) || has(clause, &["bug", "error", "errors", "outage"])
-        });
+        let failure = clauses
+            .iter()
+            .any(|clause| has(clause, super::FAILURES) || has(clause, &["bug", "outage"]));
         let supposed = |raw: &[String], words: &[String]| {
-            !failure && has(words, &["would"]) && asks_impact(raw, words)
+            !failure
+                && has(words, &["would"])
+                && !has(words, &["error", "errors"])
+                && asks_impact(raw, words)
         };
         // "We want X instead of Y"; "it shows X instead of Y" reports a defect.
         let wished = |clause: &[String]| {
