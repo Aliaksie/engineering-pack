@@ -1,9 +1,10 @@
 //! Test changes that weaken what a suite checks: a test skipped or focused so others stop
 //! running, a test or a test file removed, an assertion removed, commented out or replaced by
-//! a weaker one. Read from the hunks a change makes against its base revision, only in test
-//! code: a file that is a test by its folder or name, or what follows `#[cfg(test)]` in a Rust
-//! file. A table of runner and assertion spellings decides; no model call, and a framework
-//! the table does not know is not reported rather than guessed.
+//! a weaker one, an assertion whose expected value was rewritten. Read from the hunks a change
+//! makes against its base revision, only in test code: a file that is a test by its folder or
+//! name, or what follows `#[cfg(test)]` in a Rust file. A table of runner and assertion
+//! spellings decides; no model call, and a framework the table does not know is not reported
+//! rather than guessed.
 //!
 //! Each finding is `{rule, line?, message}`; `line` is the line in the new file the change is
 //! at. A moved test or assertion, one removed in one place of the file and added in another,
@@ -11,6 +12,8 @@
 use crate::debt::{Hunk, code, excerpt};
 use crate::standards::change::test_file;
 use serde_json::{Value, json};
+
+mod expectation;
 
 /// Spellings that keep a test from running.
 pub const SKIPS: &[&str] = &[
@@ -246,6 +249,7 @@ pub fn findings(file: &str, content: &str, hunks: &[Hunk]) -> Vec<Value> {
     let Some(start) = region(file, content) else {
         return Vec::new();
     };
+    let rewritten = expectation::findings(file, content, start, hunks);
     let hunks: Vec<&Hunk> = hunks.iter().filter(|hunk| hunk.at >= start).collect();
     let mut found = Vec::new();
     // Skips: a line the change adds, unless the same line was removed (moved or re-indented).
@@ -362,6 +366,7 @@ pub fn findings(file: &str, content: &str, hunks: &[Hunk]) -> Vec<Value> {
             "message": format!("removes {missing} assertion(s): {}", excerpt(&text)),
         }));
     }
+    found.extend(rewritten);
     found
 }
 

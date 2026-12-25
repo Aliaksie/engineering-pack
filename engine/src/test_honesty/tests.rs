@@ -165,7 +165,7 @@ fn an_assertion_rewritten_as_strictly_is_no_finding() {
         &["    assert_eq!(items.len(), 3);", "    assert!(ready);"],
         7,
         &[
-            "    assert_eq!(items.len(), 4);",
+            "    assert_eq!(items.len(), count);",
             "    assert!(ready && valid);",
         ],
     )]);

@@ -443,7 +443,7 @@ false` turns it off; `routing.projectChecks: false` leaves checks out of it.
 |---|---|
 | Standards findings raised | A check of a written file, a commit message or the stop review reports a finding the session was not yet told for that file |
 | Fixed | The same kind of check runs on that file again and no longer finds it |
-| Weakened tests flagged | The turn-end review found a test change that weakens what the suite checks (see [stop review](ROUTING.md#stop-review)); said apart from standards findings, and fixed when a later review of the file no longer finds it |
+| Weakened tests flagged | The turn-end review found a test change that weakens what the suite checks, or an existing assertion with a rewritten expected value (see [stop review](ROUTING.md#stop-review)); said apart from standards findings, and fixed when a later review of the file no longer finds it |
 | Test runs that ran no test | The model was told a test command executed no test |
 | Passing verifications refused | `task-step` refused to record a passed verification because the test run that decides the current tree failed or ran no test |
 | Lookups answered | A prompt or search got its answer from Project Intelligence in the hook |
