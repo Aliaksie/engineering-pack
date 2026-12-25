@@ -114,7 +114,6 @@ impl Store {
         if !has_indexes(&connection)? {
             return Ok(None);
         }
-        connection.execute_batch("PRAGMA foreign_keys=ON;")?;
         Ok(Some(Self {
             connection,
             batching: false,
@@ -171,7 +170,6 @@ impl Store {
         if version != 0 && version != SCHEMA_VERSION {
             return Err("unsupported evidence schema; rebuild with a compatible binary".into());
         }
-        connection.execute_batch("PRAGMA foreign_keys=ON;")?;
         if version == 0 {
             let count: i64 = connection.query_row(
                 "SELECT count(*) FROM sqlite_master WHERE name NOT LIKE 'sqlite_%'",
@@ -189,13 +187,14 @@ impl Store {
                 CREATE TABLE metadata (key TEXT PRIMARY KEY, value NOT NULL);
                 INSERT INTO metadata VALUES ('generation',0),('inventory_complete',0),('inventory_epoch',0),
                     ('exclusions','[]'),('excluded_sources',0),('inventory','null');
-                CREATE TABLE sources (sid INTEGER PRIMARY KEY, path TEXT NOT NULL, provider TEXT NOT NULL,
+                -- A source's number is never used again: rows may outlive it until a fill ends.
+                CREATE TABLE sources (sid INTEGER PRIMARY KEY AUTOINCREMENT, path TEXT NOT NULL, provider TEXT NOT NULL,
                     hash TEXT NOT NULL, outcome TEXT NOT NULL, diagnostic TEXT, observed_at TEXT NOT NULL,
                     epoch INTEGER NOT NULL DEFAULT 0, records INTEGER NOT NULL DEFAULT 0, stamp TEXT, UNIQUE(path,provider));
                 -- IDs are SHA-256 digests stored as 32-byte blobs; byte order equals hex order.
                 -- Rows are stored in the order they arrive; the indexes follow the first fill.
                 CREATE TABLE evidence (id BLOB NOT NULL,
-                    sid INTEGER NOT NULL REFERENCES sources(sid) ON DELETE CASCADE,
+                    sid INTEGER NOT NULL,
                     kind TEXT NOT NULL, name TEXT NOT NULL, target TEXT, line INTEGER NOT NULL,
                     col INTEGER NOT NULL, start_byte INTEGER NOT NULL, end_byte INTEGER NOT NULL,
                     container BLOB);
@@ -229,6 +228,11 @@ impl Store {
                 .pragma_query_value(None, "cache_size", |r| r.get(0))?;
             self.connection.execute_batch("PRAGMA cache_size=-8192")?;
             let tx = self.connection.savepoint()?;
+            // Rows of sources replaced or retired during the fill, which had no way to find them.
+            tx.execute(
+                "DELETE FROM evidence WHERE sid NOT IN (SELECT sid FROM sources)",
+                [],
+            )?;
             tx.execute_batch(INDEXES)?;
             tx.commit()?;
             self.connection
@@ -238,18 +242,20 @@ impl Store {
         Ok(())
     }
 
-    /// Return to filling where most sources still wait for extraction: a lookup indexed the
-    /// little there was, and keeping those indexes current would slow the rest down. For a
-    /// store kept open while others may write it, so this first looks whether they did.
-    pub fn resume_fill(&mut self) -> Result<(), Error> {
+    /// Return to filling where most sources still wait for a first extraction and at most
+    /// `rows` are stored: a lookup indexed the little there was, and keeping those indexes
+    /// current would slow the rest down. A larger store keeps answering, and sources that
+    /// only changed still hold rows to look up. For a store kept open while others may write
+    /// it, so this first looks whether they did.
+    pub fn resume_fill(&mut self, rows: i64) -> Result<(), Error> {
         self.indexed = has_indexes(&self.connection)?;
         if self.indexed {
-            let (sources, pending): (i64, i64) = self.connection.query_row(
-                "SELECT count(*), count(*) FILTER (WHERE outcome='pending') FROM sources",
+            let (sources, waiting, stored): (i64, i64, i64) = self.connection.query_row(
+                "SELECT count(*), count(*) FILTER (WHERE outcome='pending' AND records=0), coalesce(sum(records),0) FROM sources",
                 [],
-                |r| Ok((r.get(0)?, r.get(1)?)),
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
             )?;
-            if pending * 2 > sources {
+            if waiting * 2 > sources && stored <= rows {
                 self.unindex()?;
             }
         }
@@ -274,18 +280,6 @@ impl Store {
             })?)
     }
 
-    /// Whether rows are stored for a source. Changing them looks them up, so it ends a fill.
-    fn stored_rows(&mut self, path: &str, provider: &str) -> Result<bool, Error> {
-        let stored = self
-            .connection
-            .prepare_cached("SELECT 1 FROM sources WHERE path=?1 AND provider=?2 AND records>0")?
-            .exists(params![path, provider])?;
-        if stored {
-            self.index()?;
-        }
-        Ok(stored)
-    }
-
     pub fn replace(
         &mut self,
         extraction: &Extraction,
@@ -295,8 +289,8 @@ impl Store {
     ) -> Result<(), Error> {
         extraction.validate()?;
         self.before_write()?;
-        let known = self.stored_rows(&extraction.path, &extraction.provider)?;
         let tx = self.connection.savepoint()?;
+        let known = stored_rows(&tx, self.indexed, &extraction.path, &extraction.provider)?;
         let sid: i64 = tx.prepare_cached("INSERT INTO sources(path,provider,hash,outcome,observed_at,epoch,records,stamp) VALUES (?1,?2,?3,?7,?4,?5,?6,?8)
             ON CONFLICT(path,provider) DO UPDATE SET hash=excluded.hash,outcome=excluded.outcome,diagnostic=NULL,observed_at=excluded.observed_at,epoch=excluded.epoch,records=excluded.records,stamp=excluded.stamp
             RETURNING sid")?.query_row(
@@ -364,8 +358,8 @@ impl Store {
             return Err("invalid source path".into());
         }
         self.before_write()?;
-        let known = self.stored_rows(path, provider)?;
         let tx = self.connection.savepoint()?;
+        let known = stored_rows(&tx, self.indexed, path, provider)?;
         // Failed content is cached so repeated bounded refreshes can advance.
         // Retire old facts rather than bind them to the failed content hash.
         let sid: i64 = tx.query_row("INSERT INTO sources(path,provider,hash,outcome,diagnostic,observed_at,epoch,stamp) VALUES (?1,?2,?3,'failed',?4,?5,?6,?7)
@@ -433,12 +427,13 @@ impl Store {
         if providers.iter().all(|p| active.contains(&p.as_str())) {
             return Ok(0);
         }
-        // Retiring a source looks its rows up.
-        self.index()?;
         let tx = self.connection.transaction()?;
         let mut removed = 0;
         for provider in providers {
             if !active.contains(&provider.as_str()) {
+                if self.indexed {
+                    tx.execute("DELETE FROM evidence WHERE sid IN (SELECT sid FROM sources WHERE provider=?1)", [&provider])?;
+                }
                 removed += tx.execute("DELETE FROM sources WHERE provider=?1", [&provider])?;
             }
         }
@@ -453,7 +448,7 @@ impl Store {
             )?;
         }
         tx.commit()?;
-        if self.rows()? == 0 {
+        if self.indexed && self.rows()? == 0 {
             self.unindex()?;
         }
         Ok(removed)
@@ -640,10 +635,6 @@ impl Store {
         let sources: i64 = self
             .connection
             .query_row("SELECT count(*) FROM sources", [], |r| r.get(0))?;
-        if sources as usize != pass.seen.len() {
-            // Retiring a source looks its rows up.
-            self.index()?;
-        }
         let tx = self.connection.transaction()?;
         let mut removed = 0;
         // Every seen source is stored, so equal counts leave nothing unseen.
@@ -655,8 +646,12 @@ impl Store {
                     .filter(|sid| sid.as_ref().map_or(true, |sid| !pass.seen.contains(sid)))
                     .collect::<Result<Vec<_>, _>>()?
             };
+            let mut rows = tx.prepare_cached("DELETE FROM evidence WHERE sid=?1")?;
             let mut delete = tx.prepare_cached("DELETE FROM sources WHERE sid=?1")?;
             for sid in unseen {
+                if self.indexed {
+                    rows.execute([sid])?;
+                }
                 removed += delete.execute([sid])?;
             }
         }
@@ -1090,6 +1085,26 @@ fn has_indexes(connection: &Connection) -> Result<bool, Error> {
     Ok(connection
         .prepare("SELECT 1 FROM sqlite_master WHERE type='index' AND name='evidence_id'")?
         .exists([])?)
+}
+
+/// Whether rows are stored for a source that its next extraction must compare or delete. In a
+/// fill nothing can look them up, so the source is stored anew and they are left without one,
+/// for [`Store::index`] to delete all at once.
+fn stored_rows(
+    connection: &Connection,
+    indexed: bool,
+    path: &str,
+    provider: &str,
+) -> Result<bool, Error> {
+    let stored = connection
+        .prepare_cached("SELECT 1 FROM sources WHERE path=?1 AND provider=?2 AND records>0")?
+        .exists(params![path, provider])?;
+    if stored && !indexed {
+        connection
+            .prepare_cached("DELETE FROM sources WHERE path=?1 AND provider=?2")?
+            .execute(params![path, provider])?;
+    }
+    Ok(stored && indexed)
 }
 
 /// The rows stored for a source, by hex ID.

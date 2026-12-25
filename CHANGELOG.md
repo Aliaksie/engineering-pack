@@ -3,9 +3,9 @@
 ## Unreleased
 
 - Project Intelligence indexes a large repository several times faster and in about a quarter
-  less space: kubernetes in 37 s instead of 151 and 312 MB instead of 422, spring-framework in
-  14 s instead of 70, on one laptop. The background indexing at session start, which stops after
-  a minute, used to leave four of five kubernetes sources out and now finishes there in 45 s.
+  less space: kubernetes in 36 s instead of 151 and 312 MB instead of 422, spring-framework in
+  13 s instead of 70, on one laptop. The background indexing at session start, which stops after
+  a minute, used to leave four of five kubernetes sources out and now finishes there in 39 s.
   While a large repository is indexed for the first time, `craft locate` can say the index is
   busy instead of answering from a part of it. A full refresh takes somewhat more memory: 155 MB
   instead of 118 on spring-framework. **After upgrading**, each project's index is rebuilt

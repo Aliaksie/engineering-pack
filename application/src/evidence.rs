@@ -100,8 +100,8 @@ pub fn run(operation: &str, input: &Value) -> Result<Value, Failure> {
 
 /// Extraction time one warming chunk spends before it releases the store to a waiting lookup.
 const WARM_CHUNK_MS: u64 = 250;
-/// The same once the fill holds more rows than any lookup would index for itself: every lookup
-/// is then told the index is not ready, and each chunk lists the whole project again.
+/// The same once the fill holds more than [`LOOKUP_ROWS`]: every lookup is then told the index
+/// is not ready, and each chunk lists the whole project again.
 const FILL_CHUNK_MS: u64 = 2_000;
 /// How long warming waits for a store another process holds, and how long it runs at most.
 const WARM_WAIT: Duration = Duration::from_secs(2);
@@ -111,10 +111,15 @@ const WARM_LIMIT: Duration = Duration::from_secs(60);
 /// a prompt-time lookup takes its turn. Started in the background when a session starts, so
 /// the first lookup finds a warm index instead of indexing within its own short budget.
 pub fn warm(root: &Path) -> Result<Value, Failure> {
-    warm_within(root, WARM_CHUNK_MS, WARM_LIMIT)
+    warm_within(root, WARM_CHUNK_MS, FILL_CHUNK_MS, WARM_LIMIT)
 }
 
-fn warm_within(root: &Path, chunk_ms: u64, limit: Duration) -> Result<Value, Failure> {
+fn warm_within(
+    root: &Path,
+    chunk_ms: u64,
+    fill_ms: u64,
+    limit: Duration,
+) -> Result<Value, Failure> {
     let root = state::canonical_root(root)?;
     if !craft_engine::contracts::evidence_enabled(&crate::project::configuration(&root)?)? {
         return Ok(json!({"warmed": false, "reason": "disabled", "chunks": 0}));
@@ -133,6 +138,10 @@ fn warm_within(root: &Path, chunk_ms: u64, limit: Duration) -> Result<Value, Fai
             break;
         }
         let Ok(guard) = database_guard_within(&database, WARM_WAIT) else {
+            // Leaving a fill would leave a store no lookup can use.
+            if opened.as_ref().is_some_and(|store| !store.indexed()) && started.elapsed() < limit {
+                continue;
+            }
             reason = "busy";
             break;
         };
@@ -140,9 +149,9 @@ fn warm_within(root: &Path, chunk_ms: u64, limit: Duration) -> Result<Value, Fai
             Some(store) => store,
             None => opened.insert(Store::open(&database)?),
         };
-        store.resume_fill()?;
-        let short = store.indexed() || indexes_itself(store.rows()?, crate::question::REFRESH_MS);
-        let chunk = if short { chunk_ms } else { FILL_CHUNK_MS };
+        store.resume_fill(LOOKUP_ROWS)?;
+        let short = store.indexed() || store.rows()? <= LOOKUP_ROWS;
+        let chunk = if short { chunk_ms } else { fill_ms };
         let mut budget = budget::Budget::from_input(&json!({"maxDurationMs": chunk}))?;
         let result = refresh(&root, store, &mut budget, &|_| true, &mut |_, _| {})?;
         chunks += 1;
@@ -166,14 +175,10 @@ fn warm_within(root: &Path, chunk_ms: u64, limit: Duration) -> Result<Value, Fai
     )
 }
 
-/// Rows per millisecond of a lookup's refresh budget for which it makes the indexes itself.
-/// An index of more rows would outlast the lookup, so that store counts as not ready until
-/// the warm-up, an explicit refresh or a lookup asked for by itself ends its fill.
-const INDEXED_ROWS_PER_MS: u64 = 200;
-
-fn indexes_itself(rows: i64, refresh_ms: u64) -> bool {
-    rows as u64 <= refresh_ms.saturating_mul(INDEXED_ROWS_PER_MS)
-}
+/// Rows for which any lookup makes the indexes itself: about 100 ms of work. More would
+/// outlast a search hook, and would slow the rest of the fill down, so that store counts as
+/// not ready until the warm-up, an explicit refresh or a complete `locate` ends its fill.
+const LOOKUP_ROWS: i64 = if cfg!(test) { 200 } else { 40_000 };
 
 /// The store a lookup reads, current as of its refresh, with the lock that keeps it so.
 pub(crate) struct Current {
@@ -243,14 +248,13 @@ pub(crate) fn current(
         let left = deadline.saturating_duration_since(Instant::now());
         let writer = database_guard_within(database, left)?;
         let mut store = Store::open(database)?;
-        let small = |rows: i64| indexes_itself(rows, refresh_ms);
         // An asked lookup ends a complete fill whatever its size: where no warm-up runs, as
         // outside Git, nothing else would.
         let asked = refresh_ms >= crate::question::REFRESH_MS;
-        let ends = |rows: i64| asked || small(rows);
+        let ends = |rows: i64| asked || rows <= LOOKUP_ROWS;
         let refreshed = refresh(root, &mut store, &mut budget()?, &ends, observe)?;
         if !store.indexed() {
-            if !small(store.rows()?) {
+            if store.rows()? > LOOKUP_ROWS {
                 return Err(craft_platform::Error::busy(
                     "project evidence is busy: the index is still being built",
                 )
@@ -1064,22 +1068,32 @@ Continue with --after next
         let wait = Duration::from_secs(5);
         let look = |refresh_ms| current(&root, &database, wait, refresh_ms, &mut |_, _| {});
         fill();
-        // Its budget indexes 200 rows, not the 300 stored: the caller hears the index is busy.
-        let refused = look(1).err().unwrap();
+        // More rows are stored than a lookup indexes: the caller hears the index is busy, also
+        // when a stored source changed or went, which must not make the indexes either.
+        std::fs::write(root.join("a.js"), functions("changed")).unwrap();
+        let refused = look(1_000).err().unwrap();
+        std::fs::remove_file(root.join("a.js")).unwrap();
+        assert!(look(1_000).is_err());
+        std::fs::write(root.join("a.js"), functions("a")).unwrap();
         assert!(refused.message.contains("busy"), "{}", refused.message);
         assert!(Store::open_reader(&database).unwrap().is_none());
-        // A lookup with time for them ends the fill and answers.
+        // One asked for by itself ends a complete fill and answers.
         let found = look(5_000).unwrap();
         assert!(found.store.indexed());
         assert_eq!(found.store.rows().unwrap(), 600);
         drop(found);
 
         fill();
-        let stopped = warm_within(&root, 1, Duration::ZERO).unwrap();
+        let stopped = warm_within(&root, 1, 1, Duration::ZERO).unwrap();
         assert_eq!(stopped["reason"], "time", "{stopped}");
         let store = Store::open_reader(&database).unwrap();
         assert!(store.is_some(), "what a stopped warm-up stored is indexed");
         drop(store);
+        // That store has more rows than a lookup indexes, so the next warm-up keeps it answering.
+        fill();
+        Store::open(&database).unwrap().index().unwrap();
+        warm_within(&root, 1, 1, Duration::ZERO).unwrap();
+        assert!(Store::open_reader(&database).unwrap().is_some());
         fill();
         assert_eq!(warm(&root).unwrap()["warmed"], true);
         assert!(Store::open_reader(&database).unwrap().is_some());
