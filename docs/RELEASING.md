@@ -17,7 +17,14 @@ job. It downloads the packaged bundles from the same run and replaces `distribut
 one commit without parents, naming the source revision, so the branch holds one set of native
 executables however often it is published. The push leases the tip the job read and fails if
 the branch moved meanwhile; a bundle identical to the tip publishes nothing. Only that job has write
-permission; pull requests and forks cannot publish. The branch must contain:
+permission; pull requests and forks cannot publish.
+
+The history limit of `distribution-next` is one commit: a fresh clone downloads one bundle, about
+32 MiB at 0.0.14, and the job prints the figure at each publish. `distribution` keeps its history,
+so a full clone of it grows with every release: its `.git` was 178 MiB after 23
+commits, against 32 MiB for a shallow one.
+
+The branch must contain:
 
 ```text
 .claude-plugin/marketplace.json  → claude/plugins/<package>/
@@ -71,7 +78,9 @@ bundles, the distribution and the four native bundles, each native bundle with i
 bill of materials (`engineering-pack-<version>-native-<target>.cdx.json`), and adds
 `native-release.json`, provenance and `SHA256SUMS`. The release notes list each target's executable size and the share its
 compiled tree-sitter grammars take, an upper bound read from the static libraries the build
-links; `native-release.json` carries the bytes per library. Before publication it creates GitHub artifact attestations for every
+links; `native-release.json` carries the bytes per library. They also list the installed size and
+the executables of every host export (`node tooling/install-size.mjs dist`), which CI's
+**Package** job prints whenever it packages the bundles. Before publication it creates GitHub artifact attestations for every
 asset. It pushes only the `vX.Y.Z` tag, refreshes
 `distribution-next` at that revision, publishes the GitHub Release once every asset
 is uploaded and then promotes the release to `distribution` (below). It never bumps

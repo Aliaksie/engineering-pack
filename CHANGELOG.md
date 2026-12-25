@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- The install commands for Claude Code, Codex, Antigravity and OpenCode now check out only that
+  host's folder. With all five packages of 0.0.14, Claude Code takes 1,060 MiB instead of 3,632 and
+  Codex 1,060 instead of 3,814. An existing install keeps its size until you
+  [shrink it](docs/INSTALL.md#size-on-disk). Release notes now list the installed size of
+  every host export.
 - Ordinary questions now reach the guidance that answers them, without naming a command: "can I
   approve this story?", "what does changing this limit affect?", "$75 instead of $50, what would
   that affect?", "this used to work", "how do I reproduce this by hand?", "can I trust these

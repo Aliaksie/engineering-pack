@@ -145,7 +145,7 @@ hook output has a switch ([routing](docs/ROUTING.md#project-standards)).
 Claude Code:
 
 ```sh
-claude plugin marketplace add Aliaksie/engineering-pack#distribution
+claude plugin marketplace add Aliaksie/engineering-pack#distribution --sparse .claude-plugin claude
 claude plugin install craft-engineering@craft-capabilities
 claude plugin install craft-delivery@craft-capabilities
 ```
@@ -153,7 +153,7 @@ claude plugin install craft-delivery@craft-capabilities
 Codex CLI:
 
 ```sh
-codex plugin marketplace add Aliaksie/engineering-pack --ref distribution
+codex plugin marketplace add Aliaksie/engineering-pack --ref distribution --sparse .agents --sparse codex
 codex plugin add craft-engineering@engineering-pack
 codex plugin add craft-delivery@engineering-pack
 ```

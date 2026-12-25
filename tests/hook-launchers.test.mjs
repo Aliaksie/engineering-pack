@@ -147,6 +147,12 @@ test('without a bundled runtime, launchers answer as a failed runtime would', t 
   for (const host of ['claude', 'codex', 'cursor', 'copilot', 'gemini']) {
     const { root, project } = exported(t, host);
     const pkg = name => hookPackage(root, host, name);
+    // A package that lost only this machine's target: another target's executable is never tried.
+    for (const { target, platform } of nativeTargets.filter(entry => entry !== current)) {
+      const other = path.join(pkg('craft-review'), 'support/native-bin', target, `native-bin/craft${platform === 'win32' ? '.exe' : ''}`);
+      fs.mkdirSync(path.dirname(other), { recursive: true });
+      fs.writeFileSync(other, '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+    }
     const run = (name, hook, input) => runHook(pkg(name), host, hook, { cwd: project, env: plain, input });
     const denied = run('craft-review', 'read-only', publish(project));
     if (host === 'claude') {

@@ -189,6 +189,10 @@ jobs:
           done
       - name: Validate exports
         run: npm run validate:exports
+      - name: Report installed size
+        # Named so that the pipe fails when the report does (pipefail).
+        shell: bash
+        run: node tooling/install-size.mjs dist | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Upload bundles
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
