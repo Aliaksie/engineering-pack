@@ -53,12 +53,22 @@ Live runs, 25 December 2026: Claude Code 2.1.358, Sonnet, a development build of
 **These runs show no benefit from the index.** Every answer was complete, and the counts vary as
 much within an arm as between them. The fixture is small enough to read whole, which all four runs
 did; only one run with the index on used the walk. A repository too large to read is the case left
-to measure.
+to measure. A rerun the next day, with Craft and without it, gave the same result
+([findings](../../../docs/FINDINGS.md#the-rerun-of-26-december-2026)).
 
 Eight earlier runs are not in the table because the installed Craft had no `--reach`: four on
 Codex with 0.0.11, four on Claude Code with 0.0.12. They too found all three links. After the Codex
 runs the scoring was changed: it had counted lines such as the interface's own declaration as
 wrong, and now lists them under `other`.
+
+## Rerun with a model
+
+Rerun it on a model, with Craft and without it ([what it needs](../../../docs/EVALUATION.md#rerun-a-scenario); it uses your
+account):
+
+```sh
+npm run eval:scenario -- run contract-change --host claude --model sonnet --packages <distribution>
+```
 
 ## Limits
 

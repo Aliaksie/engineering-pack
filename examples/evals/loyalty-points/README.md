@@ -46,6 +46,16 @@ One person can hold several roles. With Craft, `acceptance-import` reads the spe
 session ([acceptance contracts](../../../docs/ACCEPTANCE.md)). `tests/demonstrations.test.mjs`
 replays the whole sequence, one task passed between two sessions.
 
+## Rerun with a model
+
+Rerun it on a model, with Craft and without it ([what it needs](../../../docs/EVALUATION.md#rerun-a-scenario); it uses your
+account):
+
+```sh
+npm run eval:scenario -- run loyalty-approval --host claude --model sonnet --packages <distribution>
+npm run eval:scenario -- run loyalty-implementation --host claude --model sonnet --packages <distribution>
+```
+
 ## Limits
 
 The replay covers the records and the code, not a model's answers. It uses one developer's report

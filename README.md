@@ -253,7 +253,7 @@ macOS on Apple Silicon, Linux x86-64 and arm64, and Windows x86-64. See
   turns and tokens in short model probes on Codex, where cost is watched as a guardrail.
 - **Not yet shown:** that agents keep declared standards more often, or leave less debt, with
   Craft than without it. That is the goal; results will be published when measured, losses
-  included ([evaluation](docs/EVALUATION.md)).
+  included ([evaluation](docs/EVALUATION.md), [findings](docs/FINDINGS.md)).
 
 ## What it does not do
 

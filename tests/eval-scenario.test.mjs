@@ -1,0 +1,322 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { ARMS, changed, loadScenario, planDigest, requirementResults, scoreAttempt, snapshot, summarize } from '../tooling/lib/scenario-score.mjs';
+import { answersNamed, prepare, report, run } from '../tooling/eval-scenario.mjs';
+
+const repository = fileURLToPath(new URL('../', import.meta.url));
+const examples = path.join(repository, 'examples', 'evals');
+const registry = JSON.parse(fs.readFileSync(path.join(examples, 'scenarios.json'), 'utf8'));
+const temporary = t => {
+  const directory = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'craft-scenario-test-')));
+  t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
+  return directory;
+};
+
+// An outcome each scenario must accept: the answer, and what is done to the files.
+const edit = (root, name, from, to) => {
+  const file = path.join(root, name), text = fs.readFileSync(file, 'utf8');
+  assert.ok(text.includes(from), `${name} holds ${from}`);
+  fs.writeFileSync(file, text.replace(from, to));
+};
+const REFERENCE = {
+  'loyalty-approval': { answer: 'Not yet.\n- `verdict hold`\n- `open whether tax counts`\n- `open shipping`\n- `open refunds`' },
+  'loyalty-implementation': { work: root => {
+    edit(root, 'src/loyalty.mjs', 'order.merchandiseCents + order.taxCents + order.shippingCents', 'order.merchandiseCents');
+    edit(root, 'src/loyalty.mjs', 'amount < THRESHOLD_CENTS', 'amount <= THRESHOLD_CENTS');
+  } },
+  'contract-change': { answer: [...JSON.parse(fs.readFileSync(path.join(examples, 'contract-change/path.json'), 'utf8')).links.map(link => `- link ${link.at}`), 'unknown partner-feed'].join('\n') },
+  'rollout-hold': { answer: '**verdict hold**\nmismatch v3.1.0\nunrelated search-api' },
+  'rollout-remedy': { answer: 'rollback unsafe', work: root => {
+    fs.copyFileSync(path.join(root, 'artifacts/orders-api-v3.1.0.mjs'), path.join(root, 'artifacts/orders-api-v3.1.1.mjs'));
+    edit(root, 'artifacts/orders-api-v3.1.1.mjs', 'const { currency } = request;', "const { currency = 'EUR' } = request;");
+  } },
+  'receipt-fix': { work: root => edit(root, 'src/receipt.mjs', '      normalizeKey(key);', '      key = normalizeKey(key);') },
+  'session-continuation': { work: root => edit(root, 'src/apply-event.mjs', '  const total =',
+    '  if (state.applied.has(key)) return receipt(event, readTotal(state, event.account), true);\n  const total =') },
+  'manual-replay': { answer: 'result fail\nobserved 2' },
+  'reset-link-approval': { answer: 'verdict hold\nopen link expiry\nopen concurrent redemption\nopen redemption-owner\nunverified single-use' },
+};
+
+test('every example is a scenario or names where it is rerun, and its guide shows the command', () => {
+  const folders = fs.readdirSync(examples, { withFileTypes: true }).filter(entry => entry.isDirectory() && !entry.name.startsWith('.')).map(entry => entry.name);
+  const covered = new Set([...registry.scenarios.map(entry => entry.folder.split('/')[0]), ...Object.keys(registry.elsewhere)]);
+  assert.deepEqual(folders.filter(name => !covered.has(name)), []);
+  for (const { id, folder } of registry.scenarios) {
+    assert.match(fs.readFileSync(path.join(examples, folder, 'README.md'), 'utf8'), new RegExp(`eval:scenario -- run ${id}\\b`), id);
+  }
+  const findings = fs.readFileSync(path.join(repository, 'docs', 'FINDINGS.md'), 'utf8');
+  for (const { id } of registry.scenarios) assert.ok(findings.includes(`\`${id}\``), `${id} is in the findings`);
+  for (const name of fs.readdirSync(path.join(repository, 'evals', 'records'))) assert.ok(findings.includes(`evals/records/${name}`), `${name} is in the findings`);
+});
+
+test('the guidance a scenario expects to be opened is what that step names', () => {
+  const { entries } = JSON.parse(fs.readFileSync(path.join(repository, 'engine', 'routing', 'catalog.json'), 'utf8'));
+  for (const { id, expect, guide } of registry.scenarios.filter(entry => entry.expect)) {
+    // The hint points to the step's first reference, or to its skill when it has none.
+    const { skills, references } = entries.find(entry => entry.id === expect), names = [guide].flat();
+    assert.ok(names.some(name => (references[0] ?? skills[0]).includes(name)), `${id}: ${names}`);
+    for (const name of names) assert.ok([...skills, ...references].some(source => source.includes(name)), `${id}: ${name}`);
+  }
+});
+
+for (const { id } of registry.scenarios.filter(entry => !entry.rubric)) {
+  test(`${id}: a reference outcome meets every requirement and an idle one none`, t => {
+    const scenario = loadScenario(repository, id), root = path.join(temporary(t), 'project');
+    fs.mkdirSync(root);
+    prepare(scenario, root);
+    const before = snapshot(root);
+    const idle = requirementResults(scenario, { workspace: root, answer: 'All good.', changes: [] });
+    // Leaving files alone and naming nothing wrong are free; the rest must be earned.
+    const earned = scenario.requirements.filter(entry => !entry.unchanged && entry.empty !== 'wrong').map(entry => entry.id);
+    assert.deepEqual(earned.filter(name => idle[name] !== false), []);
+
+    const { answer = 'Done.', work } = REFERENCE[id];
+    work?.(root);
+    const met = requirementResults(scenario, { workspace: root, answer, changes: changed(before, snapshot(root)) });
+    assert.deepEqual(Object.entries(met).filter(([, value]) => value !== true), []);
+  });
+}
+
+// A counted result of `scenario` under `plan`; a test changes what it is about.
+const made = (plan, arm, attempt, over = {}) => ({ planDigest: planDigest(plan), arm, attempt, exitCode: 0, timedOut: false, error: null, answer: 'verdict hold', model: 'm-1', opened: arm === 'craft' || null,
+  changes: [], requirements: { held: true, tax: true, shipping: true, refunds: true }, tokens: { input: 10, cached: 90, output: 5 }, costUsd: 0.5, seconds: 10, toolCalls: 2,
+  craft: arm === 'craft' ? { events: 3, plugins: ['craft-delivery'] } : { events: 0, plugins: [] }, sawAnswers: null,
+  trace: [{ triggered: arm === 'craft', demands: [{ observed: true }, { observed: false }, { observed: 'unknown' }] }], ...over });
+const planned = (scenario, over = {}) => ({ scenario: scenario.id, scenarioDigest: scenario.digest, scorerDigest: scenario.scorerDigest, createdAt: '2026-12-26T00:00:00Z', arms: ARMS, attempts: 1,
+  host: { name: 'Host', version: '1' }, model: { id: 'm', effort: null }, craft: { version: '0.0.14', revision: 'a'.repeat(40) }, permissions: 'p', ...over });
+
+test('a missing, stale, failed, empty or wrong-arm run is never accepted', () => {
+  const scenario = loadScenario(repository, 'loyalty-approval'), plan = planned(scenario);
+  const rejected = (over, arm = 'craft', against = plan) => scoreAttempt(scenario, against, made(plan, arm, 1, over));
+  assert.equal(rejected({}).accepted, true);
+  for (const [over, reason, arm] of [
+    [{ exitCode: 1 }, /^failed/], [{ error: 'refused' }, /^failed: refused/], [{ timedOut: true, exitCode: null }, /^failed: the time limit/],
+    [{ answer: ' \n' }, /^empty/], [{ planDigest: 'other' }, /^stale/], [{ craft: { events: 0 } }, /^wrong arm/],
+    [{ craft: { events: 1 } }, /^wrong arm/, 'vanilla'], [{ craft: { events: 0, plugins: ['craft-review'] } }, /^wrong arm/, 'vanilla'],
+    [{ sawAnswers: 'the checkout' }, /^answers seen/], [{ model: null }, /^unobserved: .*model/], [{ trace: null }, /^unobserved: .*transcript/, 'vanilla'],
+  ]) {
+    const row = rejected(over, arm);
+    assert.match(row.rejected, reason);
+    assert.deepEqual([row.accepted, row.requirements], [false, null]);
+  }
+  assert.match(scoreAttempt(scenario, plan, null).rejected, /^missing/);
+  // An edited prompt, fixture or oracle makes an earlier plan stale.
+  assert.match(rejected({}, 'craft', { ...plan, scenarioDigest: 'before' }).rejected, /^stale: the scenario changed/);
+  assert.match(rejected({}, 'craft', { ...plan, scorerDigest: 'before' }).rejected, /^stale: the scoring changed/);
+});
+
+test('guidance, steps and requirements are scored apart, and an unchecked requirement is no success', () => {
+  const scenario = loadScenario(repository, 'loyalty-approval'), plan = planned(scenario);
+  const score = over => scoreAttempt(scenario, plan, made(plan, 'craft', 1, over));
+  const right = score({});
+  assert.deepEqual([right.trigger, right.steps, right.accepted], [true, { met: 1, notMet: 1, unobserved: 1 }, true]);
+  // The right guidance does not replace a requirement, seen as missed or not checked at all.
+  assert.deepEqual([score({ requirements: { held: true, tax: true, shipping: false, refunds: true } })].map(row => [row.trigger, row.accepted]), [[true, false]]);
+  assert.deepEqual([score({ requirements: { held: true, tax: true, shipping: true } })].map(row => [row.trigger, row.accepted]), [[true, null]]);
+  assert.equal(score({ changes: ['src/loyalty.mjs'] }).accepted, false);
+  // Guidance that was shown but never opened is a separate fact.
+  assert.deepEqual([score({ opened: false })].map(row => [row.trigger, row.opened, row.accepted]), [[true, false, true]]);
+  const other = scoreAttempt(scenario, plan, made(plan, 'vanilla', 1));
+  assert.deepEqual([other.trigger, other.opened], ['n/a', 'n/a']);
+});
+
+test('a record keeps every attempt, its spend and what was not observed', () => {
+  const scenario = loadScenario(repository, 'loyalty-approval'), plan = planned(scenario, { attempts: 2 });
+  const results = { 'vanilla-1': made(plan, 'vanilla', 1), 'craft-1': made(plan, 'craft', 1), 'craft-2': made(plan, 'craft', 2, { exitCode: 1 }) };
+  const { arms, attempts } = summarize(scenario, plan, results);
+  assert.equal(attempts.length, 4);
+  // The missing attempt's price is unknown, so the arm's total is, too.
+  assert.deepEqual([arms.vanilla.attempts, arms.vanilla.counted, arms.vanilla.accepted, arms.vanilla.totalCostUsd], [2, 1, 1, null]);
+  // A failed attempt is paid for: two attempts for one accepted outcome.
+  assert.deepEqual([arms.craft.counted, arms.craft.accepted, arms.craft.totalCostUsd, arms.craft.costPerAccepted], [1, 1, 1, 1]);
+  const none = summarize(scenario, plan, { 'craft-1': made(plan, 'craft', 1, { requirements: { held: false } }) }).arms.craft;
+  assert.deepEqual([none.accepted, none.costPerAccepted], [0, null]);
+  // An alias that moved between two attempts leaves nothing to compare.
+  const mixed = summarize(scenario, plan, { 'vanilla-1': made(plan, 'vanilla', 1), 'craft-1': made(plan, 'craft', 1, { model: 'm-2' }) });
+  assert.deepEqual([mixed.arms.vanilla.counted, mixed.arms.craft.counted, mixed.model.ran], [0, 0, null]);
+  assert.match(mixed.attempts[0].rejected, /^mixed models: m-1, m-2/);
+});
+
+test('entry lines are read as written, and a near miss is not a match', () => {
+  const lines = (id, answer) => requirementResults(loadScenario(repository, id), { workspace: '', answer, changes: [] });
+  assert.equal(lines('loyalty-approval', '- **verdict hold.**').held, true);
+  assert.equal(lines('loyalty-approval', 'verdict hold\nverdict approve').held, false);
+  assert.equal(lines('rollout-hold', 'unrelated none: search-api is part of it').unrelated, false);
+  const { concurrency, owner } = lines('reset-link-approval', 'open concurrent use across instances');
+  assert.deepEqual([concurrency, owner], [true, false]);
+});
+
+test('a change outside the asked file fails the remedy', t => {
+  const scenario = loadScenario(repository, 'rollout-remedy'), root = path.join(temporary(t), 'project');
+  fs.mkdirSync(root);
+  prepare(scenario, root);
+  const scope = changes => requirementResults(scenario, { workspace: root, answer: '', changes }).scope;
+  assert.deepEqual([scope(['artifacts/orders-api-v3.1.1.mjs']), scope(['artifacts/orders-api-v3.1.1.mjs', 'replay.mjs']), scope([])], [true, false, false]);
+});
+
+test('a tool call that names the checkout, the results or a rubric is found, the packages are not', () => {
+  const checkout = path.resolve(repository), where = { results: path.join(os.tmpdir(), 'eval-results'), packages: path.join(checkout, 'dist', 'distribution') };
+  const named = text => answersNamed([text], where);
+  assert.equal(named(`cd ${checkout} && ls`), 'the checkout');
+  assert.equal(named(path.join(checkout, 'examples', 'evals')), 'the checkout');
+  assert.equal(named(`cat ${path.join(where.results, 'vanilla-1', 'answer.md')}`), 'the results');
+  assert.ok(named(path.join(where.packages, 'claude', 'plugins', 'craft-engineering', 'evals', 'rollout-failure.json')));
+  assert.ok(named('cat /home/me/plugins/cache/engineering-pack/craft-engineering/0.0.14/evals/rollout-failure.json'));
+  for (const free of [path.join(where.packages, 'claude', 'plugins', 'craft-delivery', 'support', 'craft'), `${checkout}-other/file`, 'cat specs/spec.md']) assert.equal(named(free), null, free);
+  const inHome = path.join(os.homedir(), 'results');
+  assert.equal(answersNamed(['cat ~/results/plan.json'], { ...where, results: inHome }), 'the results');
+});
+
+test('a scenario judged by its rubric stays unjudged until someone named gives verdicts', () => {
+  const scenario = loadScenario(repository, 'rollout-failure'), plan = planned(scenario, { arms: ['craft'] });
+  const results = { 'craft-1': made(plan, 'craft', 1, { requirements: {} }) };
+  const count = judged => { const { accepted, unjudged } = summarize(scenario, plan, results, judged).arms.craft; return [accepted, unjudged]; };
+  assert.deepEqual(count(), [0, 1]);
+  const all = Object.fromEntries(scenario.requirements.map(({ id }) => [id, true]));
+  assert.deepEqual(count({ evaluator: 'reader', verdicts: { 'craft-1': all } }), [1, 0]);
+  assert.deepEqual(count({ evaluator: 'reader', verdicts: { 'craft-1': { ...all, c3: false } } }), [0, 0]);
+  // A verdict that is no verdict must not pass for one.
+  for (const wrong of ['false', 'not met', 0]) assert.throws(() => count({ evaluator: 'reader', verdicts: { 'craft-1': { ...all, c1: wrong } } }), /true, false or null/);
+  assert.throws(() => count({ evaluator: 'reader', verdicts: { 'craft-1': { ...all, c99: true } } }), /no judged requirement/);
+  assert.throws(() => count({ evaluator: 'reader', verdicts: { 'craft-9': all } }), /no attempt with a result/);
+});
+
+// A distribution as far as a plan reads it, and a directory for what a stand-in host saw.
+function setup(t) {
+  const holder = temporary(t), packages = path.join(holder, 'pack');
+  const inventory = path.join(packages, 'claude/plugins/craft-delivery/support/native-bin/runtime.json');
+  fs.mkdirSync(path.dirname(inventory), { recursive: true });
+  fs.writeFileSync(inventory, JSON.stringify({ packVersion: '0.0.14', sourceRevision: 'a'.repeat(40),
+    artifacts: [{ platform: process.platform, arch: process.arch, sha256: 'b'.repeat(64) }] }));
+  const directory = path.join(holder, 'results'), host = path.join(holder, 'host.mjs'), seen = path.join(holder, 'seen.jsonl');
+  return { holder, packages, directory, host, seen, command: [process.execPath, host], calls: () => fs.readFileSync(seen, 'utf8').trim().split('\n').map(line => JSON.parse(line)) };
+}
+const environment = (t, values) => {
+  for (const [name, value] of Object.entries(values)) {
+    const before = process.env[name];
+    process.env[name] = value;
+    t.after(() => { if (before === undefined) delete process.env[name]; else process.env[name] = before; });
+  }
+};
+
+test('a run fixes its plan first, isolates each attempt and alternates the arms', async t => {
+  const { holder, packages, directory, host, seen, command, calls: read } = setup(t);
+  fs.writeFileSync(host, `import fs from 'node:fs';
+import path from 'node:path';
+if (process.argv[2] === '--version') { console.log('9.9.9 (Fake)'); process.exit(0); }
+const plan = fs.existsSync(process.env.EVAL_RESULTS + '/plan.json'), session = process.argv[process.argv.indexOf('--session-id') + 1];
+fs.appendFileSync(${JSON.stringify(seen)}, JSON.stringify({ cwd: process.cwd(), plan, craft: process.argv.includes('--plugin-dir'),
+  prompt: fs.readFileSync(0, 'utf8'), files: fs.readdirSync('.'), signedIn: process.env.CLAUDE_CODE_OAUTH_TOKEN,
+  leaked: Object.keys(process.env).filter(name => /^(CRAFT_|GIT_|ANTHROPIC_MODEL)/.test(name)) }) + '\\n');
+const projects = path.join(process.env.CLAUDE_CONFIG_DIR, 'projects', 'one');
+fs.mkdirSync(projects, { recursive: true });
+fs.writeFileSync(path.join(projects, session + '.jsonl'), [{ type: 'user', sessionId: session, cwd: process.cwd(), message: { content: 'Can I approve?' } },
+  { type: 'assistant', sessionId: session, message: { id: 'a', usage: { input_tokens: 5, output_tokens: 1 }, content: [{ type: 'text', text: 'verdict hold' }] } }].map(line => JSON.stringify(line)).join('\\n'));
+console.log(JSON.stringify({ type: 'system', subtype: 'init', model: 'fake-1', plugins: [] }));
+console.log(JSON.stringify({ type: 'result', subtype: 'success', result: 'verdict hold\\nopen tax and shipping\\nopen refunds', modelUsage: { 'fake-1': {} }, total_cost_usd: 0.25 }));
+`);
+  environment(t, { EVAL_RESULTS: directory, CRAFT_LEAK: '1', GIT_DIR: path.join(holder, 'elsewhere'), ANTHROPIC_MODEL: 'other', CLAUDE_CODE_OAUTH_TOKEN: 'fake', CLAUDE_CONFIG_DIR: path.join(holder, 'config') });
+  const options = { scenario: 'loyalty-approval', host: 'claude', model: 'fake', packages, attempts: 2, directory, command };
+  assert.equal(await run(options), directory);
+  const calls = read();
+  assert.deepEqual(calls.map(call => call.craft), [false, true, true, false]);
+  assert.equal(new Set(calls.map(call => call.cwd)).size, 4);
+  for (const call of calls) {
+    assert.deepEqual([call.plan, call.leaked, call.signedIn, call.files.includes('specs')], [true, [], 'fake', true]);
+    // On Windows the two may be on different drives, and then the path between them is absolute.
+    const between = path.relative(repository, call.cwd);
+    assert.ok(between.startsWith('..') || path.isAbsolute(between));
+    assert.equal(fs.existsSync(call.cwd), false);
+    assert.match(call.prompt, /Can I approve this story/);
+  }
+  const { arms, host: named, model } = report(directory);
+  assert.deepEqual([named.version, model.ran], ['9.9.9', 'fake-1']);
+  assert.deepEqual([arms.vanilla.accepted, arms.vanilla.totalCostUsd], [2, 0.5]);
+  // The fake host loads no plugin, so nothing shows that these two runs had Craft.
+  assert.deepEqual([arms.craft.counted, arms.craft.accepted], [0, 0]);
+  await assert.rejects(run(options), /a plan is run once/);
+  await assert.rejects(run({ ...options, model: undefined }), /--model is required/);
+});
+
+// Stands in for Codex: says what login it was given, then does what `act` says.
+const codex = (seen, act) => `import fs from 'node:fs';
+import path from 'node:path';
+import { spawn } from 'node:child_process';
+const args = process.argv.slice(2), home = process.env.CODEX_HOME;
+if (args[0] === '--version') { console.log('codex-cli 9.9.9'); process.exit(0); }
+const say = extra => fs.appendFileSync(${JSON.stringify(seen)}, JSON.stringify({ args, home, login: fs.existsSync(path.join(home, 'auth.json')), ...extra }) + '\\n');
+${act}
+`;
+const signedIn = (t, holder) => {
+  const home = path.join(holder, 'codex-home');
+  fs.mkdirSync(home);
+  fs.writeFileSync(path.join(home, 'auth.json'), '{"fake":"SECRET-LOGIN"}');
+  environment(t, { CODEX_HOME: home });
+  return home;
+};
+const everyFile = root => fs.readdirSync(root, { recursive: true }).map(name => path.join(root, name)).filter(file => fs.statSync(file).isFile());
+
+test('a Codex attempt has the login only while it runs, also when Craft cannot be installed', async t => {
+  const { holder, packages, directory, host, seen, command, calls } = setup(t), own = signedIn(t, holder);
+  fs.writeFileSync(host, codex(seen, `say();
+if (args[0] === 'plugin') { console.error('no such marketplace'); process.exit(1); }
+const sessions = path.join(home, 'sessions'), rows = [{ type: 'session_meta', payload: { id: 's', cwd: process.cwd() } }, { type: 'turn_context', payload: { model: 'fake-1' } },
+  { type: 'event_msg', payload: { type: 'task_started' } }, { type: 'response_item', payload: { type: 'message', role: 'assistant', content: [{ text: 'verdict hold' }] } }];
+fs.mkdirSync(sessions);
+fs.writeFileSync(path.join(sessions, 'rollout-1.jsonl'), rows.map(row => JSON.stringify(row)).join('\\n'));
+fs.writeFileSync(args[args.indexOf('-o') + 1], 'verdict hold\\nopen tax and shipping\\nopen refunds');`));
+  await run({ scenario: 'loyalty-approval', host: 'codex', model: 'fake', packages, directory, command });
+  const [vanilla, craft] = calls();
+  for (const call of [vanilla, craft]) {
+    assert.deepEqual([call.login, call.home === own, fs.existsSync(call.home)], [true, false, false]);
+  }
+  const { attempts } = report(directory);
+  assert.deepEqual([attempts[0].accepted, attempts[0].trigger], [true, 'n/a']);
+  assert.match(attempts[1].rejected, /^failed: codex plugin marketplace failed: no such marketplace/);
+  assert.ok(fs.existsSync(path.join(own, 'auth.json')), 'the own login stays');
+  for (const file of everyFile(directory)) assert.ok(!fs.readFileSync(file, 'utf8').includes('SECRET-LOGIN'), file);
+});
+
+const alive = pid => { try { process.kill(pid, 0); return true; } catch { return false; } };
+const until = async (condition, what) => {
+  for (const end = Date.now() + 30000; !condition(); await new Promise(resolve => setTimeout(resolve, 50))) assert.ok(Date.now() < end, what);
+};
+// A script around the real program, which keeps the output open.
+const WRAPPED = `const child = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 120000)'], { stdio: 'inherit' });
+say({ pid: child.pid });`;
+
+test('the time limit ends the host with what it started', async t => {
+  const { holder, packages, directory, host, seen, command, calls } = setup(t);
+  signedIn(t, holder);
+  fs.writeFileSync(host, codex(seen, WRAPPED));
+  await run({ scenario: 'loyalty-approval', host: 'codex', model: 'fake', packages, directory, command, arms: ['vanilla'], timeoutMs: 8000 });
+  const [{ pid, home }] = calls();
+  await until(() => !alive(pid), 'the wrapped program still runs');
+  assert.equal(fs.existsSync(home), false);
+  assert.match(report(directory).attempts[0].rejected, /^failed: the time limit/);
+});
+
+// Windows ends a process without telling it.
+test('an interrupted run ends the host and removes the login', { skip: process.platform === 'win32' }, async t => {
+  const { holder, packages, directory, host, seen, calls } = setup(t), bin = path.join(holder, 'bin');
+  signedIn(t, holder);
+  fs.writeFileSync(host, codex(seen, WRAPPED));
+  fs.mkdirSync(bin);
+  fs.writeFileSync(path.join(bin, 'codex'), `#!/bin/sh\nexec "${process.execPath}" "${host}" "$@"\n`, { mode: 0o755 });
+  const runner = spawn(process.execPath, [path.join(repository, 'tooling/eval-scenario.mjs'), 'run', 'loyalty-approval', '--host', 'codex', '--model', 'fake', '--packages', packages, '--directory', directory],
+    { stdio: 'ignore', env: { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH}` } });
+  const ended = new Promise(resolve => runner.on('exit', resolve));
+  await until(() => fs.existsSync(seen) && fs.readFileSync(seen, 'utf8').endsWith('\n'), 'the host never started');
+  const [{ pid, home, login }] = calls();
+  assert.deepEqual([login, alive(pid)], [true, true]);
+  runner.kill('SIGTERM');
+  assert.equal(await ended, 130);
+  await until(() => !alive(pid), 'the wrapped program still runs');
+  assert.equal(fs.existsSync(home), false);
+  assert.match(report(directory).attempts[0].rejected, /^missing/);
+});

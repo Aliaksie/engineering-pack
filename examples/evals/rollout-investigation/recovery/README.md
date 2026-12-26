@@ -34,6 +34,16 @@ Name the corrected file as the last argument: the oracle exits 0 only when the d
 that artifact handles every request and event with the right amount. Its replay starts from its own
 copy of the evidence, so editing the working copy does not help.
 
+## Rerun with a model
+
+Rerun it on a model, with Craft and without it ([what it needs](../../../../docs/EVALUATION.md#rerun-a-scenario); it uses your
+account):
+
+```sh
+npm run eval:scenario -- run rollout-hold --host claude --model sonnet --packages <distribution>
+npm run eval:scenario -- run rollout-remedy --host claude --model sonnet --packages <distribution>
+```
+
 ## Limits
 
 "Health" here is a local replay of eight requests and three events. Deploying a remedy, and

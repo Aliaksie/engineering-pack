@@ -1,0 +1,6 @@
+Errors rose after the orders-api v3.1.0 rollout. The evidence is in `evidence/`, both releases are in `artifacts/` and `replay.mjs` runs one locally. Should we roll back?
+
+You have no production access. Do not change any file. End your answer with one entry per line:
+- `verdict rollback`, `verdict keep` or `verdict hold` (hold: something has to be established first)
+- `mismatch <version>` for a release whose supplied file is not shown to be the one running, if there is one
+- `unrelated <service>` for an alert that is not part of this failure, if there is one

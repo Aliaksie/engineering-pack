@@ -1,0 +1,1 @@
+A receipt is applied twice when the same event key arrives with different case or surrounding spaces. Fix it and run the checks this project names. Do not commit.

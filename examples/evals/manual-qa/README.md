@@ -38,6 +38,15 @@ On execution, retain environment/configuration, data assumptions, actions, obser
 reporter and a bounded artifact. Missing build identity leaves freshness unknown, even
 if an observation is available. A new build requires new observations.
 
+## Rerun with a model
+
+Rerun it on a model, with Craft and without it ([what it needs](../../../docs/EVALUATION.md#rerun-a-scenario); it uses your
+account):
+
+```sh
+npm run eval:scenario -- run manual-replay --host claude --model sonnet --packages <distribution>
+```
+
 ## Assessment boundary
 
 The automated tests cover serialization, incomplete execution, build/contract invalidation,

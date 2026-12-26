@@ -30,3 +30,12 @@ npm run acceptance:view -- --view architecture --contract contract.json --accept
 its variants: ID/provenance parity, requirements-only behavior, invalid selections and
 stale/unknown evidence. Those checks establish deterministic mechanics;
 they do not establish that a model writes useful stories or architecture advice.
+
+## Rerun with a model
+
+Rerun it on a model, with Craft and without it ([what it needs](../../../docs/EVALUATION.md#rerun-a-scenario); it uses your
+account):
+
+```sh
+npm run eval:scenario -- run reset-link-approval --host claude --model sonnet --packages <distribution>
+```
