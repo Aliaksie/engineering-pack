@@ -77,8 +77,10 @@ test('a record without features is reported instead of failing the render', () =
 
 test('only host sessions count as builds run, and builds with a suffix still sort', () => {
   const records = data();
-  records.records.push({ ...records.records[0], host: 'cursor', build: '2.0.1', check: 'bundled-command', mode: undefined },
-    { ...records.records[0], host: 'claude', build: '2.1.400-beta' }, { ...records.records[0], host: 'claude', build: '2.1.9' });
+  // The newest record may be of a release that is not out, which counts for no build.
+  const run = { ...records.records[0], craft: { ...records.records[0].craft, release: version } };
+  records.records.push({ ...run, host: 'cursor', build: '2.0.1', check: 'bundled-command', mode: undefined },
+    { ...run, host: 'claude', build: '2.1.400-beta' }, { ...run, host: 'claude', build: '2.1.9' });
   const section = render(records, version);
   assert.match(section, /\| \[Cursor\][^\n]*\| No recorded host run \|/);
   assert.match(section, /\| \[Claude Code\]\S+ \| [^|]+ \| [^|]+ \| 2\.1\.9, 2\.1\.319, [^|]*2\.1\.400-beta \|/);

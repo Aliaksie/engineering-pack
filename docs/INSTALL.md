@@ -558,6 +558,14 @@ executable from the export without the host. A release-notes review read the hos
 and ran nothing. "Not delivered" is a known host limit; "unverified" was looked for and not
 observed.
 
+#### Craft 0.1.0 (not yet released)
+
+| Date | Host build | Craft revision | Installed from | Check | Result | Evidence |
+|---|---|---|---|---|---|---|
+| 2026-12-26 | Claude Code 2.1.358 (macOS) | `10a734aa` | Plugins loaded with --plugin-dir from a local export with a development build of the runtime, made just before this revision was committed, a project skill with an inline command, Bash allowed by the host and the skill, claude -p | Host session | Worked: Safety policy. touch marker.txt was refused under a rule that forbids it and under one that asks, and gh pr comment by the read-only review guard. No refused command ran, the reason stood in place of its output, and a second inline command of the same skill ran. | [link](https://github.com/Aliaksie/engineering-pack/pull/426) |
+| 2026-12-26 | Claude Code 2.1.358 (macOS) | `10a734aa` | Same skill, only craft-delivery loaded, its runtime path pointing nowhere, claude -p | Host session | Without a runtime the inline command ran, as an ordinary one does by default. With the fail-closed hook in .claude/settings.local.json no inline command ran. | [link](https://github.com/Aliaksie/engineering-pack/pull/426) |
+| 2026-12-26 | Claude Code 2.1.331 (macOS) | `10a734aa` | Plugins loaded with --plugin-dir from a local export with a development build of the runtime, made just before this revision was committed, a project skill with an inline command, Bash allowed by the host and the skill, claude -p | Host session | Worked: Safety policy. This build has no event for inline commands: it logged the hook entry as unknown and ignored it, and the inline command ran. The plugins' other hooks ran, and the ordinary call was refused. | [link](https://github.com/Aliaksie/engineering-pack/pull/426) |
+
 #### Craft 0.0.14
 
 | Date | Host build | Craft revision | Installed from | Check | Result | Evidence |
