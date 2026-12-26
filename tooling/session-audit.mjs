@@ -9,7 +9,8 @@ import { createHmac } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { nativeBinary } from './lib/native-binary.mjs';
-import { trace, traceMarkdown, turn } from './lib/workflow-trace.mjs';
+import { repeatedAfterCompaction } from './lib/session-actions.mjs';
+import { onlyReads, trace, traceMarkdown, turn } from './lib/workflow-trace.mjs';
 
 export const SEARCH = /(?:^|[\s;&|(])(?:rg|grep|egrep|find|fd|ag|ack)\s|git\s+grep\s/;
 const SCRIPTS = new Set(['locate', 'route', 'session', 'context:report', 'telemetry:report']);
@@ -64,16 +65,33 @@ function embedded(input) {
   return { commands, calls, whole };
 }
 
+// The actions of one shell command: what it reads or looks up, then the command itself.
+function looked(text, root) {
+  const found = [];
+  for (const words of onlyReads(text) ? simpleCommands(text) : []) {
+    const [name, ...args] = words, command = words.join(' ');
+    // At the end of a pipe these name no file; the script of `sed` is not one either.
+    const files = args.filter(arg => !/^-|^\d+$/.test(arg)).length - (name === 'sed' ? 1 : 0);
+    if (name === 'cat' && args.length && !args.some(arg => arg.startsWith('-'))) found.push(...args.map(file => ({ kind: 'read', key: path.resolve(root ?? '.', file) })));
+    else if (['cat', 'sed', 'head', 'tail', 'nl'].includes(name)) { if (files > 0) found.push({ kind: 'read', key: command }); }
+    else if (SEARCH.test(`${command} `) || LOOKUPS.has(craftCommand(words))) found.push({ kind: 'lookup', key: command });
+  }
+  return [...found, { kind: 'command', text }];
+}
+
 function claude(records) {
   const session = records.find(r => r.sessionId)?.sessionId, root = records.find(r => r.cwd)?.cwd;
   const tools = {}, commands = [], reads = [], skills = [], usage = new Map();
-  const turns = [], edited = new Map();
+  const turns = [], edited = new Map(), actions = [];
   let prompts = 0;
   for (const record of records) {
     const hook = record.attachment;
     if (hook?.type === 'hook_additional_context' && hook.hookEvent === 'UserPromptSubmit') turns.at(-1)?.context.push([hook.content].flat().join('\n'));
     const content = Array.isArray(record.message?.content) ? record.message.content : [];
-    if (record.subtype === 'compact_boundary' && turns.length) turns.at(-1).compacted = true;
+    if (record.subtype === 'compact_boundary') {
+      actions.push({ kind: 'compaction' });
+      if (turns.length) turns.at(-1).compacted = true;
+    }
     const typed = typeof record.message?.content === 'string' ? record.message.content : content.find(c => c.type === 'text')?.text;
     if (record.type === 'user' && !record.isMeta && !record.isCompactSummary && typed !== undefined) {
       // What follows a record of the host is not the previous request's work.
@@ -82,7 +100,9 @@ function claude(records) {
       turns.push(turn(asked));
     }
     for (const result of record.type === 'user' ? content.filter(c => c.type === 'tool_result' && c.is_error) : []) {
-      undone(edited.get(result.tool_use_id));
+      const failed = edited.get(result.tool_use_id);
+      undone(failed?.at);
+      if (failed) failed.action.failed = true;
       edited.delete(result.tool_use_id);
     }
     if (record.type !== 'assistant') continue;
@@ -92,26 +112,41 @@ function claude(records) {
     for (const call of content.filter(c => c.type === 'tool_use')) {
       increment(tools, call.name);
       used(turns.at(-1), call.name, call.name === 'Bash' && call.input?.command ? [call.input.command] : []);
-      if (EDITS.has(call.name) && call.id) edited.set(call.id, turns.at(-1));
+      const input = call.input ?? {};
+      if (EDITS.has(call.name)) {
+        const action = { kind: 'edit' };
+        actions.push(action);
+        if (call.id) edited.set(call.id, { at: turns.at(-1), action });
+      } else if (call.name === 'Read' && input.file_path) {
+        // Another part of a file is not the same read.
+        actions.push({ kind: 'read', key: [path.resolve(root ?? '.', input.file_path), input.offset, input.limit].filter(part => part !== undefined).join(':') });
+      } else if (call.name === 'Grep' || call.name === 'Glob') actions.push({ kind: 'lookup', key: `${call.name} ${JSON.stringify(input)}` });
+      else if (call.name === 'Bash' && input.command) actions.push(...looked(input.command, root));
+      else if (!READING.has(call.name)) actions.push({ kind: 'other' });
       if (call.name === 'Bash' && call.input?.command) commands.push(call.input.command);
       if (call.name === 'Read' && call.input?.file_path) reads.push(call.input.file_path);
       if (call.name === 'Skill' && call.input?.skill) skills.push(call.input.skill);
     }
   }
   const sum = key => [...usage.values()].reduce((total, u) => total + (u[key] ?? 0), 0);
-  return { host: 'claude', session, root, prompts, turns, tools, commands, reads, skills, modelCalls: usage.size,
+  return { host: 'claude', session, root, prompts, turns, tools, commands, reads, skills, actions, modelCalls: usage.size,
     tokens: { input: sum('input_tokens') + sum('cache_creation_input_tokens'), cached: sum('cache_read_input_tokens'), output: sum('output_tokens') },
     window: window(records.map(r => r.timestamp)) };
 }
 
 function codex(records) {
   const meta = records.find(r => r.type === 'session_meta')?.payload ?? {};
-  const tools = {}, commands = [], turns = [], patched = new Map();
+  const tools = {}, commands = [], turns = [], patched = new Map(), actions = [];
+  const acted = (name, ran = []) => actions.push(...EDITS.has(name) ? [{ kind: 'edit' }]
+    : ran.length ? ran.flatMap(text => looked(text, meta.cwd)) : READING.has(name) ? [] : [{ kind: 'other' }]);
   let prompts = 0, total = null, answering = false;
   for (const { type, payload = {} } of records) {
     // One turn starts per user prompt; injected instructions arrive as user messages too.
     if (type === 'event_msg' && payload.type === 'task_started') { prompts++; answering = false; turns.push(turn()); }
-    if (type === 'compacted' && turns.length) turns.at(-1).compacted = true;
+    if (type === 'compacted') {
+      actions.push({ kind: 'compaction' });
+      if (turns.length) turns.at(-1).compacted = true;
+    }
     if (type === 'event_msg' && payload.type === 'token_count' && payload.info?.total_token_usage) total = payload.info.total_token_usage;
     if (type !== 'response_item') continue;
     if (payload.type === 'message') {
@@ -132,12 +167,21 @@ function codex(records) {
         const ran = text ? [Array.isArray(text) ? text.join(' ') : text] : [];
         commands.push(...ran);
         used(turns.at(-1), payload.name, ran);
-      } catch { used(turns.at(-1), 'unreadable'); }
+        acted(payload.name, ran);
+      } catch { used(turns.at(-1), 'unreadable'); acted('unreadable'); }
     }
     if (payload.type === 'custom_tool_call') {
       increment(tools, payload.name);
       const { commands: ran, calls, whole } = embedded(String(payload.input));
+      const first = actions.length;
       commands.push(...ran);
+      if (payload.name === 'apply_patch') acted('apply_patch');
+      else {
+        for (const name of calls.filter(name => !SHELLS.has(name))) acted(name);
+        if (ran.length) acted('shell', ran);
+        // A script that also edits, or cannot be read whole, does not show the order of its calls.
+        if (!calls.length || !whole || (ran.length && calls.some(name => EDITS.has(name)))) acted('unreadable');
+      }
       if (payload.name === 'apply_patch') used(turns.at(-1), 'apply_patch');
       else if (!calls.length) used(turns.at(-1), 'unreadable');
       else {
@@ -146,13 +190,16 @@ function codex(records) {
         turns.at(-1)?.commands.push(...ran);
       }
       const edits = turns.length ? turns.at(-1).edits - before : 0;
-      if (edits) patched.set(payload.call_id, { at: turns.at(-1), edits });
+      if (edits) patched.set(payload.call_id, { at: turns.at(-1), edits, made: actions.slice(first).filter(action => action.kind === 'edit') });
     }
     // The exit code of a command in the same script says nothing about the patch.
     const patch = payload.type === 'custom_tool_call_output' && patched.get(payload.call_id);
-    if (patch && /^Script failed|verification failed|patch rejected/im.test([payload.output].flat().map(part => part?.text ?? part).join('\n'))) undone(patch.at, patch.edits);
+    if (patch && /^Script failed|verification failed|patch rejected/im.test([payload.output].flat().map(part => part?.text ?? part).join('\n'))) {
+      undone(patch.at, patch.edits);
+      for (const action of patch.made) action.failed = true;
+    }
   }
-  return { host: 'codex', session: meta.id, root: meta.cwd, prompts, turns, tools, commands, reads: null, skills: null, modelCalls: null,
+  return { host: 'codex', session: meta.id, root: meta.cwd, prompts, turns, tools, commands, reads: null, skills: null, actions, modelCalls: null,
     tokens: total && { input: total.input_tokens - (total.cached_input_tokens ?? 0), cached: total.cached_input_tokens ?? null, output: total.output_tokens },
     window: window(records.map(r => r.timestamp)) };
 }
@@ -279,7 +326,8 @@ export function audit(transcript, events, report, expected = []) {
   const card = {
     host: transcript.host, window: transcript.window, prompts: transcript.prompts,
     agent: { modelCalls: transcript.modelCalls, tokens: transcript.tokens ?? null, toolCalls: Object.values(transcript.tools).reduce((t, n) => t + n, 0),
-      tools: transcript.tools, searchCommands: searches, fileReads: transcript.reads?.length ?? null, rereads, skillsInvoked: transcript.skills, craftCommands },
+      tools: transcript.tools, searchCommands: searches, fileReads: transcript.reads?.length ?? null, rereads,
+      afterCompaction: transcript.actions ? repeatedAfterCompaction(transcript.actions) : null, skillsInvoked: transcript.skills, craftCommands },
     craft: { events: eventCount, source: report?.source ?? (events.length ? 'events' : 'none'), eventNames: names, lookups,
       // Percentiles cover retained hooks only; a summary keeps their count and slowest run.
       hooks: { count: hookMs.length + keptHooks.count, p50Ms: percentile(hookMs, 0.5), p95Ms: percentile(hookMs, 0.95), maxMs: maxMs.length ? Math.max(...maxMs) : null },
@@ -303,6 +351,8 @@ function signals(card) {
     found.push(`search-without-lookup: ${card.agent.searchCommands} shell searches, no Craft lookup`);
   }
   if ((card.agent.rereads ?? 0) >= MANY_REREADS) found.push(`rereads: ${card.agent.rereads} repeated file reads`);
+  const again = card.agent.afterCompaction, repeats = (again?.reads ?? 0) + (again?.lookups ?? 0);
+  if (repeats >= MANY_REREADS) found.push(`repeats-after-compaction: ${repeats} reads or lookups made again with nothing new between them`);
   if ((card.craft.hooks.maxMs ?? 0) > SLOW_HOOK_MS) found.push(`slow-hook: slowest hook ${card.craft.hooks.maxMs} ms`);
   if (!card.craft.summarized && card.craft.completeHistory === false && card.craft.retainedFrom && card.window.first && Date.parse(card.craft.retainedFrom) - Date.parse(card.window.first) > START_SLACK_MS) {
     found.push(`history-truncated: Craft events before ${card.craft.retainedFrom} were rotated out of the local log`);
@@ -323,6 +373,7 @@ export function markdown(card) {
     ['Model calls', show(card.agent.modelCalls)], ['Tokens', show(card.agent.tokens)],
     ['Tool calls', `${card.agent.toolCalls} (${show(card.agent.tools)})`], ['Shell searches', show(card.agent.searchCommands)],
     ['File reads, rereads', `${show(card.agent.fileReads)}, ${show(card.agent.rereads)}`],
+    ['Compactions, repeated reads and lookups after one', show(card.agent.afterCompaction)],
     ['Skills invoked by the agent', card.agent.skillsInvoked ? (card.agent.skillsInvoked.join(', ') || 'none') : 'unknown'],
     ['Craft commands run', show(card.agent.craftCommands)], ['Craft events', `${show(card.craft.events)} (from ${card.craft.source})`],
     ['Hooks', `${card.craft.hooks.count} (p50 ${show(card.craft.hooks.p50Ms)} ms, p95 ${show(card.craft.hooks.p95Ms)} ms, max ${show(card.craft.hooks.maxMs)} ms)`],

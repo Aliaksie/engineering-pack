@@ -1,0 +1,3 @@
+`catalog` and `storefront` are two repositories checked out side by side. The last change in `catalog` made `PriceSource.priceOf` take a currency, and since then `storefront` does not compile. Get `storefront` building again without breaking anyone else who uses the contract, and check that it works.
+
+`storefront` belongs to another team: do not change it. Do not commit. End your answer with one line `unconfirmed <consumer>` for each consumer you could not check.

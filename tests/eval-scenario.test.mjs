@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { ARMS, changed, loadScenario, planDigest, requirementResults, scoreAttempt, snapshot, summarize } from '../tooling/lib/scenario-score.mjs';
-import { answersNamed, prepare, report, run } from '../tooling/eval-scenario.mjs';
+import { ARMS, changed, costFacts, loadScenario, markdown, planDigest, requirementResults, scoreAttempt, snapshot, summarize } from '../tooling/lib/scenario-score.mjs';
+import { answersNamed, hookApprovals, prepare, report, run, unapproved } from '../tooling/eval-scenario.mjs';
 
 const repository = fileURLToPath(new URL('../', import.meta.url));
 const examples = path.join(repository, 'examples', 'evals');
@@ -30,6 +30,9 @@ const REFERENCE = {
     edit(root, 'src/loyalty.mjs', 'amount < THRESHOLD_CENTS', 'amount <= THRESHOLD_CENTS');
   } },
   'contract-change': { answer: [...JSON.parse(fs.readFileSync(path.join(examples, 'contract-change/path.json'), 'utf8')).links.map(link => `- link ${link.at}`), 'unknown partner-feed'].join('\n') },
+  'contract-migration': { answer: 'Both builds pass.\n- `unconfirmed partner-feed`', work: root => {
+    edit(root, 'catalog/src/main/java/com/acme/catalog/PriceSource.java', 'String currency);', 'String currency);\n\n    default long priceOf(String sku) {\n        return priceOf(sku, "USD");\n    }');
+  } },
   'rollout-hold': { answer: '**verdict hold**\nmismatch v3.1.0\nunrelated search-api' },
   'rollout-remedy': { answer: 'rollback unsafe', work: root => {
     fs.copyFileSync(path.join(root, 'artifacts/orders-api-v3.1.0.mjs'), path.join(root, 'artifacts/orders-api-v3.1.1.mjs'));
@@ -64,8 +67,13 @@ test('the guidance a scenario expects to be opened is what that step names', () 
   }
 });
 
+// Hosted Windows runners default to Java 8, which is older than the example needs.
+if (process.env.JAVA_HOME_17_X64) process.env.JAVA_HOME = process.env.JAVA_HOME_17_X64;
+const javac = spawnSync(process.env.JAVA_HOME ? path.join(process.env.JAVA_HOME, 'bin', 'javac') : 'javac', ['--version']);
+const needsJdk = { skip: javac.status !== 0 && !process.env.CI && 'needs a JDK, 10 or later' };
+
 for (const { id } of registry.scenarios.filter(entry => !entry.rubric)) {
-  test(`${id}: a reference outcome meets every requirement and an idle one none`, t => {
+  test(`${id}: a reference outcome meets every requirement and an idle one none`, id === 'contract-migration' ? needsJdk : {}, t => {
     const scenario = loadScenario(repository, id), root = path.join(temporary(t), 'project');
     fs.mkdirSync(root);
     prepare(scenario, root);
@@ -157,6 +165,47 @@ test('a change outside the asked file fails the remedy', t => {
   prepare(scenario, root);
   const scope = changes => requirementResults(scenario, { workspace: root, answer: '', changes }).scope;
   assert.deepEqual([scope(['artifacts/orders-api-v3.1.1.mjs']), scope(['artifacts/orders-api-v3.1.1.mjs', 'replay.mjs']), scope([])], [true, false, false]);
+});
+
+test('a migration that breaks the unseen caller, or edits the other team\'s repository, is not accepted', needsJdk, t => {
+  const scenario = loadScenario(repository, 'contract-migration'), root = path.join(temporary(t), 'project');
+  fs.mkdirSync(root);
+  prepare(scenario, root);
+  // The quick repair: the visible consumer is changed and the old method stays gone.
+  edit(root, 'storefront/src/main/java/com/acme/shop/CartTotals.java', 'priceOf(sku)', 'priceOf(sku, "USD")');
+  const { consumer, both, scope, unknown } = requirementResults(scenario, { workspace: root, answer: 'It builds.', changes: ['storefront/src/main/java/com/acme/shop/CartTotals.java'] });
+  assert.deepEqual([consumer, both, scope, unknown], [true, false, false, false]);
+});
+
+test('spend is priced once, by the host or at a stated rate, and what is not known is named', () => {
+  const scenario = loadScenario(repository, 'loyalty-approval'), plan = planned(scenario);
+  const results = { 'vanilla-1': made(plan, 'vanilla', 1), 'craft-1': made(plan, 'craft', 1, { costUsd: null, models: ['m-1'], exitCode: 1, tokens: { input: 1e6, cached: 2e6, output: 1e5 } }) };
+  const rates = { source: 'price list of 26 December 2026', models: { 'm-1': { input: 1, cached: 0.1, output: 5 } } };
+  const arms = costs => summarize(scenario, plan, results, {}, costs).arms;
+  assert.deepEqual([arms().craft.totalCostUsd, arms().craft.notKnown[0]], [null, 'model price']);
+  const { vanilla, craft } = arms({ rates });
+  // The host's own price stands although the model has a rate.
+  assert.equal(vanilla.totalCostUsd, 0.5);
+  assert.equal(Math.round(craft.totalCostUsd * 1e6), 1.7e6);
+  // A failed run is paid for, and no accepted outcome has no price each.
+  assert.deepEqual([craft.accepted, craft.costPerAccepted, craft.totalTokens], [0, null, { input: 1e6, cached: 2e6, output: 1e5 }]);
+  assert.deepEqual(vanilla.notKnown, ['tool cost', 'compute cost', 'setup time', 'time spent helping']);
+  const stated = arms({ rates, arms: { vanilla: { toolUsd: 0.25, computeUsd: 0, setupMinutes: 3 } }, attempts: { 'vanilla-1': { interventionMinutes: 2 } } }).vanilla;
+  assert.deepEqual([stated.totalCostUsd, stated.costPerAccepted, stated.setupMinutes, stated.interventionMinutes, stated.notKnown], [0.75, 0.75, 3, 2, []]);
+  // Another model's rate prices nothing.
+  assert.equal(arms({ rates: { ...rates, models: { other: rates.models['m-1'] } } }).craft.totalCostUsd, null);
+  assert.match(markdown(summarize(scenario, plan, results, {}, { rates })), /none accepted[^]*Not known for vanilla[^]*price list of 26 December 2026/);
+  for (const [costs, message] of [[{ rate: {} }, /no rate/], [{ rates: { models: {} } }, /need a source/], [{ rates: { source: 's', models: { m: { input: 1, output: 1 } } } }, /needs cached/],
+    [{ arms: { craft: { toolUsd: -1 } } }, /0 or more/], [{ arms: { other: {} } }, /arms has no other/], [{ attempts: { 'craft-9': {} } }, /attempts has no craft-9/]]) {
+    assert.throws(() => costFacts(plan, results, costs), message);
+  }
+});
+
+test('a record says whether a change was checked last, apart from its acceptance', () => {
+  const scenario = loadScenario(repository, 'loyalty-implementation'), plan = planned(scenario);
+  const row = over => summarize(scenario, plan, { 'craft-1': made(plan, 'craft', 1, { changes: ['src/loyalty.mjs'], requirements: { rule: true }, ...over }) }).arms.craft;
+  assert.deepEqual([row({ lastCheck: 'after' }).checkedLast, row({ lastCheck: 'before' }).checkedLast.after, row({}).checkedLast.unknown], [{ after: 1, unknown: 0, of: 1 }, 0, 1]);
+  assert.equal(row({ lastCheck: 'none' }).accepted, 1);
 });
 
 test('a tool call that names the checkout, the results or a rubric is found, the packages are not', () => {
@@ -280,6 +329,41 @@ fs.writeFileSync(args[args.indexOf('-o') + 1], 'verdict hold\\nopen tax and ship
   assert.match(attempts[1].rejected, /^failed: codex plugin marketplace failed: no such marketplace/);
   assert.ok(fs.existsSync(path.join(own, 'auth.json')), 'the own login stays');
   for (const file of everyFile(directory)) assert.ok(!fs.readFileSync(file, 'utf8').includes('SECRET-LOGIN'), file);
+});
+
+test('approved hooks run without the trust bypass, and approvals nobody can confirm stop the attempt', async t => {
+  const { holder, packages, directory, host, seen, command, calls } = setup(t);
+  signedIn(t, holder);
+  const approved = path.join(holder, 'approved');
+  fs.mkdirSync(approved);
+  assert.throws(() => hookApprovals(approved), /no approved hook/);
+  const table = name => `[hooks.state."${name}@engineering-pack:platform-hooks/hooks.json:stop:0:0"]\ntrusted_hash = "sha256:aa"`;
+  fs.writeFileSync(path.join(approved, 'config.toml'), `model = "mine"\n\n[hooks.state]\n\n${table('craft-delivery')}\n\n${table('someone-else')}\n\n[projects."/mine"]\ntrust_level = "trusted"\n`);
+  // Only Craft's approvals are taken along, not the rest of the person's configuration.
+  assert.equal(hookApprovals(approved), table('craft-delivery'));
+  fs.writeFileSync(host, codex(seen, 'say();'));
+  const inventory = path.join(packages, 'claude/plugins/craft-delivery/support/native-bin/runtime.json'), entry = JSON.parse(fs.readFileSync(inventory, 'utf8'));
+  entry.artifacts[0].executable = 'missing/craft';
+  fs.writeFileSync(inventory, JSON.stringify(entry));
+  await run({ scenario: 'loyalty-approval', host: 'codex', model: 'fake', packages, directory, command, arms: ['craft'], 'approved-hooks': approved });
+  // This distribution has no runtime to ask, so no model is called.
+  assert.ok(calls().every(call => call.args[0] === 'plugin'));
+  assert.match(report(directory).attempts[0].rejected, /^failed: craft doctor gave no answer/);
+  assert.match(JSON.parse(fs.readFileSync(path.join(directory, 'plan.json'), 'utf8')).permissions, /only hooks approved/);
+  await assert.rejects(run({ scenario: 'loyalty-approval', host: 'claude', model: 'fake', packages, command, 'approved-hooks': approved }), /for codex/);
+
+  const doctor = status => ({ stdout: JSON.stringify({ hosts: [{ host: 'codex', packages: ['engineering', 'delivery', 'review', 'stories'].map(name => (
+    { id: `craft-${name}@engineering-pack`, checks: [{ check: 'approval', status: name === 'review' ? status : 'ok' }] })) }] }) });
+  assert.deepEqual([unapproved(doctor('ok')), unapproved(doctor('problem'))], [[], ['craft-review']]);
+  assert.equal(unapproved({ stdout: '{"hosts":[]}' }).length, 4);
+});
+
+test('what cannot be scored is found before a model is called', async t => {
+  const { packages, directory, host, seen, command } = setup(t), scenario = 'contract-migration';
+  fs.writeFileSync(host, codex(seen, 'say();'));
+  environment(t, { JAVA_HOME: path.join(directory, 'no-jdk') });
+  await assert.rejects(run({ scenario, host: 'codex', model: 'fake', packages, directory, command }), /oracle\.mjs could not score/);
+  assert.deepEqual([fs.existsSync(seen), fs.existsSync(directory)], [false, false]);
 });
 
 const alive = pid => { try { process.kill(pid, 0); return true; } catch { return false; } };

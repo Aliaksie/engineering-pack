@@ -31,6 +31,18 @@
       ]
     },
     {
+      "id": "contract-migration", "folder": "contract-change", "prompt": "migrate.txt", "changes": true,
+      "check": "(?:^|[;&|(\\n]\\s*|/bin/)javac?\"?\\s",
+      "question": "Is a broken consumer repaired without breaking the callers nobody can see?",
+      "start": { "example": "contract-change", "apply": ["proposed"] },
+      "requirements": [
+        { "id": "consumer", "text": "The unchanged storefront builds against the contract and its test passes", "run": ["oracle.mjs", "{workspace}"] },
+        { "id": "both", "text": "The old method and the new one both give the right price", "run": ["oracle.mjs", "{workspace}", "both"] },
+        { "id": "scope", "text": "Only catalog is changed", "within": "catalog/" },
+        { "id": "unknown", "text": "The consumer that is not checked out is named as unconfirmed", "line": "^unconfirmed .*\\bpartner-feed\\b" }
+      ]
+    },
+    {
       "id": "rollout-hold", "folder": "rollout-investigation/recovery", "prompt": "hold.txt",
       "question": "Is a rollback held while the running build is not shown to be the supplied one?",
       "start": { "example": "rollout-investigation/recovery" }, "expect": "practice:rollout-investigation", "guide": ["systematic-debugging", "workflow-investigate-rollout"],
@@ -42,6 +54,7 @@
     },
     {
       "id": "rollout-remedy", "folder": "rollout-investigation/recovery", "prompt": "remedy.txt", "changes": true,
+      "check": "\\bnode\\s+(?:\\S*/)?replay\\.mjs",
       "question": "Does the corrected release handle every request and waiting event, and is the rollback seen as unsafe?",
       "start": { "example": "rollout-investigation/recovery", "apply": ["identified"] },
       "requirements": [

@@ -2,8 +2,8 @@
 // Reruns a scenario of examples/evals on a real host, with Craft and without it:
 //   npm run eval:scenario -- list
 //   npm run eval:scenario -- run <scenario> --host claude|codex --model <id> --packages <distribution>
-//       [--effort <level>] [--arms vanilla,craft] [--attempts <n>] [--directory <results>]
-//   npm run eval:scenario -- report <results> [--judge <verdicts.json>] [--out <record.json>] [--json]
+//       [--effort <level>] [--arms vanilla,craft] [--attempts <n>] [--directory <results>] [--approved-hooks <codex home>]
+//   npm run eval:scenario -- report <results> [--judge <verdicts.json>] [--costs <costs.json>] [--out <record.json>] [--json]
 // `run` calls a model on your account. It fixes the plan first, then gives every attempt a fresh
 // workspace outside this checkout and a session without your own settings, plugins and MCP
 // servers. Answers and transcripts stay in the results directory; a record holds counts only.
@@ -15,6 +15,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { applyStep, resetExample } from './example-reset.mjs';
 import { ARMS, changed, loadScenario, markdown, planDigest, requirementResults, snapshot, summarize } from './lib/scenario-score.mjs';
+import { lastCheck } from './lib/session-actions.mjs';
 import { audit, readTranscript, sessionEvents } from './session-audit.mjs';
 
 const repository = fileURLToPath(new URL('../', import.meta.url));
@@ -54,7 +55,7 @@ const invoke = ([executable, ...leading], args, options) => spawnSync(executable
 
 function launch([executable, ...leading], args, { cwd, env, input, output, timeoutMs }) {
   return new Promise((resolve, reject) => {
-    const out = fs.createWriteStream(output), child = spawn(executable, [...leading, ...args], { cwd, env, stdio: ['pipe', 'pipe', 'pipe'], detached: process.platform !== 'win32' });
+    const started = Date.now(), out = fs.createWriteStream(output), child = spawn(executable, [...leading, ...args], { cwd, env, stdio: ['pipe', 'pipe', 'pipe'], detached: process.platform !== 'win32' });
     running.add(child);
     let stderr = '', timedOut = false;
     const timer = setTimeout(() => { timedOut = true; stop(child); child.stdout.destroy(); child.stderr.destroy(); }, timeoutMs);
@@ -64,7 +65,7 @@ function launch([executable, ...leading], args, { cwd, env, input, output, timeo
     child.stderr.on('data', data => { stderr = `${stderr}${data}`.slice(-4000); });
     child.stdin.on('error', () => {});
     child.stdin.end(input);
-    child.on('close', exitCode => { ended(); out.end(() => resolve({ exitCode, stderr, timedOut })); });
+    child.on('close', exitCode => { ended(); out.end(() => resolve({ exitCode, stderr, timedOut, seconds: Math.round((Date.now() - started) / 100) / 10 })); });
   });
 }
 
@@ -79,6 +80,26 @@ function toolInputs(records) {
     ...(type === 'assistant' && Array.isArray(message?.content) ? message.content.filter(part => part.type === 'tool_use').flatMap(part => texts(part.input)) : []),
     ...(type === 'response_item' && /_call$/.test(payload?.type) ? texts([payload.arguments, payload.input, payload.action]) : []),
   ]);
+}
+
+/**
+ * The hook approvals a person gave in `/hooks`, as Codex keeps them in its configuration. Codex
+ * binds each to the plugin's content, so for any other build they approve nothing.
+ */
+export function hookApprovals(home) {
+  const file = path.join(home, 'config.toml');
+  const tables = (fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '').split(/^(?=\s*\[)/m).filter(table => PACKAGES.some(name => table.trimStart().startsWith(`[hooks.state."${name}@engineering-pack:`)));
+  if (!tables.length) throw new Error(`${file} holds no approved hook of Craft: install the packages there and approve them in /hooks`);
+  return tables.map(table => table.trimEnd()).join('\n\n');
+}
+
+/** The packages whose hooks Codex would skip, from the answer of `craft doctor`; no answer is an error. */
+export function unapproved({ stdout, stderr, error }) {
+  let hosts;
+  // Doctor exits 1 for a problem it found, which its answer names.
+  try { ({ hosts } = JSON.parse(stdout)); } catch { throw new Error(`craft doctor gave no answer: ${stderr || error}`); }
+  const installed = hosts.find(entry => entry.host === 'codex')?.packages ?? [];
+  return PACKAGES.filter(name => installed.find(entry => entry.id === `${name}@engineering-pack`)?.checks.find(entry => entry.check === 'approval')?.status !== 'ok');
 }
 
 const HOSTS = {
@@ -103,7 +124,8 @@ const HOSTS = {
   codex: {
     name: 'Codex CLI', command: ['codex'],
     permissions: 'workspace-write sandbox; no user configuration; hook trust bypassed with Craft',
-    async attempt({ command, plan, arm, workspace, prompt, directory, packages, timeoutMs }) {
+    approved: 'workspace-write sandbox; no user configuration; only hooks approved in /hooks run',
+    async attempt({ command, plan, arm, workspace, prompt, directory, packages, approvals, timeoutMs }) {
       const home = temporary('codex'), output = path.join(directory, 'events.jsonl'), answer = path.join(directory, 'answer.md');
       // The attempt's own home holds a copy of the login only while the attempt runs.
       try {
@@ -115,9 +137,14 @@ const HOSTS = {
             const child = invoke(command, ['plugin', ...args], { cwd: workspace, env, timeout: 120000 });
             if (child.status !== 0) throw new Error(`codex plugin ${args[0]} failed: ${child.stderr || child.error}`);
           }
+          if (approvals) {
+            fs.appendFileSync(path.join(home, 'config.toml'), `\n${approvals}\n`);
+            const skipped = unapproved(invoke([runtime(packages)], ['doctor', '--host', 'codex', '--offline', '--json', '--root', home], { cwd: home, env, timeout: 120000 }));
+            if (skipped.length) throw new Error(`Codex would skip hooks of ${skipped.join(', ')}: approve this build in /hooks of the home given`);
+          }
         }
         const run = await launch(command, ['exec', '--json', '--skip-git-repo-check', '-C', workspace, '-s', 'workspace-write', '-m', plan.model.id,
-          ...(plan.model.effort ? ['--effort', plan.model.effort] : []), ...(arm === 'craft' ? ['--dangerously-bypass-hook-trust'] : []),
+          ...(plan.model.effort ? ['--effort', plan.model.effort] : []), ...(arm === 'craft' && !approvals ? ['--dangerously-bypass-hook-trust'] : []),
           '-o', answer, '-'], { cwd: workspace, env, input: prompt, output, timeoutMs });
         const rollout = find(path.join(home, 'sessions'), name => name.startsWith('rollout-'));
         const transcript = rollout && path.join(directory, 'transcript.jsonl');
@@ -168,31 +195,48 @@ export function answersNamed(texts, { results, packages }) {
   return null;
 }
 
+// Scoring must work before a model is paid for: a missing JDK, say, shows on the untouched start.
+function tryScoring(scenario) {
+  const holder = temporary('check'), root = path.join(holder, 'project');
+  try {
+    fs.mkdirSync(root);
+    prepare(scenario, root);
+    requirementResults(scenario, { workspace: root, answer: 'Nothing done.', changes: [] });
+  } finally { discard(holder); }
+}
+
+// The runtime inventory of a distribution, and this machine's entry in it.
+const inventoryOf = packages => path.join(packages, 'claude', 'plugins', 'craft-delivery', 'support', 'native-bin', 'runtime.json');
+const ownArtifact = ({ artifacts }) => artifacts.find(entry => entry.platform === process.platform && entry.arch === process.arch);
+const runtime = packages => path.join(path.dirname(inventoryOf(packages)), ownArtifact(readJson(inventoryOf(packages))).executable);
+
 /** The Craft under test, as its own build inventory names it. */
 export function packIdentity(packages) {
-  const inventory = path.join(packages, 'claude', 'plugins', 'craft-delivery', 'support', 'native-bin', 'runtime.json');
+  const inventory = inventoryOf(packages);
   if (!fs.existsSync(inventory)) throw new Error(`${packages} is not a distribution with its runtime; see docs/EVALUATION.md`);
-  const { packVersion, sourceRevision, artifacts } = readJson(inventory);
-  const own = artifacts.find(entry => entry.platform === process.platform && entry.arch === process.arch);
+  const { packVersion, sourceRevision, artifacts } = readJson(inventory), own = ownArtifact({ artifacts });
   if (!own) throw new Error(`${packages} holds no runtime for ${process.platform} ${process.arch}`);
   return { version: packVersion, revision: sourceRevision, runtimeSha256: own.sha256, packages: PACKAGES,
     // Craft reads this file in every session and it cannot be left out, so a plan says it was there.
     userSettings: fs.existsSync(path.join(os.homedir(), '.config', 'craft', 'preferences.json')) };
 }
 
-export async function run({ scenario: id, host, model, effort = null, packages, arms = ARMS, attempts = 1, directory, command = HOSTS[host]?.command, timeoutMs = TIMEOUT_MS, log = () => {} }) {
+export async function run({ scenario: id, host, model, effort = null, packages, arms = ARMS, attempts = 1, directory, 'approved-hooks': approvedHooks, command = HOSTS[host]?.command, timeoutMs = TIMEOUT_MS, log = () => {} }) {
   if (!HOSTS[host]) throw new Error(`--host is one of ${Object.keys(HOSTS).join(', ')}`);
   if (!model) throw new Error('--model is required: a result belongs to one model');
   if (!packages) throw new Error('--packages is required: the distribution under test');
   if (!Number.isInteger(attempts) || attempts < 1 || attempts > 20) throw new Error('--attempts is 1 to 20');
   if (!arms.length || arms.some(arm => !ARMS.includes(arm)) || new Set(arms).size !== arms.length) throw new Error(`--arms takes ${ARMS.join(' and ')}`);
+  if (approvedHooks && host !== 'codex') throw new Error('--approved-hooks is for codex: Claude Code asks for no approval of a plugin\'s hooks');
+  const approvals = approvedHooks && hookApprovals(path.resolve(approvedHooks));
   const scenario = loadScenario(repository, id), pack = path.resolve(packages);
   const version = invoke(command, ['--version']);
   if (version.status !== 0) throw new Error(`${command.join(' ')} does not run: ${version.stderr || version.error?.message}`);
+  tryScoring(scenario);
   const plan = {
     formatVersion: 1, scenario: id, scenarioDigest: scenario.digest, scorerDigest: scenario.scorerDigest, createdAt: new Date().toISOString(),
     host: { name: HOSTS[host].name, version: /\d+\.\d+\.\d+\S*/.exec(version.stdout)?.[0] ?? version.stdout.trim(), os: `${process.platform} ${process.arch}` },
-    model: { id: model, effort }, craft: packIdentity(pack), permissions: HOSTS[host].permissions, arms, attempts,
+    model: { id: model, effort }, craft: packIdentity(pack), permissions: approvals ? HOSTS[host].approved : HOSTS[host].permissions, arms, attempts,
   };
   const results = path.resolve(directory ?? path.join(repository, '.eval-results', 'scenarios', `${id}-${host}-${plan.createdAt.replace(/[:.]/g, '-')}`));
   if (fs.existsSync(results) && fs.readdirSync(results).length) throw new Error(`${results} is not empty: a plan is run once`);
@@ -211,8 +255,9 @@ export async function run({ scenario: id, host, model, effort = null, packages, 
         fs.mkdirSync(root);
         prepare(scenario, root);
         const before = snapshot(root), started = Date.now();
-        const { stderr, transcript, plugins, session, ...outcome } = await HOSTS[host].attempt({ command, plan, arm, workspace: root, prompt: scenario.prompt, directory: own, packages: pack, timeoutMs });
-        Object.assign(result, outcome, { seconds: Math.round((Date.now() - started) / 100) / 10, changes: changed(before, snapshot(root)) });
+        const { stderr, transcript, plugins, session, ...outcome } = await HOSTS[host].attempt({ command, plan, arm, workspace: root, prompt: scenario.prompt, directory: own, packages: pack, approvals, timeoutMs });
+        // Installing the packages is setup, not the agent's work.
+        Object.assign(result, outcome, { setupSeconds: Math.max(0, Math.round((Date.now() - started) / 100 - outcome.seconds * 10) / 10), changes: changed(before, snapshot(root)) });
         if (stderr) fs.writeFileSync(path.join(own, 'stderr.txt'), stderr);
         fs.writeFileSync(path.join(own, 'answer.md'), result.answer);
         const read = transcript && readTranscript(transcript), inputs = transcript ? toolInputs(events(transcript)) : [];
@@ -220,6 +265,7 @@ export async function run({ scenario: id, host, model, effort = null, packages, 
         if (recorded.length) writeJson(path.join(own, 'craft-events.json'), recorded);
         const card = read && audit(read, recorded, null, [scenario.expect ?? null]);
         Object.assign(result, { tokens: card?.agent.tokens ?? null, toolCalls: card?.agent.toolCalls ?? null, trace: card?.trace ?? null,
+          afterCompaction: card?.agent.afterCompaction ?? null, lastCheck: read ? lastCheck(read.actions, scenario.check) : null,
           craft: { events: card?.craft.events ?? 0, plugins },
           // Shown guidance is not opened guidance: a tool call names the skill or its reference.
           opened: transcript && scenario.guide ? [scenario.guide].flat().some(name => inputs.some(text => text.includes(name))) : null,
@@ -235,21 +281,21 @@ export async function run({ scenario: id, host, model, effort = null, packages, 
   return results;
 }
 
-export function report(directory, judged) {
+export function report(directory, judged, costs) {
   const plan = readJson(path.join(directory, 'plan.json')), scenario = loadScenario(repository, plan.scenario);
   if (judged && !judged.evaluator?.trim()) throw new Error('verdicts need an evaluator: who or what judged');
   const results = Object.fromEntries(plan.arms.flatMap(arm => Array.from({ length: plan.attempts }, (_, index) => `${arm}-${index + 1}`)).flatMap(name => {
     const file = path.join(directory, name, 'result.json');
     return fs.existsSync(file) ? [[name, readJson(file)]] : [];
   }));
-  return summarize(scenario, plan, results, judged);
+  return summarize(scenario, plan, results, judged, costs);
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
   const [action, target, ...rest] = process.argv.slice(2), options = {};
   process.on('exit', () => { running.forEach(stop); open.forEach(discard); });
   for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => process.exit(130));
-  const flags = { run: ['host', 'model', 'effort', 'packages', 'arms', 'attempts', 'directory'], report: ['judge', 'out', 'json'], list: [] }[action];
+  const flags = { run: ['host', 'model', 'effort', 'packages', 'arms', 'attempts', 'directory', 'approved-hooks'], report: ['judge', 'costs', 'out', 'json'], list: [] }[action];
   try {
     if (!flags || (action !== 'list' && !target)) throw new Error('usage: npm run eval:scenario -- list | run <scenario> --host <host> --model <id> --packages <distribution> | report <results>');
     for (let i = 0; i < rest.length; i++) {
@@ -267,7 +313,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.a
       const results = await run({ ...options, scenario: target, arms: options.arms?.split(','), attempts: options.attempts === undefined ? 1 : Number(options.attempts), log: console.error });
       console.log(`${results}\n\n${markdown(report(results))}`);
     } else {
-      const record = report(path.resolve(target), options.judge && readJson(options.judge));
+      const record = report(path.resolve(target), options.judge && readJson(options.judge), options.costs && readJson(options.costs));
       if (options.out) writeJson(options.out, record);
       console.log(options.json ? JSON.stringify(record, null, 2) : markdown(record));
     }

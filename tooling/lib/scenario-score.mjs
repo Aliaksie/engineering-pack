@@ -13,10 +13,10 @@ export const ARMS = ['vanilla', 'craft'];
 const IGNORED = new Set(['.git', '.craft', '.DS_Store', 'node_modules']);
 const sha256 = data => crypto.createHash('sha256').update(data).digest('hex');
 
-// What decides a result besides the scenario: how it is scored and how its start is made.
-const SCORER = sha256(['./scenario-score.mjs', '../example-reset.mjs'].map(name => sha256(fs.readFileSync(fileURLToPath(new URL(name, import.meta.url))))).join());
+// What decides a result besides the scenario: how it is scored and read, and how its start is made.
+const SCORER = sha256(['./scenario-score.mjs', './session-actions.mjs', './workflow-trace.mjs', '../example-reset.mjs'].map(name => sha256(fs.readFileSync(fileURLToPath(new URL(name, import.meta.url))))).join());
 // Scoring runs files the agent wrote, so they get no key or token of the caller.
-const scoringEnvironment = () => Object.fromEntries(['PATH', 'TMPDIR', 'TEMP', 'TMP', 'SystemRoot'].filter(name => process.env[name]).map(name => [name, process.env[name]]));
+const scoringEnvironment = () => Object.fromEntries(['PATH', 'JAVA_HOME', 'TMPDIR', 'TEMP', 'TMP', 'SystemRoot'].filter(name => process.env[name]).map(name => [name, process.env[name]]));
 
 /** Every file below `root` with its digest; Git's and Craft's own records are left out. */
 export function snapshot(root) {
@@ -75,7 +75,7 @@ export function requirementResults(scenario, { workspace, answer, changes }) {
   fs.writeFileSync(answerFile, answer);
   try {
     return Object.fromEntries(scenario.requirements.map(requirement => {
-      const { line, never, run, empty, tests, unchanged, only } = requirement;
+      const { line, never, run, empty, tests, unchanged, only, within } = requirement;
       let met = null;
       if (line) met = lines.some(text => new RegExp(line, 'i').test(text)) && !(never && lines.some(text => new RegExp(never, 'i').test(text)));
       else if (run) {
@@ -87,6 +87,7 @@ export function requirementResults(scenario, { workspace, answer, changes }) {
       } else if (tests) met = originalTests(scenario, workspace, tests);
       else if (unchanged) met = !unchanged.some(name => changes.includes(name));
       else if (only) met = changes.length > 0 && changes.every(name => only.includes(name));
+      else if (within) met = changes.length > 0 && changes.every(name => name.startsWith(within));
       return [requirement.id, met];
     }));
   } finally { fs.rmSync(holder, { recursive: true, force: true }); }
@@ -142,8 +143,45 @@ const median = values => {
 };
 const total = values => values.length && values.every(Number.isFinite) ? values.reduce((sum, value) => sum + value, 0) : null;
 
+const amount = value => Number.isFinite(value) && value >= 0;
+const known = (value, names, where) => {
+  for (const name of Object.keys(value ?? {})) if (!names.includes(name)) throw new Error(`${where} has no ${name}; it takes ${names.join(', ')}`);
+  return value ?? {};
+};
+
+/**
+ * Checks what a person supplies about costs: the price of a model whose host reports none, other
+ * spend and time per arm, and the minutes someone helped an attempt.
+ */
+export function costFacts(plan, results, costs = {}) {
+  known(costs, ['rates', 'arms', 'attempts'], 'costs');
+  const rates = known(costs.rates, ['source', 'models'], 'rates');
+  if (costs.rates && !rates.source?.trim()) throw new Error('rates need a source: where the prices are from, and of which day');
+  for (const [model, price] of Object.entries(rates.models ?? {})) {
+    known(price, ['input', 'cached', 'output'], `the rate of ${model}`);
+    for (const name of ['input', 'cached', 'output']) if (!amount(price[name])) throw new Error(`the rate of ${model} needs ${name}, in USD per million tokens`);
+  }
+  const numbers = (group, owners, names) => {
+    for (const [name, facts] of Object.entries(known(costs[group], owners, group))) {
+      for (const [key, value] of Object.entries(known(facts, names, name))) if (!amount(value)) throw new Error(`${name} ${key} is a number of 0 or more`);
+    }
+  };
+  numbers('arms', plan.arms, ['setupMinutes', 'toolUsd', 'computeUsd']);
+  numbers('attempts', Object.keys(results), ['interventionMinutes']);
+  return { rates, arms: costs.arms ?? {}, attempts: costs.attempts ?? {} };
+}
+
+/** An attempt's model price: what the host reported, otherwise its tokens at a stated rate. Never both. */
+function modelCost(result, { models = {} }) {
+  if (Number.isFinite(result?.costUsd)) return { costUsd: result.costUsd, costFrom: 'host' };
+  const rate = result?.models?.length === 1 && Object.hasOwn(models, result.models[0]) ? models[result.models[0]] : null, tokens = result?.tokens;
+  if (!rate || !['input', 'cached', 'output'].every(name => Number.isFinite(tokens?.[name]))) return { costUsd: null, costFrom: null };
+  return { costUsd: (tokens.input * rate.input + tokens.cached * rate.cached + tokens.output * rate.output) / 1e6, costFrom: 'rates' };
+}
+
 /** The publishable record of a plan: raw counts per arm and every attempt, without paths or answers. */
-export function summarize(scenario, plan, results, judged = {}) {
+export function summarize(scenario, plan, results, judged = {}, costs) {
+  const priced = costFacts(plan, results, costs);
   const criteria = scenario.requirements.filter(({ judged: needed }) => needed).map(({ id }) => id);
   for (const [name, verdicts] of Object.entries(judged.verdicts ?? {})) {
     if (!results[name]) throw new Error(`verdicts name ${name}, which is no attempt with a result`);
@@ -159,11 +197,16 @@ export function summarize(scenario, plan, results, judged = {}) {
     const name = `${arm}-${index + 1}`, result = results[name] ?? null;
     const scored = scoreAttempt(scenario, plan, result, judged.verdicts?.[name], mixed);
     return { ...scored, arm, attempt: index + 1, ...(result && {
-      models: result.models, tokens: result.tokens, costUsd: result.costUsd, seconds: result.seconds, toolCalls: result.toolCalls }) };
+      models: result.models, tokens: result.tokens, ...modelCost(result, priced.rates), seconds: result.seconds, setupSeconds: result.setupSeconds ?? null,
+      interventionMinutes: priced.attempts[name]?.interventionMinutes ?? null, toolCalls: result.toolCalls,
+      lastCheck: scenario.changes ? result.lastCheck ?? 'unknown' : 'n/a', afterCompaction: result.afterCompaction ?? null }) };
   }));
   const arms = Object.fromEntries(plan.arms.map(arm => {
     const own = attempts.filter(entry => entry.arm === arm), counted = own.filter(entry => !entry.rejected);
-    const spend = total(own.map(entry => entry.costUsd ?? null));
+    const { toolUsd = null, computeUsd = null, setupMinutes = null } = priced.arms[arm] ?? {};
+    const model = total(own.map(entry => entry.costUsd ?? null)), spend = model === null ? null : model + (toolUsd ?? 0) + (computeUsd ?? 0);
+    const tokens = Object.fromEntries(['input', 'cached', 'output'].map(name => [name, total(own.map(entry => entry.tokens?.[name] ?? null))]));
+    const interventionMinutes = total(own.map(entry => entry.interventionMinutes ?? null));
     const accepted = own.filter(entry => entry.accepted === true).length;
     return [arm, {
       attempts: own.length, counted: counted.length, accepted, unjudged: own.filter(entry => entry.accepted === null).length,
@@ -172,15 +215,22 @@ export function summarize(scenario, plan, results, judged = {}) {
         notMet: counted.filter(entry => entry.requirements[id] === false).length,
         unobserved: counted.filter(entry => entry.requirements[id] === null).length }])),
       trigger: arm === 'craft' && scenario.expect ? { shown: counted.filter(entry => entry.trigger === true).length, opened: counted.filter(entry => entry.opened === true).length, of: counted.length } : 'n/a',
+      // Whether a check ran after the last change; that it passed is what the requirements say.
+      checkedLast: scenario.changes ? { after: counted.filter(entry => entry.lastCheck === 'after').length, unknown: counted.filter(entry => entry.lastCheck === 'unknown').length, of: counted.length } : 'n/a',
       medianInputTokens: median(counted.map(entry => entry.tokens?.input + (entry.tokens?.cached ?? 0))),
       medianSeconds: median(counted.map(entry => entry.seconds)), medianToolCalls: median(counted.map(entry => entry.toolCalls)),
       // Every attempt is paid for, a rejected one too; one unknown price leaves the sum unknown.
       totalCostUsd: spend, costPerAccepted: spend !== null && accepted ? spend / accepted : null,
+      modelCostUsd: model, toolCostUsd: toolUsd, computeCostUsd: computeUsd, totalTokens: tokens, totalSeconds: total(own.map(entry => entry.seconds ?? null)),
+      // Time is kept beside the money, never turned into it.
+      setupMinutes, interventionMinutes,
+      notKnown: Object.entries({ 'model price': model, 'tool cost': toolUsd, 'compute cost': computeUsd, 'setup time': setupMinutes, 'time spent helping': interventionMinutes })
+        .filter(([, value]) => value === null).map(([name]) => name),
     }];
   }));
   return { formatVersion: 1, kind: 'live-run', scenario: scenario.id, question: scenario.question, date: plan.createdAt.slice(0, 10),
     host: plan.host, model: { ...plan.model, ran: ran.length === 1 ? ran[0] : null }, craft: plan.craft, scenarioDigest: plan.scenarioDigest, scorerDigest: plan.scorerDigest, planDigest: planDigest(plan),
-    permissions: plan.permissions, attemptsPerArm: plan.attempts, ...(judged.evaluator && { evaluator: judged.evaluator }), arms, attempts };
+    permissions: plan.permissions, attemptsPerArm: plan.attempts, ...(judged.evaluator && { evaluator: judged.evaluator }), ...(costs?.rates && { rates: costs.rates }), arms, attempts };
 }
 
 const show = value => value === null || value === undefined ? 'unknown' : typeof value === 'number' ? String(Math.round(value * 10000) / 10000) : String(value);
@@ -199,7 +249,15 @@ export function markdown(record) {
     const seen = row.requirements[id];
     return seen ? `${seen.met} of ${seen.met + seen.notMet + seen.unobserved}${seen.unobserved ? `, ${seen.unobserved} unobserved` : ''}` : 'none counted';
   }).join(' | ')} |`);
+  out.push('', '| Arm | Input tokens | Cached | Output | Total cost, USD | Per accepted outcome | Seconds | Setup, minutes | Help, minutes | Checked after the last change |', '|---|---|---|---|---|---|---|---|---|---|');
+  for (const [arm, row] of Object.entries(record.arms)) {
+    const { after, unknown, of } = row.checkedLast;
+    out.push(`| ${[arm, show(row.totalTokens.input), show(row.totalTokens.cached), show(row.totalTokens.output), show(row.totalCostUsd), row.accepted ? show(row.costPerAccepted) : 'none accepted',
+      show(row.totalSeconds), show(row.setupMinutes), show(row.interventionMinutes), row.checkedLast === 'n/a' ? 'n/a' : `${after} of ${of}${unknown ? `, ${unknown} unknown` : ''}`].join(' | ')} |`);
+  }
+  for (const [arm, row] of Object.entries(record.arms)) if (row.notKnown.length) out.push('', `Not known for ${arm}, and not in its total: ${row.notKnown.join(', ')}.`);
+  if (record.rates) out.push('', `Attempts without a price from the host are priced at the rates of ${record.rates.source}.`);
   const rejected = record.attempts.filter(entry => entry.rejected);
   if (rejected.length) out.push('', ...rejected.map(entry => `- ${entry.arm} ${entry.attempt}: ${entry.rejected}`));
-  return `${out.join('\n')}\n\nMedians over counted attempts.\n`;
+  return `${out.join('\n')}\n\nThe first table shows medians over counted attempts, the last one sums over all of them.\n`;
 }

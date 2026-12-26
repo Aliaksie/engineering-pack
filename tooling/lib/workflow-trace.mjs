@@ -11,7 +11,7 @@ const STEPS = new Map(catalog.entries.filter(entry => entry.step).map(entry => [
 const READ_ONLY = new Set(['review', 'investigate', 'locate', 'research', 'status']);
 // A `file.ext:line`, not a host and port.
 const CITATION = /(?<![\w./-])[\w./-]*\.(?!(?:com|org|net|io|dev|app|local|internal):)[a-z]\w{0,5}:\d+|\]\([^)\s]+#L\d+/i;
-const CHECK = /(?:^|[\s;&|(])(?:(?:npm|pnpm|yarn)\s+(?:run\s+)?test|node\s+--test|cargo\s+test|pytest|go\s+test|gradle\w*\s+test|mvn\s+\S*\s*(?:test|verify)|craft\s+check)\b/;
+export const CHECK = /(?:^|[\s;&|(])(?:(?:npm|pnpm|yarn)\s+(?:run\s+)?test|node\s+--test|cargo\s+test|pytest|go\s+test|gradle\w*\s+test|mvn\s+\S*\s*(?:test|verify)|craft\s+check)\b/;
 
 // Commands known to only read. Any other one may have written a file the transcript does not
 // name, so the list and the options it allows stay narrow.
