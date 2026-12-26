@@ -59,6 +59,15 @@ export function bencherMetrics(results, read) {
       return ALERTED.has(name) ? [entry, p95, ['latency-min', { value: Math.min(...list) }]] : [entry, p95];
     }));
   }
+  // Indexing a large checkout, from Craft's own report: bytes of the index, and time per phase.
+  for (const { name, index } of results.afterSearch?.datasets ?? []) {
+    if (!index) continue;
+    const cell = `after-search/${name}/index`, latency = ms => ({ latency: { value: ms * 1e6 } });
+    metrics[`${cell}/store`] = { 'file-size': { value: index.bytes }, ...latency(index.phasesMs.store) };
+    metrics[`${cell}/extract`] = latency(index.phasesMs.extract);
+    metrics[`${cell}/unchanged-store`] = latency(index.unchanged.phasesMs.store);
+    metrics[`${cell}/warm-up`] = latency(index.warmUp.wallTimeMs);
+  }
   metrics['install/native-binary'] = { 'file-size': { value: results.runtime.nativeBytes } };
   metrics['install/plugin'] = { 'file-size': { value: results.runtime.pluginBytes } };
   return metrics;

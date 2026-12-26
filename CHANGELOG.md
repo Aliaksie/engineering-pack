@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Project Intelligence indexes a large repository several times faster and in about a quarter
+  less space: kubernetes in 36 s instead of 151 and 312 MB instead of 422, spring-framework in
+  13 s instead of 70, on one laptop. The background indexing at session start, which stops after
+  a minute, used to leave four of five kubernetes sources out and now finishes there in 39 s.
+  While a large repository is indexed for the first time, `craft locate` can say the index is
+  busy instead of answering from a part of it. A full refresh takes somewhat more memory: 155 MB
+  instead of 118 on spring-framework. **After upgrading**, each project's index is rebuilt
+  once, by the next session or lookup; going back to an earlier version rebuilds it again.
 - The install commands for Claude Code, Codex, Antigravity and OpenCode now check out only that
   host's folder. With all five packages of 0.0.14, Claude Code takes 1,060 MiB instead of 3,632 and
   Codex 1,060 instead of 3,814. An existing install keeps its size until you

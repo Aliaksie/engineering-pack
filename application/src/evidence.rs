@@ -55,6 +55,7 @@ pub fn run(operation: &str, input: &Value) -> Result<Value, Failure> {
             Ok(json!({"cleared":true,"next":"refresh","coverage":store.status()?}))
         }
         "query" => {
+            store.index()?;
             let text = |name: &str| {
                 input
                     .get(name)
@@ -86,13 +87,22 @@ pub fn run(operation: &str, input: &Value) -> Result<Value, Failure> {
             result["scope"] = json!(root);
             Ok(result)
         }
-        "refresh" => refresh(&root, &mut store, budget.as_mut().unwrap(), &mut |_, _| {}),
+        "refresh" => {
+            let budget = budget.as_mut().unwrap();
+            let result = refresh(&root, &mut store, budget, &|_| true, &mut |_, _| {})?;
+            // A bounded refresh is asked for by itself: what it stored can be queried.
+            store.index()?;
+            Ok(result)
+        }
         _ => Err("unknown evidence operation".into()),
     }
 }
 
 /// Extraction time one warming chunk spends before it releases the store to a waiting lookup.
 const WARM_CHUNK_MS: u64 = 250;
+/// The same once the fill holds more than [`LOOKUP_ROWS`]: every lookup is then told the index
+/// is not ready, and each chunk lists the whole project again.
+const FILL_CHUNK_MS: u64 = 2_000;
 /// How long warming waits for a store another process holds, and how long it runs at most.
 const WARM_WAIT: Duration = Duration::from_secs(2);
 const WARM_LIMIT: Duration = Duration::from_secs(60);
@@ -101,6 +111,15 @@ const WARM_LIMIT: Duration = Duration::from_secs(60);
 /// a prompt-time lookup takes its turn. Started in the background when a session starts, so
 /// the first lookup finds a warm index instead of indexing within its own short budget.
 pub fn warm(root: &Path) -> Result<Value, Failure> {
+    warm_within(root, WARM_CHUNK_MS, FILL_CHUNK_MS, WARM_LIMIT)
+}
+
+fn warm_within(
+    root: &Path,
+    chunk_ms: u64,
+    fill_ms: u64,
+    limit: Duration,
+) -> Result<Value, Failure> {
     let root = state::canonical_root(root)?;
     if !craft_engine::contracts::evidence_enabled(&crate::project::configuration(&root)?)? {
         return Ok(json!({"warmed": false, "reason": "disabled", "chunks": 0}));
@@ -119,6 +138,10 @@ pub fn warm(root: &Path) -> Result<Value, Failure> {
             break;
         }
         let Ok(guard) = database_guard_within(&database, WARM_WAIT) else {
+            // Leaving a fill would leave a store no lookup can use.
+            if opened.as_ref().is_some_and(|store| !store.indexed()) && started.elapsed() < limit {
+                continue;
+            }
             reason = "busy";
             break;
         };
@@ -126,18 +149,23 @@ pub fn warm(root: &Path) -> Result<Value, Failure> {
             Some(store) => store,
             None => opened.insert(Store::open(&database)?),
         };
-        let mut budget = budget::Budget::from_input(&json!({"maxDurationMs": WARM_CHUNK_MS}))?;
-        let result = refresh(&root, store, &mut budget, &mut |_, _| {})?;
-        drop(guard);
+        store.resume_fill(LOOKUP_ROWS)?;
+        let short = store.indexed() || store.rows()? <= LOOKUP_ROWS;
+        let chunk = if short { chunk_ms } else { fill_ms };
+        let mut budget = budget::Budget::from_input(&json!({"maxDurationMs": chunk}))?;
+        let result = refresh(&root, store, &mut budget, &|_| true, &mut |_, _| {})?;
         chunks += 1;
         deferred = result["deferred"].as_u64();
         if deferred == Some(0) {
             break;
         }
-        if started.elapsed() >= WARM_LIMIT {
+        if started.elapsed() >= limit {
+            // Lookups answer from what is stored and say what is missing.
+            store.index()?;
             reason = "time";
             break;
         }
+        drop(guard);
         // Let a lookup waiting on the store take it before the next chunk.
         std::thread::sleep(Duration::from_millis(20));
     }
@@ -146,6 +174,11 @@ pub fn warm(root: &Path) -> Result<Value, Failure> {
         "wallTimeMs": started.elapsed().as_millis()}),
     )
 }
+
+/// Rows for which any lookup makes the indexes itself: about 100 ms of work. More would
+/// outlast a search hook, and would slow the rest of the fill down, so that store counts as
+/// not ready until the warm-up, an explicit refresh or a complete `locate` ends its fill.
+const LOOKUP_ROWS: i64 = if cfg!(test) { 200 } else { 40_000 };
 
 /// The store a lookup reads, current as of its refresh, with the lock that keeps it so.
 pub(crate) struct Current {
@@ -182,9 +215,13 @@ pub(crate) fn current(
             drop(turn.take());
             if let Some(mut store) = opened {
                 let mut seen = Vec::new();
-                let checked = refresh(root, &mut store, &mut budget()?, &mut |path, unread| {
-                    seen.push((path.to_string(), unread))
-                });
+                let checked = refresh(
+                    root,
+                    &mut store,
+                    &mut budget()?,
+                    &|_| false,
+                    &mut |path, unread| seen.push((path.to_string(), unread)),
+                );
                 match checked {
                     Ok(refreshed) => {
                         for (path, unread) in &seen {
@@ -211,7 +248,20 @@ pub(crate) fn current(
         let left = deadline.saturating_duration_since(Instant::now());
         let writer = database_guard_within(database, left)?;
         let mut store = Store::open(database)?;
-        let refreshed = refresh(root, &mut store, &mut budget()?, observe)?;
+        // An asked lookup ends a complete fill whatever its size: where no warm-up runs, as
+        // outside Git, nothing else would.
+        let asked = refresh_ms >= crate::question::REFRESH_MS;
+        let ends = |rows: i64| asked || rows <= LOOKUP_ROWS;
+        let refreshed = refresh(root, &mut store, &mut budget()?, &ends, observe)?;
+        if !store.indexed() {
+            if store.rows()? > LOOKUP_ROWS {
+                return Err(craft_platform::Error::busy(
+                    "project evidence is busy: the index is still being built",
+                )
+                .into());
+            }
+            store.index()?;
+        }
         return Ok(Current {
             store,
             refreshed,
@@ -277,11 +327,13 @@ pub(crate) fn current_since(
 
 /// One bounded refresh of the store from the root's inventory. `observe` sees each inventoried
 /// path outside the consumer's exclusions, eligible or not, before it is read (`false`), and
-/// again (`true`) when it is left unread as data its provider does not index.
+/// again (`true`) when it is left unread as data its provider does not index. `index` says
+/// whether to make the indexes a fill leaves out, given the stored rows, once nothing is left.
 pub(crate) fn refresh(
     root: &Path,
     store: &mut Store,
     budget: &mut budget::Budget,
+    index: &dyn Fn(i64) -> bool,
     observe: &mut dyn FnMut(&str, bool),
 ) -> Result<Value, Failure> {
     let mut reasons = std::collections::BTreeMap::<&str, u64>::new();
@@ -334,7 +386,7 @@ pub(crate) fn refresh(
         let provider = for_path(&path).ok_or("eligible source has no provider")?;
         files += 1;
         if let Some(stamp) = &stamp
-            && phases.time(Phase::Store, || store.reuse_stamped(&path, provider, stamp))?
+            && phases.time(Phase::Store, || store.reuse_stamped(&path, provider, stamp))
         {
             reused += 1;
             unread += 1;
@@ -345,7 +397,7 @@ pub(crate) fn refresh(
         // outcome for has nothing to reuse either, so it is deferred without being read:
         // the rest of a large project costs a bounded refresh no file reads.
         if let Some(reason) = budget.spent(started.elapsed())
-            && !phases.time(Phase::Store, || store.holds(&path, provider))?
+            && !phases.time(Phase::Store, || store.holds(&path, provider))
         {
             store.defer(&path, provider, epoch)?;
             *reasons.entry(reason).or_default() += 1;
@@ -408,6 +460,11 @@ pub(crate) fn refresh(
     let removed = phases.time(Phase::Store, || {
         store.finish_inventory(epoch, &inventory.describe(), &exclusions, excluded)
     })?;
+    // Nothing is left to extract, so a fill ends here; a bounded refresh leaves the choice to
+    // its caller, which knows whether the rest follows.
+    if deferred == 0 && index(store.rows()?) {
+        phases.time(Phase::Store, || store.index())?;
+    }
     Ok(
         json!({"coverage":store.status()?,"files":files,"reused":reused,"reusedUnread":unread,"changed":changed,"failed":failed,"removed":removed,"excluded":excluded,
             "deferred":deferred,"deferredByLimit":reasons,"extractionAttempts":budget.attempted,
@@ -976,6 +1033,70 @@ Continue with --after next
         // Another process refreshed the store since: this lookup checks the project itself.
         assert_eq!(look(&mut None, 5_000).1, 2);
         assert_eq!(look(&mut earlier, 5_000).1, 2);
+        std::fs::remove_dir_all(&directory).unwrap();
+    }
+
+    #[test]
+    fn a_lookup_during_a_large_fill_is_not_ready_and_the_warm_up_ends_the_fill() {
+        let directory =
+            std::env::temp_dir().join(format!("craft-evidence-fill-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&directory);
+        std::fs::create_dir_all(&directory).unwrap();
+        let root = state::canonical_root(&directory).unwrap();
+        let database = state::shared(&root, "intelligence", true)
+            .unwrap()
+            .join("project.sqlite");
+        let functions = |prefix: &str| -> String {
+            (0..300)
+                .map(|n| format!("function {prefix}{n}() {{}}\n"))
+                .collect()
+        };
+        std::fs::write(root.join("a.js"), functions("a")).unwrap();
+        std::fs::write(root.join("b.js"), functions("b")).unwrap();
+        // A chunk stored one source and left the other.
+        let fill = || {
+            let mut store = Store::open(&database).unwrap();
+            store.clear().unwrap();
+            let mut budget = budget::Budget::from_input(&json!({"maxFiles": 1})).unwrap();
+            let left = refresh(&root, &mut store, &mut budget, &|_| true, &mut |_, _| {}).unwrap();
+            assert_eq!(
+                (&left["changed"], &left["deferred"]),
+                (&json!(1), &json!(1))
+            );
+            assert!(!store.indexed());
+        };
+        let wait = Duration::from_secs(5);
+        let look = |refresh_ms| current(&root, &database, wait, refresh_ms, &mut |_, _| {});
+        fill();
+        // More rows are stored than a lookup indexes: the caller hears the index is busy, also
+        // when a stored source changed or went, which must not make the indexes either.
+        std::fs::write(root.join("a.js"), functions("changed")).unwrap();
+        let refused = look(1_000).err().unwrap();
+        std::fs::remove_file(root.join("a.js")).unwrap();
+        assert!(look(1_000).is_err());
+        std::fs::write(root.join("a.js"), functions("a")).unwrap();
+        assert!(refused.message.contains("busy"), "{}", refused.message);
+        assert!(Store::open_reader(&database).unwrap().is_none());
+        // One asked for by itself ends a complete fill and answers.
+        let found = look(5_000).unwrap();
+        assert!(found.store.indexed());
+        assert_eq!(found.store.status().unwrap()["evidence"], 600);
+        drop(found);
+
+        fill();
+        let stopped = warm_within(&root, 1, 1, Duration::ZERO).unwrap();
+        assert_eq!(stopped["reason"], "time", "{stopped}");
+        let store = Store::open_reader(&database).unwrap();
+        assert!(store.is_some(), "what a stopped warm-up stored is indexed");
+        drop(store);
+        // That store has more rows than a lookup indexes, so the next warm-up keeps it answering.
+        fill();
+        Store::open(&database).unwrap().index().unwrap();
+        warm_within(&root, 1, 1, Duration::ZERO).unwrap();
+        assert!(Store::open_reader(&database).unwrap().is_some());
+        fill();
+        assert_eq!(warm(&root).unwrap()["warmed"], true);
+        assert!(Store::open_reader(&database).unwrap().is_some());
         std::fs::remove_dir_all(&directory).unwrap();
     }
 }

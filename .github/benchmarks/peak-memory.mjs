@@ -2,7 +2,8 @@
 // API for a child's peak memory there, so one PowerShell 7 process reads it through
 // GetProcessMemoryInfo after each run, while the handle of the finished process stays open.
 // A plan lists cells as the suite times them: program, arguments, working directory, optional
-// stdin file, optional state reset (seed, target) before each start, and environment overrides.
+// stdin file, optional state reset (seed, target) before each start, environment overrides, and
+// a run count of its own for a cell too slow to repeat.
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -60,7 +61,8 @@ $planned = Get-Content -Raw $env:CRAFT_MEMORY_PLAN | ConvertFrom-Json
 $report = [ordered]@{}
 foreach ($cell in $planned.cells) {
   $peaks = @()
-  for ($run = 0; $run -lt $planned.runs; $run++) {
+  $runs = if ($cell.runs) { $cell.runs } else { $planned.runs }
+  for ($run = 0; $run -lt $runs; $run++) {
     if ($cell.reset) { & $planned.node $planned.reset $cell.reset[0] $cell.reset[1]; if ($LASTEXITCODE -ne 0) { throw "reset failed for $($cell.name)" } }
     $peaks += Invoke-Measured $cell.program @($cell.args) $cell.cwd $cell.input $cell.env
   }

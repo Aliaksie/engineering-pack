@@ -151,7 +151,7 @@ if (artifactsOversized) results.failures.push(artifactsOversized);
 const measure = checkOnly ? () => {} : measurer({ hyperfine: options.hyperfine, output, results, save });
 // Native cells whose peak memory Windows measures separately: Hyperfine records none there.
 const memoryCells = [];
-const remember = (name, cwd, args, input = null, reset = null, cellEnv = null) => memoryCells.push({ name, program: native, args, cwd, input, reset, env: cellEnv && { CRAFT_EVIDENCE_WARM: cellEnv.CRAFT_EVIDENCE_WARM } });
+const remember = (name, cwd, args, input = null, reset = null, cellEnv = null, cellRuns = null) => memoryCells.push({ name, program: native, args, cwd, input, reset, runs: cellRuns, env: cellEnv && { CRAFT_EVIDENCE_WARM: cellEnv.CRAFT_EVIDENCE_WARM } });
 
 // The command the plugin registers for this hook, as Claude runs it: its root substituted, under bash.
 const hookConfig = JSON.parse(fs.readFileSync(path.join(plugin, 'platform-hooks/hooks.json'), 'utf8'));
@@ -215,7 +215,7 @@ for (const language of Object.keys(LANGUAGES)) {
 // The after-search hook on large pinned checkouts, fetched into --datasets; a run past the
 // deadline fails the job. Not on a pull request's check-only pass, which has no checkouts.
 if (options.datasets && !checkOnly) {
-  afterSearch({ native, directory: path.resolve(options.datasets), workspace, home, runs, coldRuns, measure, output, results });
+  afterSearch({ native, directory: path.resolve(options.datasets), workspace, home, runs, coldRuns, measure, remember, output, results });
   save();
 }
 // Correctness, outside the timed runs: each hook exits 0 without stderr and answers with JSON or nothing.

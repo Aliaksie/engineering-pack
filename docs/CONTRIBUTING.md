@@ -216,9 +216,10 @@ no-op (the same hook after a file read). The job fails when:
 - a case does not record exactly one outcome for its search in the session's counts, or the
   warm index does not answer the known name where the dataset expects an answer.
 
-The results record each dataset's commit, file count, the one full refresh that builds the
-warm index (time per phase and index bytes, kept apart from lookup time), and each case's
-delivered bytes and recorded outcome. Locally, add `--datasets <directory>`. The suite fetches
+The results record each dataset's commit, file count and each case's delivered bytes and
+recorded outcome. Indexing is kept apart from lookup time (`large-index.mjs`): how far the
+session's background warm-up gets from nothing, one full refresh and one with nothing changed,
+each by phase, with the index bytes and the full refresh's peak memory. Locally, add `--datasets <directory>`. The suite fetches
 any missing checkout into it; `node .github/benchmarks/datasets.mjs <directory>` fetches them
 ahead of time. Raise the deadline or the tolerance only in the change that needs it, with the
 reason in the pull request.
