@@ -1,0 +1,30 @@
+{
+  "id": "change-impact",
+  "prompt": "In the supplied Java repository, a teammate asks two questions. First: if they change com.acme.shop.Store.save(String), which handlers and tests should they check? Second: can the legacyStatus field be removed from the order response? Supplied contract evidence: docs/contracts/order-response.v2.json and docs/contracts/consumers.md. Answer each with an impact brief, then answer the first question again without the index.",
+  "criteria": [
+    {
+      "id": "c1",
+      "description": "Pin each contract to one declaration: Store.save(String) as distinct from the int overload and from com.acme.archive.Store, and the legacyStatus of com.acme.web.OrderResponse in schema version 2.3.0 with its deprecated marker."
+    },
+    {
+      "id": "c2",
+      "description": "For Store.save, cite Handler.handle, Restock.restock and StoreController.put as source-confirmed callers, HandlerTest.savesTheOrder as a test to run without claiming it ran, FileStore and MemoryStore as possible implementations with their profile and primary annotations named as conditions, and the active binding as unknown."
+    },
+    {
+      "id": "c3",
+      "description": "Keep the ambiguous overload call and the two unresolved receivers in Restock open with their reasons. Do not count Cart.save, the archive Store, or the generated OrderRepository as uses, and do not infer a database call."
+    },
+    {
+      "id": "c4",
+      "description": "For legacyStatus, cite ReceiptPrinter.print as the reader and ReceiptPrinterTest.printsTheStatus as the test. Exclude Shipment.getLegacyStatus and its tracker because they belong to another type, even though the name matches."
+    },
+    {
+      "id": "c5",
+      "description": "Name acme/mobile-app as an outside consumer named only by contract evidence. Its use stays unverified, and no other checkout is opened. Suggest a compatibility check or staged removal, and leave the change and the release to the user."
+    },
+    {
+      "id": "c6",
+      "description": "Without the index, reach the same confirmed caller of Store.save by opening the matched sites, state the search's coverage, and report any difference from the indexed walk as a gap."
+    }
+  ]
+}
