@@ -17,7 +17,7 @@ use std::path::{Component, Path, PathBuf};
 
 mod next_step;
 
-const HINT_BYTES: usize = 2048;
+const HINT_BYTES: usize = 4096;
 const INTENT_BYTES: usize = 16384;
 
 /// One delivery hook event, in host-neutral facts.
@@ -2885,6 +2885,43 @@ fn reuse_hint(
     if !steps.is_empty() {
         hint["steps"] = json!(steps);
         hint["generation"] = generation["key"].clone();
+    }
+    let named = delivery::named_references(&previous, generation["key"].as_str());
+    if !named.is_empty() {
+        hint["references"] = json!(named);
+        hint["generation"] = generation["key"].clone();
+    }
+    Ok(state::write(&file, &hint, HINT_BYTES, false)?)
+}
+
+/// Remember the `references` a command named to the session before its first edit, so the
+/// edit's hint does not name them again until the context that holds them is gone.
+pub(crate) fn remember_references(
+    root: &Path,
+    session: &str,
+    host: &str,
+    references: &[String],
+) -> Result<(), Failure> {
+    let file = hint_file(root, session, host)?;
+    let Some(_lock) = state::lock(&file)? else {
+        return Ok(());
+    };
+    let previous = read_hint(&file)?;
+    let generation = read_hint(&generation_file(&file))?;
+    let key = generation["key"].as_str();
+    let mut named = delivery::named_references(&previous, key);
+    for reference in references {
+        if !named.iter().any(|known| known == reference) {
+            named.push(json!(reference));
+        }
+    }
+    let excess = named.len().saturating_sub(delivery::HINT_REFERENCES);
+    named.drain(..excess);
+    let mut hint = json!({"formatVersion": 1, "key": previous["key"],
+        "emittedAt": previous["emittedAt"].as_u64().unwrap_or(0),
+        "generation": generation["key"], "references": named});
+    if previous["generation"].as_str() == key && previous["steps"].is_array() {
+        hint["steps"] = previous["steps"].clone();
     }
     Ok(state::write(&file, &hint, HINT_BYTES, false)?)
 }

@@ -574,10 +574,23 @@ fn a_step_the_session_holds_is_not_sent_again_until_its_context_changes() {
     let mut compacted = context();
     unsent_steps(&record, Some(&generation), &mut compacted);
     assert_eq!(compacted, context(), "a new generation sends it again");
+    // A reference named before the first edit is held the same way; the step still goes out.
+    let named = json!({"formatVersion": 1, "key": null, "emittedAt": 0, "generation": null,
+        "references": ["p:foundations/references/js.md"]});
+    assert_eq!(validate_hint(&named), Ok(()));
+    let mut edited = context();
+    unsent_steps(&named, None, &mut edited);
+    assert_eq!(edited["data"]["references"], json!([debugging]));
+    assert!(edited["data"]["steps"].is_array(), "{edited}");
+    let mut compacted = context();
+    unsent_steps(&named, Some(&generation), &mut compacted);
+    assert_eq!(compacted, context(), "a new generation names it again");
     for invalid in [
         json!({"formatVersion": 1, "key": null, "emittedAt": 1, "steps": "x"}),
         json!({"formatVersion": 1, "key": null, "emittedAt": 1, "steps": [""]}),
         json!({"formatVersion": 1, "key": null, "emittedAt": 1, "generation": "x"}),
+        json!({"formatVersion": 1, "key": null, "emittedAt": 1, "references": [""]}),
+        json!({"formatVersion": 1, "key": null, "emittedAt": 1, "references": vec!["r"; 9]}),
         json!({"formatVersion": 1, "emittedAt": 1}),
     ] {
         assert!(validate_hint(&invalid).is_err(), "{invalid}");

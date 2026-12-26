@@ -1399,6 +1399,85 @@ fn package(repo: &Repo) -> (std::path::PathBuf, String) {
 }
 
 #[test]
+fn small_work_names_its_edit_guidance_before_the_first_edit_and_the_edit_does_not_repeat_it() {
+    let repo = Repo::new("ticket-guidance", &[("src/a.mjs", "export const a = 1;\n")]);
+    let base = std::path::PathBuf::from(repo.path()).with_extension("installed");
+    let _ = std::fs::remove_dir_all(&base);
+    let languages =
+        "packages/craft-engineering/skills/craft-engineering-foundations/references/languages";
+    std::fs::create_dir_all(base.join(languages)).unwrap();
+    std::fs::create_dir_all(base.join("packages/craft-delivery")).unwrap();
+    for name in ["craft-engineering", "craft-delivery"] {
+        let native = base.join(format!("packages/{name}/support/native-bin"));
+        std::fs::create_dir_all(&native).unwrap();
+        std::fs::write(native.join("runtime.json"), "{}").unwrap();
+        std::fs::write(
+            base.join(format!("packages/{name}/source-capability.json")),
+            format!(r#"{{"name": "{name}"}}"#),
+        )
+        .unwrap();
+    }
+    std::fs::write(base.join(languages).join("javascript.md"), "# Guidance\n").unwrap();
+    let bundle = std::fs::canonicalize(base.join("packages/craft-delivery")).unwrap();
+    let event = |lifecycle: &str, extra: Value| {
+        let mut payload = json!({"session_id": "S1", "cwd": repo.path()});
+        for (key, value) in extra.as_object().unwrap() {
+            payload[key] = value.clone();
+        }
+        launched(&bundle, "codex", lifecycle, &repo, payload)
+    };
+    let edit = |file: &str| {
+        event(
+            "before-tool",
+            json!({"tool_name": "apply_patch", "tool_input": {
+                "command": format!("*** Begin Patch\n*** Update File: {file}\n@@\n-a\n+b\n*** End Patch")}}),
+        )
+    };
+    let decide = |paths: &[&str]| -> Value {
+        let mut args = vec![
+            "ticket",
+            "--work",
+            "a-fix",
+            "--criteria",
+            "clear",
+            "--questions",
+            "0",
+            "--host",
+            "codex",
+            "--session",
+            "S1",
+            "--json",
+        ];
+        for path in paths {
+            args.extend(["--path", path]);
+        }
+        serde_json::from_str(&launched_run(&bundle, &repo, &args, "")).unwrap()
+    };
+    event("session-start", json!({"source": "startup"}));
+
+    let none = decide(&[]);
+    assert!(none.get("read").is_none(), "no file, no guidance: {none}");
+
+    let direct = decide(&["src/a.mjs"]);
+    assert_eq!(direct["mode"], "direct", "{direct}");
+    let read = direct["read"][0].as_str().expect("a file to read");
+    assert!(std::path::Path::new(read).is_file(), "{read}");
+    assert!(read.ends_with("javascript.md"), "{read}");
+    let next = direct["next"].as_str().unwrap();
+    assert!(next.contains("Before the first edit, read"), "{next}");
+    assert!(next.contains("javascript.md"), "{next}");
+
+    let hint = edit("src/a.mjs");
+    assert!(!hint.contains("javascript.md"), "named once: {hint}");
+
+    // The compaction took the answer out of the context, so the next edit names it again.
+    event("before-compact", json!({"trigger": "auto"}));
+    event("after-compact", json!({"source": "compact"}));
+    let hint = edit("src/b.mjs");
+    assert!(hint.contains("javascript.md"), "{hint}");
+}
+
+#[test]
 fn commands_the_model_runs_name_the_packages_own_launcher() {
     let repo = Repo::new("ticket-launcher", &[(".craft/project.json", PROJECT)]);
     let (bundle, launcher) = package(&repo);

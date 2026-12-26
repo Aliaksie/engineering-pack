@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- For small work with no ticket, `craft ticket` now names the guidance for the files you give it,
+  so the agent can read it together with them before the first edit. Until now the edit's own hint
+  named it, when the change was already written ([work from a ticket](docs/ROUTING.md#work-from-a-ticket)).
 - The turn-end review also names an assertion whose expected value was rewritten when the same edit
   renamed its test. Until now any rename unrelated to the value hid the change
   ([stop review](docs/ROUTING.md#stop-review)).

@@ -306,6 +306,8 @@ pub const HINT_TTL_MS: i64 = 15 * 60 * 1000;
 
 /// How many delivered steps a hint record remembers; an older one may be sent again.
 pub const HINT_STEPS: usize = 16;
+/// How many references a hint record remembers as named before the first edit.
+pub const HINT_REFERENCES: usize = 8;
 
 /// A routing hint record `{formatVersion: 1, key, emittedAt, steps?, generation?}`; `Null` is
 /// no record. `steps` lists the catalog entries whose step the session was shown under the
@@ -329,10 +331,20 @@ pub fn validate_hint(state: &Value) -> Result<(), String> {
                 })
         })
     });
+    let references = state.get("references").is_none_or(|references| {
+        references.as_array().is_some_and(|names| {
+            names.len() <= HINT_REFERENCES
+                && names.iter().all(|name| {
+                    name.as_str()
+                        .is_some_and(|name| !name.is_empty() && name.len() <= 160)
+                })
+        })
+    });
     if state["formatVersion"] != 1
         || !key
         || !hex("generation")
         || !steps
+        || !references
         || !state["emittedAt"].is_number()
     {
         return Err("invalid routing hint state".into());
@@ -340,7 +352,19 @@ pub fn validate_hint(state: &Value) -> Result<(), String> {
     Ok(())
 }
 
-/// Leaves out of a routing `context` the steps the session was already shown under the same
+/// The references a hint record holds as already named to the session under `generation`.
+pub fn named_references(previous: &Value, generation: Option<&str>) -> Vec<Value> {
+    if previous["generation"].as_str() == generation {
+        previous["references"]
+            .as_array()
+            .cloned()
+            .unwrap_or_default()
+    } else {
+        Vec::new()
+    }
+}
+
+/// Leaves out of a routing `context` the steps and references the session was already shown under the same
 /// `generation`, per the `previous` hint record, and returns the step ids the record keeps once
 /// this hint is sent. A compaction or a new session starts a new generation, so a step comes
 /// back after the context that held it is gone; a different step is always sent.
@@ -351,7 +375,7 @@ pub fn unsent_steps(previous: &Value, generation: Option<&str>, context: &mut Va
         Vec::new()
     };
     let data = &mut context["data"];
-    let mut held = Vec::new();
+    let mut held = named_references(previous, generation);
     if let Some(steps) = data.get_mut("steps").and_then(Value::as_array_mut) {
         steps.retain(|step| {
             let fresh = !shown.contains(&step["id"]);
@@ -371,7 +395,7 @@ pub fn unsent_steps(previous: &Value, generation: Option<&str>, context: &mut Va
             data.remove("steps");
         }
     }
-    // The reference came with the step the session holds.
+    // The reference came with a step the session holds, or before its first edit.
     if let Some(references) = data.get_mut("references").and_then(Value::as_array_mut) {
         references.retain(|reference| !held.contains(reference));
     }
