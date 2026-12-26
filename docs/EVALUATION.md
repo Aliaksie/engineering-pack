@@ -116,6 +116,24 @@ pass `--approved-hooks <that home>`. Each attempt takes over only those approval
 the plugin's content, so `craft doctor` is asked first and an attempt whose hooks would be skipped fails
 before a model is called.
 
+### Compare with an earlier release
+
+```sh
+npm run eval:scenario -- report <results> --out later.json
+npm run eval:scenario -- compare evals/records/rollout-remedy-codex-2026-12-26.json later.json
+```
+
+This calls no model. Both arguments take one record or a folder of them. It compares input tokens per
+attempt with Craft, cached ones included, shows the tool calls beside them, and exits with 1 when a scenario grew by more than 20%, had
+fewer accepted results or could not be compared.
+
+- **Same scenario, model and effort,** and at least two attempts, or the row says why it is not comparable.
+- **Another host build** changes the host's own share too. Then each side is divided by its run without
+  Craft, so both records need that arm. On the same build `--arms craft` is enough.
+- **20% is about the noise.** Identical attempts differed by up to a fifth with Craft, and by more
+  without it. A smaller change is not shown to be one, and a larger one is a reason to look and
+  repeat, not proof.
+
 ### What an accepted outcome costs
 
 The total covers every attempt, a failed or rejected one too, divided by the accepted outcomes. With none
