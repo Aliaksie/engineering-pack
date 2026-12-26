@@ -318,7 +318,7 @@ How far to rely on Craft 0.0.14 on each host:
 - **Supported:** Craft is run in this host for every release. The row says when that has not
   happened yet for this release.
 - **Verified:** Craft ran in the named build, with the named release. Later ones are untested.
-- **Built, not run:** the files ship, and no session in the host is recorded.
+- **Built, not run:** the files ship, and no ordinary session in the host is recorded.
 
 A run shows that the build exercised works with that Craft revision; it sets no bound for other
 builds.
@@ -361,7 +361,8 @@ No recorded session has a result for: Installs.
 
 Known limitations:
 
-- **Safety policy.** A skill's inline `!` command that Claude Code's permissions already allow runs while the skill loads, and the safety policy never sees it: Claude Code calls no PreToolUse hook for it. Do not pre-allow Bash for skills you have not read, or set `disableSkillShellExecution`. ([evidence](https://code.claude.com/docs/en/hooks#preskillshellcommand))
+- Hooks can be switched off: disableAllHooks: true in user, project or local settings turns off every hook but managed ones; managed allowManagedHooksOnly turns off plugin and project hooks. To tell: craft doctor reads disableAllHooks in the project's .claude settings; /hooks lists the hooks Claude Code loaded. ([hook support](ADAPTERS.md#hook-support))
+- **Safety policy.** A skill's inline `!` command runs while the skill loads and the safety policy never sees it, once your permissions or the skill's own `allowed-tools` allow it. Claude Code calls no PreToolUse hook for it; from 2.1.332 it has a `PreSkillShellCommand` event, which Craft does not use. Read a skill's `allowed-tools` and `!` lines before you use it, or set `disableSkillShellExecution`. ([evidence](https://code.claude.com/docs/en/hooks#preskillshellcommand))
 - **Model runs craft.** In auto permission mode Claude Code can deny a `craft` command the model runs, such as the ticket intake; the model then goes on without it. Allow the command to use it. ([evidence](https://github.com/Aliaksie/engineering-pack/pull/360))
 - **Safety policy (one-shot).** A one-shot `claude -p` run has no one to answer a rule that asks, so the command does not run. ([evidence](https://github.com/Aliaksie/engineering-pack/pull/234))
 
@@ -382,7 +383,8 @@ Known limitations:
 
 Known limitations:
 
-- **Safety policy.** A rule that asks refuses instead, since a hook cannot hand the call to you ([hook support](ADAPTERS.md#hook-support)).
+- A hook cannot hand a tool call to the user: a safety rule that asks first refuses the call and says how the user runs it, after `!` in the session or in their own terminal. ([hook support](ADAPTERS.md#hook-support))
+- Hooks can be switched off: [features] hooks = false in config.toml or requirements.toml; hooks that are not reviewed and trusted, and hooks of an untrusted project, do not run; /hooks turns off single hooks; requirements.toml allow_managed_hooks_only skips plugin and project hooks. To tell: /hooks shows each hook and whether it is trusted; craft doctor compares each approval with the installed plugin. ([hook support](ADAPTERS.md#hook-support))
 - **Safety policy.** After every Craft update, and after a first install, Codex skips all Craft hooks until you trust them with `/hooks`; the safety policy refuses nothing meanwhile. ([evidence](https://github.com/Aliaksie/engineering-pack/pull/234))
 - **Updates.** An update deletes the files of the version an open session runs, so that session runs no Craft hook until it is restarted. ([evidence](https://github.com/Aliaksie/engineering-pack/pull/415))
 
@@ -393,7 +395,7 @@ Known limitations:
 | Skills | Worked (0.0.10, 1.0.118) | — | Worked (0.0.10, 1.0.118) |
 | Session context | Worked (0.0.14, 1.0.127) | Worked (0.0.13, 1.0.124) | — |
 | Prompt routing | Worked (0.0.14, 1.0.127) | Worked (0.0.13, 1.0.124) | — |
-| Safety policy | **Failed** (0.0.11, 1.0.120); unverified in 0.0.14 | — | — |
+| Safety policy | Fixed in 0.0.11, not seen working since (failed before that on 1.0.120); unverified in 0.0.14 | — | — |
 | Standards at an edit | Worked (0.0.13, 1.0.124); unverified in 0.0.14 | Worked (0.0.13, 1.0.124) | — |
 | Turn-end review | Worked (0.0.14, 1.0.127) | Worked (0.0.13, 1.0.124) | — |
 | Model runs craft | Worked (0.0.14, 1.0.127) | — | Worked (0.0.10, 1.0.118) |
@@ -402,8 +404,10 @@ No recorded session has a result for: Installs, Subagent standards, Updates.
 
 Known limitations:
 
-- **No hook** for context right after compaction ([hook support](ADAPTERS.md#hook-support)).
-- **Safety policy.** No recorded session shows the safety policy refusing a command: the model declined the test commands itself, or Copilot stopped them first. ([evidence](https://github.com/Aliaksie/engineering-pack/pull/405))
+- No event after compaction takes context: a task resume comes at the next event that can show it. ([hook support](ADAPTERS.md#hook-support))
+- A failed safety hook cannot be made to fail closed: a crash or non-zero exit refuses the tool call; a timeout lets it run. ([hook support](ADAPTERS.md#hook-support))
+- Hooks can be switched off: disableAllHooks: true in a hook file skips that file's hooks, and in the repository's Copilot settings every hook; managed allowManagedHooksOnly skips repository hooks; repository hooks wait for workspace trust. To tell: craft doctor reads disableAllHooks in Craft's hook file. ([hook support](ADAPTERS.md#hook-support))
+- **Safety policy.** No recorded session shows the safety policy refusing a command. The model declined the test commands itself, Copilot stopped one first, and one ran before the fix in 0.0.11. ([evidence](https://github.com/Aliaksie/engineering-pack/pull/405))
 
 Fixed, for readers on an earlier release:
 
@@ -416,8 +420,11 @@ No host session is recorded, so nothing is confirmed to work.
 
 Known limitations:
 
-- **No hook** for context right after compaction, standards for subagents ([hook support](ADAPTERS.md#hook-support)).
-- **Safety policy.** A rule that asks refuses instead, since a hook cannot hand the call to you ([hook support](ADAPTERS.md#hook-support)).
+- A hook cannot hand a tool call to the user: a safety rule that asks first refuses the call and says how the user runs it, in their own terminal. ([hook support](ADAPTERS.md#hook-support))
+- Prompt routing does not reach the model: beforeSubmitPrompt takes no context; a task resume comes with the next tool result. ([hook support](ADAPTERS.md#hook-support))
+- No event after compaction takes context: a task resume comes at the next event that can show it. ([hook support](ADAPTERS.md#hook-support))
+- No subagent start event takes context: delegated work gets no standards from Craft. ([hook support](ADAPTERS.md#hook-support))
+- Hooks can be switched off: Removing Craft's entries from .cursor/hooks.json; no other switch is recorded. To tell: craft doctor reads Craft's entries in .cursor/hooks.json. ([hook support](ADAPTERS.md#hook-support))
 
 #### Gemini CLI results
 
@@ -426,8 +433,11 @@ No host session is recorded, so nothing is confirmed to work.
 Known limitations:
 
 - **Guidance only** when installed from the `gemini-extension` export; only `gemini` has hooks ([hook support](ADAPTERS.md#hook-support)).
-- **No hook** for context right after compaction, standards for subagents ([hook support](ADAPTERS.md#hook-support)).
-- **Safety policy.** A rule that asks refuses instead, since a hook cannot hand the call to you ([hook support](ADAPTERS.md#hook-support)).
+- A hook cannot hand a tool call to the user: a safety rule that asks first refuses the call and says how the user runs it, after `!` in the session or in their own terminal. ([hook support](ADAPTERS.md#hook-support))
+- No event after compaction takes context: a task resume comes at the next event that can show it. ([hook support](ADAPTERS.md#hook-support))
+- No subagent start event takes context: delegated work gets no standards from Craft. ([hook support](ADAPTERS.md#hook-support))
+- A safety hook that fails or times out lets the tool call run, and the host has no switch to make it fail closed. ([hook support](ADAPTERS.md#hook-support))
+- Hooks can be switched off: /hooks disable-all or /hooks disable <name>; a changed project hook waits until it is trusted again. To tell: The /hooks panel shows each hook's status. ([hook support](ADAPTERS.md#hook-support))
 
 #### Antigravity CLI results
 
@@ -438,16 +448,19 @@ Known limitations:
 | Session context | Worked (0.0.10, 1.5.16) | Worked (0.0.10, 1.5.16) |
 | Prompt routing | Worked (0.0.10, 1.5.16) | Worked (0.0.10, 1.5.16) |
 | Safety policy | — | Worked (0.0.10, 1.5.16) |
-| Standards at an edit | — | **Not delivered** (0.0.10, 1.5.16) |
+| Standards at an edit | — | Fixed in 0.0.10, not seen working since (not delivered before that on 1.5.16) |
 | Subagent standards | — | **Not delivered** (0.0.10, 1.5.16) |
-| Model runs craft | Worked (0.0.10, 1.5.16) | **Failed** (0.0.10, 1.5.16) |
+| Model runs craft | Worked (0.0.10, 1.5.16) | Worked (0.0.10, 1.5.16) |
 
 No recorded session has a result for: Turn-end review, Updates.
 
 Known limitations:
 
-- **No hook** for a checkpoint before compaction, context right after compaction, standards for subagents ([hook support](ADAPTERS.md#hook-support)).
-- **Standards at an edit.** Tool hooks take no context, so standards at an edit reach the model only at its next model call. ([evidence](https://github.com/Aliaksie/engineering-pack/pull/225))
+- No event after compaction takes context: a task resume comes at the next event that can show it. ([hook support](ADAPTERS.md#hook-support))
+- No subagent start event takes context: delegated work gets no standards from Craft. ([hook support](ADAPTERS.md#hook-support))
+- How the host treats a safety hook that fails or times out is not recorded, and no switch to make it fail closed is known. ([hook support](ADAPTERS.md#hook-support))
+- Hooks can be switched off: Not recorded: Antigravity documents no switch for plugin hooks. To tell: craft doctor names the last hook event it saw from Antigravity. ([hook support](ADAPTERS.md#hook-support))
+- **Standards at an edit.** Tool hooks take no context, so standards at an edit reach the model only at its next model call. No session has shown that delivery yet. ([evidence](https://github.com/Aliaksie/engineering-pack/pull/238))
 
 #### OpenCode results
 
@@ -466,7 +479,9 @@ No recorded session has a result for: Subagent standards, Updates.
 
 Known limitations:
 
-- **Safety policy.** A rule that asks refuses instead, since a hook cannot hand the call to you ([hook support](ADAPTERS.md#hook-support)).
+- A hook cannot hand a tool call to the user: a safety rule that asks first refuses the call and says how the user runs it, after `!` in the session or in their own terminal. ([hook support](ADAPTERS.md#hook-support))
+- How the host treats a safety hook that fails or times out is not recorded, and no switch to make it fail closed is known. ([hook support](ADAPTERS.md#hook-support))
+- Hooks can be switched off: A plugin id prefixed with - in the plugins list of opencode.json turns that plugin off; * covers every plugin. To tell: The plugins list in opencode.json. ([hook support](ADAPTERS.md#hook-support))
 - **Turn-end review (one-shot, own server).** On an OpenCode build without the `experimental.idle` hook, a one-shot run stops its own server before the turn-end review arrives. Run it against a server that stays up. ([evidence](https://github.com/Aliaksie/engineering-pack/pull/402))
 
 Fixed, for readers on an earlier release:
@@ -479,7 +494,7 @@ No host session is recorded, so nothing is confirmed to work.
 
 Known limitations:
 
-- **Guidance only.** No hooks: no session context, routing, safety policy, standards at an edit or turn-end review.
+- Lifecycle hooks are not installed: guidance only, and no safety policy is enforced. ([hook support](ADAPTERS.md#hook-support))
 
 #### AGENTS / Agent Skills results
 
@@ -487,7 +502,7 @@ No host session is recorded, so nothing is confirmed to work.
 
 Known limitations:
 
-- **Guidance only.** No hooks: no session context, routing, safety policy, standards at an edit or turn-end review.
+- Lifecycle hooks are not installed: guidance only, and no safety policy is enforced. ([hook support](ADAPTERS.md#hook-support))
 
 ### Where the safety policy was seen to act
 
@@ -507,7 +522,7 @@ does not show that the host asks Craft at all.
 | Codex CLI | Ordinary command | One-shot; Hooks not trusted yet | Host session | Not delivered | Policy not reached | 0.0.10, 0.172.0, 2026-12-01 | [link](https://github.com/Aliaksie/engineering-pack/pull/234) |
 | Codex CLI | Wrapped command (`if`, loop, group, `sh -c`) | — | None | Not observed | **Not observed in a host** | — | — |
 | Copilot CLI | Ordinary command | One-shot | Host session | Not observed | Policy not reached | 0.0.14, 1.0.127, 2026-12-22 | [link](https://github.com/Aliaksie/engineering-pack/pull/405) |
-| Copilot CLI | Wrapped command (`if`, loop, group, `sh -c`) | One-shot | Host session | Delivered | **Ran** | 0.0.11, 1.0.120, 2026-12-07 | [link](https://github.com/Aliaksie/engineering-pack/pull/313) |
+| Copilot CLI | Wrapped command (`if`, loop, group, `sh -c`) | One-shot | Host session | Delivered | **Ran** before the fix in 0.0.11; not seen since | 0.0.11, 1.0.120, 2026-12-07 | [link](https://github.com/Aliaksie/engineering-pack/pull/313) |
 | Cursor | Ordinary command | — | None | Not observed | **Not observed in a host** | — | — |
 | Cursor | Wrapped command (`if`, loop, group, `sh -c`) | — | None | Not observed | **Not observed in a host** | — | — |
 | Gemini CLI | Ordinary command | — | None | Not observed | **Not observed in a host** | — | — |

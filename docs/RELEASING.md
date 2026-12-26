@@ -68,6 +68,8 @@ A host with `"commitment": "every-release"` in `hosts/verified.json` is promised
 each release: its row says "not run yet" until a record of an ordinary session for that release
 exists. Changing a commitment is a decision about the promise, never a result of a run. Update
 `limitations` with what a run showed, and set `fixedIn` to the release that removes one.
+A record that saw something go wrong which its release then fixed gets `fixedIn` as well, so the
+guide does not show the defect as a result of that release.
 
 For each host that ran, include one session in the ordinary install, one with the bundled
 runtime unavailable (move a package's `support/native-bin` aside) and, where the host keeps

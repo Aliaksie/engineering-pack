@@ -106,7 +106,7 @@ test('the support level keeps the promise apart from what was run', () => {
   assert.equal(supportLevel(committed, [run], '1.0.0'), 'Supported; run for 1.0.0 on 3.1.0');
   assert.equal(supportLevel(committed, [run], '1.1.0'), 'Supported; **not run yet for 1.1.0**, last for 1.0.0 on 3.1.0');
   assert.equal(supportLevel(committed, [], '1.0.0'), 'Supported; **not run yet for 1.0.0**');
-  assert.equal(supportLevel(open, [run], '1.1.0'), 'Verified for 1.0.0 on 3.1.0 only');
+  assert.equal(supportLevel(open, [session({ features: { session: 'worked' } })], '1.1.0'), 'Verified for 1.0.0 on 3.1.0 only');
   assert.equal(supportLevel(open, [], '1.0.0'), 'Built, not run');
 });
 
@@ -214,8 +214,41 @@ test('install and first-use links name headings the guide has', () => {
 test('limits the hook map states are listed without a hand-written entry', () => {
   const guide = render(data(), version);
   assert.match(section(guide, 'Gemini CLI'), /Guidance only\*\* when installed from the `gemini-extension` export/);
-  assert.match(section(guide, 'Antigravity CLI'), /No hook\*\* for a checkpoint before compaction/);
-  assert.match(section(guide, 'JetBrains AI Assistant'), /Guidance only\.\*\* No hooks/);
-  assert.match(section(guide, 'Codex CLI'), /A rule that asks refuses instead/);
-  assert.doesNotMatch(section(guide, 'Claude Code'), /A rule that asks refuses instead/);
+  assert.match(section(guide, 'Cursor'), /Prompt routing does not reach the model/);
+  assert.match(section(guide, 'JetBrains AI Assistant'), /guidance only, and no safety policy is enforced/);
+  assert.match(section(guide, 'Codex CLI'), /a safety rule that asks first refuses the call/);
+  assert.doesNotMatch(section(guide, 'Claude Code'), /a safety rule that asks first refuses the call/);
+});
+
+test('a defect fixed before its release is no result of that release, and no pass either', () => {
+  const broken = session({ features: { policy: 'failed' }, enforcement: { wrapped: { event: 'delivered', result: 'ran' } }, fixedIn: { policy: '1.0.0', wrapped: '1.0.0' } });
+  const records = withSessions(broken);
+  assert.deepEqual(validate(records, adapters), []);
+  const guide = render(records, '1.0.0');
+  assert.match(section(guide, 'Cursor'), /\| Safety policy \| Fixed in 1\.0\.0, not seen working since \(failed before that on 3\.1\.0\) \|/);
+  assert.match(guide, /\| Cursor \| Wrapped[^\n]*\*\*Ran\*\* before the fix in 1\.0\.0; not seen since/);
+  broken.fixedIn = { stop: '1.0.0' };
+  assert.match(validate(records, adapters).join('\n'), /fixedIn\.stop names nothing this record saw go wrong/);
+});
+
+test('a command that ran is shown over a refusal of the same release and day', () => {
+  const runs = ['refused', 'ran'].map(result => session({ enforcement: { 'tool-call': { event: 'delivered', result } } }));
+  for (const records of [runs, runs.toReversed()])
+    assert.match(render(withSessions(...records), '1.0.0'), /\| Cursor \| Ordinary command[^\n]*\*\*Ran\*\*/);
+});
+
+test('a working policy needs a path it worked on', () => {
+  const problems = validate(withSessions(
+    session({ features: { policy: 'worked' }, enforcement: {} }),
+    session({ features: { policy: 'worked' }, enforcement: { 'tool-call': { event: 'delivered', result: 'ran' } } }),
+  ), adapters);
+  assert.match(problems.join('\n'), /records\[0\]: a policy result needs the execution path/);
+  assert.match(problems.join('\n'), /records\[1\]: the policy did not work on a path/);
+});
+
+test('degraded, candidate and failed sessions do not make a host look verified', () => {
+  const row = (record, release = '1.0.0') => render(withSessions(record), release).split('\n').find(line => line.startsWith('| [Cursor]'));
+  for (const record of [session({ condition: 'runtime-missing' }), session({ craft: { release: '9.0.0', revision: 'abcdef1' } })])
+    assert.match(row(record), /Built, not run[^\n]*No recorded host run \| — \|/);
+  assert.match(row(session({ features: { session: 'failed' } })), /Run, nothing seen working/);
 });

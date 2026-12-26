@@ -160,9 +160,11 @@ outcome and where each comes from; refused commands are counted in the session s
 ones are not. Every installed Craft package enforces the policy before a tool call, so it
 holds with any one of them.
 
-A command that runs without a tool call is not judged. On Claude Code that is a skill's inline
-`!` command: when Claude Code's own permissions allow it, it runs while the skill loads and no
-Craft hook is asked. Do not pre-allow Bash for skills you have not read, or set
+A command that runs without a tool call is not judged, such as one you type after `!` in the
+session. On Claude Code a skill's inline `!` command is another: it runs while the skill loads,
+once your permissions or the skill's own `allowed-tools` allow it, and Craft is not asked. Claude
+Code has an event for these commands from 2.1.332, `PreSkillShellCommand`, which Craft does not
+use. Read a skill's `allowed-tools` and `!` lines before you use it, or set
 `disableSkillShellExecution`. The installation guide lists
 [where the policy was seen to act](INSTALL.md#where-the-safety-policy-was-seen-to-act).
 

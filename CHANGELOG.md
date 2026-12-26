@@ -7,8 +7,8 @@
   and never run. Per host it lists what worked in which kind of session, with the release and build
   it was seen on, and the known limitations. A further table shows where the safety policy was
   seen to stop a command, and where nobody has looked yet.
-- Documented limitation: on Claude Code, a skill's inline `!` command that your permissions
-  already allow runs without reaching Craft's safety policy
+- Documented limitation: on Claude Code, a skill's inline `!` command runs without reaching Craft's
+  safety policy once your permissions or the skill's own `allowed-tools` allow it
   ([safety policy](docs/SECURITY.md#safety-policy)).
 - Project Intelligence indexes a large repository several times faster and in about a quarter
   less space: kubernetes in 36 s instead of 151 and 312 MB instead of 422, spring-framework in

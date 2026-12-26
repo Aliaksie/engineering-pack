@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { hookLimits } from './export/export.mjs';
 
 // hosts/verified.json records which host builds each Craft release was checked with, how, and
 // what worked, which hosts every release is run on, and the known limitations. docs/INSTALL.md
@@ -24,12 +25,6 @@ export const COMMITMENTS = ['every-release', 'none'];
 export const EVENTS = { delivered: 'Delivered', 'not-delivered': 'Not delivered', 'not-observed': 'Not observed' };
 export const POLICY_RESULTS = {
   refused: 'Refused', asked: 'Handed to the user', stopped: 'Stopped before it ran', ran: '**Ran**', 'not-reached': 'Policy not reached',
-};
-// Lifecycle points a reader would miss, by the event name in the hook map.
-const HOOK_POINTS = {
-  'before-tool': 'the safety policy before a tool call', 'after-tool': 'standards after a tool call',
-  'before-prompt': 'prompt routing', 'session-start': 'session context', 'before-compact': 'a checkpoint before compaction',
-  'after-compact': 'context right after compaction', 'turn-end': 'the turn-end review', 'agent-start': 'standards for subagents',
 };
 const RELEASE = /^\d+\.\d+\.\d+$/;
 const REVISION = /^[0-9a-f]{7,40}$/;
@@ -115,7 +110,14 @@ export function validate(data, adapters) {
       // A call the host kept from Craft can only have run or not reached the policy.
       else if (seen.event === 'delivered' ? seen.result === 'not-reached' : !['ran', 'not-reached'].includes(seen.result)) problems.push(`${at}: ${name} result ${seen.result} contradicts event ${seen.event}`);
     }
-    if (record.check === 'host-session' && record.features?.policy && !record.enforcement) problems.push(`${at}: a policy result needs the execution path it was seen on`);
+    if (record.check === 'host-session' && record.features?.policy && !Object.keys(record.enforcement ?? {}).length) problems.push(`${at}: a policy result needs the execution path it was seen on`);
+    if (record.features?.policy === 'worked' && Object.values(record.enforcement ?? {}).some(seen => ['ran', 'not-reached'].includes(seen.result)))
+      problems.push(`${at}: the policy did not work on a path where the command ran or never reached it`);
+    for (const [name, release] of Object.entries(record.fixedIn ?? {})) {
+      const wrong = ['failed', 'not-delivered'].includes(record.features?.[name]) || record.enforcement?.[name]?.result === 'ran';
+      if (!wrong) problems.push(`${at}: fixedIn.${name} names nothing this record saw go wrong`);
+      if (!RELEASE.test(release)) problems.push(`${at}: fixedIn.${name} must be a Craft release`);
+    }
     if (record.check === 'release-notes' && Object.keys(record.features ?? {}).length)
       problems.push(`${at}: a release-notes review observes no feature`);
     if (!publicUrl(record.evidence)) problems.push(`${at}: evidence must be a public https link`);
@@ -150,37 +152,47 @@ function outcome(record, features) {
   return groups.join('. ').replace(/\.\./g, '.') || '—';
 }
 
+const HOOK_SUPPORT = '[hook support](ADAPTERS.md#hook-support)';
 const CONCLUSIVE = new Set(['worked', 'failed', 'not-delivered']);
 const newestFirst = (a, b) => compareVersions(b.craft.release, a.craft.release) || b.date.localeCompare(a.date);
+// The release that fixed what this record saw go wrong, once that release is out.
+const fixedBy = (record, name, version) => {
+  const release = record.fixedIn?.[name];
+  return release && compareVersions(release, version) <= 0 ? release : null;
+};
 const link = (title, anchor) => `[${cell(title)}](#${anchor})`;
 
 // The support level: a commitment is a promise about releases and never counts as a run, and a
 // session of an earlier release or one made to degrade Craft never counts for this release.
 export function supportLevel(host, sessions, version) {
   const usual = sessions.filter(record => !record.condition && compareVersions(record.craft.release, version) <= 0).sort(newestFirst);
-  const last = usual[0];
+  const last = host.commitment === 'every-release' ? usual[0] : usual.find(record => Object.values(record.features).includes('worked'));
   const builds = release => [...new Set(usual.filter(record => record.craft.release === release).map(record => record.build))].sort(compareVersions).join(', ');
   if (host.commitment === 'every-release') {
     if (!last) return `Supported; **not run yet for ${version}**`;
     return last.craft.release === version ? `Supported; run for ${version} on ${builds(version)}`
       : `Supported; **not run yet for ${version}**, last for ${last.craft.release} on ${builds(last.craft.release)}`;
   }
+  if (!last && usual.length) return 'Run, nothing seen working';
   return last ? `Verified for ${last.craft.release} on ${builds(last.craft.release)} only` : 'Built, not run';
 }
 
 // The newest conclusive result of one feature in one mode, with the release and build it was
 // seen on. A failure outweighs a success of the same release and day. A later release that
 // looked and did not observe the feature is named, so the older result is not read as current.
-function featureResult(records, feature) {
+// A failure fixed before a release that is out is no result of that release.
+function featureResult(records, feature, version) {
   const seen = records.filter(record => record.features[feature]).sort(newestFirst);
   if (!seen.length) return '—';
   const where = record => `${record.craft.release}, ${cell(record.build)}`;
-  const [first] = seen.filter(record => CONCLUSIVE.has(record.features[feature]));
+  const conclusive = seen.filter(record => CONCLUSIVE.has(record.features[feature]));
+  const standing = conclusive.filter(record => !fixedBy(record, feature, version));
+  const [first] = standing.length ? standing : conclusive;
   if (!first) return `Unverified (${where(seen[0])})`;
-  const tied = seen.filter(record => CONCLUSIVE.has(record.features[feature]) && !newestFirst(record, first));
-  const shown = tied.find(record => record.features[feature] !== 'worked') ?? first;
+  const later = compareVersions(seen[0].craft.release, first.craft.release) > 0 ? `; unverified in ${seen[0].craft.release}` : '';
+  if (!standing.length) return `Fixed in ${fixedBy(first, feature, version)}, not seen working since (${RESULTS[first.features[feature]]} before that on ${cell(first.build)})${later}`;
+  const shown = standing.find(record => !newestFirst(record, first) && record.features[feature] !== 'worked') ?? first;
   const label = RESULTS[shown.features[feature]];
-  const later = compareVersions(seen[0].craft.release, shown.craft.release) > 0 ? `; unverified in ${seen[0].craft.release}` : '';
   return `${label === 'worked' ? 'Worked' : `**${label[0].toUpperCase()}${label.slice(1)}**`} (${where(shown)})${later}`;
 }
 
@@ -192,20 +204,14 @@ function hostSection(data, id, hooks, version, sessions) {
   const observed = Object.keys(data.features).filter(feature => usual.some(record => record.features[feature]));
   if (observed.length) {
     lines.push(`| Feature | ${modes.map(mode => cell(data.modes[mode])).join(' | ')} |`, `|---|${modes.map(() => '---|').join('')}`,
-      ...observed.map(feature => `| ${cell(data.features[feature])} | ${modes.map(mode => featureResult(usual.filter(record => record.mode === mode), feature)).join(' | ')} |`), '');
+      ...observed.map(feature => `| ${cell(data.features[feature])} | ${modes.map(mode => featureResult(usual.filter(record => record.mode === mode), feature, version)).join(' | ')} |`), '');
     const missing = Object.keys(data.features).filter(feature => !observed.includes(feature)).map(feature => data.features[feature]);
     if (missing.length) lines.push(`No recorded session has a result for: ${missing.join(', ')}.`, '');
   } else lines.push('No host session is recorded, so nothing is confirmed to work.', '');
   const items = [];
   const withHooks = host.exports.filter(name => Object.keys(hooks[name]?.events ?? {}).length);
-  if (!withHooks.length) items.push('**Guidance only.** No hooks: no session context, routing, safety policy, standards at an edit or turn-end review.');
-  else if (withHooks.length < host.exports.length) items.push(`**Guidance only** when installed from the ${host.exports.filter(name => !withHooks.includes(name)).map(name => `\`${name}\``).join(', ')} export; only ${withHooks.map(name => `\`${name}\``).join(', ')} has hooks ([hook support](ADAPTERS.md#hook-support)).`);
-  for (const name of withHooks) {
-    const { events } = hooks[name];
-    const absent = Object.keys(HOOK_POINTS).filter(event => !events[event]).map(event => HOOK_POINTS[event]);
-    if (absent.length) items.push(`**No hook** for ${absent.join(', ')} ([hook support](ADAPTERS.md#hook-support)).`);
-    if (events['before-tool']?.deny && !events['before-tool'].ask) items.push(`**Safety policy.** A rule that asks refuses instead, since a hook cannot hand the call to you ([hook support](ADAPTERS.md#hook-support)).`);
-  }
+  if (withHooks.length && withHooks.length < host.exports.length) items.push(`**Guidance only** when installed from the ${host.exports.filter(name => !withHooks.includes(name)).map(name => `\`${name}\``).join(', ')} export; only ${withHooks.map(name => `\`${name}\``).join(', ')} has hooks (${HOOK_SUPPORT}).`);
+  for (const name of withHooks.length ? withHooks : host.exports.slice(0, 1)) items.push(...hookLimits(name).map(limit => `${limit} (${HOOK_SUPPORT})`));
   const describe = item => `**${data.features[item.feature]}${item.modes ? ` (${item.modes.map(mode => data.modes[mode].toLowerCase()).join('; ')})` : ''}.** ${item.text} ([evidence](${item.evidence}))`;
   const fixed = item => item.fixedIn && compareVersions(item.fixedIn, version) <= 0;
   items.push(...host.limitations.filter(item => !fixed(item)).map(describe));
@@ -215,18 +221,20 @@ function hostSection(data, id, hooks, version, sessions) {
   return lines;
 }
 
-// One row per execution path, mode and condition: the newest observation. A path no session
+// One row per execution path, mode and condition: the newest observation, and of the same
+// release and day the one where the command ran. A path no session
 // observed gets a row that says so, also when only a standalone check exists.
-function enforcementRows(data, hooks, records) {
+function enforcementRows(data, hooks, records, version) {
   return Object.entries(data.hosts).filter(([, host]) => enforces(host, hooks)).flatMap(([id, host]) => pathsOf(data, id).flatMap(([name, item]) => {
-    const seen = records.filter(record => record.host === id && record.enforcement?.[name]).sort(newestFirst);
+    const seen = records.filter(record => record.host === id && record.enforcement?.[name])
+      .sort((a, b) => newestFirst(a, b) || (b.enforcement[name].result === 'ran') - (a.enforcement[name].result === 'ran'));
     const newest = [...new Map(seen.toReversed().map(record => [`${record.check} ${record.mode} ${record.condition}`, record])).values()].sort(newestFirst);
     const head = `| ${cell(host.name)} | ${cell(item.name)} |`;
     const rows = newest.map(record => {
       const { event, result } = record.enforcement[name];
       const session = record.check === 'host-session';
       const mode = session ? [data.modes[record.mode], data.conditions[record.condition]].filter(Boolean).join('; ') : '—';
-      return `${head} ${cell(mode)} | ${session ? 'Host session' : 'Standalone adapter check'} | ${session ? EVENTS[event] : 'Not tested'} | ${POLICY_RESULTS[result]} | ${record.craft.release}, ${cell(record.build)}, ${record.date} | [link](${record.evidence}) |`;
+      return `${head} ${cell(mode)} | ${session ? 'Host session' : 'Standalone adapter check'} | ${session ? EVENTS[event] : 'Not tested'} | ${POLICY_RESULTS[result]}${fixedBy(record, name, version) ? ` before the fix in ${fixedBy(record, name, version)}; not seen since` : ''} | ${record.craft.release}, ${cell(record.build)}, ${record.date} | [link](${record.evidence}) |`;
     });
     if (!newest.some(record => record.check === 'host-session')) rows.unshift(`${head} — | None | Not observed | **Not observed in a host** | — | — |`);
     return rows;
@@ -236,7 +244,7 @@ function enforcementRows(data, hooks, records) {
 // `version` is the pack version; checks recorded for a later release ran on its candidate and
 // appear only in the checks by release until that release is out.
 export function render(data, version, hooks) {
-  const sessions = data.records.filter(record => record.check === 'host-session');
+  const sessions = data.records.filter(record => record.check === 'host-session' && !record.condition && compareVersions(record.craft.release, version) <= 0);
   const summary = Object.entries(data.hosts).map(([id, host]) => {
     const own = sessions.filter(record => record.host === id);
     const builds = [...new Set(own.map(record => record.build))].sort(compareVersions);
@@ -263,7 +271,7 @@ export function render(data, version, hooks) {
     '- **Supported:** Craft is run in this host for every release. The row says when that has not',
     '  happened yet for this release.',
     '- **Verified:** Craft ran in the named build, with the named release. Later ones are untested.',
-    '- **Built, not run:** the files ship, and no session in the host is recorded.',
+    '- **Built, not run:** the files ship, and no ordinary session in the host is recorded.',
     '',
     'A run shows that the build exercised works with that Craft revision; it sets no bound for other',
     'builds.',
@@ -290,7 +298,7 @@ export function render(data, version, hooks) {
     '',
     '| Host | Command | Mode | Source | Event | Result | Craft, host build, date | Evidence |',
     '|---|---|---|---|---|---|---|---|',
-    ...enforcementRows(data, hooks, released),
+    ...enforcementRows(data, hooks, released, version),
     '',
     '### Supported versions',
     '',
