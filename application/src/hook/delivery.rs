@@ -322,7 +322,7 @@ pub fn run(event: &Event, recorder: &mut Recorder, hook: &Operation) -> Result<V
     let (settings, ignored) = project::hook_loaded_known(recorder, hook, event.root)?;
     let mut uncovered = None;
     // The project's safety policy speaks first: a refused command gets no routing.
-    if event.lifecycle == "before-tool" {
+    if crate::hook::precedes_command(event.lifecycle) {
         let secret = crate::hook::safety::secret(&settings, event.secret, event.named);
         let mut refused = match (event.command, secret) {
             (Some(command), _) if !command.is_empty() => {
@@ -342,7 +342,7 @@ pub fn run(event: &Event, recorder: &mut Recorder, hook: &Operation) -> Result<V
         .filter(|_| refused["outcome"] == "ask");
         refused = crate::hook::safety::unasked(
             refused,
-            event.host,
+            (event.host, event.lifecycle),
             event.root,
             event.session,
             proposal.as_deref(),
@@ -353,7 +353,9 @@ pub fn run(event: &Event, recorder: &mut Recorder, hook: &Operation) -> Result<V
         let asks = refused["outcome"] == "ask";
         if let (true, Some(session)) = (
             refused["decision"] != "deny" || asks,
-            event.session.filter(|s| !s.is_empty()),
+            event
+                .session
+                .filter(|s| !s.is_empty() && event.lifecycle == "before-tool"),
         ) && let Some(pull) = opened_pull(event, &settings)
         {
             use crate::ticket::review;
@@ -405,6 +407,11 @@ pub fn run(event: &Event, recorder: &mut Recorder, hook: &Operation) -> Result<V
                 recorder.report("state", "STATE_UNAVAILABLE", Map::new(), hook);
             }
             return Ok(refused);
+        }
+        // A command of a loading skill is no tool call: the host shows no context for it and
+        // reports no end, so nothing below may count it as one.
+        if event.lifecycle == "before-skill-command" {
+            return Ok(json!({"decision": "allow"}));
         }
     }
     // Who approves a ticket's plan: this session's hooks run, and an agent shell command

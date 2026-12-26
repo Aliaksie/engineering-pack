@@ -90,6 +90,12 @@ fn mapping(host: &str, lifecycle: &str) -> Option<Value> {
     table[host]["events"].get(lifecycle).cloned()
 }
 
+/// Whether a shell command runs after `lifecycle` unless its hook refuses it: a tool call, or a
+/// command a skill runs while it loads.
+pub(crate) fn precedes_command(lifecycle: &str) -> bool {
+    matches!(lifecycle, "before-tool" | "before-skill-command")
+}
+
 /// The question shown to the user where `host` hands a tool call to them at `lifecycle` and
 /// the decision asks first; `None` where it refuses the call instead.
 pub(crate) fn asked<'a>(result: &'a Value, host: &str, lifecycle: &str) -> Option<&'a str> {
@@ -812,7 +818,7 @@ fn facts(hook: &Hook, event: &Value, named: &Value, status: &str) -> Value {
     if let Some(directory) = project_directory(&hook.host) {
         facts["projectDirectory"] = json!(directory);
     }
-    if hook.shell || hook.lifecycle == "before-tool" && event["tool"] == "shell" {
+    if hook.shell || precedes_command(&hook.lifecycle) && event["tool"] == "shell" {
         facts["command"] = event["command"].clone();
         for key in ["commandDirectory", "call"] {
             if let Some(value) = event.get(key) {
@@ -1727,7 +1733,7 @@ pub fn run(args: &[String], input: &mut dyn Read) -> (Wire, Option<Value>) {
     let (payload, status, input_error) = read_payload(input);
     let payload = host_payload(&hook.host, payload);
     let observational = hook.handler == "observe";
-    let enforcement = hook.shell && hook.lifecycle == "before-tool";
+    let enforcement = hook.shell && precedes_command(&hook.lifecycle);
     // Antigravity runs its prompt hook before every model call of a turn; only the first is
     // the user's prompt, and context given again would stay in the conversation twice. A
     // later call gives the model what the delivery hook held at the tool calls before it.

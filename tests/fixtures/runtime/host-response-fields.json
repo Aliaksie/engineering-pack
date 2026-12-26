@@ -12,6 +12,7 @@
   "hosts": {
     "claude": {
       "PreToolUse": { "fields": ["continue", "stopReason", "suppressOutput", "systemMessage", "hookSpecificOutput"], "hookSpecificOutput": ["hookEventName", "permissionDecision", "permissionDecisionReason", "additionalContext", "updatedInput"] },
+      "PreSkillShellCommand": { "fields": ["continue", "stopReason", "decision", "reason", "hookSpecificOutput"], "hookSpecificOutput": ["hookEventName", "permissionDecision", "permissionDecisionReason"] },
       "PostToolUse": { "fields": ["continue", "stopReason", "suppressOutput", "systemMessage", "decision", "reason", "hookSpecificOutput"], "hookSpecificOutput": ["hookEventName", "additionalContext"] },
       "PostToolUseFailure": { "fields": ["continue", "stopReason", "suppressOutput", "systemMessage", "decision", "reason", "hookSpecificOutput"], "hookSpecificOutput": ["hookEventName", "additionalContext"] },
       "UserPromptSubmit": { "fields": ["continue", "stopReason", "suppressOutput", "systemMessage", "decision", "reason", "hookSpecificOutput"], "hookSpecificOutput": ["hookEventName", "additionalContext"] },

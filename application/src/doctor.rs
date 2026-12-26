@@ -344,6 +344,13 @@ fn fails_closed_launcher(path: &str) -> bool {
         .is_ok_and(|bytes| String::from_utf8_lossy(&bytes).contains("CRAFT_HOOK_FAILURE"))
 }
 
+/// Whether the bundle at `path` has Craft's hook before a command a loading skill runs, which an
+/// earlier runtime does not know and would fail.
+fn judges_skill_commands(path: &str) -> bool {
+    craft_platform::files::read_bounded(&Path::new(path).join("support/craft"), 65_536)
+        .is_ok_and(|bytes| String::from_utf8_lossy(&bytes).contains("before-skill-command"))
+}
+
 /// The Craft package whose installed bundle runs the fail-closed hook: `craft-delivery` when
 /// installed, otherwise the first Craft package, as `(package, bundle path)`. Only a bundle
 /// whose `support/craft` launcher can fail closed qualifies.
@@ -372,11 +379,11 @@ fn quoted(text: &str) -> String {
     format!("'{}'", text.replace('\'', "'\\''"))
 }
 
-/// The fail-closed before-tool hook for `host`: its `sh` command and, for Codex, the PowerShell
+/// The fail-closed hook for `host` at `lifecycle`: its `sh` command and, for Codex, the PowerShell
 /// command it runs on Windows. It runs the bundle's launcher, which fails rather than lets the
 /// call through when the runtime cannot answer, so the host stops the call.
-fn closed_hook(host: &str, package: &str, bundle: &str) -> (String, String) {
-    let args = format!("hook {host} before-tool --package {package} --handler observe --scope any");
+fn closed_hook(host: &str, lifecycle: &str, package: &str, bundle: &str) -> (String, String) {
+    let args = format!("hook {host} {lifecycle} --package {package} --handler observe --scope any");
     let launcher = Path::new(bundle).join("support/craft");
     let windows = Path::new(bundle).join("support").join("craft.cmd");
     (
@@ -408,13 +415,15 @@ fn fail_closed_facts(claude: &Value, codex: &Value, overlays: &[Value]) -> Value
     };
     let row = |command: &str, file: &Value| {
         json!({"command": command, "file": file, "present": present(command),
-            "marked": command.contains(host_hooks::CLOSED)})
+            "marked": command.contains(host_hooks::CLOSED),
+            "skillCommand": host_hooks::is_craft_before_skill_command(command)})
     };
     let mut found = json!({"claude": [], "codex": [], "cursor": []});
     for layer in claude["settings"].as_array().into_iter().flatten() {
         for command in layer["failClosed"].as_array().into_iter().flatten() {
             if let Some(command) = command.as_str()
-                && host_hooks::is_craft_before_tool(command, "claude")
+                && (host_hooks::is_craft_before_tool(command, "claude")
+                    || host_hooks::is_craft_before_skill_command(command))
             {
                 found["claude"]
                     .as_array_mut()
@@ -458,8 +467,10 @@ fn write_fail_closed(root: &Path, claude: &Value, codex: &Value, overlays: &[Val
     if claude["packages"].as_array().is_some_and(|p| !p.is_empty()) {
         done.push(match safety_bundle(&claude["packages"]) {
             Some((package, bundle)) => {
-                let (command, _) = closed_hook("claude", &package, &bundle);
-                host_hooks::claude(root, &command)
+                let (command, _) = closed_hook("claude", "before-tool", &package, &bundle);
+                let skill = judges_skill_commands(&bundle)
+                    .then(|| closed_hook("claude", "before-skill-command", &package, &bundle).0);
+                host_hooks::claude(root, &command, skill.as_deref())
                     .unwrap_or_else(|e| failed("claude", e.to_string()))
             }
             None => failed(
@@ -471,7 +482,7 @@ fn write_fail_closed(root: &Path, claude: &Value, codex: &Value, overlays: &[Val
     if codex["packages"].as_array().is_some_and(|p| !p.is_empty()) {
         done.push(match safety_bundle(&codex["packages"]) {
             Some((package, bundle)) => {
-                let (command, windows) = closed_hook("codex", &package, &bundle);
+                let (command, windows) = closed_hook("codex", "before-tool", &package, &bundle);
                 // Both commands: the entry may land in a hook file shared across machines.
                 let hook = json!({"type": "command", "command": command, "commandWindows": windows, "onFailure": "block"});
                 json!({"host": "codex", "status": "printed", "file": ".codex/hooks.json or ~/.codex/hooks.json",

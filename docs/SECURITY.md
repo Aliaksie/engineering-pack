@@ -161,11 +161,16 @@ ones are not. Every installed Craft package enforces the policy before a tool ca
 holds with any one of them.
 
 A command that runs without a tool call is not judged, such as one you type after `!` in the
-session. On Claude Code a skill's inline `!` command is another: it runs while the skill loads,
-once your permissions or the skill's own `allowed-tools` allow it, and Craft is not asked. Claude
-Code has an event for these commands from 2.1.332, `PreSkillShellCommand`, which Craft does not
-use. Read a skill's `allowed-tools` and `!` lines before you use it, or set
-`disableSkillShellExecution`. The installation guide lists
+session. The exception is a skill's inline `!` command on Claude Code 2.1.332 or later: it runs
+while the skill loads, and the same rules, and the read-only review guard when it is on, judge it
+first. A refused command does not run; the skill loads with the reason in place of its output.
+Nobody can be asked at that point, so a rule that asks refuses too, and the reason tells the
+model to run the command as an ordinary call, where you are asked. Only these two checks apply:
+the checks a commit waits for, the review offer and the plan questions act on tool calls.
+
+Claude Code before 2.1.332 runs inline commands without asking Craft, once your permissions or
+the skill's own `allowed-tools` allow them. Update it, or read a skill's `allowed-tools` and `!`
+lines before you use it, or set `disableSkillShellExecution`. The installation guide lists
 [where the policy was seen to act](INSTALL.md#where-the-safety-policy-was-seen-to-act).
 
 `ask` hands the call to you on Claude Code, Antigravity and Copilot CLI (where autopilot
@@ -242,7 +247,7 @@ stops the call, and `craft doctor --fail-closed` sets it up where the host has a
 
 | Host | Without `--fail-closed` | With it |
 |---|---|---|
-| Claude Code (2.1.295 or later) | The call runs | A `PreToolUse` hook with `onFailure: "block"` in `.claude/settings.local.json`, running the installed package's launcher |
+| Claude Code (2.1.295 or later) | The call runs | A `PreToolUse` hook, and a `PreSkillShellCommand` hook for a skill's inline commands, with `onFailure: "block"` in `.claude/settings.local.json`, running the installed package's launcher |
 | Codex (0.173 or later) | The call runs | Printed, not written: the hook names this machine's install and Codex project hook files are often committed. Add it to `.codex/hooks.json` or `~/.codex/hooks.json` and approve it with `/hooks` |
 | Cursor | The call runs | `failClosed: true` on Craft's `preToolUse` entries in `.cursor/hooks.json` |
 | Copilot CLI | A crash or non-zero exit refuses the call; a timeout lets it run | No switch |
@@ -257,8 +262,13 @@ and says to update. The trade-off:
 while `craft` cannot answer, every tool call stops. On Claude Code the hook names the installed
 version's folder, which an update removes; `craft doctor` reports such a hook as a problem, and
 running `craft doctor --fail-closed` again from a terminal points it at the current install. To
-undo it, remove the entry from `.claude/settings.local.json`, the Codex hook file or
+undo it, remove the entries from `.claude/settings.local.json`, the Codex hook file or
 `failClosed` from `.cursor/hooks.json`.
+
+Update Claude Code to 2.1.332 or later first: 2.1.331 opens each terminal session with a warning
+that the `PreSkillShellCommand` entry in the settings file was ignored. If an earlier Craft
+release set this up, run `craft doctor --fail-closed` once more to add that entry; until then
+`craft doctor` says that a skill's inline commands still run when the hook fails.
 
 Each host can also switch hooks off altogether, which turns the safety policy off with them.
 The adapter report and `craft doctor` name each host's switch and how to tell: for example

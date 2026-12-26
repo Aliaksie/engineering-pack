@@ -1060,21 +1060,29 @@ fn failure_mode(
     let name = format!("hook-failure-{host}");
     // Cursor's own entries count once the launcher is told to fail as well; one whose install
     // is gone was reported before.
-    let closed: Vec<&Value> = facts["failClosed"][host]
+    let (skill, closed): (Vec<&Value>, Vec<&Value>) = facts["failClosed"][host]
         .as_array()
         .into_iter()
         .flatten()
         .filter(|row| host != "cursor" || row["marked"] == true)
-        .collect();
+        .partition(|row| row["skillCommand"] == true);
     if let Some(row) = closed.first() {
-        return check(
-            &name,
-            "ok",
-            format!(
-                "closed: a safety hook that cannot start, crashes or times out stops the tool call (set in {})",
-                row["file"].as_str().unwrap_or("?")
-            ),
+        let file = row["file"].as_str().unwrap_or("?");
+        let detail = format!(
+            "closed: a safety hook that cannot start, crashes or times out stops the tool call (set in {file})"
         );
+        // Set up by a release that did not judge the commands of a loading skill.
+        if skill.is_empty() && table["events"]["before-skill-command"]["deny"] == true {
+            if requested {
+                report.next.push("Run `craft doctor --fail-closed` again so a failed safety hook also stops the commands a skill runs while it loads".into());
+            }
+            return check(
+                &name,
+                if requested { "problem" } else { "ok" },
+                format!("{detail}; a command a skill runs while it loads still runs"),
+            );
+        }
+        return check(&name, "ok", detail);
     }
     let switch = table["failure"]["closed"].as_object();
     let open = match table["failure"]["default"].as_str() {

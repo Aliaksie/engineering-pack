@@ -167,12 +167,13 @@ fn settings_commands(settings: &Value) -> Vec<String> {
         .collect()
 }
 
-/// The before-tool hook commands of a settings or hook file that stop the tool call when the
+/// The hook commands before a tool call, or before a command a loading Claude Code skill runs
+/// (`PreSkillShellCommand`), of a settings or hook file that stop it when the
 /// hook fails: `onFailure: "block"` (Claude Code, Codex) or `failClosed: true` (Cursor), under
 /// `PreToolUse` or `preToolUse`, in a hook group or listed directly.
 fn fail_closed(settings: &Value) -> Vec<String> {
     let mut found = Vec::new();
-    for event in ["PreToolUse", "preToolUse"] {
+    for event in ["PreToolUse", "preToolUse", "PreSkillShellCommand"] {
         for entry in settings["hooks"][event].as_array().into_iter().flatten() {
             let hooks = entry["hooks"]
                 .as_array()

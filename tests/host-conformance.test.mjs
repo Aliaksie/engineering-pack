@@ -17,7 +17,7 @@ const packages = fs.readdirSync(path.join(root, 'packages')).filter(name =>
 const sources = packages.flatMap(pkg =>
   (JSON.parse(fs.readFileSync(path.join(root, 'packages', pkg, 'capability.json'), 'utf8')).hooks ?? [])
     .map(hook => ({ ...hook, package: pkg })));
-const order = ['session-start', 'before-prompt', 'before-tool', 'after-tool', 'before-compact', 'after-compact', 'turn-end', 'agent-start', 'after-tool-failure'];
+const order = ['session-start', 'before-prompt', 'before-tool', 'after-tool', 'before-compact', 'after-compact', 'turn-end', 'agent-start', 'after-tool-failure', 'before-skill-command'];
 
 const read = file => JSON.parse(fs.readFileSync(file, 'utf8'));
 function packageHooks(folder) {
@@ -64,7 +64,7 @@ function payload(host, lifecycle, cwd, session) {
   if (lifecycle === 'session-start') return { ...base, source: 'startup' };
   if (lifecycle === 'after-compact') return { ...base, source: 'compact' };
   if (lifecycle === 'before-compact') return { ...base, trigger: 'auto' };
-  if (lifecycle !== 'before-tool' && lifecycle !== 'after-tool') return base;
+  if (!['before-tool', 'after-tool', 'before-skill-command'].includes(lifecycle)) return base;
   if (host === 'copilot') return { ...base, toolName: 'bash', toolArgs: { command: 'git status --short' } };
   const tool = { claude: 'Bash', codex: 'Bash', cursor: 'Shell', gemini: 'run_shell_command' }[host];
   return { ...base, tool_name: tool, tool_input: { command: 'git status --short' } };

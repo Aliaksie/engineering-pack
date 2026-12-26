@@ -91,6 +91,18 @@
       "event": "turn-end",
       "tool": "any",
       "handler": "observe"
+    },
+    {
+      "name": "read-only-skill-command",
+      "event": "before-skill-command",
+      "tool": "shell",
+      "handler": "review-read-only"
+    },
+    {
+      "name": "observe-before-skill-command",
+      "event": "before-skill-command",
+      "tool": "any",
+      "handler": "observe"
     }
   ],
   "mcp": [],

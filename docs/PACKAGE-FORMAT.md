@@ -53,7 +53,8 @@ name the platform or the executable fails to start; native tools use the launche
 import authoring tooling or a sibling package at runtime. Hook tools are `shell` or `any`;
 normalized events are `session-start`, `before-prompt`, `before-tool`, `after-tool`,
 `before-compact`, `after-compact`, `turn-end`, `agent-start` (the host starts a
-subagent) and `after-tool-failure` (a tool call failed, where the host reports it apart). A denial is mapped only where the host
+subagent), `after-tool-failure` (a tool call failed, where the host reports it apart) and
+`before-skill-command` (a command a skill runs while it loads, where the host reports it). A denial is mapped only where the host
 supports blocking, context is injected only where its wire schema supports it, and a
 `turn-end` answer holds the stop only where the host continues a turn from it (`continue`), as
 feedback rather than a hook error where the host offers that (`holdAsContext`). `craft

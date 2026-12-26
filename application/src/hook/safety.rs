@@ -61,17 +61,20 @@ pub(crate) fn proposal(
 
 /// `decision` as `host` can carry it out: where its hook cannot ask the user, a command a rule
 /// asks about is refused with the way the user runs it, and in short when the session already
-/// had it refused. An unreadable session record leaves the full reason.
+/// had it refused. An unreadable session record leaves the full reason. A command of a loading
+/// skill is refused with the tool call that asks the user instead.
 pub(crate) fn unasked(
     decision: Value,
-    host: &str,
+    (host, lifecycle): (&str, &str),
     root: &Path,
     session: Option<&str>,
     proposal: Option<&str>,
 ) -> Value {
-    if decision["outcome"] != "ask" || crate::hook::asked(&decision, host, "before-tool").is_some()
-    {
+    if decision["outcome"] != "ask" || crate::hook::asked(&decision, host, lifecycle).is_some() {
         return decision;
+    }
+    if crate::hook::asked(&decision, host, "before-tool").is_some() {
+        return craft_engine::safety::unasked_while_loading(decision);
     }
     let repeated = session
         .filter(|session| !session.is_empty())

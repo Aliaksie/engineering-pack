@@ -37,7 +37,7 @@ for (const pkg of ['craft-engineering', 'craft-stories', 'craft-review']) for (c
       config = read(path.resolve(packageRoot, manifest.hooks));
     } else config = read(path.join(output, HOSTS[host].config));
     const definitions = read(path.join(packageRoot, 'source-capability.json')).hooks.filter(hook => hook.handler === 'observe');
-    assert.equal(definitions.length, 7);
+    assert.equal(definitions.length, 8);
     for (const definition of definitions) {
       const mapping = HOSTS[host].events[definition.event];
       if (!mapping) continue;

@@ -154,7 +154,8 @@
               "after-compact",
               "turn-end",
               "agent-start",
-              "after-tool-failure"
+              "after-tool-failure",
+              "before-skill-command"
             ]
           },
           "tool": {

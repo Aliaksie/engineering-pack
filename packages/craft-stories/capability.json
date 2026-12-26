@@ -59,6 +59,12 @@
       "event": "turn-end",
       "tool": "any",
       "handler": "observe"
+    },
+    {
+      "name": "observe-before-skill-command",
+      "event": "before-skill-command",
+      "tool": "any",
+      "handler": "observe"
     }
   ],
   "mcp": [],

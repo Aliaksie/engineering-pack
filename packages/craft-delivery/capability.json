@@ -93,6 +93,12 @@
       "event": "after-tool-failure",
       "tool": "shell",
       "handler": "deliver"
+    },
+    {
+      "name": "skill-command",
+      "event": "before-skill-command",
+      "tool": "any",
+      "handler": "deliver"
     }
   ],
   "mcp": [],

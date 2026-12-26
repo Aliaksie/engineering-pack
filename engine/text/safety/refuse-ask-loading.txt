@@ -1,0 +1,1 @@
+This project's safety policy asks the user before this command (rule `{rule}`), and a command that runs while a skill loads cannot be handed to the user, so it did not run. If the skill's task needs it, run the same command as an ordinary tool call, where the user is asked. Otherwise go on without its output and say that it is missing.

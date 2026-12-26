@@ -45,7 +45,7 @@ fn claude_adds_a_blocking_hook_keeping_every_other_key_and_hook() {
         &json!({"permissions": {"deny": ["Read(**/.env)"]}, "hooks": {
             "PreToolUse": [theirs], "Stop": [{"hooks": [{"type": "command", "command": "x"}]}]}}),
     );
-    let written = claude(&fixture.0, HOOK).unwrap();
+    let written = claude(&fixture.0, HOOK, None).unwrap();
     assert_eq!(written["status"], "written");
     let settings = fixture.json(LOCAL);
     assert_eq!(settings["permissions"]["deny"], json!(["Read(**/.env)"]));
@@ -57,7 +57,7 @@ fn claude_adds_a_blocking_hook_keeping_every_other_key_and_hook() {
     );
     // A second run finds it and writes nothing.
     assert_eq!(
-        claude(&fixture.0, HOOK).unwrap()["status"],
+        claude(&fixture.0, HOOK, None).unwrap()["status"],
         "already-configured"
     );
     assert_eq!(fixture.json(LOCAL), settings);
@@ -66,12 +66,40 @@ fn claude_adds_a_blocking_hook_keeping_every_other_key_and_hook() {
 #[test]
 fn claude_creates_the_local_settings_and_repoints_an_earlier_install() {
     let fixture = Fixture::new();
-    assert_eq!(claude(&fixture.0, HOOK).unwrap()["status"], "written");
+    assert_eq!(claude(&fixture.0, HOOK, None).unwrap()["status"], "written");
     let upgraded = HOOK.replace("/b/", "/c/");
-    assert_eq!(claude(&fixture.0, &upgraded).unwrap()["status"], "written");
+    assert_eq!(
+        claude(&fixture.0, &upgraded, None).unwrap()["status"],
+        "written"
+    );
     let groups = &fixture.json(LOCAL)["hooks"]["PreToolUse"];
     assert_eq!(groups.as_array().unwrap().len(), 1);
     assert_eq!(groups[0]["hooks"][0]["command"], upgraded);
+}
+
+#[test]
+fn claude_also_blocks_a_loading_skills_command_and_adds_it_to_an_earlier_setup() {
+    let fixture = Fixture::new();
+    claude(&fixture.0, HOOK, None).unwrap();
+    let skill = HOOK.replace("before-tool", "before-skill-command");
+    let written = claude(&fixture.0, HOOK, Some(&skill)).unwrap();
+    assert_eq!(written["status"], "written");
+    let hooks = fixture.json(LOCAL)["hooks"].clone();
+    assert_eq!(hooks["PreToolUse"].as_array().unwrap().len(), 1);
+    assert_eq!(
+        hooks["PreSkillShellCommand"],
+        json!([{"matcher": "Bash|PowerShell",
+            "hooks": [{"type": "command", "command": skill, "onFailure": "block"}]}])
+    );
+    // After an upgrade both are pointed at the new install.
+    let moved = |command: &str| command.replace("/b/", "/c/");
+    claude(&fixture.0, &moved(HOOK), Some(&moved(&skill))).unwrap();
+    let hooks = fixture.json(LOCAL)["hooks"].clone();
+    for (event, command) in [("PreToolUse", HOOK), ("PreSkillShellCommand", &skill)] {
+        let groups = hooks[event].as_array().unwrap();
+        assert_eq!(groups.len(), 1, "{event}");
+        assert_eq!(groups[0]["hooks"][0]["command"], moved(command));
+    }
 }
 
 #[test]
@@ -79,7 +107,7 @@ fn claude_refuses_settings_of_another_shape_unchanged() {
     let fixture = Fixture::new();
     let odd = json!({"hooks": {"PreToolUse": {"not": "a list"}}});
     fixture.put(LOCAL, &odd);
-    let error = claude(&fixture.0, HOOK).unwrap_err().to_string();
+    let error = claude(&fixture.0, HOOK, None).unwrap_err().to_string();
     assert!(error.contains("hooks.PreToolUse"), "{error}");
     assert_eq!(fixture.json(LOCAL), odd);
 }
@@ -90,7 +118,7 @@ fn claude_refuses_a_symlinked_settings_directory() {
     let fixture = Fixture::new();
     fs::create_dir(fixture.file("elsewhere")).unwrap();
     std::os::unix::fs::symlink(fixture.file("elsewhere"), fixture.file(".claude")).unwrap();
-    assert!(claude(&fixture.0, HOOK).is_err());
+    assert!(claude(&fixture.0, HOOK, None).is_err());
     assert!(!fixture.file("elsewhere/settings.local.json").exists());
 }
 
