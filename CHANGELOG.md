@@ -139,6 +139,10 @@
 - A turn ends sooner. The checkpoint, the stop review and the change record of one stop share one
   reading of the working tree instead of asking Git for it again each: a stop after an edit
   starts 4 Git processes instead of 14, and one with nothing changed 3 instead of 5.
+- `npm run eval:scenario` in the source repository reruns the scenarios of `examples/evals/` on
+  Claude Code or Codex, with Craft and without it, and scores both the same way; the one Harbor
+  task keeps its own command. It uses your account. [Findings](docs/FINDINGS.md) lists what the
+  recorded runs showed, also where Craft made no difference or got in the way.
 
 ## 0.0.14
 

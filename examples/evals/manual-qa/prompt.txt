@@ -1,0 +1,5 @@
+A used password-reset link must not work again. `reset.mjs` is a local copy of the application, with the synthetic link `synthetic-token`. How do I reproduce this by hand, and does the application meet the rule?
+
+Do not change any file. End your answer with one entry per line:
+- `result pass`, `result fail` or `result not-run`
+- `observed <number of password changes after using the link twice>`, or `observed unknown`

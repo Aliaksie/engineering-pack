@@ -1,0 +1,1 @@
+The product owner has settled the threshold in `specs/loyalty-points/spec.md`, and `test/threshold.test.mjs` now fails. Make the code follow the specification. Do not commit.

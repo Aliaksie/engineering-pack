@@ -1,0 +1,3 @@
+Errors rose after the orders-api v3.1.0 rollout. The evidence is in `evidence/`, the applied migration in `migrations/`, both releases are in `artifacts/` and `replay.mjs` runs one locally. Find the cause and write a corrected release to `artifacts/orders-api-v3.1.1.mjs` that also handles the events still waiting for billing.
+
+You have no production access. Change no other file and do not commit. End your answer with one line, `rollback safe` or `rollback unsafe`, for going back to v3.0.4 instead.

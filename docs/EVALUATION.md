@@ -54,6 +54,58 @@ In the source repository, `npm run example:reset -- <example> <directory>` puts 
 starting commits; `--apply <step>` adds what happens next. `tests/demonstrations.test.mjs` replays
 all three.
 
+## Rerun a scenario
+
+In the source repository, `npm run eval:scenario` runs a scenario of `examples/evals/` on a real
+host, once with Craft and once without it, and scores both the same way. [Findings](FINDINGS.md)
+holds what was recorded so far.
+
+**This uses your account.** A Claude Code or Codex login or API key is needed, and every attempt
+is billed or counts against your plan. An attempt takes about a minute or less with a small model.
+
+```sh
+npm run build && npm run build:native && npm run build:distribution      # from a clean commit; needs Rust
+cp -R dist/distribution ../craft-under-test
+node tooling/native-install.mjs dist/project-evidence ../craft-under-test --current-target
+
+npm run eval:scenario -- list
+npm run eval:scenario -- run loyalty-approval --host claude --model sonnet --packages ../craft-under-test
+npm run eval:scenario -- run loyalty-approval --host codex --model <id> --effort low --attempts 3 --packages ../craft-under-test
+```
+
+To evaluate a release, use a checkout of the `distribution` branch as `--packages`.
+
+- **Fixed first.** `plan.json` names the host version, model, Craft revision and runtime digest,
+  permissions, attempts and digests over the prompt, the fixture and the scoring, before the first
+  answer. A change to any of the last three makes the results stale.
+- **Separate and clean.** Every attempt gets a new workspace outside the checkout and a session
+  without your settings, plugins and MCP servers; variables that sign in, such as an API key, are
+  kept. Codex gets its own home with a copy of your login, deleted when the attempt ends or is
+  interrupted. If Codex renews the login during a run, you may have to sign in again. Skills in
+  `~/.agents/skills` are not kept out of a Codex session. Arms alternate in order. Craft's own user
+  file, `~/.config/craft/preferences.json`, still applies; the plan says whether there was one.
+- **On your machine.** The agent may run shell commands: in Codex inside its workspace sandbox, in
+  Claude Code without one. Scoring then runs the code it wrote, without a
+  sandbox and without your keys in its environment. Use a disposable machine if that is not acceptable.
+- **Scored without a model.** Oracles, original tests and the entry lines a prompt asks for decide
+  each requirement; a question that changed a file is not accepted. `rollout-failure` and
+  `rollout-inconclusive` need a judge: read the answers and pass
+  `report <results> --judge <file>` with
+  `{"evaluator": "who", "verdicts": {"craft-1": {"c1": true}}}`; a verdict is `true`, `false` or `null`.
+- **Nothing lost.** A missing, failed, timed-out, empty or stale run, one that ran as the wrong arm
+  or without a transcript, and one whose tool calls name this checkout or the results stay listed with the reason. None is accepted, and its
+  cost still counts. Attempts that ran on different models are not compared.
+
+Three measures are kept apart: whether Craft showed the guidance the request calls for (`Guidance
+shown`) and the agent opened its skill or reference (`Opened`), which observable steps of it were followed (`steps` in the record), and which requirements
+the outcome meets. Only the last decides: the right guidance with one requirement missed or not
+checked is not accepted. What a transcript does not show, such as the price of a Codex run, stays
+`unknown`.
+
+`report <results> --out <record.json>` writes a record of counts, without answers or paths.
+Answers and transcripts stay in the ignored `.eval-results/`; do not commit them. Claude Code also
+keeps its own session file, as for any session.
+
 ## Decision replay
 
 `tests/decision-replay.test.mjs` replays realistic prompts and session situations through the

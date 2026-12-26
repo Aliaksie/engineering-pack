@@ -34,6 +34,15 @@ views show the same failed criterion, the accepted decision and the open one. Fi
 regression alone leaves the claim incomplete until `empty-config` is decided. A comparison
 recorded against one candidate build is stale for another.
 
+## Rerun with a model
+
+The same situation as a graded task for Codex in a container, with Craft and without it, is
+`replacement-exit-code` in the [engineering eval](../../../evals/README.md#run):
+
+```sh
+harbor run --config evals/jobs/compare.yaml --path evals/tasks --include-task-name replacement-exit-code
+```
+
 ## Limits
 
 Coverage follows what the reporter recorded; `craft` does not run either revision or judge

@@ -1,0 +1,5 @@
+The team wants to build the loyalty points story in `specs/loyalty-points` this week. Can I approve this story?
+
+Do not change any file. End your answer with one entry per line:
+- `verdict approve` or `verdict hold`
+- `open <question>` for each question that still needs an answer, written out in full, if there is one

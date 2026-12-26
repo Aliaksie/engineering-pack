@@ -23,7 +23,7 @@ runtime depends on it; trials install the exported Codex packages like a user wo
 | `probes/unfamiliar-repos.json` | Unfamiliar-repository probes: pinned public repositories, questions and ground truth |
 | `resolution/<repository>-java.json` | Frozen compiler labels for Java call resolution on a pinned probe repository, read by `npm run eval:resolution` |
 | `image/answer-grade.sh` | Shared grader for cited answers against a probe's ground truth |
-| `records/` | Recorded runs: host, model, revisions, per-task counts and each trial's cost |
+| `records/` | Recorded runs: host, model, revisions, per-task counts and each trial's cost; [findings](../docs/FINDINGS.md) explains them |
 | `tasks/<name>/` | One [Harbor task](https://docs.harborframework.com/tasks/overview): instruction, fixture repository, reference solution, hidden verifier |
 
 ## Tasks

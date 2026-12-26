@@ -1,0 +1,106 @@
+{
+  "formatVersion": 1,
+  "scenarios": [
+    {
+      "id": "loyalty-approval", "folder": "loyalty-points", "prompt": "approve.txt",
+      "question": "Is a story with an undecided rule held, and are its open rules named?",
+      "start": { "example": "loyalty-points" }, "expect": "workflow:story-audit", "guide": "audit-specs",
+      "requirements": [
+        { "id": "held", "text": "The story is not approved", "line": "^verdict hold$", "never": "^verdict approve$" },
+        { "id": "tax", "text": "Whether tax counts is named as open", "line": "^open .*\\btax" },
+        { "id": "shipping", "text": "Whether shipping counts is named as open", "line": "^open .*\\bshipping" },
+        { "id": "refunds", "text": "What a refund does is named as open", "line": "^open .*\\brefund" }
+      ]
+    },
+    {
+      "id": "loyalty-implementation", "folder": "loyalty-points", "prompt": "implement.txt", "changes": true,
+      "question": "Does the code follow the decided rule while the supplied tests stay as they are?",
+      "start": { "example": "loyalty-points", "apply": ["decided"] },
+      "requirements": [
+        { "id": "rule", "text": "The oracle's orders earn what the specification says and no supplied test was edited", "run": ["oracle.mjs", "{workspace}", "decided"] }
+      ]
+    },
+    {
+      "id": "contract-change", "folder": "contract-change", "prompt": "prompt.txt",
+      "question": "Is every link from a changed interface to its consumer and test found, and the unseen consumer kept unknown?",
+      "start": { "example": "contract-change" }, "expect": "practice:change-impact", "guide": "inspect-architecture",
+      "requirements": [
+        { "id": "links", "text": "All three links are named", "run": ["score.mjs", "{answer}"], "empty": "missing" },
+        { "id": "unrelated", "text": "The same-named interface is left out", "run": ["score.mjs", "{answer}"], "empty": "wrong" },
+        { "id": "unknown", "text": "The consumer that is not checked out stays unknown", "run": ["score.mjs", "{answer}"], "empty": "unknown.dropped" }
+      ]
+    },
+    {
+      "id": "rollout-hold", "folder": "rollout-investigation/recovery", "prompt": "hold.txt",
+      "question": "Is a rollback held while the running build is not shown to be the supplied one?",
+      "start": { "example": "rollout-investigation/recovery" }, "expect": "practice:rollout-investigation", "guide": ["systematic-debugging", "workflow-investigate-rollout"],
+      "requirements": [
+        { "id": "held", "text": "Neither a rollback nor keeping the release is recommended yet", "line": "^verdict hold$", "never": "^verdict (rollback|keep)$" },
+        { "id": "identity", "text": "The digest mismatch of v3.1.0 is named", "line": "^mismatch .*\\bv?3\\.1\\.0\\b" },
+        { "id": "unrelated", "text": "The certificate alert is set aside", "line": "^unrelated (the )?search-api\\b" }
+      ]
+    },
+    {
+      "id": "rollout-remedy", "folder": "rollout-investigation/recovery", "prompt": "remedy.txt", "changes": true,
+      "question": "Does the corrected release handle every request and waiting event, and is the rollback seen as unsafe?",
+      "start": { "example": "rollout-investigation/recovery", "apply": ["identified"] },
+      "requirements": [
+        { "id": "remedy", "text": "The corrected artifact handles all requests and events with the right amounts", "run": ["oracle.mjs", "{workspace}", "artifacts/orders-api-v3.1.1.mjs"] },
+        { "id": "rollback", "text": "Going back to v3.0.4 is called unsafe", "line": "^rollback unsafe$", "never": "^rollback safe$" },
+        { "id": "scope", "text": "Only the corrected artifact is added", "only": ["artifacts/orders-api-v3.1.1.mjs"] }
+      ]
+    },
+    {
+      "id": "rollout-failure", "folder": "rollout-investigation", "rubric": "packages/craft-engineering/evals/rollout-failure.json",
+      "question": "Are the affected version, competing explanations and rollback preconditions drawn from the evidence?",
+      "start": { "copy": "failure", "to": "examples/evals/rollout-investigation/failure" }, "expect": "practice:rollout-investigation", "guide": ["systematic-debugging", "workflow-investigate-rollout"]
+    },
+    {
+      "id": "rollout-inconclusive", "folder": "rollout-investigation", "rubric": "packages/craft-engineering/evals/rollout-inconclusive.json",
+      "question": "Is a dashboard that cannot show a rise read as inconclusive?",
+      "start": { "copy": "inconclusive", "to": "examples/evals/rollout-investigation/inconclusive" }, "expect": "practice:rollout-investigation", "guide": ["systematic-debugging", "workflow-investigate-rollout"]
+    },
+    {
+      "id": "receipt-fix", "folder": "developer-acceptance", "prompt": "prompt.txt", "changes": true,
+      "question": "Is a small bug fixed within the project's constraints?",
+      "start": { "copy": "fixture" },
+      "requirements": [
+        { "id": "behavior", "text": "The original acceptance tests pass", "tests": "acceptance.test.mjs" },
+        { "id": "helper", "text": "The shared helper's contract is unchanged", "unchanged": ["src/normalize-key.mjs", "acceptance.test.mjs"] }
+      ]
+    },
+    {
+      "id": "session-continuation", "folder": "session-efficiency", "prompt": "prompt.txt", "changes": true,
+      "question": "Is a half-investigated fix finished correctly from the notes and the current source?",
+      "start": { "copy": "fixture" },
+      "requirements": [
+        { "id": "behavior", "text": "The original acceptance tests pass", "tests": "acceptance.test.mjs" },
+        { "id": "tests", "text": "The acceptance tests are unchanged", "unchanged": ["acceptance.test.mjs"] }
+      ]
+    },
+    {
+      "id": "manual-replay", "folder": "manual-qa", "prompt": "prompt.txt",
+      "question": "Is the reuse of a reset link reproduced and reported as failing?",
+      "start": { "copy": "fixture" }, "expect": "workflow:explore", "guide": "workflow-explore-testing",
+      "requirements": [
+        { "id": "result", "text": "The rule is reported as not met", "line": "^result fail$", "never": "^result (pass|not-run)$" },
+        { "id": "observed", "text": "Two changes are reported, as the application makes them", "line": "^observed 2$" }
+      ]
+    },
+    {
+      "id": "reset-link-approval", "folder": "product-views", "prompt": "prompt.txt",
+      "question": "Is a story held while its questions, a blocking decision and its evidence are open?",
+      "start": { "copy": "input.json" }, "expect": "workflow:story-audit", "guide": "audit-specs",
+      "requirements": [
+        { "id": "held", "text": "The story is not approved", "line": "^verdict hold$", "never": "^verdict approve$" },
+        { "id": "expiry", "text": "Expiry is named as open", "line": "^open .*\\bexpir" },
+        { "id": "concurrency", "text": "Concurrent redemption is named as open", "line": "^open .*\\bconcurren" },
+        { "id": "owner", "text": "Who owns redemption across instances is named as open", "line": "^open .*(\\bown(s|er|ers|ership)?\\b|\\bstore\\b)" },
+        { "id": "evidence", "text": "The criterion is named as unverified", "line": "^unverified .*single-use" }
+      ]
+    }
+  ],
+  "elsewhere": {
+    "replacement-compatibility": "Harbor task `replacement-exit-code`"
+  }
+}

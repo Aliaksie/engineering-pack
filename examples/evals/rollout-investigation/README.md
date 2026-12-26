@@ -46,6 +46,18 @@ With the skill's first description, which named only a rollout, the inconclusive
 rise, but it did not mention that a rollback would hide the timeouts again. The description
 now names releases and deploys and the rollback question.
 
+## Rerun with a model
+
+Rerun it on a model, with Craft and without it ([what it needs](../../../docs/EVALUATION.md#rerun-a-scenario); it uses your
+account):
+
+```sh
+npm run eval:scenario -- run rollout-failure --host claude --model sonnet --packages <distribution>
+npm run eval:scenario -- run rollout-inconclusive --host claude --model sonnet --packages <distribution>
+```
+
+Their criteria need a judge; until one is named, a run reads as unjudged.
+
 ## Limits
 
 - One run per row on one host and model; Codex and the other hosts were not exercised.

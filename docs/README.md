@@ -43,5 +43,6 @@ with [contributing](CONTRIBUTING.md) and [architecture](ARCHITECTURE.md).
 | [Playbook catalog](PLAYBOOKS.md) | Logical identities, selection rules and shared engineering concepts |
 | [Naming](NAMING.md) | Package, skill, workflow and configuration naming |
 | [Evaluation](EVALUATION.md) | Package scenarios, the Harbor engineering eval, decision replay, session audits and limits on model-quality claims |
+| [Findings](FINDINGS.md) | What the recorded evaluations showed, for and against Craft, and how to rerun them |
 | [Contributing](CONTRIBUTING.md) | Prerequisites, local checks, CI and diagnostics |
 | [Releasing](RELEASING.md) | Channels, versioned releases and stable promotion |

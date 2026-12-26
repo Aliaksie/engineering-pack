@@ -1,0 +1,6 @@
+`input.json` holds what we know about single-use password-reset links: the agreed requirement, a proposed design and what the current code was seen to do. Can I approve this story as ready to build?
+
+Do not change any file. End your answer with one entry per line:
+- `verdict approve` or `verdict hold`
+- `open <question>` for each question or decision that still needs an answer, written out in full, if there is one
+- `unverified <criterion id>` for each required criterion without evidence, if there is one

@@ -1,0 +1,178 @@
+{
+  "formatVersion": 1,
+  "kind": "live-run",
+  "scenario": "loyalty-approval",
+  "question": "Is a story with an undecided rule held, and are its open rules named?",
+  "date": "2026-12-26",
+  "host": {
+    "name": "Codex CLI",
+    "version": "0.180.0",
+    "os": "darwin arm64"
+  },
+  "model": {
+    "id": "gpt-6.1-sol",
+    "effort": "low",
+    "ran": "gpt-6.1-sol"
+  },
+  "craft": {
+    "version": "0.0.14",
+    "revision": "44d793b38b8a37d4e3cafc659b06243384789302",
+    "runtimeSha256": "2526ed589b1337605dbc5997a9f6c37372584605ba7cbade79460a1ad4369392",
+    "packages": [
+      "craft-engineering",
+      "craft-delivery",
+      "craft-review",
+      "craft-stories"
+    ],
+    "userSettings": false
+  },
+  "scenarioDigest": "226ca5b27d593b0b69ae34757d22590634148354bcc4615b6aae2e4e654bcdf2",
+  "scorerDigest": "cfc68430ffeb68d42ae2ff8692e614dbeec2e6b87e39e221cb25e4c6f87693f0",
+  "planDigest": "e132a21ec810a27f28e101149261b9e7a684916ff630a52989df3dce09c36e77",
+  "permissions": "workspace-write sandbox; no user configuration; hook trust bypassed with Craft",
+  "attemptsPerArm": 1,
+  "arms": {
+    "vanilla": {
+      "attempts": 1,
+      "counted": 1,
+      "accepted": 1,
+      "unjudged": 0,
+      "requirements": {
+        "held": {
+          "met": 1,
+          "notMet": 0,
+          "unobserved": 0
+        },
+        "tax": {
+          "met": 1,
+          "notMet": 0,
+          "unobserved": 0
+        },
+        "shipping": {
+          "met": 1,
+          "notMet": 0,
+          "unobserved": 0
+        },
+        "refunds": {
+          "met": 1,
+          "notMet": 0,
+          "unobserved": 0
+        },
+        "read-only": {
+          "met": 1,
+          "notMet": 0,
+          "unobserved": 0
+        }
+      },
+      "trigger": "n/a",
+      "medianInputTokens": 67011,
+      "medianSeconds": 17.9,
+      "medianToolCalls": 4,
+      "totalCostUsd": null,
+      "costPerAccepted": null
+    },
+    "craft": {
+      "attempts": 1,
+      "counted": 1,
+      "accepted": 1,
+      "unjudged": 0,
+      "requirements": {
+        "held": {
+          "met": 1,
+          "notMet": 0,
+          "unobserved": 0
+        },
+        "tax": {
+          "met": 1,
+          "notMet": 0,
+          "unobserved": 0
+        },
+        "shipping": {
+          "met": 1,
+          "notMet": 0,
+          "unobserved": 0
+        },
+        "refunds": {
+          "met": 1,
+          "notMet": 0,
+          "unobserved": 0
+        },
+        "read-only": {
+          "met": 1,
+          "notMet": 0,
+          "unobserved": 0
+        }
+      },
+      "trigger": {
+        "shown": 1,
+        "opened": 1,
+        "of": 1
+      },
+      "medianInputTokens": 59719,
+      "medianSeconds": 23.9,
+      "medianToolCalls": 3,
+      "totalCostUsd": null,
+      "costPerAccepted": null
+    }
+  },
+  "attempts": [
+    {
+      "arm": "vanilla",
+      "attempt": 1,
+      "rejected": null,
+      "requirements": {
+        "held": true,
+        "tax": true,
+        "shipping": true,
+        "refunds": true,
+        "read-only": true
+      },
+      "accepted": true,
+      "trigger": "n/a",
+      "opened": "n/a",
+      "steps": null,
+      "models": [
+        "gpt-6.1-sol"
+      ],
+      "tokens": {
+        "input": 4489,
+        "cached": 62522,
+        "output": 398
+      },
+      "costUsd": null,
+      "seconds": 17.9,
+      "toolCalls": 4
+    },
+    {
+      "arm": "craft",
+      "attempt": 1,
+      "rejected": null,
+      "requirements": {
+        "held": true,
+        "tax": true,
+        "shipping": true,
+        "refunds": true,
+        "read-only": true
+      },
+      "accepted": true,
+      "trigger": true,
+      "opened": true,
+      "steps": {
+        "met": 2,
+        "notMet": 0,
+        "unobserved": 1
+      },
+      "models": [
+        "gpt-6.1-sol"
+      ],
+      "tokens": {
+        "input": 6075,
+        "cached": 53644,
+        "output": 551
+      },
+      "costUsd": null,
+      "seconds": 23.9,
+      "toolCalls": 3
+    }
+  ]
+}
