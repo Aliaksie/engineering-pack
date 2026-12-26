@@ -433,8 +433,10 @@ Cursor), holds the stop with one summary the agent addresses before reporting do
     their order, so there it is the only one of the two operands that is a literal; with two
     literals or none, nothing is reported. In a chain of matchers only the last one is read. A
     changed message, layout or quote style is no finding, nor is an expected value held in a
-    variable or a table of cases, nor one in a test that got another name, unless the name
-    only follows the value (`gives 1h 00m` to `gives 1h 0m`);
+    variable or a table of cases, nor one in a test that got another name. A renamed test
+    still counts as the same one when its name only follows the value (`gives 1h 00m` to
+    `gives 1h 0m`), or when the old name is gone, the new one is new, and either another of its
+    assertions stayed as it was or the assertion calls something with a literal argument;
   - `deleted-test-file`: a test file that declared tests deleted, in the worktree or in a
     commit the session made.
 

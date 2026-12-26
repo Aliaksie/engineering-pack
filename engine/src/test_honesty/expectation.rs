@@ -757,7 +757,8 @@ fn title(lines: &[&str], at: usize) -> String {
 }
 
 /// Whether two assertions are in one test. A test whose name only follows the rewritten value
-/// (`gives 1h 00m` to `gives 1h 0m`) is still that test; one with another name is not.
+/// (`gives 1h 00m` to `gives 1h 0m`) is still that test; one with another name only when
+/// [`renamed`] finds evidence for it.
 fn one_test(old: &Side, was: &Assertion, new: &Side, is: &Assertion) -> bool {
     match (old.test(was), new.test(is)) {
         (None, None) => true,
@@ -769,10 +770,50 @@ fn one_test(old: &Side, was: &Assertion, new: &Side, is: &Assertion) -> bool {
             let (from, to) = (bare(old, was), bare(new, is));
             earlier.group == later.group
                 && (earlier.name == later.name
-                    || (!from.is_empty() && earlier.name.replace(&from, &to) == later.name))
+                    || (!from.is_empty() && earlier.name.replace(&from, &to) == later.name)
+                    || renamed(old, earlier, new, later, is))
         }
         _ => false,
     }
+}
+
+/// Whether `later` is `earlier` under another name: one name went and the other came, and either
+/// another assertion of the test stayed as it was, or the rewritten one calls something with a
+/// literal argument, so it asks the same question whatever the test is called.
+fn renamed(
+    old: &Side,
+    earlier: &Declared,
+    new: &Side,
+    later: &Declared,
+    rewritten: &Assertion,
+) -> bool {
+    let has = |side: &Side, test: &Declared| {
+        side.tests
+            .iter()
+            .any(|other| other.group == test.group && other.name == test.name)
+    };
+    if has(new, earlier) || has(old, later) {
+        return false;
+    }
+    let of = |side: &Side, test: &Declared| -> Vec<(String, String)> {
+        side.assertions
+            .iter()
+            .filter(|found| side.test(found).is_some_and(|own| own.line == test.line))
+            .map(|found| (found.subject.clone(), found.value.clone()))
+            .collect()
+    };
+    let before = of(old, earlier);
+    let asks = |at: usize| {
+        at > 0
+            && new.tokens[at].is("(")
+            && new.tokens[at - 1].kind == Kind::Word
+            && closed(&new.tokens, at).is_some_and(|end| {
+                arguments(&new.tokens, at, end)
+                    .iter()
+                    .any(|argument| literal(&new.tokens, argument))
+            })
+    };
+    of(new, later).iter().any(|kept| before.contains(kept)) || rewritten.actual.clone().any(asks)
 }
 
 /// The file before the change, with each hunk's first line there. `None` when `content` is not

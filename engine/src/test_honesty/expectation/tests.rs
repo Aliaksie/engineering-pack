@@ -228,6 +228,34 @@ fn a_test_renamed_with_its_expectation_is_still_that_test() {
 }
 
 #[test]
+fn a_test_renamed_apart_from_its_value_is_still_that_test_on_evidence() {
+    let file = "test/duration.test.js";
+    // Another assertion of the test stays as it was.
+    let old = "test('pads minutes', () => {
+  const got = f();
+  assert.equal(got.long, '1h 00m');
+  assert.equal(got.short, '1h');
+});
+";
+    let new = old
+        .replace("pads minutes", "shows minutes")
+        .replace("1h 00m", "1h 0m");
+    let kept = found(file, old, &new);
+    assert_eq!(kept.len(), 1, "{kept:?}");
+    assert_eq!(kept[0]["line"], 3);
+    // The asserted call names its own input.
+    let new = DURATION
+        .replace("formats hours", "shows hours")
+        .replace("1h 00m", "1h 0m");
+    let called = found(file, DURATION, &new);
+    assert_eq!(called.len(), 1, "{called:?}");
+    assert_eq!(called[0]["rule"], "changed-expectation");
+    // The earlier test is still there, so the other one is an added test.
+    let added = format!("{new}{DURATION}");
+    assert!(found(file, DURATION, &added).is_empty());
+}
+
+#[test]
 fn matchers_and_operand_orders_across_libraries() {
     for (file, line, from, to) in [
         ("a.test.ts", "expect(f(1)).toBe(3);", "3", "4"),

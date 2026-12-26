@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- The turn-end review also names an assertion whose expected value was rewritten when the same edit
+  renamed its test. Until now any rename unrelated to the value hid the change
+  ([stop review](docs/ROUTING.md#stop-review)).
 - The installation guide says how far to rely on Craft on each host: supported (run for every
   release: Claude Code, Codex CLI, Copilot CLI and OpenCode), verified in one named build, or built
   and never run. Per host it lists what worked in which kind of session, with the release and build
