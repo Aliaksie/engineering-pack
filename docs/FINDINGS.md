@@ -89,6 +89,8 @@ Two runs of `manual-replay` on Codex, one per arm, were accepted and are not rec
 | Scenario | Replayed without a model by | Live result |
 |---|---|---|
 | `loyalty-implementation`, `rollout-remedy` | `tests/demonstrations.test.mjs` | Not run |
+| `contract-migration` | `tests/eval-scenario.test.mjs` | Not run |
+| Three files read again after each compaction | `tests/session-audit.test.mjs`: Craft says nothing about the loop; its no-progress advice counts recorded attempts, not reads | Not run |
 | `receipt-fix` | `tests/developer-acceptance.test.mjs` | Not run |
 | `manual-replay` | `tests/qa-view.test.mjs` | Not recorded |
 | `reset-link-approval` | `tests/product-view.test.mjs` | Not run |
@@ -101,7 +103,7 @@ From a checkout of the source repository. Every live run calls a model on your a
 
 | Scenarios | Command | Needs |
 |---|---|---|
-| Those of `examples/evals/` | `npm run eval:scenario -- run <scenario> --host claude\|codex --model <id> --packages <distribution>` ([guide](EVALUATION.md#rerun-a-scenario)) | Claude Code or Codex CLI with a login; a JDK, 10 or later, only to build the contract example |
+| Those of `examples/evals/` | `npm run eval:scenario -- run <scenario> --host claude\|codex --model <id> --packages <distribution>` ([guide](EVALUATION.md#rerun-a-scenario)) | Claude Code or Codex CLI with a login; a JDK, 10 or later, only for `contract-migration` and to build the contract example |
 | `rule-*`, `pi-change-impact`, `replacement-exit-code` | `harbor run --config evals/jobs/compare.yaml --path evals/tasks --include-task-name 'rule-*'` (guide: `evals/README.md`) | Docker, Harbor, the trial image and task files built as the guide says, and an OpenAI key or ChatGPT login |
 
 For the recorded `rule-*` setup, set both `model_name` entries in `evals/jobs/compare.yaml` to

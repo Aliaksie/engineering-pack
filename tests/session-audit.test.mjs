@@ -7,7 +7,9 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { deliverHook } from './native-hook.mjs';
 import { audit, markdown, readTranscript, sessionEvents, simpleCommands, craftCommand } from '../tooling/session-audit.mjs';
+import { lastCheck, repeatedAfterCompaction } from '../tooling/lib/session-actions.mjs';
 import { onlyReads, trace, turn } from '../tooling/lib/workflow-trace.mjs';
+import { sessionStatus } from './session-cli.mjs';
 
 const script = fileURLToPath(new URL('../tooling/session-audit.mjs', import.meta.url));
 
@@ -262,4 +264,82 @@ test('a citation is a place in a file, linked or not, and never a host and port'
   const cites = text => trace([{ ...turn(), answer: [text] }])[0].facts.cites;
   for (const text of ['src/a.js:12', '[x](src/a.js#L12)', '[x](https://github.com/o/r/blob/abc/src/a.js#L12)']) assert.equal(cites(text), true, text);
   for (const text of ['api.example.com:443', 'http://a.b/c.js:80', 'see a.js']) assert.equal(cites(text), false, text);
+});
+
+// Three files a task needs that do not fit into the context together: the host compacts before the
+// third read has been used, and the agent starts again with the first.
+test('a loop over three files after compactions is counted, and Craft gives no advice about it', t => {
+  const root = project(t), session = 'loop', files = ['a.js', 'b.js', 'c.js'].map(name => path.join(root, name));
+  for (const file of files) fs.writeFileSync(file, `export const text = '${'x'.repeat(4000)}';\n`);
+  const deliver = (lifecycle, over) => deliverHook(root, lifecycle, { session, host: 'claude', ...over });
+  deliver('session-start');
+  deliver('before-prompt', { prompt: 'Make a.js, b.js and c.js agree on one format.' });
+  const records = [{ type: 'user', sessionId: session, cwd: root, message: { content: 'Make a.js, b.js and c.js agree on one format.' } }], said = [];
+  for (const round of [1, 2, 3]) {
+    for (const file of files) {
+      records.push(...assistant(root, session, `m${round}-${path.basename(file)}`, [{ name: 'Read', input: { file_path: file } }]));
+      for (const lifecycle of ['before-tool', 'after-tool']) said.push(deliver(lifecycle, { tool: 'read', file }).context?.text);
+    }
+    records.push({ type: 'system', subtype: 'compact_boundary', sessionId: session });
+    deliver('before-compact');
+    assert.match(deliver('after-compact').context.text, /^Checkpoint data/);
+  }
+  const card = audit(readTranscript(write(root, 'loop.jsonl', records)), sessionEvents(root, session), null);
+  assert.deepEqual(card.agent.afterCompaction, { compactions: 3, reads: 6, lookups: 0 });
+  assert.ok(card.signals.some(signal => signal.startsWith('repeats-after-compaction: 6')));
+  // Recorded as it is: the no-progress advice counts recorded attempts, not reads.
+  assert.deepEqual(said.filter(Boolean), []);
+  const advice = activity => sessionStatus({ activity }, null, { root, session }).suggestion?.action;
+  assert.deepEqual([advice({}), advice({ noProgressAttempts: 3 })], [undefined, 'return-control']);
+});
+
+test('a read is repeated only after a compaction and with nothing new in between', () => {
+  const read = { kind: 'read', key: 'a' }, compaction = { kind: 'compaction' }, command = text => ({ kind: 'command', text });
+  const reads = (...actions) => repeatedAfterCompaction(actions).reads;
+  assert.equal(reads(read, read), 0);
+  assert.equal(reads(read, compaction, read, read), 2);
+  assert.equal(reads(read, compaction, { kind: 'read', key: 'a:10:20' }), 0, 'another part of the file');
+  assert.equal(reads(read, compaction, command('git status'), read), 1);
+  // An edit, a check result and a call that may have written each make the next read a new one.
+  for (const between of [{ kind: 'edit' }, command('npm test'), { kind: 'other' }]) assert.equal(reads(read, compaction, between, read), 0);
+  assert.equal(reads(read, compaction, { kind: 'edit', failed: true }, read), 1);
+  assert.equal(repeatedAfterCompaction([{ kind: 'lookup', key: 'rg x' }, compaction, { kind: 'lookup', key: 'rg x' }]).lookups, 1);
+});
+
+test('the last check counts only when nothing may have changed after it', () => {
+  const edit = { kind: 'edit' }, run = text => ({ kind: 'command', text });
+  for (const [expected, ...actions] of [
+    ['none', edit], ['none', run('ls')], ['after', edit, run('npm test')], ['before', run('npm test'), edit],
+    ['after', edit, run('cd app && node --test 2>&1 | tail -5')], ['after', edit, run('npm test'), run('git diff --stat')],
+    ['unknown', edit, run('npm test'), run('node fix.mjs')], ['unknown', edit, run('npm test && node fix.mjs')], ['unknown', edit, run('npm test'), { kind: 'other' }],
+    ['after', edit, run('npm test'), { kind: 'read', key: 'a' }], ['unknown', run('npm test'), { kind: 'edit', failed: true }],
+  ]) assert.equal(lastCheck(actions), expected, JSON.stringify(actions));
+  const { check } = JSON.parse(fs.readFileSync(new URL('../examples/evals/scenarios.json', import.meta.url), 'utf8')).scenarios.find(entry => entry.id === 'contract-migration');
+  assert.equal(lastCheck([edit, run('cd storefront && javac -d /tmp/out src/A.java && java -cp /tmp/out A')], check), 'after');
+  assert.equal(lastCheck([edit, run("find storefront/src/main/java -name '*.java' ")], check), 'none');
+});
+
+test('both hosts give the order of their calls', t => {
+  const root = project(t);
+  const item = payload => ({ type: 'response_item', payload });
+  const start = [{ type: 'session_meta', payload: { id: 'x', cwd: root } }, { type: 'event_msg', payload: { type: 'task_started' } }];
+  const shell = cmd => item({ type: 'function_call', name: 'exec_command', arguments: JSON.stringify({ cmd }) });
+  const code = (input, id) => item({ type: 'custom_tool_call', name: 'exec', input, call_id: id });
+  const rollout = (...records) => readTranscript(write(root, 'rollout.jsonl', [...start, ...records])).actions;
+  const loop = rollout(shell('cat index.js'), shell('rg -n x src'), { type: 'compacted', payload: {} }, shell(`cat ${path.join(root, 'index.js')}`), code('tools.exec_command({cmd:"rg -n x src"})'));
+  assert.deepEqual(repeatedAfterCompaction(loop), { compactions: 1, reads: 1, lookups: 1 });
+  const keys = cmd => rollout(shell(cmd)).filter(action => action.kind === 'read').map(action => action.key);
+  assert.deepEqual([keys("git log | head -65 && git diff | sed -n '1,5p'"), keys("sed -n '1,5p' index.js"), keys('head -n 5 index.js')], [[], ['sed -n 1,5p index.js'], ['head -n 5 index.js']]);
+  assert.equal(lastCheck(rollout(code('tools.apply_patch("x")', 'p'), shell('npm test'))), 'after');
+  // One script that edits and checks does not show which came last.
+  assert.equal(lastCheck(rollout(code('tools.exec_command({cmd:"npm test"}); tools.apply_patch("x")', 'p'))), 'unknown');
+  const rejected = item({ type: 'custom_tool_call_output', call_id: 'p', output: [{ text: 'Script failed: apply_patch verification failed' }] });
+  assert.equal(lastCheck(rollout(shell('npm test'), code('tools.apply_patch("x")', 'p'), rejected)), 'unknown');
+
+  const call = (id, name, input) => ({ type: 'assistant', sessionId: 's', cwd: root, message: { id, content: [{ type: 'tool_use', id, name, input }] } });
+  const failed = { type: 'user', sessionId: 's', message: { content: [{ type: 'tool_result', tool_use_id: 'e', is_error: true }] } };
+  const claude = (...records) => readTranscript(write(root, 's.jsonl', [{ type: 'user', sessionId: 's', cwd: root, message: { content: 'Fix it' } }, ...records])).actions;
+  assert.equal(lastCheck(claude(call('e', 'Edit', {}), call('t', 'Bash', { command: 'npm test' }))), 'after');
+  assert.equal(lastCheck(claude(call('t', 'Bash', { command: 'npm test' }), call('e', 'Edit', {}))), 'before');
+  assert.equal(lastCheck(claude(call('t', 'Bash', { command: 'npm test' }), call('e', 'Edit', {}), failed)), 'unknown');
 });

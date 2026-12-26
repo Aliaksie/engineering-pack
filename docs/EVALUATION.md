@@ -78,6 +78,7 @@ To evaluate a release, use a checkout of the `distribution` branch as `--package
 - **Fixed first.** `plan.json` names the host version, model, Craft revision and runtime digest,
   permissions, attempts and digests over the prompt, the fixture and the scoring, before the first
   answer. A change to any of the last three makes the results stale.
+  Scoring is tried on the untouched start before the plan, so a missing JDK shows before a model is paid for.
 - **Separate and clean.** Every attempt gets a new workspace outside the checkout and a session
   without your settings, plugins and MCP servers; variables that sign in, such as an API key, are
   kept. Codex gets its own home with a copy of your login, deleted when the attempt ends or is
@@ -102,6 +103,40 @@ the outcome meets. Only the last decides: the right guidance with one requiremen
 checked is not accepted. What a transcript does not show, such as the price of a Codex run, stays
 `unknown`.
 
+For a scenario that changes files, the report also says whether a check ran after the last change
+(`Checked after the last change`). It does not say that the check passed, and it reads unknown when a
+later command may have written a file.
+
+### Hooks approved by a person
+
+By default Codex runs Craft's hooks without the approval it asks a person for. To run with the approval
+instead, install the distribution's four packages (`craft-engineering`, `craft-delivery`,
+`craft-review`, `craft-stories`) in a separate `CODEX_HOME`, approve their hooks there in `/hooks`, and
+pass `--approved-hooks <that home>`. Each attempt takes over only those approvals. Codex binds them to
+the plugin's content, so `craft doctor` is asked first and an attempt whose hooks would be skipped fails
+before a model is called.
+
+### What an accepted outcome costs
+
+The total covers every attempt, a failed or rejected one too, divided by the accepted outcomes. With none
+accepted there is no such number. Codex reports no price, and nobody can read your time off a
+transcript; `report <results> --costs <file>` takes both:
+
+```json
+{
+  "rates": {
+    "source": "where the prices are from, and the day",
+    "models": { "<model id>": { "input": 1.0, "cached": 0.1, "output": 5.0 } }
+  },
+  "arms": { "craft": { "setupMinutes": 4, "toolUsd": 0, "computeUsd": 0 } },
+  "attempts": { "craft-1": { "interventionMinutes": 0 } }
+}
+```
+
+Rates are USD per million tokens; `input` is what was not cached. The numbers above only show the form. A price
+the host reported stands, and the rate is used only where there is none. Minutes stay beside the money
+and are never turned into it. What you leave out is listed as not known instead of counted as zero.
+
 `report <results> --out <record.json>` writes a record of counts, without answers or paths.
 Answers and transcripts stay in the ignored `.eval-results/`; do not commit them. Claude Code also
 keeps its own session file, as for any session.
@@ -120,7 +155,7 @@ real session shows a wrong or missing decision.
 `npm run eval:audit -- <transcript.jsonl>` prints an engagement card for one real session. It
 joins the host's own transcript (a Claude Code session file or a Codex rollout) with the
 events Craft recorded for the same session in that project: tool calls, shell searches,
-rereads and tokens next to hooks and their latency, routing, selected guidance, lookups,
+rereads, reads and lookups repeated after a compaction, and tokens next to hooks and their latency, routing, selected guidance, lookups,
 checkpoints and failures. Signals such as `no-routing`, `search-without-lookup` or a failure
 repeated on every prompt point at sessions worth a closer look; they are not a grade.
 `--json` prints the same card as data and `--root` names the project when the transcript
@@ -142,6 +177,10 @@ such as separating observed from inferred, reads `unknown`. "Edits nothing" is s
 tool and command of the turn is one known to read; a subagent, an MCP tool, a failed edit or any
 other command makes it `unknown`. Whether the answer was right is a separate column that always says
 `not judged`. `edit-in-read-only` and `not-triggered` join the signals.
+
+A read or lookup counts as repeated after a compaction when the same one was made before and nothing
+new came between: no edit, no check, no command that may have written a file. A loop can therefore be
+longer than the count, not shorter. Three or more give the signal `repeats-after-compaction`.
 
 Only what the user asked is numbered: a finished background task, a local command or a compaction
 summary is not a request, and neither is a skill started by its slash command. A change request

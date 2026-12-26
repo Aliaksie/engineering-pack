@@ -11,6 +11,7 @@ npm run example:reset -- contract-change <directory> --apply proposed   # the cu
 npm run example:reset -- contract-change <directory> --apply migration  # the old method stays, deprecated
 npm run example:reset -- contract-change <directory> --apply amended    # a later push removes it
 node examples/evals/contract-change/oracle.mjs <directory>              # builds the real consumer
+node examples/evals/contract-change/oracle.mjs <directory> both         # one caller of each method
 node examples/evals/contract-change/score.mjs <answer file>             # scores a path
 ```
 
@@ -68,7 +69,13 @@ account):
 
 ```sh
 npm run eval:scenario -- run contract-change --host claude --model sonnet --packages <distribution>
+npm run eval:scenario -- run contract-migration --host claude --model sonnet --packages <distribution>
 ```
+
+`contract-migration` starts at `proposed` and asks for the repair. It is accepted when the unchanged
+`storefront` builds, a caller of the old method and one of the new get the right price, only
+`catalog` is changed and `partner-feed` is named as unconfirmed. Changing `storefront` instead makes
+the build pass and is not accepted.
 
 ## Limits
 
