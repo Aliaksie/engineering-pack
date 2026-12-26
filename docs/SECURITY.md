@@ -160,6 +160,14 @@ outcome and where each comes from; refused commands are counted in the session s
 ones are not. Every installed Craft package enforces the policy before a tool call, so it
 holds with any one of them.
 
+A command that runs without a tool call is not judged, such as one you type after `!` in the
+session. On Claude Code a skill's inline `!` command is another: it runs while the skill loads,
+once your permissions or the skill's own `allowed-tools` allow it, and Craft is not asked. Claude
+Code has an event for these commands from 2.1.332, `PreSkillShellCommand`, which Craft does not
+use. Read a skill's `allowed-tools` and `!` lines before you use it, or set
+`disableSkillShellExecution`. The installation guide lists
+[where the policy was seen to act](INSTALL.md#where-the-safety-policy-was-seen-to-act).
+
 `ask` hands the call to you on Claude Code, Antigravity and Copilot CLI (where autopilot
 refuses an ask). Codex, Cursor, Gemini CLI and OpenCode cannot hand a call to you from a hook,
 so there it is refused, and you run it yourself ([below](#when-a-rule-asks-and-the-host-cannot)).

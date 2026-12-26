@@ -54,12 +54,22 @@ claude plugin validate ./dist/distribution --strict
 Before the release PR, check the current build of each shipped host against a distribution
 built from the release's `main` revision, and add one record per host session to
 `hosts/verified.json`: host build, date, operating system, Craft release and revision, how it
-was installed, the kind of check, each feature as worked, failed, not delivered or unverified,
+was installed, the kind of check, how the session ran (`mode`), what was taken away from it
+(`condition`, such as an unavailable runtime), each feature as worked, failed, not delivered or unverified,
 and a public link to the evidence (the PR or issue that reports the run). A release-notes
 review records the host builds read and no feature results. Run `npm run docs:hosts`;
-`npm run check:docs-hosts` fails while the guide differs from the records. Keep earlier
+`npm run check:docs-hosts` fails while the guide differs from the records. For a safety
+policy result, `enforcement` says per execution path whether the host handed the call to Craft and
+what became of the call; a check that ran only the adapter names no event. Keep earlier
 records: the guide lists them by release, so a reader on an older release still finds the
 builds it was checked with.
+
+A host with `"commitment": "every-release"` in `hosts/verified.json` is promised to be run for
+each release: its row says "not run yet" until a record of an ordinary session for that release
+exists. Changing a commitment is a decision about the promise, never a result of a run. Update
+`limitations` with what a run showed, and set `fixedIn` to the release that removes one.
+A record that saw something go wrong which its release then fixed gets `fixedIn` as well, so the
+guide does not show the defect as a result of that release.
 
 For each host that ran, include one session in the ordinary install, one with the bundled
 runtime unavailable (move a package's `support/native-bin` aside) and, where the host keeps
