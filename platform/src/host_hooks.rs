@@ -1,5 +1,5 @@
-//! Fail-closed safety hooks, written only on an explicit request: a Claude Code `PreToolUse`
-//! hook with `onFailure: "block"` in the project's local settings, and `failClosed` on Craft's
+//! Fail-closed safety hooks, written only on an explicit request: Claude Code `PreToolUse` and
+//! `PreSkillShellCommand` hooks with `onFailure: "block"` in the project's local settings, and `failClosed` on Craft's
 //! own `preToolUse` entries of the project's Cursor hook file. Every other key and hook is
 //! kept; a file of an unexpected shape is refused unchanged.
 use crate::{Error, files, host_settings, state};
@@ -9,6 +9,11 @@ use std::{fs, io::ErrorKind, path::Path};
 /// Whether `command` runs Craft's before-tool hook for `host`.
 pub fn is_craft_before_tool(command: &str, host: &str) -> bool {
     command.contains(&format!(" hook {host} before-tool "))
+}
+
+/// Whether `command` runs Craft's hook before a command that a loading Claude Code skill runs.
+pub fn is_craft_before_skill_command(command: &str) -> bool {
+    command.contains(" hook claude before-skill-command ")
 }
 
 /// What Craft's launcher reads to fail a before-tool hook whose runtime cannot answer, rather
@@ -58,17 +63,16 @@ fn entries<'a>(
         .ok_or_else(|| shape(&format!("hooks.{event}")))
 }
 
-/// Add Craft's before-tool hook running `command` to `.claude/settings.local.json` with
-/// `onFailure: "block"`. A Craft before-tool hook already there that blocks on failure is
-/// pointed at `command`, so a rerun after an upgrade replaces an earlier install's path.
-pub fn claude(root: &Path, command: &str) -> Result<Value, Error> {
-    let file = host_settings::target(root, true)?;
-    let Some(_lock) = state::lock(&file)? else {
-        return Err(Error::busy("Claude settings writer is busy"));
-    };
-    let before = host_settings::read(&file)?;
-    let mut after = before.clone();
-    let groups = entries(&mut after, "PreToolUse", &file)?;
+/// Make `command` run at `event` with `onFailure: "block"`. A hook there that `is_craft` and
+/// blocks on failure is pointed at `command`; another hook is kept.
+fn block(
+    settings: &mut Value,
+    file: &Path,
+    (event, matcher): (&str, Option<&str>),
+    command: &str,
+    is_craft: impl Fn(&str) -> bool,
+) -> Result<(), Error> {
+    let groups = entries(settings, event, file)?;
     let mut found = false;
     for hook in groups
         .iter_mut()
@@ -79,16 +83,46 @@ pub fn claude(root: &Path, command: &str) -> Result<Value, Error> {
             continue;
         };
         let same = existing == command;
-        if same || (is_craft_before_tool(existing, "claude") && hook["onFailure"] == "block") {
+        if same || (is_craft(existing) && hook["onFailure"] == "block") {
             hook["command"] = json!(command);
             hook["onFailure"] = json!("block");
             found = true;
         }
     }
     if !found {
-        groups.push(
-            json!({"hooks": [{"type": "command", "command": command, "onFailure": "block"}]}),
-        );
+        let mut group =
+            json!({"hooks": [{"type": "command", "command": command, "onFailure": "block"}]});
+        if let Some(matcher) = matcher {
+            group["matcher"] = json!(matcher);
+        }
+        groups.push(group);
+    }
+    Ok(())
+}
+
+/// Add Craft's before-tool hook running `command`, and `skill_command` before a command that a
+/// loading skill runs where the install has that hook, to `.claude/settings.local.json` with
+/// `onFailure: "block"`. Craft's own hooks already there that block on failure are pointed at
+/// these commands, so a rerun after an upgrade replaces an earlier install's path.
+pub fn claude(root: &Path, command: &str, skill_command: Option<&str>) -> Result<Value, Error> {
+    let file = host_settings::target(root, true)?;
+    let Some(_lock) = state::lock(&file)? else {
+        return Err(Error::busy("Claude settings writer is busy"));
+    };
+    let before = host_settings::read(&file)?;
+    let mut after = before.clone();
+    block(&mut after, &file, ("PreToolUse", None), command, |found| {
+        is_craft_before_tool(found, "claude")
+    })?;
+    if let Some(command) = skill_command {
+        let event = ("PreSkillShellCommand", Some("Bash|PowerShell"));
+        block(
+            &mut after,
+            &file,
+            event,
+            command,
+            is_craft_before_skill_command,
+        )?;
     }
     if after == before {
         return Ok(json!({"host": "claude", "status": "already-configured", "file": file}));

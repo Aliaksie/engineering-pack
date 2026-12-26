@@ -10,7 +10,7 @@ use craft_platform::state;
 use serde_json::{Map, Value, json};
 use std::path::Path;
 
-const LIFECYCLES: [&str; 9] = [
+const LIFECYCLES: [&str; 10] = [
     "session-start",
     "before-prompt",
     "before-tool",
@@ -20,6 +20,7 @@ const LIFECYCLES: [&str; 9] = [
     "turn-end",
     "agent-start",
     "after-tool-failure",
+    "before-skill-command",
 ];
 const INPUT_STATUSES: [&str; 4] = ["complete", "invalid", "oversized", "read-failure"];
 const TOOLS: [&str; 4] = ["shell", "edit", "read", "other"];
@@ -271,7 +272,7 @@ pub fn run(input: &Value) -> Result<Value, String> {
         // the read-only review, and the safety policy, which every package's hook before a
         // tool enforces, before a shell command (or a tool the input did not name) that it
         // could not read.
-        let before_shell = facts.lifecycle == "before-tool" && facts.tool == "shell";
+        let before_shell = crate::hook::precedes_command(facts.lifecycle) && facts.tool == "shell";
         let guarded =
             match facts.handler {
                 Handler::ReviewReadOnly => facts.shell_only && before_shell,
@@ -302,7 +303,7 @@ pub fn run(input: &Value) -> Result<Value, String> {
             "session-start" | "before-compact" | "after-compact"
         )
     {
-        if facts.lifecycle == "before-tool"
+        if crate::hook::precedes_command(facts.lifecycle)
             && facts.tool == "shell"
             && let Some(command) = facts.command.as_str()
             && let Ok(settings) = project::hook_loaded(&mut recorder, &hook, &root)
@@ -317,7 +318,7 @@ pub fn run(input: &Value) -> Result<Value, String> {
             );
             let decision = crate::hook::safety::unasked(
                 decision,
-                facts.host,
+                (facts.host, facts.lifecycle),
                 &root,
                 facts.session,
                 proposal.as_deref(),
@@ -406,7 +407,8 @@ pub fn run(input: &Value) -> Result<Value, String> {
                 {
                     recorder.report("state", "STATE_UNAVAILABLE", Map::new(), &hook);
                 }
-                let enforcement = facts.shell_only && facts.lifecycle == "before-tool";
+                let enforcement =
+                    facts.shell_only && crate::hook::precedes_command(facts.lifecycle);
                 decision = craft_engine::delivery::failure(enforcement, &message);
             }
         }

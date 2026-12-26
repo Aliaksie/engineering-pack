@@ -32,7 +32,7 @@ test('generated marketplace validates and lists exactly its plugin directories',
   const catalog = JSON.parse(fs.readFileSync(path.join(built, '.claude-plugin/marketplace.json'), 'utf8'));
   const directories = fs.readdirSync(path.join(built, 'plugins'), { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => entry.name).sort();
   assert.deepEqual(catalog.plugins.map((entry) => entry.name).sort(), directories);
-  const events = new Set(['PreToolUse', 'PostToolUse', 'PostToolUseFailure', 'PermissionRequest', 'UserPromptSubmit',
+  const events = new Set(['PreToolUse', 'PreSkillShellCommand', 'PostToolUse', 'PostToolUseFailure', 'PermissionRequest', 'UserPromptSubmit',
     'Notification', 'Stop', 'SubagentStart', 'SubagentStop', 'PreCompact', 'SessionStart', 'SessionEnd']);
   for (const entry of catalog.plugins) {
     const manifest = JSON.parse(fs.readFileSync(path.join(built, entry.source, '.claude-plugin/plugin.json'), 'utf8'));

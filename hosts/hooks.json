@@ -75,6 +75,12 @@
         "deny": true,
         "ask": true
       },
+      "before-skill-command": {
+        "name": "PreSkillShellCommand",
+        "context": false,
+        "deny": true,
+        "matcher": "Bash|PowerShell"
+      },
       "after-tool": {
         "name": "PostToolUse",
         "context": true,

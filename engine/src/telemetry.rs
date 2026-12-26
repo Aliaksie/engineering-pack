@@ -292,6 +292,7 @@ const ENUMS: &[(&str, &[&str])] = &[
             "turn-end",
             "agent-start",
             "after-tool-failure",
+            "before-skill-command",
         ],
     ),
 ];

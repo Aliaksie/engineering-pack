@@ -1014,6 +1014,17 @@ fn a_closed_hook_is_ok_until_the_install_it_runs_is_gone() {
     let mut facts = safety_facts(true);
     facts["failClosed"] = json!({"claude": [{"command": "c", "file": "/repo/.claude/settings.local.json", "present": true, "marked": true}],
         "codex": [], "cursor": []});
+    // Set up before Craft judged a loading skill's commands: those still run on a failure.
+    let partly = report(&facts);
+    let claude = named(&partly, "hook-failure-claude");
+    assert_eq!(claude["status"], "problem", "{claude}");
+    assert!(partly["next"].to_string().contains("while it loads"));
+    let mut skill = facts["failClosed"]["claude"][0].clone();
+    skill["skillCommand"] = json!(true);
+    facts["failClosed"]["claude"]
+        .as_array_mut()
+        .unwrap()
+        .push(skill);
     let found = report(&facts);
     let claude = named(&found, "hook-failure-claude");
     assert_eq!(claude["status"], "ok", "{claude}");

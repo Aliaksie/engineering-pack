@@ -223,6 +223,17 @@ pub fn unasked(mut decision: Value, prefix: Option<&str>, repeated: bool) -> Val
     decision
 }
 
+/// `decision` for a command a skill runs while it loads, on a host that asks the user only at a
+/// tool call: one a rule asks about stays refused, and the reason names that way to ask. Any
+/// other decision is unchanged.
+pub fn unasked_while_loading(mut decision: Value) -> Value {
+    if decision["outcome"] == "ask" {
+        let rule = decision["rule"].as_str().unwrap_or_default();
+        decision["reason"] = json!(REFUSE_ASK_LOADING.render(&[("rule", rule)]));
+    }
+    decision
+}
+
 /// Whether the policy is on in resolved settings, where it is on unless a layer or the
 /// project sets `safety.enabled` to false.
 pub fn enabled(settings: &Value) -> bool {
@@ -901,6 +912,14 @@ const REFUSE_ASK_AGAIN: Template = Template {
     source: include_str!("../text/safety/refuse-ask-again.txt"),
 };
 
+/// Why a command a rule asks about is refused while a skill loads, where only a tool call can
+/// be handed to the user.
+const REFUSE_ASK_LOADING: Template = Template {
+    id: "safety.refuse-ask-loading",
+    slots: &["rule"],
+    source: include_str!("../text/safety/refuse-ask-loading.txt"),
+};
+
 /// The question shown to the user where the host hands a command a rule asks about to them.
 const ASK_COMMAND: Template = Template {
     id: "safety.ask-command",
@@ -929,10 +948,11 @@ const REFUSE_UNEXPANDED: Template = Template {
     source: include_str!("../text/safety/refuse-unexpanded.txt"),
 };
 
-pub(crate) const TEMPLATES: [&Template; 8] = [
+pub(crate) const TEMPLATES: [&Template; 9] = [
     &REFUSE_COMMAND,
     &REFUSE_ASK,
     &REFUSE_ASK_AGAIN,
+    &REFUSE_ASK_LOADING,
     &REFUSE_ASK_UNEXPANDED,
     &ASK_COMMAND,
     &REFUSE_UNEXPANDED,

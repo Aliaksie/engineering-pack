@@ -254,14 +254,16 @@ test('without a bundled runtime, a fail-closed before-tool hook fails so the hos
   const packageRoot = hookPackage(root, 'claude', 'craft-delivery');
   // Node starts a .cmd file only through a shell, which needs the path with spaces quoted.
   const launcher = windows ? `"${path.join(packageRoot, 'support', 'craft.cmd')}"` : path.join(packageRoot, 'support', 'craft');
-  const args = ['hook', 'claude', 'before-tool', '--package', 'craft-delivery', '--handler', 'observe', '--scope', 'any'];
-  const run = env => spawnSync(launcher, args, { cwd: project, env: { ...plain, ...env }, input: publish(project), encoding: 'utf8', shell: windows });
-  const open = run({});
-  assert.equal(open.status, 0, open.stderr);
-  const closed = run({ CRAFT_HOOK_FAILURE: 'closed' });
-  assert.equal(closed.status, 1, closed.stderr);
-  assert.match(closed.stderr, /the safety hook fails closed/);
-  // Only a before-tool hook fails: the rest of the session goes on as before.
+  const run = (env, event = 'before-tool') => spawnSync(launcher, ['hook', 'claude', event, '--package', 'craft-delivery', '--handler', 'observe', '--scope', 'any'],
+    { cwd: project, env: { ...plain, ...env }, input: publish(project), encoding: 'utf8', shell: windows });
+  for (const event of ['before-tool', 'before-skill-command']) {
+    const open = run({}, event);
+    assert.equal(open.status, 0, open.stderr);
+    const closed = run({ CRAFT_HOOK_FAILURE: 'closed' }, event);
+    assert.equal(closed.status, 1, closed.stderr);
+    assert.match(closed.stderr, /the safety hook fails closed/);
+  }
+  // Only a hook before a command fails: the rest of the session goes on as before.
   const started = spawnSync(launcher, ['hook', 'claude', 'session-start', '--package', 'craft-delivery', '--handler', 'deliver', '--scope', 'any'],
     { cwd: project, env: { ...plain, CRAFT_HOOK_FAILURE: 'closed' }, input: '{}', encoding: 'utf8', shell: windows });
   assert.equal(started.status, 0, started.stderr);

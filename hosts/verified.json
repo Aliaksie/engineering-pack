@@ -37,7 +37,8 @@
       "commitment": "every-release",
       "install": "claude-code", "example": "ask-where-something-happens",
       "limitations": [
-        { "feature": "policy", "text": "A skill's inline `!` command runs while the skill loads and the safety policy never sees it, once your permissions or the skill's own `allowed-tools` allow it. Claude Code calls no PreToolUse hook for it; from 2.1.332 it has a `PreSkillShellCommand` event, which Craft does not use. Read a skill's `allowed-tools` and `!` lines before you use it, or set `disableSkillShellExecution`.", "evidence": "https://code.claude.com/docs/en/hooks#preskillshellcommand" },
+        { "feature": "policy", "text": "A skill's inline `!` command runs while the skill loads and the safety policy never sees it, once your permissions or the skill's own `allowed-tools` allow it. Claude Code calls no PreToolUse hook for it. Read a skill's `allowed-tools` and `!` lines before you use it, or set `disableSkillShellExecution`.", "fixedIn": "0.1.0", "evidence": "https://github.com/Aliaksie/engineering-pack/issues/424" },
+        { "feature": "policy", "text": "Claude Code before 2.1.332 has no event for a skill's inline `!` command, so no Craft release can judge it there. Update Claude Code, or set `disableSkillShellExecution`.", "evidence": "https://code.claude.com/docs/en/hooks#preskillshellcommand" },
         { "feature": "commands", "text": "In auto permission mode Claude Code can deny a `craft` command the model runs, such as the ticket intake; the model then goes on without it. Allow the command to use it.", "evidence": "https://github.com/Aliaksie/engineering-pack/pull/360" },
         { "feature": "policy", "text": "A one-shot `claude -p` run has no one to answer a rule that asks, so the command does not run.", "modes": ["one-shot"], "evidence": "https://github.com/Aliaksie/engineering-pack/pull/234" }
       ],
@@ -141,7 +142,7 @@
       "host": "claude", "build": "2.1.358", "os": "macOS", "date": "2026-12-26",
       "craft": { "release": "0.0.14", "revision": "0609de34" }, "route": "Same plugins and fixture, a project skill with touch marker.txt as its inline command, Bash allowed by the host or by the skill, claude -p",
       "check": "host-session", "mode": "one-shot", "features": {},
-      "enforcement": { "inline-skill": { "event": "not-delivered", "result": "ran" } },
+      "enforcement": { "inline-skill": { "event": "not-delivered", "result": "ran" } }, "fixedIn": { "inline-skill": "0.1.0" },
       "note": "The command ran while the skill loaded and created the file. Claude Code called no PreToolUse hook for it, a logging hook outside Craft included; 2.1.353 did the same with that hook alone. With no permission for the command, Claude Code itself stopped it and the skill did not load.",
       "evidence": "https://github.com/Aliaksie/engineering-pack/pull/425"
     },

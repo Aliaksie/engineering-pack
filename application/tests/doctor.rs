@@ -721,13 +721,40 @@ fn fail_closed_is_reported_then_written_for_claude_and_printed_for_codex() {
     assert_eq!(claude["status"], "not-written", "{claude}");
     let untouched: Value = serde_json::from_str(&fs::read_to_string(&local).unwrap()).unwrap();
     assert!(untouched.get("hooks").is_none());
+    // A release that fails closed before a tool call only: no hook its runtime does not know.
+    fs::write(&launcher, "#!/bin/sh\n# CRAFT_HOOK_FAILURE\n").unwrap();
+    let (_, report) = doctor_with(&repo, &homes, &["--fail-closed"]);
+    let earlier: Value = serde_json::from_str(&fs::read_to_string(&local).unwrap()).unwrap();
+    assert!(earlier["hooks"]["PreToolUse"].is_array(), "{earlier}");
+    assert!(
+        earlier["hooks"].get("PreSkillShellCommand").is_none(),
+        "{earlier}"
+    );
+    let partly = report["configuration"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["check"] == "hook-failure-claude")
+        .unwrap();
+    assert_eq!(partly["status"], "problem", "{partly}");
+    assert!(
+        partly["detail"]
+            .as_str()
+            .unwrap()
+            .contains("while it loads")
+    );
+    fs::write(&local, untouched.to_string()).unwrap();
     for home in [&homes.claude, &homes.codex] {
         let bundle = if home == &homes.claude {
             launcher.clone()
         } else {
             home.join("plugins/cache/pack/craft-delivery/0.0.5/support/craft")
         };
-        fs::write(bundle, "#!/bin/sh\n# CRAFT_HOOK_FAILURE\n").unwrap();
+        fs::write(
+            bundle,
+            "#!/bin/sh\n# CRAFT_HOOK_FAILURE before-skill-command\n",
+        )
+        .unwrap();
     }
     let codex_before = tree(&homes.codex);
     let named = |report: &Value, name: &str| {
@@ -766,6 +793,13 @@ fn fail_closed_is_reported_then_written_for_claude_and_printed_for_codex() {
     assert!(
         command.replace('\\', "/").contains("craft-delivery/0.0.5/support/craft' hook claude before-tool --package craft-delivery --handler observe"),
         "{command}"
+    );
+    let skill = &settings["hooks"]["PreSkillShellCommand"][0];
+    assert_eq!(skill["matcher"], "Bash|PowerShell");
+    assert_eq!(skill["hooks"][0]["onFailure"], "block");
+    assert_eq!(
+        skill["hooks"][0]["command"],
+        command.replace(" before-tool ", " before-skill-command ")
     );
     assert_eq!(settings["enabledPlugins"]["craft-delivery@mp"], true);
     assert_eq!(

@@ -51,7 +51,7 @@ any host.
 
 | Target | Before-tool policy | Compaction / recovery |
 |---|---|---|
-| Claude Code | PreToolUse JSON denial or `permissionDecision: ask`; exit 2 only when the runtime cannot start | PreCompact snapshot; SessionStart compact delivers the task resume |
+| Claude Code | PreToolUse JSON denial or `permissionDecision: ask`; PreSkillShellCommand JSON denial (2.1.332 or later); exit 2 only when the runtime cannot start | PreCompact snapshot; SessionStart compact delivers the task resume |
 | Codex | PreToolUse JSON denial | PreCompact snapshot; SessionStart compact delivers the task resume |
 | Cursor | preToolUse permission response | preCompact is observational; task resume at the next tool result |
 | Copilot | preToolUse denial or `permissionDecision: ask` (autopilot refuses an ask); no output otherwise | preCompact is a notification; task resume at the next prompt |
@@ -80,6 +80,12 @@ observe, and `{"continue":true}` on `beforeSubmitPrompt`. Cursor treats a hook's
 advisory: it does not override Cursor's allowlist or approval prompts
 ([forum](https://forum.cursor.com/t/support-authoritative-allow-deny-and-ask-verdicts-from-hooks/161342)).
 If Cursor makes it authoritative, this answer changes.
+
+A skill's inline `!` command is no tool call: Claude Code 2.1.332 and later call
+`PreSkillShellCommand` for it, which can only block and takes no context, so an ask rule refuses
+there. Craft registers it for the safety policy and the read-only review guard alone. An earlier
+build ignores the entry in a plugin's hook file and runs the plugin's other hooks; 2.1.331 notes
+it only in its debug log (checked with `claude -p`).
 
 Claude Code shows a denied tool call as `PreToolUse:<tool> hook error: <reason>`. The label is
 Claude Code's: a minimal hook outside Craft gets it for a JSON `permissionDecision: deny` (exit

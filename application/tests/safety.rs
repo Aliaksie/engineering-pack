@@ -829,3 +829,111 @@ fn a_recursive_delete_inside_the_hosts_own_scratch_directory_is_allowed() {
     ));
     std::fs::remove_dir_all(&job).ok();
 }
+
+/// Claude Code's answer from one package's hook before a command that a loading skill runs.
+fn loading(
+    package: &str,
+    handler: &str,
+    scope: &str,
+    cwd: &str,
+    tool: &str,
+    command: &str,
+) -> Value {
+    let args = [
+        "claude",
+        "before-skill-command",
+        "--package",
+        package,
+        "--handler",
+        handler,
+        "--scope",
+        scope,
+    ]
+    .map(str::to_string);
+    // As Claude Code 2.1.358 sends it.
+    let payload = json!({"session_id": "S1", "cwd": cwd, "permission_mode": "default",
+        "hook_event_name": "PreSkillShellCommand", "tool_name": tool,
+        "tool_input": {"command": command}, "tool_use_id": "0fd207ca:inner:preamble-0",
+        "command_name": "probe", "command_source": "projectSettings", "invoked_by": "user"});
+    let (wire, _) = craft_application::hook::run(&args, &mut payload.to_string().as_bytes());
+    assert_eq!(wire.exit_code, 0, "{}", wire.stderr);
+    match wire.stdout.trim() {
+        "" => Value::Null,
+        text => serde_json::from_str::<Value>(text).expect("answer")["hookSpecificOutput"].clone(),
+    }
+}
+
+#[test]
+fn a_loading_skills_command_meets_the_policy_through_every_package() {
+    let repo = Repo::new("safety-skill", &[(".craft/project.json", ON)]);
+    for (package, handler) in [("craft-delivery", "deliver"), ("craft-review", "observe")] {
+        for tool in ["Bash", "PowerShell"] {
+            let run = |command: &str| loading(package, handler, "any", repo.path(), tool, command);
+            let refused = run("terraform destroy");
+            assert_eq!(refused["hookEventName"], "PreSkillShellCommand");
+            assert_eq!(refused["permissionDecision"], "deny", "{refused}");
+            let reason = refused["permissionDecisionReason"].as_str().unwrap();
+            assert!(reason.contains("infra-destroy"), "{reason}");
+            assert!(run("git status --short").is_null());
+        }
+        // This event cannot ask: the refusal names the tool call that can.
+        for command in ["git push --force", "cat .env"] {
+            for _ in 0..2 {
+                let asked = loading(package, handler, "any", repo.path(), "Bash", command);
+                assert_eq!(asked["permissionDecision"], "deny", "{asked}");
+                let reason = asked["permissionDecisionReason"].as_str().unwrap();
+                assert!(reason.contains("ordinary tool call"), "{reason}");
+            }
+        }
+    }
+    // The ordinary call the refusal points to still asks.
+    assert!(shell("claude", repo.path(), "git push --force").contains(r#""ask""#));
+}
+
+#[test]
+fn a_loading_skills_command_starts_no_tool_call_and_uses_up_no_context() {
+    let repo = Repo::new("safety-skill-state", &[("README.md", "x\n")]);
+    let allowed = loading(
+        "craft-delivery",
+        "deliver",
+        "any",
+        repo.path(),
+        "Bash",
+        "git commit -m x",
+    );
+    assert!(allowed.is_null(), "{allowed}");
+    let sessions = std::path::Path::new(repo.path()).join(".craft/state/sessions");
+    let kept: Vec<String> = std::fs::read_dir(sessions)
+        .into_iter()
+        .flatten()
+        .flat_map(|session| std::fs::read_dir(session.unwrap().path()).unwrap())
+        .map(|file| file.unwrap().file_name().to_string_lossy().into_owned())
+        .filter(|name| name != "session.json")
+        .collect();
+    assert!(kept.is_empty(), "{kept:?}");
+}
+
+#[test]
+fn the_read_only_review_guard_judges_a_loading_skills_command() {
+    let on = r#"{"formatVersion":1,"review":{"readOnly":true},"safety":{"enabled":false}}"#;
+    let repo = Repo::new("safety-skill-review", &[(".craft/project.json", on)]);
+    let run = |command: &str| {
+        loading(
+            "craft-review",
+            "review-read-only",
+            "shell",
+            repo.path(),
+            "Bash",
+            command,
+        )
+    };
+    let refused = run("gh pr comment 1 --body x");
+    assert_eq!(refused["permissionDecision"], "deny", "{refused}");
+    assert!(
+        refused["permissionDecisionReason"]
+            .as_str()
+            .unwrap()
+            .contains("read-only review")
+    );
+    assert!(run("gh pr view 1").is_null());
+}

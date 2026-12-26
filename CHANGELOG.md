@@ -7,9 +7,14 @@
   and never run. Per host it lists what worked in which kind of session, with the release and build
   it was seen on, and the known limitations. A further table shows where the safety policy was
   seen to stop a command, and where nobody has looked yet.
-- Documented limitation: on Claude Code, a skill's inline `!` command runs without reaching Craft's
-  safety policy once your permissions or the skill's own `allowed-tools` allow it
-  ([safety policy](docs/SECURITY.md#safety-policy)).
+- On Claude Code 2.1.332 and later, a skill's inline `!` command now meets the safety policy, and the
+  read-only review guard when it is on, before it runs. Until now it ran unseen once your
+  permissions or the skill's own `allowed-tools` allowed it. The skill still loads, with the reason in
+  place of the output. A rule that asks refuses there, because nobody can be asked while a skill
+  loads, and the model is told to run the command as an ordinary call. Earlier Claude Code builds
+  still run inline commands unseen ([safety policy](docs/SECURITY.md#safety-policy)).
+- `craft doctor --fail-closed` also covers a skill's inline commands on Claude Code. **If you set it up
+  with an earlier release**, run it once more; `craft doctor` reports the missing entry.
 - Project Intelligence indexes a large repository several times faster and in about a quarter
   less space: kubernetes in 36 s instead of 151 and 312 MB instead of 422, spring-framework in
   13 s instead of 70, on one laptop. The background indexing at session start, which stops after
