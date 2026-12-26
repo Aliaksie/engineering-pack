@@ -155,7 +155,12 @@
 - `npm run eval:scenario` in the source repository reruns the scenarios of `examples/evals/` on
   Claude Code or Codex, with Craft and without it, and scores both the same way; the one Harbor
   task keeps its own command. It uses your account. [Findings](docs/FINDINGS.md) lists what the
-  recorded runs showed, also where Craft made no difference or got in the way.
+  recorded runs showed, also where Craft made no difference or got in the way. Its report gives the
+  spend per accepted outcome over every attempt, at rates you state where the host reports no price,
+  names what is not known, and says whether a check ran after the last change. On Codex,
+  `--approved-hooks` runs with the hooks you approved instead of bypassing the approval.
+- `npm run eval:audit` counts the reads and lookups an agent made again after a compaction with nothing
+  new in between.
 
 ## 0.0.14
 
