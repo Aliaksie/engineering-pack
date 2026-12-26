@@ -326,7 +326,9 @@ test('both hosts give the order of their calls', t => {
   const shell = cmd => item({ type: 'function_call', name: 'exec_command', arguments: JSON.stringify({ cmd }) });
   const code = (input, id) => item({ type: 'custom_tool_call', name: 'exec', input, call_id: id });
   const rollout = (...records) => readTranscript(write(root, 'rollout.jsonl', [...start, ...records])).actions;
-  const loop = rollout(shell('cat index.js'), shell('rg -n x src'), { type: 'compacted', payload: {} }, shell(`cat ${path.join(root, 'index.js')}`), code('tools.exec_command({cmd:"rg -n x src"})'));
+  // A shell reads an unquoted backslash as an escape, so a Windows path is written with slashes.
+  const absolute = path.join(root, 'index.js').split(path.sep).join('/');
+  const loop = rollout(shell('cat index.js'), shell('rg -n x src'), { type: 'compacted', payload: {} }, shell(`cat ${absolute}`), code('tools.exec_command({cmd:"rg -n x src"})'));
   assert.deepEqual(repeatedAfterCompaction(loop), { compactions: 1, reads: 1, lookups: 1 });
   const keys = cmd => rollout(shell(cmd)).filter(action => action.kind === 'read').map(action => action.key);
   assert.deepEqual([keys("git log | head -65 && git diff | sed -n '1,5p'"), keys("sed -n '1,5p' index.js"), keys('head -n 5 index.js')], [[], ['sed -n 1,5p index.js'], ['head -n 5 index.js']]);
