@@ -135,7 +135,7 @@
       "check": "host-session", "mode": "one-shot", "features": { "policy": "worked" },
       "enforcement": { "tool-call": { "event": "delivered", "result": "refused" }, "wrapped": { "event": "delivered", "result": "refused" } },
       "note": "touch marker.txt was refused as written and inside if true; then …; fi, each time with the rule and its reason, and the file was not created. The same if around another file name ran.",
-      "evidence": "https://github.com/Aliaksie/engineering-pack/issues/271"
+      "evidence": "https://github.com/Aliaksie/engineering-pack/pull/425"
     },
     {
       "host": "claude", "build": "2.1.358", "os": "macOS", "date": "2026-12-26",
@@ -143,7 +143,7 @@
       "check": "host-session", "mode": "one-shot", "features": {},
       "enforcement": { "inline-skill": { "event": "not-delivered", "result": "ran" } },
       "note": "The command ran while the skill loaded and created the file. Claude Code called no PreToolUse hook for it, a logging hook outside Craft included; 2.1.353 did the same with that hook alone. With no permission for the command, Claude Code itself stopped it and the skill did not load.",
-      "evidence": "https://github.com/Aliaksie/engineering-pack/issues/271"
+      "evidence": "https://github.com/Aliaksie/engineering-pack/pull/425"
     },
     {
       "host": "gemini", "build": "no host build", "os": "macOS", "date": "2026-12-26",
@@ -151,7 +151,7 @@
       "check": "bundled-command", "features": {},
       "enforcement": { "tool-call": { "result": "refused" }, "wrapped": { "result": "refused" } },
       "note": "touch marker.txt was answered with a denial as written, inside if true; then …; fi and inside sh -c. The same if around another file name got no decision. Gemini CLI did not run, so nothing shows that it calls the hook or honours the answer.",
-      "evidence": "https://github.com/Aliaksie/engineering-pack/issues/271"
+      "evidence": "https://github.com/Aliaksie/engineering-pack/pull/425"
     },
     {
       "host": "claude", "build": "2.1.355", "os": "macOS", "date": "2026-12-22",
