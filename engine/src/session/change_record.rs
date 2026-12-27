@@ -70,7 +70,8 @@ fn step(id: String, kind: &str, required_by: String) -> Value {
 
 /// Plan approval, required when the ticket was delivered plan-first. The user's answer the
 /// host saw, or the approval command the user ran, is observed; the approval command the
-/// agent ran is its report of the user's answer.
+/// agent ran is its report of the user's answer. A plan carried out as it stands because no one
+/// could answer is `deferred`: the approval stays open, and the agent can do nothing about it.
 fn approval(plan: &Value) -> Option<Value> {
     if plan["delivery"] != "plan" {
         return None;
@@ -82,6 +83,11 @@ fn approval(plan: &Value) -> Option<Value> {
         "ticket:plan-first".into(),
     );
     let view = &plan["approval"];
+    if view["current"] != true && plan["proceeded"].is_object() {
+        entry["state"] = json!("deferred");
+        entry["proceeded"] = plan["proceeded"].clone();
+        return Some(entry);
+    }
     if view.is_null() {
         return Some(entry);
     }

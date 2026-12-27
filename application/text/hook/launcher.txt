@@ -1,2 +1,2 @@
 
-Run the `craft` commands that Craft names, here and in its output, as `{launcher}`: it is this package's bundled executable and need not be on PATH.
+Run the `craft` commands that Craft names, here and in its output, as `{launcher}`: it is bundled and need not be on PATH. Read in `.craft/state` only what Craft names.

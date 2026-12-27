@@ -48,6 +48,22 @@ fn listing(directory: &Path) -> Vec<String> {
 }
 
 #[test]
+fn git_does_not_list_records_and_an_ignore_file_already_there_stays() {
+    let fixture = Fixture::new();
+    file(&fixture.0, "intent.json", false, SESSION).unwrap();
+    assert!(
+        !fixture.0.join(".craft").exists(),
+        "reading creates nothing"
+    );
+    fixture.record("intent.json");
+    let ignore = fixture.0.join(".craft/state/.gitignore");
+    assert!(fs::read_to_string(&ignore).unwrap().ends_with("\n*\n"));
+    fs::write(&ignore, "mine\n").unwrap();
+    fixture.record("intent.json");
+    assert_eq!(fs::read_to_string(&ignore).unwrap(), "mine\n");
+}
+
+#[test]
 fn bytes_and_exact_utf8_bounds() {
     let contracts: Value = serde_json::from_str(CONTRACTS).unwrap();
     for case in contracts["writes"].as_array().unwrap() {

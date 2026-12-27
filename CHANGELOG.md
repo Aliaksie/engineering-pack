@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- Craft's records in `.craft/state/` no longer show up as new files in Git: Craft puts a `.gitignore`
+  into that folder, never into the project's. The session context also tells the agent not to read
+  there; some had printed the whole search index
+  ([state storage](docs/SESSION.md#state-storage)).
+- `craft ticket` no longer suggests a plan for a one-module change because you also gave it the
+  specification, where the project declares no modules ([work from a ticket](docs/ROUTING.md#work-from-a-ticket)).
+- In a session no one can answer, the turn-end review no longer reports the plan's approval as missing
+  after `craft ticket --proceed`. An agent took that for a stop and replaced its finished answer. The
+  [change record](docs/ACCEPTANCE.md#change-record) shows the approval as left open.
+- The work intake says that `--path` names files the work changes and `--questions` counts only
+  questions this work cannot be done without. A migration an agent had only read asked for a plan, and
+  an unrelated open question in the specification stopped the work.
+- A `--data` file that does not exist is named in the error, and JSON text passed in its place is
+  recognised, with what to do instead.
 - For small work with no ticket, `craft ticket` now names the guidance for the files you give it,
   so the agent can read it together with them before the first edit. Until now the edit's own hint
   named it, when the change was already written ([work from a ticket](docs/ROUTING.md#work-from-a-ticket)).

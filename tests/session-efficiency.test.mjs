@@ -178,7 +178,7 @@ test('policy distinguishes healthy progress, unknown telemetry, pressure and cha
 test('session receipts remain opt-in while normal commands record only supporting telemetry', t => {
   const { root } = fixture(t);
   run(['route', '--root', root, '--intent', 'locate']);
-  assert.ok(fs.readdirSync(path.dirname(stateFile(root, 'probe.json'))).every(name => name.startsWith('telemetry')));
+  assert.ok(fs.readdirSync(path.dirname(stateFile(root, 'probe.json'))).every(name => name === '.gitignore' || name.startsWith('telemetry')));
   assert.equal(readSessionState(root, scope.session, scope.task).activity.routingDecisions, undefined);
   run(['route', '--root', root, '--intent', 'locate', '--session', scope.session, '--task', scope.task]);
   run(['locate', '--root', root, '--term', 'Symbol0', '--path', 'src', '--session', scope.session, '--task', scope.task]);

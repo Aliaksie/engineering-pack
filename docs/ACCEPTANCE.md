@@ -244,7 +244,9 @@ The change's files are those committed since the session began and those uncommi
 step has a `state`:
 
 - `satisfied`: current evidence meets it. A check skipped for want of a file it takes counts.
-- `deferred`: a check of the `pr` or `ci` stage, left to it and never counted as passed.
+- `deferred`: a check of the `pr` or `ci` stage, left to it and never counted as passed; or the
+  approval of a plan carried out as it stands where [no one can answer](ROUTING.md#when-no-one-can-answer).
+  It is still not approved, and `proceeded` names the revision.
 - `missing`: no evidence.
 - `stale`: the evidence is for another revision, a plan changed since its approval, or a
   review of the head before uncommitted edits.

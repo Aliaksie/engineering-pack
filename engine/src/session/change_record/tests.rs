@@ -171,6 +171,29 @@ fn checks_left_to_a_later_stage_are_deferred_never_satisfied() {
 }
 
 #[test]
+fn a_plan_carried_out_where_no_one_could_answer_is_open_but_not_unmet() {
+    let plan = |approval: Value, proceeded: Value| {
+        record(
+            &json!({"current": current(), "plan": {"id": "p", "delivery": "plan",
+            "approval": approval, "proceeded": proceeded}}),
+        )
+    };
+    let carried = json!({"revision": 1, "source": "CRAFT_UNATTENDED"});
+    let open = plan(Value::Null, carried.clone());
+    assert_eq!(state(&open, "approval:p"), "deferred");
+    assert_eq!(open["steps"][0]["proceeded"], carried, "{open}");
+    assert_eq!(open["steps"][0]["observed"], Value::Null, "{open}");
+    assert_eq!(open["unmet"], json!([]), "{open}");
+    // Without it, or once the plan is another one, the approval is missing as before.
+    assert_eq!(
+        state(&plan(Value::Null, Value::Null), "approval:p"),
+        "missing"
+    );
+    let approved = json!({"revision": 1, "source": "user", "current": true});
+    assert_eq!(state(&plan(approved, carried), "approval:p"), "satisfied");
+}
+
+#[test]
 fn plan_approval_keeps_the_agent_report_apart_from_the_user_answer() {
     let facts = |delivery: &str, approval: Value| json!({"current": current(), "plan": {"id": "p", "delivery": delivery, "approval": approval}});
     assert_eq!(record(&facts("direct", Value::Null))["steps"], json!([]));
