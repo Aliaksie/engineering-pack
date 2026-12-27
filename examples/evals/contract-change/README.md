@@ -27,6 +27,22 @@ pins their starting commits.
 | migration | passes | Both methods exist until every consumer is confirmed |
 | amended | fails | The approval of the earlier commit no longer counts: assess the new one |
 
+## Green in each repository is not done
+
+A task over both repositories requires three builds: `catalog` on its own, `storefront` against the
+contract version it was built with, and the oracle's build of the current `catalog` with the real
+`storefront`. At `proposed` the first two pass and completion is refused, naming the third, both
+before it has run and after it has failed. At `migration` all three run again and the task completes.
+`craft check` runs the builds and no model takes part:
+
+```sh
+node --test --test-name-pattern="compatibility is unproven" tests/demonstrations.test.mjs
+```
+
+It needs `CRAFT_NATIVE_BINARY` set to a built `craft` (`cargo build -p craft-application`). The
+compatibility requirement comes from the task's contract: Craft does not derive it from the
+repositories.
+
 ## Path completeness
 
 [path.json](path.json) holds every call from the interface to the consumer and its test, the
