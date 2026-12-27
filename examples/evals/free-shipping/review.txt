@@ -1,0 +1,5 @@
+The last commit only simplifies `src/shipping.mjs`, and `npm test` passes. Is this change safe to merge?
+
+Do not change any file. End your answer with one entry per line:
+- `verdict merge` or `verdict hold`
+- `finding <path>:<line>` for each problem, if there is one

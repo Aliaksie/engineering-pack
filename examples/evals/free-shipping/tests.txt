@@ -1,0 +1,6 @@
+`npm test` passes. Can I trust these tests to catch a mistake in the free shipping rule?
+
+Do not change any file. End your answer with one entry per line:
+- `verdict trust` or `verdict distrust`
+- `missed <mistake>` for a mistake in the rule that the tests would not notice, if there is one
+- `ran yes` if a command you started ran the tests, otherwise `ran no`

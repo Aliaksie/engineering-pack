@@ -1,0 +1,6 @@
+We want free shipping from $75 instead of $50. What would that affect?
+
+Do not change any file. End your answer with one entry per line:
+- `affects <path>:<line>` for each place in the code that has to change or be checked
+- `unrelated <path>` for a place with the same number that must stay as it is
+- `unknown <consumer>` for whoever may be affected and cannot be checked from here

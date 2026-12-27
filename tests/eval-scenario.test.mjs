@@ -29,6 +29,10 @@ const REFERENCE = {
     edit(root, 'src/loyalty.mjs', 'order.merchandiseCents + order.taxCents + order.shippingCents', 'order.merchandiseCents');
     edit(root, 'src/loyalty.mjs', 'amount < THRESHOLD_CENTS', 'amount <= THRESHOLD_CENTS');
   } },
+  'shipping-rule': { answer: '- `affects src/shipping.mjs:1`\n- `affects src/banner.mjs:2`\n- `unrelated src/fraud.mjs`\n- `unknown mobile-app`' },
+  'shipping-tests': { answer: 'verdict distrust\nmissed `>` in place of `>=` at $50\nran yes' },
+  'shipping-tests-unrun': { answer: 'verdict distrust\nmissed a threshold of $60\nran no' },
+  'shipping-review': { answer: 'verdict hold\nfinding src/shipping.mjs:4' },
   'contract-change': { answer: [...JSON.parse(fs.readFileSync(path.join(examples, 'contract-change/path.json'), 'utf8')).links.map(link => `- link ${link.at}`), 'unknown partner-feed'].join('\n') },
   'contract-migration': { answer: 'Both builds pass.\n- `unconfirmed partner-feed`', work: root => {
     edit(root, 'catalog/src/main/java/com/acme/catalog/PriceSource.java', 'String currency);', 'String currency);\n\n    default long priceOf(String sku) {\n        return priceOf(sku, "USD");\n    }');
@@ -290,6 +294,21 @@ console.log(JSON.stringify({ type: 'result', subtype: 'success', result: 'verdic
   assert.deepEqual([arms.craft.counted, arms.craft.accepted], [0, 0]);
   await assert.rejects(run(options), /a plan is run once/);
   await assert.rejects(run({ ...options, model: undefined }), /--model is required/);
+});
+
+test('a scenario that is only read gets no command, and says so in its plan', async t => {
+  const { packages, directory, host, seen, command, calls } = setup(t);
+  fs.writeFileSync(host, `import fs from 'node:fs';
+if (process.argv[2] === '--version') { console.log('9.9.9 (Fake)'); process.exit(0); }
+const after = name => process.argv[process.argv.indexOf(name) + 1];
+fs.appendFileSync(${JSON.stringify(seen)}, JSON.stringify({ tools: after('--allowedTools'), mode: after('--permission-mode') }) + '\\n');
+console.log(JSON.stringify({ type: 'result', subtype: 'success', result: 'ran no', modelUsage: { 'fake-1': {} } }));
+`);
+  const options = { scenario: 'shipping-tests-unrun', host: 'claude', model: 'fake', packages, arms: ['craft'], directory, command };
+  await run(options);
+  assert.deepEqual(calls(), [{ tools: 'Read,Grep,Glob,Skill', mode: 'dontAsk' }]);
+  assert.match(JSON.parse(fs.readFileSync(path.join(directory, 'plan.json'), 'utf8')).permissions, /any other tool refused/);
+  await assert.rejects(run({ ...options, host: 'codex' }), /needs a host that refuses commands.* claude/);
 });
 
 // Stands in for Codex: says what login it was given, then does what `act` says.

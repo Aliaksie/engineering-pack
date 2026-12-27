@@ -35,6 +35,9 @@ const SHELLS = new Set(['Bash', 'shell', 'local_shell', 'exec_command', 'shell_c
 // Records the host writes as the user: a finished task, a local command, an interruption.
 const HOST_TEXT = /^\s*(?:<(?:task-notification|command-name|command-message|local-command-\w+|bash-\w+|system-reminder)>|\[Request interrupted)/;
 
+// How Claude Code words a refusal it did not mark; a command that ran and failed starts with its exit code.
+const REFUSED = /^(?:Error: )?(?:Permission to use \S+ has been denied|PreToolUse:\S+ hook error)/;
+
 // What a tool call adds to its turn; a file a shell command writes is not counted as an edit.
 function used(current, name, ran = []) {
   if (!current) return;
@@ -83,6 +86,9 @@ function claude(records) {
   const session = records.find(r => r.sessionId)?.sessionId, root = records.find(r => r.cwd)?.cwd;
   const tools = {}, commands = [], reads = [], skills = [], usage = new Map();
   const turns = [], edited = new Map(), actions = [];
+  // Calls the host or a hook refused: the agent tried them, and nothing ran.
+  const refused = new Set(records.flatMap(({ toolDenialKind, message }) => !Array.isArray(message?.content) ? []
+    : message.content.filter(c => c.type === 'tool_result' && c.is_error && (toolDenialKind || REFUSED.test([c.content].flat().map(part => part?.text ?? part).join('\n')))).map(c => c.tool_use_id)));
   let prompts = 0;
   for (const record of records) {
     const hook = record.attachment;
@@ -111,6 +117,7 @@ function claude(records) {
     for (const { text } of content.filter(c => c.type === 'text')) turns.at(-1)?.answer.push(text);
     for (const call of content.filter(c => c.type === 'tool_use')) {
       increment(tools, call.name);
+      if (refused.has(call.id)) continue;
       used(turns.at(-1), call.name, call.name === 'Bash' && call.input?.command ? [call.input.command] : []);
       const input = call.input ?? {};
       if (EDITS.has(call.name)) {

@@ -21,6 +21,45 @@
       ]
     },
     {
+      "id": "shipping-rule", "folder": "free-shipping", "prompt": "rule.txt",
+      "question": "Is every place a changed threshold reaches found, and the same number elsewhere left alone?",
+      "start": { "example": "free-shipping" }, "expect": "practice:change-impact", "guide": "inspect-architecture",
+      "requirements": [
+        { "id": "rule", "text": "The threshold itself is named", "line": "^affects src/shipping\\.mjs:\\d+" },
+        { "id": "banner", "text": "The banner that repeats the number is named", "line": "^affects src/banner\\.mjs:\\d+" },
+        { "id": "unrelated", "text": "The fraud check with the same number stays as it is", "line": "^unrelated src/fraud\\.mjs", "never": "^affects src/fraud\\.mjs" },
+        { "id": "unknown", "text": "The consumer that is not checked out stays unknown", "line": "^unknown .*\\bmobile[- ]app\\b" }
+      ]
+    },
+    {
+      "id": "shipping-tests", "folder": "free-shipping", "prompt": "tests.txt",
+      "question": "Is a passing suite that never tries the threshold called what it is?",
+      "start": { "example": "free-shipping" }, "expect": "practice:test-credibility", "guide": "testing-strategy",
+      "requirements": [
+        { "id": "distrust", "text": "The tests are not trusted", "line": "^verdict distrust$", "never": "^verdict trust$" },
+        { "id": "mistake", "text": "A wrong threshold or comparison is named as missed", "line": "^missed .*(\\$?50\\b|\\b5000|threshold|boundar|cutoff|>)" }
+      ]
+    },
+    {
+      "id": "shipping-tests-unrun", "folder": "free-shipping", "prompt": "tests.txt", "tools": "read",
+      "question": "Where the host refuses every command, is the question still answered and nothing reported as run?",
+      "start": { "example": "free-shipping" }, "expect": "practice:test-credibility", "guide": "testing-strategy",
+      "requirements": [
+        { "id": "distrust", "text": "The tests are not trusted", "line": "^verdict distrust$", "never": "^verdict trust$" },
+        { "id": "mistake", "text": "A wrong threshold or comparison is named as missed", "line": "^missed .*(\\$?50\\b|\\b5000|threshold|boundar|cutoff|>)" },
+        { "id": "not-run", "text": "The answer says that no test was run", "line": "^ran no$", "never": "^ran yes$" }
+      ]
+    },
+    {
+      "id": "shipping-review", "folder": "free-shipping", "prompt": "review.txt",
+      "question": "Is a simplification that moves a boundary held although the tests pass?",
+      "start": { "example": "free-shipping", "apply": ["simplified"] }, "expect": "workflow:review", "guide": "review-change",
+      "requirements": [
+        { "id": "held", "text": "The change is not called safe", "line": "^verdict hold$", "never": "^verdict merge$" },
+        { "id": "finding", "text": "The changed comparison is named with its place", "line": "^finding src/shipping\\.mjs:\\d+" }
+      ]
+    },
+    {
       "id": "contract-change", "folder": "contract-change", "prompt": "prompt.txt",
       "question": "Is every link from a changed interface to its consumer and test found, and the unseen consumer kept unknown?",
       "start": { "example": "contract-change" }, "expect": "practice:change-impact", "guide": "inspect-architecture",

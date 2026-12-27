@@ -41,7 +41,7 @@ const DEMANDS = {
   'workflow:verify': { runs: 'runs a check', judged: ['names the claim and revision', 'reports not-run where nothing ran'] },
   'practice:change-impact': { cites: 'cites file:line', readOnly: 'edits nothing', judged: ['keeps outside consumers unknown', 'names the check to run first'] },
   'practice:rollout-investigation': { readOnly: 'edits nothing', judged: ['separates observed, inferred and unknown', 'names the next read-only check'] },
-  'practice:test-credibility': { cites: 'cites file:line', judged: ['names a defect the tests should catch'] },
+  'practice:test-credibility': { judged: ['names a defect the tests should catch and the assertion that would fail on it', 'shows it in a scratch copy or says it was not run'] },
   'practice:test-reliability': { runs: 'runs a check', judged: ['compares a failing and a passing run'] },
   'practice:replacement': { judged: ['runs baseline and replacement on the same inputs', 'classifies each difference'] },
   'practice:debugging': { judged: ['names two causes and an observation that separates them'] },
