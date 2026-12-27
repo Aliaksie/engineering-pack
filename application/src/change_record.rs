@@ -295,16 +295,19 @@ fn build_from(
     if crate::ticket::plan_first(root, session) {
         let id = binding.as_ref().and_then(|b| b["plan"].as_str());
         let plan = id.map(|id| crate::plan::read(root, id));
-        let approval = match plan {
-            Some(Ok(Some(plan))) => crate::ticket::approval(root, session, &plan),
+        let (approval, proceeded) = match plan {
+            Some(Ok(Some(plan))) => (
+                crate::ticket::approval(root, session, &plan),
+                crate::ticket::proceeded(root, session, &plan),
+            ),
             Some(Err(_)) => {
                 unread.push("plan");
-                None
+                (None, None)
             }
-            _ => None,
+            _ => (None, None),
         };
-        facts["plan"] =
-            json!({"id": id.unwrap_or("plan"), "delivery": "plan", "approval": approval});
+        facts["plan"] = json!({"id": id.unwrap_or("plan"), "delivery": "plan",
+            "approval": approval, "proceeded": proceeded});
     }
 
     let (files, uncommitted) = changed_files(tree, session, repositories.as_ref())?;

@@ -1269,6 +1269,19 @@ pub(crate) fn approval(root: &Path, session: &str, plan: &Value) -> Option<Value
     ticket::approval_view(&record["approved"], current.as_deref())
 }
 
+/// How plan `plan`, as it stands, was carried out in the session because no one could answer:
+/// its revision and what said so. `None` otherwise, also when the plan changed since.
+pub(crate) fn proceeded(root: &Path, session: &str, plan: &Value) -> Option<Value> {
+    let file = record_file(root, session, false).ok()?;
+    let record = read_record(&file, RECORD_BYTES).ok()?;
+    let carried = &record[PROCEEDED];
+    let current = craft_engine::plan::approval(plan)?;
+    (record["delivery"] == "plan"
+        && record["plan"] == plan["id"]
+        && carried["digest"].as_str() == Some(&current))
+    .then(|| json!({"revision": carried["revision"], "source": carried["source"]}))
+}
+
 /// Why file edits wait in this session and the step that lets them through.
 pub(crate) struct Due {
     pub why: String,
