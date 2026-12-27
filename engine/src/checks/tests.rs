@@ -350,8 +350,16 @@ fn a_commit_is_held_until_a_run_on_the_current_files_passed_every_covering_check
     );
     let passed = |id: &str| json!({"id": id, "result": "passed"});
     let all_passed = json!(ids.iter().map(|id| passed(id)).collect::<Vec<_>>());
-    let held =
-        |history: Value| commit_hold(&covering, &history, &json!("tree-2"), &json!(null), "S1");
+    let held = |history: Value| {
+        commit_hold(
+            &covering,
+            &history,
+            &json!("tree-2"),
+            &json!(null),
+            "S1",
+            "",
+        )
+    };
 
     // Never run.
     let hold = held(json!(null)).unwrap();
@@ -407,8 +415,9 @@ fn files_staged_since_a_passing_run_do_not_hold_a_commit_that_takes_them_all() {
     let mut passed = run("commit", "unstaged", all_passed.clone(), json!([]));
     passed["content"] = json!("content-1");
     let history = json!({"runs": [passed]});
-    let held =
-        |whole: Value| commit_hold(&covering, &history, &json!("staged"), &whole, "S1").is_some();
+    let held = |whole: Value| {
+        commit_hold(&covering, &history, &json!("staged"), &whole, "S1", "").is_some()
+    };
     // The index changed since the run; the content is the same and the commit takes all of it.
     assert!(!held(json!("content-1")));
     // Other content, or a commit that leaves part of the working tree out (`null`).
@@ -422,7 +431,8 @@ fn files_staged_since_a_passing_run_do_not_hold_a_commit_that_takes_them_all() {
             &earlier,
             &json!("staged"),
             &json!("content-1"),
-            "S1"
+            "S1",
+            ""
         )
         .is_some()
     );
@@ -447,9 +457,9 @@ fn no_hold_without_a_covering_check_or_with_the_gate_off() {
     let ui = covering(&settings, &[json!("ui/app.ts")]).unwrap();
     assert!(ui.iter().all(|c| c["stage"] != "pr"), "{ui:?}");
     assert!(covering(&settings, &[]).unwrap().is_empty());
-    assert!(commit_hold(&[], &json!(null), &json!("t"), &json!(null), "S1").is_none());
+    assert!(commit_hold(&[], &json!(null), &json!("t"), &json!(null), "S1", "").is_none());
     // No tree digest (no checkout): nothing to bind a run to, so nothing is held.
-    assert!(commit_hold(&ui, &json!(null), &json!(null), &json!(null), "S1").is_none());
+    assert!(commit_hold(&ui, &json!(null), &json!(null), &json!(null), "S1", "").is_none());
     let mut off = settings.clone();
     off["routing"]["commitGate"] = json!(false);
     assert!(!gates_commits(&off));
@@ -506,4 +516,51 @@ fn a_rule_runs_at_every_stage_and_holds_a_commit_only_for_its_own_files() {
 fn plan_all(settings: &Value) -> Value {
     let scope = routing::scope(settings, &[]).expect("scope");
     plan(settings, &scope, "commit", true).expect("plan")
+}
+
+#[test]
+fn a_worktree_takes_the_main_checkouts_checks_when_it_declares_none_and_keeps_its_gate() {
+    let declares = |id: &str, routing: Value| {
+        json!({"routing": routing, "modules": [{"name": "api", "path": "api",
+            "checks": [{"command": "git", "id": id}]}]})
+    };
+    let found = |own: Value, main: Value| {
+        let settings = worktree_settings(own, main).unwrap();
+        let gated = gates_commits(&settings);
+        (settings["modules"][0]["checks"][0]["id"].clone(), gated)
+    };
+    let main = || declares("main", json!({}));
+    for own in [json!({}), declares("own", json!({"projectChecks": false}))] {
+        assert_eq!(found(own, main()), (json!("main"), true));
+    }
+    let off = || declares("own", json!({"commitGate": false}));
+    assert_eq!(found(off(), main()), (json!("own"), true));
+    let main_off = declares("main", json!({"commitGate": false}));
+    assert_eq!(found(off(), main_off.clone()), (json!("own"), false));
+    assert_eq!(found(json!({}), main_off), (json!("main"), false));
+    assert_eq!(
+        found(declares("own", json!({})), main()),
+        (json!("own"), true)
+    );
+}
+
+#[test]
+fn the_named_folder_is_quoted_for_the_shell_that_runs_the_command() {
+    for (path, powershell, expected) in [
+        (
+            "/work tree/o'brien",
+            false,
+            r#" --root "/work tree/o'brien""#,
+        ),
+        (
+            "C:/Users/me/work tree",
+            true,
+            r#" --root "C:/Users/me/work tree""#,
+        ),
+        ("/a/$b", false, " --root '/a/$b'"),
+        ("/o'brien/$b", false, r#" --root '/o'"'"'brien/$b'"#),
+        ("C:/o'brien/$b", true, " --root 'C:/o''brien/$b'"),
+    ] {
+        assert_eq!(root_argument(path, powershell), expected, "{path}");
+    }
 }

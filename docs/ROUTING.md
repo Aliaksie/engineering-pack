@@ -591,7 +591,7 @@ repository unless an earlier `cd` or `pushd`, or its `git -C`, names another one
 clone's commit is not held. A variable the command sets once to plain text
 (`S=/scratch/repo; cd $S`) is read, and a directory change inside a subshell ends with it. A
 directory the text does not name, such as an unset variable, one set by a command
-(`S=$(mktemp -d)`) or `cd -`, counts as the project's. A commit that runs only after
+(`S=$(mktemp -d)`) or `cd -`, counts as the project's and is judged at the project root. A commit that runs only after
 `craft check` passes, joined to it by `&&` in the same directory, such as `craft check
 --stage commit && git commit`, is not held: the check's exit stops it. A check of an earlier
 stage, of named files only (`--file`) or of another root does not count. The hook only reads the changed
@@ -599,6 +599,15 @@ files, the session's check runs and the tree and content digests; it starts no c
 needs a session id and a host whose hook can refuse a command (Claude Code, Codex, Cursor,
 Copilot CLI, Gemini CLI). Commits made outside the agent are not seen.
 `routing.commitGate: false` lets every commit through.
+
+A commit in a linked worktree of the repository, named by `cd`, by `git -C` or by the call's
+working directory, is judged on that worktree's changed files and on the session's `craft check`
+runs there; the refusal names the command with `--root`. Another checkout's changes neither hold
+it nor let it through, and a command that commits in two checkouts must satisfy each. The
+worktree's own `.craft/project.json` applies. A worktree without that file, or whose file
+declares no check `craft check` runs, takes the main checkout's configuration, for `craft check`
+there too. A worktree's `routing.commitGate: false` does not switch off a gate the main checkout
+has on: set it in both.
 
 The same declaration gates commits made outside the agent and pull requests:
 

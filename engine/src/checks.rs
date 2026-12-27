@@ -498,6 +498,35 @@ pub fn gates_commits(settings: &Value) -> bool {
     enabled(settings) && settings["routing"]["commitGate"] != false
 }
 
+/// The settings of a linked worktree with a project file of its own, beside the main
+/// checkout's: its own declaration when it declares a check `craft check` runs, else the main
+/// checkout's when that does. A commit is gated when either declaration gates it.
+pub fn worktree_settings(own: Value, main: Value) -> Result<Value> {
+    let runs = |settings: &Value| -> Result<bool> {
+        let scope = crate::routing::scope(settings, &[])?;
+        let declared = plan(settings, &scope, "ci", true)?;
+        Ok(enabled(settings) && declared["run"].as_array().is_some_and(|c| !c.is_empty()))
+    };
+    let (own_runs, main_runs) = (runs(&own)?, runs(&main)?);
+    let gated = own_runs && gates_commits(&own) || main_runs && gates_commits(&main);
+    let mut settings = if own_runs || !main_runs { own } else { main };
+    settings["routing"]["commitGate"] = json!(gated);
+    Ok(settings)
+}
+
+/// ` --root <path>` of a command for another shell folder than the project's: double quotes,
+/// which Bash, PowerShell and `cmd` read, unless the path holds what a shell expands in them.
+pub fn root_argument(path: &str, powershell: bool) -> String {
+    let word = if !path.contains(['"', '$', '`', '\\', '!']) {
+        format!("\"{path}\"")
+    } else if powershell {
+        format!("'{}'", path.replace('\'', "''"))
+    } else {
+        gates::quote(path)
+    };
+    format!(" --root {word}")
+}
+
 /// The declared checks of the commit stage (and the step stage before it) that cover a file
 /// of `changed`: one that takes `{changedFiles}` only when a changed file falls under it.
 pub fn covering(settings: &Value, changed: &[Value]) -> Result<Vec<Value>> {
@@ -550,6 +579,7 @@ pub fn commit_hold(
     source: &Value,
     whole: &Value,
     session: &str,
+    at: &str,
 ) -> Option<Value> {
     if covering.is_empty() || source.is_null() {
         return None;
@@ -592,7 +622,8 @@ pub fn commit_hold(
         }
         None => Vec::new(),
     };
-    let command = format!("craft check --stage commit --session {session}");
+    // `at` is empty, or the `--root` argument of the committed folder.
+    let command = format!("craft check --stage commit --session {session}{at}");
     let reason = if failed.is_empty() {
         format!(
             "Craft holds this commit: the declared commit-stage check{} {} cover{} changed files and {} not passed on the current files. Run `{command}`, fix what it reports, then commit. (routing.commitGate: false turns this off.)",
