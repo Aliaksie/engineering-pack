@@ -16,6 +16,10 @@
   an unrelated open question in the specification stopped the work.
 - A `--data` file that does not exist is named in the error, and JSON text passed in its place is
   recognised, with what to do instead.
+- `craft doctor` now says when `CRAFT_NATIVE_BINARY` is set where it runs, and names the executable
+  that hooks started with that value run instead of the bundled runtime. The package checksum
+  checks do not cover it, and a path that is missing or not executable is reported as a problem
+  ([development runtime override](docs/SECURITY.md#development-runtime-override)).
 - For small work with no ticket, `craft ticket` now prints the guidance for the files you give it, up
   to 4 KB, and names what does not fit, so the agent has it before the first edit. Until now the
   edit's own hint named it, when the change was already written ([work from a ticket](docs/ROUTING.md#work-from-a-ticket)).
