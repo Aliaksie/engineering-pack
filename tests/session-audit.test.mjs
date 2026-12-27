@@ -175,6 +175,27 @@ test('a Claude trace reports the step each request was shown and what of it the 
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });
 
+test('a refused call ran nothing: no check, no edit and no search', () => {
+  const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'craft-refused-')));
+  const call = (id, name, input) => ({ type: 'assistant', sessionId: 's', message: { id, content: [{ type: 'tool_use', id, name, input }] } });
+  const failed = (id, content, extra = {}) => ({ type: 'user', sessionId: 's', message: { content: [{ type: 'tool_result', tool_use_id: id, is_error: true, content }] }, ...extra });
+  const card = (...records) => audit(readTranscript(write(root, 's.jsonl', [
+    { type: 'user', sessionId: 's', cwd: root, message: { content: 'Can I trust these tests?' } },
+    { type: 'attachment', attachment: { type: 'hook_additional_context', hookEvent: 'UserPromptSubmit', content: [shownHint('verify', 'workflow:verify')] } },
+    ...records, { type: 'assistant', sessionId: 's', message: { id: 'z', content: [{ type: 'text', text: 'Not run.' }] } }])), [], null, []);
+  try {
+    const denied = 'Permission to use Bash has been denied because the mode does not ask.';
+    const none = card(call('a', 'Bash', { command: 'npm test' }), failed('a', denied, { toolDenialKind: 'permission-rule' }),
+      call('b', 'Bash', { command: 'rg threshold && npm test' }), failed('b', [{ type: 'text', text: denied }]),
+      call('c', 'Edit', { file_path: 'a.js' }), failed('c', 'PreToolUse:Edit hook error: refused'));
+    assert.deepEqual([demand(none.trace[0], 'runs a check'), none.trace[0].facts.checksRun, none.trace[0].facts.edits, none.trace[0].facts.untouched], [false, 0, 0, true]);
+    assert.deepEqual([none.agent.toolCalls, none.agent.searchCommands], [3, 0]);
+    // A check that ran and failed did run, whatever it printed.
+    const ran = card(call('a', 'Bash', { command: 'npm test' }), failed('a', `Exit code 1\n${denied}`));
+    assert.equal(demand(ran.trace[0], 'runs a check'), true);
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
 test('a Codex trace reads developer context, and a command that may write leaves "edits nothing" unknown', t => {
   const root = project(t);
   const item = payload => ({ type: 'response_item', payload });

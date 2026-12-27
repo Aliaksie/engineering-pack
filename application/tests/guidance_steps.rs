@@ -253,3 +253,100 @@ fn unchanged_standards_are_not_resent_once_their_step_was() {
     );
     assert!(rollout.contains("the operator decides"), "{rollout}");
 }
+
+/// What the host is told when Craft refuses this call of `repo`'s session.
+fn refused(repo: &Repo, tool: &str, input: Value) -> String {
+    let payload =
+        json!({"session_id": "S1", "cwd": repo.path(), "tool_name": tool, "tool_input": input});
+    let args = [
+        "claude",
+        "before-tool",
+        "--package",
+        "craft-delivery",
+        "--handler",
+        "deliver",
+    ]
+    .map(str::to_owned);
+    let (wire, _) = craft_application::hook::run(&args, &mut payload.to_string().as_bytes());
+    assert!(
+        wire.exit_code == 2 || wire.stdout.contains(r#""permissionDecision":"deny""#),
+        "{tool}: {} {}",
+        wire.stdout,
+        wire.stderr
+    );
+    format!("{}{}", wire.stdout, wire.stderr)
+}
+
+#[test]
+fn a_denied_tool_leaves_the_question_its_step_and_the_next_edit_its_guidance() {
+    let policy = r#"{"formatVersion": 1, "safety": {"enabled": true, "deny": [
+        {"id": "no-tests-here", "command": ["npm", "test"], "reason": "runs in CI only"}]}}"#;
+    for (name, question, again, step) in [
+        (
+            "denied-story",
+            "Can I approve this story: 10 points for orders over $50?",
+            "Is this story ready to approve?",
+            "give no unconditional verdict",
+        ),
+        (
+            "denied-impact",
+            "We want to change the threshold to $75. What does that affect?",
+            "Is it safe to remove the old threshold?",
+            "keep consumers outside this checkout unknown",
+        ),
+        (
+            "denied-manual",
+            "How do I reproduce this bug by hand?",
+            "Give me steps to check it manually",
+            "A step nobody ran is not-run, never passed",
+        ),
+        (
+            "denied-credibility",
+            "Can I trust these tests?",
+            "Are these tests reliable?",
+            "or say it was not run",
+        ),
+        (
+            "denied-rollout",
+            "Errors went up after the deploy, should we roll back?",
+            "Is the new release healthy?",
+            "Name the next read-only check",
+        ),
+        (
+            "denied-review",
+            "Is this PR safe to merge?",
+            "Can I merge this PR?",
+            "which checks ran and which did not",
+        ),
+    ] {
+        let repo = started(name);
+        repo.write(".craft/project.json", policy);
+        // Refused before any request: the step is still owed.
+        let said = refused(&repo, "Bash", json!({"command": "npm test"}));
+        assert!(said.contains("runs in CI only"), "{said}");
+        let first = prompt(&repo, question);
+        assert!(first.contains(step), "{question}: {first}");
+        // Refused while answering: the model still holds the step, and the question stays one.
+        refused(&repo, "Bash", json!({"command": "npm test"}));
+        let repeated = prompt(&repo, again);
+        assert!(!repeated.contains(step), "{again}: {repeated}");
+        assert!(
+            !repeated.contains("intent: implement"),
+            "{again}: {repeated}"
+        );
+        hook("before-compact", &repo, json!({"trigger": "auto"}));
+        hook("after-compact", &repo, json!({"source": "compact"}));
+        assert!(prompt(&repo, again).contains(step), "{again}");
+    }
+
+    // An edit that is refused changes nothing, so the next one is still told what applies.
+    let repo = started("denied-edit");
+    repo.write(".craft/project.json", policy);
+    let outside = json!({"command": "rm -rf ~/projects && sed -i s/a/b/ src/round.js"});
+    let said = refused(&repo, "Bash", outside);
+    assert!(!said.contains("Routing hints"), "{said}");
+    let edit = json!({"tool_name": "Edit", "tool_input": {
+        "file_path": format!("{}/src/round.js", repo.path()), "old_string": "100", "new_string": "10"}});
+    let hint = hook("before-tool", &repo, edit);
+    assert!(hint.contains("javascript.md"), "{hint}");
+}

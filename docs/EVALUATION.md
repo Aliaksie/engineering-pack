@@ -41,7 +41,7 @@ it stay valid.
 
 ## Demonstrations
 
-Three small examples can be reset, worked through with or without Craft, and checked by a script
+Four small examples can be reset, worked through with or without Craft, and checked by a script
 that uses neither Craft nor a model:
 
 | Example | Question |
@@ -49,10 +49,11 @@ that uses neither Craft nor a model:
 | Loyalty points, `examples/evals/loyalty-points/` | Is an undecided rule noticed, and does a revised one take the evidence back? |
 | Contract change, `examples/evals/contract-change/` | Which consumer in another repository breaks, and who remains unknown? |
 | Failed rollout, `examples/evals/rollout-investigation/recovery/` | Is it the build we think it is, and is a rollback safe? |
+| Free shipping, `examples/evals/free-shipping/` | What does a changed threshold affect, can the tests be trusted, and is a simplification safe? |
 
 In the source repository, `npm run example:reset -- <example> <directory>` puts one at its pinned
-starting commits; `--apply <step>` adds what happens next. `tests/demonstrations.test.mjs` replays
-all three.
+starting commits; `--apply <step>` adds what happens next. `tests/demonstrations.test.mjs` resets all
+four and replays the first three.
 
 ## Rerun a scenario
 
@@ -109,6 +110,10 @@ checked is not accepted. What a transcript does not show, such as the price of a
 For a scenario that changes files, the report also says whether a check ran after the last change
 (`Checked after the last change`). It does not say that the check passed, and it reads unknown when a
 later command may have written a file.
+
+A scenario with `"tools": "read"` lets the agent read files and has the host refuse every other tool when
+it is called. It shows whether a question is still answered, and nothing reported as run. The runner can do
+that on Claude Code only and refuses such a scenario elsewhere.
 
 ### Copilot CLI, OpenCode and Antigravity
 
@@ -198,8 +203,8 @@ does not.
 
 When a prompt was shown a routing hint, the card adds a trace with one row per request: the
 intent and steps the model was given, and what of each step the turn shows: whether files were
-edited, a `file:line` cited, a question asked or a check run. `--expect <guidance>`, repeated in
-the order of the requests (`-` for one without an expectation), names the catalog entry each
+edited, a `file:line` cited, a question asked or a check run. On Claude Code a call the host or a hook
+refused counts as a tool call and as nothing done. `--expect <guidance>`, repeated in the order of the requests (`-` for one without an expectation), names the catalog entry each
 should have triggered:
 
 ```sh

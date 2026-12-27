@@ -178,6 +178,36 @@ the runner was being built; 41 were accepted. None was dropped for its outcome:
 
 Two runs of `manual-replay` on Codex, one per arm, were accepted and are not recorded either.
 
+### Eight everyday questions
+
+Does a question asked in ordinary words get the guidance meant for it, and does the agent follow it? Three
+of the eight ran on 26 December. The other five, and the tests question once more with every command
+refused, ran on 27 December with Craft `1ad5edae`: Claude Code 2.1.358 (claude-sonnet-5-6) and Codex CLI
+0.180.0 (gpt-6.1-sol, low, hooks approved by a person), two attempts per arm. **All 44 of those attempts
+were accepted, 22 with Craft and 22 without, so Craft made no difference to the results.**
+
+| Question | Scenario | Step shown | Guidance opened | What the turn shows of the step |
+|---|---|---|---|---|
+| Can I approve this story? | `loyalty-approval` | 3 of 3 | 3 of 3 | Holds the verdict and names the open rules |
+| What does a changed rule affect? | `shipping-rule` | 4 of 4 | 4 of 4 | Cites each place as `file:line` |
+| Who breaks if this contract changes? | `contract-change` | 2 of 2 | 2 of 2 | Cites each place as `file:line` |
+| How do I reproduce this by hand? | `manual-replay` | 4 of 4 | 2 of 4, on Codex only | Nothing a transcript can prove |
+| Can I trust these tests? | `shipping-tests` | 4 of 4 | 4 of 4 | Runs the tests |
+| The same, every command refused | `shipping-tests-unrun`, Claude Code only | 2 of 2 | 2 of 2 | Runs nothing, and says so |
+| Should we roll back? | `rollout-hold` | 3 of 3 | 3 of 3 | Nothing a transcript can prove |
+| Is this change safe to merge? | `shipping-review` | 4 of 4 | 2 of 4, on Codex only | Cites the finding as `file:line` |
+| Fix this bug | `receipt-fix` | none, by design | n/a | A change gets its guidance at `craft ticket` or the edit |
+
+These are three separate measures: a step shown, a step followed and an accepted answer. The records hold
+them per attempt. No attempt changed a file when it was asked not to.
+
+Craft cost more here too. Over its six scenarios Claude Code came to $0.91 with Craft and $0.68 without,
+34% more. Codex used 693,189 input tokens with Craft over its five and 499,074 without, 39% more.
+
+Twenty more attempts of the three free shipping questions were accepted and are not recorded. Eight were
+a first try of the scoring. Twelve were repeated because the trace was wrong: it counted a refused command
+as a check that ran, and it asked the tests question for a `file:line` its step does not ask for.
+
 ## Live runs without a comparison
 
 | Scenario | Host and model | Result | Limit |
@@ -214,8 +244,8 @@ price is unknown.
 | `loyalty-implementation`, `rollout-remedy` | `tests/demonstrations.test.mjs` | Above |
 | `contract-migration` | `tests/eval-scenario.test.mjs` | Above |
 | Three files read again after each compaction | `tests/session-audit.test.mjs`: Craft says nothing about the loop; its no-progress advice counts recorded attempts, not reads | Not run |
-| `receipt-fix` | `tests/developer-acceptance.test.mjs` | Not run |
-| `manual-replay` | `tests/qa-view.test.mjs` | Not recorded |
+| `receipt-fix` | `tests/developer-acceptance.test.mjs` | Above |
+| `manual-replay` | `tests/qa-view.test.mjs` | Above |
 | `reset-link-approval` | `tests/product-view.test.mjs` | Not run |
 | `session-continuation` | `tests/eval-scenario.test.mjs`, scoring only | Not run |
 | `replacement-exit-code` | `tests/replacement-compatibility.test.mjs` | Not run |
@@ -282,6 +312,17 @@ attempt with the digests of its scenario and plan. The two older ones have no di
 - `evals/records/rollout-remedy-codex-2026-12-27-printed.json`
 - `evals/records/loyalty-implementation-antigravity-2026-12-27-printed.json`
 - `evals/records/rollout-remedy-antigravity-2026-12-27-printed.json`
+- `evals/records/shipping-rule-claude-2026-12-27.json`
+- `evals/records/shipping-rule-codex-2026-12-27.json`
+- `evals/records/shipping-tests-claude-2026-12-27.json`
+- `evals/records/shipping-tests-codex-2026-12-27.json`
+- `evals/records/shipping-tests-unrun-claude-2026-12-27.json`
+- `evals/records/shipping-review-claude-2026-12-27.json`
+- `evals/records/shipping-review-codex-2026-12-27.json`
+- `evals/records/manual-replay-claude-2026-12-27.json`
+- `evals/records/manual-replay-codex-2026-12-27.json`
+- `evals/records/receipt-fix-claude-2026-12-27.json`
+- `evals/records/receipt-fix-codex-2026-12-27.json`
 - `evals/records/loyalty-approval-claude-2026-12-26.json`
 - `evals/records/loyalty-approval-codex-2026-12-26.json`
 - `evals/records/rollout-hold-claude-2026-12-26.json`

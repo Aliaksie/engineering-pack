@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- `npm run eval:audit` no longer counts a command Claude Code or a hook refused as a check that ran or a
+  search that was made, and its trace of a question about tests no longer expects a `file:line` the
+  guidance does not ask for ([session audit](docs/EVALUATION.md#session-audit)).
 - Craft's records in `.craft/state/` no longer show up as new files in Git: Craft puts a `.gitignore`
   into that folder, never into the project's. The session context also tells the agent not to read
   there; some had printed the whole search index

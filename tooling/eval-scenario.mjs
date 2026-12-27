@@ -148,12 +148,13 @@ const HOSTS = {
   claude: {
     name: 'Claude Code', command: ['claude'],
     permissions: 'Bash, Read, Grep, Glob, Edit, Write and Skill allowed; project settings only; no MCP servers',
-    async attempt({ command, plan, arm, workspace, prompt, directory, packages, timeoutMs }) {
+    readOnly: 'Read, Grep, Glob and Skill allowed, any other tool refused when called; project settings only; no MCP servers',
+    async attempt({ command, plan, arm, workspace, prompt, directory, packages, readOnly, timeoutMs }) {
       const session = crypto.randomUUID(), output = path.join(directory, 'events.jsonl');
       const plugins = arm === 'craft' ? PACKAGES.flatMap(name => ['--plugin-dir', path.join(packages, 'claude', 'plugins', name)]) : [];
       const args = ['-p', '--model', plan.model.id, ...(plan.model.effort ? ['--effort', plan.model.effort] : []), '--setting-sources', 'project',
         '--strict-mcp-config', '--session-id', session, '--output-format', 'stream-json', '--verbose', ...plugins,
-        '--allowedTools', 'Bash,Read,Grep,Glob,Edit,Write,Skill'];
+        ...(readOnly ? ['--permission-mode', 'dontAsk', '--allowedTools', 'Read,Grep,Glob,Skill'] : ['--allowedTools', 'Bash,Read,Grep,Glob,Edit,Write,Skill'])];
       const run = await launch(command, args, { cwd: workspace, env: cleanEnvironment(), input: prompt, output, timeoutMs });
       const stream = events(output), last = stream.findLast(event => event.type === 'result');
       const home = process.env.CLAUDE_CONFIG_DIR ?? path.join(os.homedir(), '.claude');
@@ -339,14 +340,15 @@ export async function run({ scenario: id, host, model, effort = null, packages, 
   if (hostHome && host !== 'antigravity') throw new Error('--host-home is for antigravity: the other hosts get an empty home for every attempt');
   const home = HOSTS[host].home?.(hostHome);
   const approvals = approvedHooks && hookApprovals(path.resolve(approvedHooks));
-  const scenario = loadScenario(repository, id), pack = path.resolve(packages);
+  const scenario = loadScenario(repository, id), pack = path.resolve(packages), readOnly = scenario.tools === 'read';
+  if (readOnly && !HOSTS[host].readOnly) throw new Error(`${id} needs a host that refuses commands; the runner can do that on ${Object.keys(HOSTS).filter(name => HOSTS[name].readOnly).join(', ')}`);
   const version = invoke(command, ['--version']);
   if (version.status !== 0) throw new Error(`${command.join(' ')} does not run: ${version.stderr || version.error?.message}`);
   tryScoring(scenario);
   const plan = {
     formatVersion: 1, scenario: id, scenarioDigest: scenario.digest, scorerDigest: scenario.scorerDigest, createdAt: new Date().toISOString(),
     host: { name: HOSTS[host].name, version: /\d+\.\d+\.\d+(?:[-+][\w.+-]*\w)?/.exec(version.stdout)?.[0] ?? version.stdout.trim(), os: `${process.platform} ${process.arch}` },
-    model: { id: model, effort }, craft: packIdentity(pack), permissions: approvals ? HOSTS[host].approved : HOSTS[host].permissions, arms, attempts,
+    model: { id: model, effort }, craft: packIdentity(pack), permissions: readOnly ? HOSTS[host].readOnly : approvals ? HOSTS[host].approved : HOSTS[host].permissions, arms, attempts,
   };
   const results = path.resolve(directory ?? path.join(repository, '.eval-results', 'scenarios', `${id}-${host}-${plan.createdAt.replace(/[:.]/g, '-')}`));
   if (fs.existsSync(results) && fs.readdirSync(results).length) throw new Error(`${results} is not empty: a plan is run once`);
@@ -367,7 +369,7 @@ export async function run({ scenario: id, host, model, effort = null, packages, 
         const started = Date.now();
         if (arm === 'craft') HOSTS[host].install?.({ workspace: root, packages: pack });
         const before = snapshot(root);
-        const { stderr, transcript, plugins, session, ...outcome } = await HOSTS[host].attempt({ command, plan, arm, workspace: root, prompt: scenario.prompt, directory: own, packages: pack, approvals, home, timeoutMs });
+        const { stderr, transcript, plugins, session, ...outcome } = await HOSTS[host].attempt({ command, plan, arm, workspace: root, prompt: scenario.prompt, directory: own, packages: pack, approvals, home, readOnly, timeoutMs });
         // Installing the packages is setup, not the agent's work.
         Object.assign(result, outcome, { setupSeconds: Math.max(0, Math.round((Date.now() - started) / 100 - outcome.seconds * 10) / 10), changes: changed(before, snapshot(root)) });
         if (stderr) fs.writeFileSync(path.join(own, 'stderr.txt'), stderr);

@@ -1,0 +1,8 @@
+{
+  "repositories": ["."],
+  "start": {".": "17f3214e6900ea420dd418600547b8afedeaf406"},
+  "steps": [
+    {"id": "start", "message": "feat: charge shipping below a threshold"},
+    {"id": "simplified", "message": "refactor: simplify the shipping rule"}
+  ]
+}
