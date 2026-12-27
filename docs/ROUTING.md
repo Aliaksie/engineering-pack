@@ -205,7 +205,7 @@ Craft decides without a model call:
 - **ask** when the ticket leaves open questions, or carries a label such as `question` or
   `needs-info`;
 - **plan first** when the files fall under several modules (top-level folders where the project
-  declares none), a file holds a contract (a published schema or interface definition, a
+  declares none; there a document such as the specification counts with the other files), a file holds a contract (a published schema or interface definition, a
   migration, host hook wiring or CI; `--affects state` names one no path shows), the acceptance
   criteria are unclear or missing, or a label such as `epic` or `needs-design` asks for it;
 - **direct** otherwise: one module, no contract change, clear acceptance criteria. For a ticket

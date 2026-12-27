@@ -74,6 +74,18 @@ fn descend(root: &Path, parts: &[&str], create: bool) -> Result<PathBuf, Error> 
     Ok(folder)
 }
 
+/// Keep Git from listing Craft's records as new files of the project, through an ignore file in
+/// Craft's own folder. An existing one stays, and records are written without it if need be.
+fn ignored_by_git(base: &Path) {
+    let file = base.join(".gitignore");
+    if fs::symlink_metadata(&file).is_err() {
+        let _ = create_private(
+            &file,
+            b"# Craft's own records, not part of the project.\n*\n",
+        );
+    }
+}
+
 /// Shared record families, one directory each beside `sessions/`.
 const FAMILIES: &[&str] = &["telemetry", "intelligence", "workspaces", "notices"];
 /// The per-session description, written once when the session directory is created.
@@ -92,6 +104,9 @@ fn location_at(canonical: &Path, session: Option<&str>, create: bool) -> Result<
     }
     let worktree_id = short(text(canonical)?.as_bytes());
     let base = descend(canonical, &[".craft", "state"], create)?;
+    if create {
+        ignored_by_git(&base);
+    }
     let (directory, session_id) = match session {
         None => (base, "shared".to_string()),
         Some(session) => {

@@ -602,7 +602,8 @@ pub(crate) fn linked_issue(root: &Path, session: &str) -> Option<Value> {
 /// The modules `paths` fall under, where a folder ends with `/`. Where the project declares
 /// none, each top-level folder counts as one; a file at the root belongs to none. Tests of the
 /// change go with the code they test: a test folder such as `test/` beside `src/` is not a
-/// second module, unless the change touches tests only.
+/// second module, unless the change touches tests only. Where the project declares no modules,
+/// a document such as the specification goes with the other files too.
 fn modules(settings: &Value, paths: &[String]) -> Result<Vec<String>, Failure> {
     let code: Vec<&String> = paths
         .iter()
@@ -612,6 +613,16 @@ fn modules(settings: &Value, paths: &[String]) -> Result<Vec<String>, Failure> {
         paths.iter().collect()
     } else {
         code
+    };
+    let undeclared = routing::modules(settings).is_empty();
+    let document = |path: &str| standards::change::document(path);
+    let selected: Vec<&String> = if undeclared && selected.iter().any(|path| !document(path)) {
+        selected
+            .into_iter()
+            .filter(|path| !document(path))
+            .collect()
+    } else {
+        selected
     };
     // A folder is written with a trailing `/`; at the root it is a module of its own.
     let files: Vec<Value> = selected
@@ -624,7 +635,7 @@ fn modules(settings: &Value, paths: &[String]) -> Result<Vec<String>, Failure> {
             .any(|path| path.ends_with('/') && path.trim_end_matches('/') == file)
     };
     let scope = routing::scope(settings, &files)?;
-    let mut names: Vec<String> = if routing::modules(settings).is_empty() {
+    let mut names: Vec<String> = if undeclared {
         scope
             .files
             .iter()

@@ -60,7 +60,8 @@ pub fn test_file(file: &str) -> bool {
                 .any(|suffix| stem.len() > suffix.len() && stem.ends_with(suffix)))
 }
 
-fn document(file: &str) -> bool {
+/// Whether `file` is a document by its extension.
+pub fn document(file: &str) -> bool {
     let name = file.rsplit('/').next().unwrap_or(file);
     name.rsplit_once('.')
         .is_some_and(|(_, extension)| DOCUMENTS.contains(&extension.to_ascii_lowercase().as_str()))

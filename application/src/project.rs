@@ -45,7 +45,19 @@ pub(crate) fn read_input(
         parent,
         "INVALID_INPUT",
         Map::new(),
-        |_, _| input(Path::new(file)),
+        |_, _| {
+            input(Path::new(file)).map_err(|failure| {
+                // An agent may pass the document itself where its file is expected.
+                if file.trim_start().starts_with(['{', '[']) {
+                    "expected the path of a JSON file, got JSON text: write it to a file and pass its path"
+                        .into()
+                } else if !Path::new(file).exists() {
+                    format!("cannot read {file}: no such file").into()
+                } else {
+                    failure
+                }
+            })
+        },
     )
 }
 

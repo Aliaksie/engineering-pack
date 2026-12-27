@@ -693,8 +693,9 @@ sessions its telemetry recorded ([checking an installation](INSTALL.md#checking-
 
 Session IDs are hashes of the host session; raw names never become paths. Each root, whether
 a Git worktree, a folder of repositories or a plain folder, has its own `.craft/state/`;
-linked worktrees have their own. Add `.craft/state/` (and `.craft/worktrees/` for parallel
-workers) to `.gitignore`; Craft never edits ignore rules, and changes Git metadata only
+linked worktrees have their own. Craft puts a `.gitignore` into `.craft/state/`, so Git does not
+list it; an existing one stays. Add `.craft/worktrees/` to yours when you use parallel workers;
+Craft never edits the project's ignore rules, and changes Git metadata only
 through `plan-assign` and `plan-integrate` (worker worktrees, their branches and merge
 commits). Lookup, snapshots, review and exports exclude state regardless
 of ignores. `craft settings` shows the directory.

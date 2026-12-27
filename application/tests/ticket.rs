@@ -1208,6 +1208,11 @@ fn tests_of_a_change_are_not_a_module_of_their_own() {
     assert_eq!(fix["mode"], "direct", "{fix}");
     let tests_only = decide(&["test/slugify.test.js", "spec/other.spec.js"]);
     assert_eq!(tests_only["mode"], "plan", "{tests_only}");
+    // The specification and the test it names, before the source file is known.
+    let specified = decide(&["specs/slug/spec.md", "test/slugify.test.js"]);
+    assert_eq!(specified["mode"], "direct", "{specified}");
+    let documents_only = decide(&["handbook/slug.md", "docs/guide.md"]);
+    assert_eq!(documents_only["mode"], "plan", "{documents_only}");
     let two = decide(&["src/slugify.js", "lib/route.js", "test/slugify.test.js"]);
     assert_eq!(two["mode"], "plan", "{two}");
     assert!(
