@@ -1,0 +1,119 @@
+{
+  "formatVersion": 1,
+  "intent": "Price articles per currency without breaking a consumer",
+  "exclusions": [
+    "Changing storefront"
+  ],
+  "context": {
+    "formatVersion": 1,
+    "scope": [
+      "catalog/src",
+      "storefront/src"
+    ],
+    "sources": [
+      {
+        "id": "request",
+        "kind": "request",
+        "reference": "user request",
+        "identity": "request-v1",
+        "observedAt": "2026-12-01T00:00:00Z",
+        "scope": [
+          "catalog/src",
+          "storefront/src"
+        ],
+        "provenance": "declared",
+        "status": "accepted"
+      }
+    ],
+    "constraints": [],
+    "checks": [
+      {
+        "id": "producer-check",
+        "description": "The changed catalog builds on its own",
+        "sourceIds": [
+          "request"
+        ],
+        "scope": [
+          "catalog/src"
+        ]
+      },
+      {
+        "id": "consumer-check",
+        "description": "storefront builds and passes against the contract version it was built with",
+        "sourceIds": [
+          "request"
+        ],
+        "scope": [
+          "storefront/src"
+        ]
+      },
+      {
+        "id": "compatibility-check",
+        "description": "The changed catalog builds and passes with the real storefront",
+        "sourceIds": [
+          "request"
+        ],
+        "scope": [
+          "catalog/src",
+          "storefront/src"
+        ]
+      }
+    ],
+    "questions": [],
+    "coverage": "complete"
+  },
+  "criteria": [
+    {
+      "id": "producer",
+      "description": "The changed catalog builds on its own",
+      "required": true,
+      "scope": [
+        "catalog/src"
+      ],
+      "sourceIds": [
+        "request"
+      ],
+      "checkIds": [
+        "producer-check"
+      ],
+      "evidenceKind": "check"
+    },
+    {
+      "id": "consumer",
+      "description": "storefront builds and passes against the contract version it was built with",
+      "required": true,
+      "scope": [
+        "storefront/src"
+      ],
+      "sourceIds": [
+        "request"
+      ],
+      "checkIds": [
+        "consumer-check"
+      ],
+      "evidenceKind": "check"
+    },
+    {
+      "id": "compatibility",
+      "description": "The changed catalog builds and passes with the real storefront",
+      "required": true,
+      "scope": [
+        "catalog/src",
+        "storefront/src"
+      ],
+      "sourceIds": [
+        "request"
+      ],
+      "checkIds": [
+        "compatibility-check"
+      ],
+      "evidenceKind": "check"
+    }
+  ],
+  "decisions": [],
+  "derivation": {
+    "reporter": "fixture",
+    "method": "declared",
+    "observedAt": "2026-12-01T00:00:00Z"
+  }
+}

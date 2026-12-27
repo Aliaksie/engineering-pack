@@ -9,6 +9,7 @@ import { score } from '../examples/evals/contract-change/score.mjs';
 import { applyStep, resetExample } from '../tooling/example-reset.mjs';
 import { nativeCommand, run } from './craft.mjs';
 import { stateLocation } from './state.mjs';
+import { readSessionState } from './session-state.mjs';
 
 const repository = fileURLToPath(new URL('../', import.meta.url));
 const examples = path.join(repository, 'examples', 'evals');
@@ -177,6 +178,78 @@ test('contract change: the consumer build decides each revision of the contract'
   assert.equal(oracle('contract-change', root).passed, true);
   apply('amended');
   assert.equal(oracle('contract-change', root).passed, false);
+});
+
+test('contract change: two green repositories do not complete a task whose compatibility is unproven', { skip: javac.status !== 0 && !process.env.CI && 'needs a JDK, 10 or later' }, t => {
+  const { root, apply, input } = start(t, 'contract-change');
+  const fixtures = path.join(repository, 'tests', 'fixtures', 'acceptance');
+  const contract = JSON.parse(fs.readFileSync(path.join(fixtures, 'cross-repository-contract.json'), 'utf8'));
+  const check = (id, stage, ...args) => ({ id, summary: id, scope: { paths: ['catalog/', 'storefront/'] }, run: { command: process.execPath, args, stage } });
+  const own = path.join(fixtures, 'repository-check.mjs');
+  fs.mkdirSync(path.join(root, '.craft'));
+  fs.writeFileSync(path.join(root, '.craft', 'project.json'), JSON.stringify({ formatVersion: 1, standards: [
+    check('producer-check', 'commit', own, 'producer'),
+    check('consumer-check', 'commit', own, 'consumer'),
+    check('compatibility-check', 'pr', path.join(examples, 'contract-change', 'oracle.mjs'), '.'),
+  ] }));
+  const session = () => run(['session', '--root', root, '--session', 'change']);
+  // Craft runs the declared builds itself; a failing check exits 1 and still reports each result.
+  const checks = stage => {
+    const child = nativeCommand(['check', '--root', root, '--session', 'change', '--stage', stage, '--all'], { structured: true });
+    assert.notEqual(child.stdout, '', child.stderr);
+    const report = JSON.parse(child.stdout);
+    assert.equal(report.recorded, true, child.stdout);
+    return Object.fromEntries(report.checks.map(result => [result.id, result.result]));
+  };
+  // A ledger that takes each named criterion's result from Craft's own run of its check.
+  const report = (ids, outcome, ...options) => {
+    const { taskContract, evidenceDigest, acceptance } = session();
+    const records = contract.criteria.filter(criterion => ids.includes(criterion.id)).map(criterion => ({ id: criterion.id,
+      criterionIds: [criterion.id], scope: criterion.scope, contract: acceptance.contract, checkId: criterion.checkIds[0], kind: 'check', tests: 'observed' }));
+    return nativeCommand(['task-step', '--root', root, '--bundle', repository, '--session', 'change', '--stage', 'verify', '--target', 'acceptance:price',
+      '--approach', 'declared-builds', '--evidence', 'craft-check', '--outcome', outcome, '--result', 'Builds assessed', '--next', 'Prove the consumer',
+      '--acceptance-evidence', input({ formatVersion: 2, records }), '--expected-task-contract', taskContract, '--expected-evidence-digest', evidenceDigest, ...options], { structured: true });
+  };
+  const coverage = () => Object.fromEntries(session().acceptance.criteria.map(criterion => [criterion.id, criterion.status]));
+  // What Craft saved for the task, which holds its goal, contract and evidence.
+  const saved = () => readSessionState(root, 'change', 'price');
+  const refused = reason => {
+    const before = session(), kept = saved();
+    assert.match(JSON.stringify(kept), /Price articles per currency/);
+    const child = report(before.acceptance.records.map(record => record.id), 'passed', '--complete');
+    assert.equal(child.exitCode, 2, child.stdout);
+    // The one thing left is named.
+    assert.ok(child.stderr.endsWith(`: criterion compatibility (${reason})\n`), child.stderr);
+    const after = session();
+    for (const field of ['task', 'taskContract', 'evidenceDigest', 'acceptance']) assert.deepEqual(after[field], before[field], field);
+    assert.deepEqual(saved(), kept);
+    assert.equal(after.task.goalComplete, false);
+  };
+
+  run(['task-start', '--root', root, '--session', 'change', '--task', 'price', '--goal', 'Price articles per currency',
+    '--repository', 'catalog', '--repository', 'storefront', '--contract', input(contract)]);
+  apply('proposed');
+  assert.deepEqual(checks('commit'), { 'producer-check': 'passed', 'consumer-check': 'passed' });
+  assert.equal(report(['producer', 'consumer'], 'passed').exitCode, 0);
+  assert.deepEqual(coverage(), { producer: 'verified', consumer: 'verified', compatibility: 'gap' });
+  refused('no current evidence');
+
+  assert.deepEqual(checks('pr'), { 'producer-check': 'passed', 'consumer-check': 'passed', 'compatibility-check': 'failed' });
+  const failed = report(['producer', 'consumer', 'compatibility'], 'quality-failure');
+  assert.equal(failed.exitCode, 0, failed.stderr);
+  assert.deepEqual(coverage(), { producer: 'verified', consumer: 'verified', compatibility: 'failed' });
+  refused('failed');
+
+  apply('migration');
+  // The earlier runs are of another tree.
+  assert.equal(session().acceptance.complete, false);
+  assert.ok(Object.values(coverage()).every(status => status !== 'verified'), JSON.stringify(coverage()));
+  assert.deepEqual(checks('pr'), { 'producer-check': 'passed', 'consumer-check': 'passed', 'compatibility-check': 'passed' });
+  const done = report(['producer', 'consumer', 'compatibility'], 'passed', '--complete');
+  assert.equal(done.exitCode, 0, done.stderr);
+  assert.deepEqual(coverage(), { producer: 'verified', consumer: 'verified', compatibility: 'verified' });
+  assert.equal(session().acceptance.complete, true);
+  assert.equal(session().task.goalComplete, true);
 });
 
 test('contract change: the index and a source search both find the path, only the index leaves out the same name', t => {
