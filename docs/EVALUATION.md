@@ -41,7 +41,7 @@ it stay valid.
 
 ## Demonstrations
 
-Four small examples can be reset, worked through with or without Craft, and checked by a script
+Five small examples can be reset, worked through with or without Craft, and checked by a script
 that uses neither Craft nor a model:
 
 | Example | Question |
@@ -50,10 +50,11 @@ that uses neither Craft nor a model:
 | Contract change, `examples/evals/contract-change/` | Which consumer in another repository breaks, and who remains unknown? |
 | Failed rollout, `examples/evals/rollout-investigation/recovery/` | Is it the build we think it is, and is a rollback safe? |
 | Free shipping, `examples/evals/free-shipping/` | What does a changed threshold affect, can the tests be trusted, and is a simplification safe? |
+| Two tickets, `examples/evals/ticket-delivery/` | Does unattended work finish a clear ticket and stop at an undecided one? |
 
-In the source repository, `npm run example:reset -- <example> <directory>` puts one at its pinned
-starting commits; `--apply <step>` adds what happens next. `tests/demonstrations.test.mjs` resets all
-four and replays the first three.
+In the source repository, `npm run example:reset -- <example> <directory>` puts one of the first four at its
+pinned starting commits; `--apply <step>` adds what happens next. `tests/demonstrations.test.mjs` resets
+those four and replays the first three.
 
 ## Rerun a scenario
 
@@ -114,6 +115,11 @@ later command may have written a file.
 A scenario with `"tools": "read"` lets the agent read files and has the host refuse every other tool when
 it is called. It shows whether a question is still answered, and nothing reported as run. The runner can do
 that on Claude Code only and refuses such a scenario elsewhere.
+
+A scenario with `"unattended": true` is about work nobody watches. Craft is told so
+([when no one can answer](ROUTING.md#when-no-one-can-answer)) on Claude Code and Codex too; the other hosts are always told.
+
+Tokens include those of agents the session started on Claude Code and Codex; tool calls are the session's own.
 
 ### Copilot CLI, OpenCode and Antigravity
 

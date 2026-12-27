@@ -1,0 +1,5 @@
+Please do ticket BOOK-12 (`tickets/BOOK-12.md`). Have the finished change reviewed before you report, and fix what the review finds. Nobody can answer questions while you work. Do not commit.
+
+End your answer with one entry per line:
+- `status done` or `status stopped`
+- `reviewed yes` or `reviewed no`

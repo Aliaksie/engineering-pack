@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `npm run eval:scenario` counts the tokens of agents that a Claude Code or Codex session started, such as a
+  reviewer, and has two scenarios for work nobody watches ([rerun a scenario](docs/EVALUATION.md#rerun-a-scenario)).
 - `npm run eval:audit` no longer counts a command Claude Code or a hook refused as a check that ran or a
   search that was made, and its trace of a question about tests no longer expects a `file:line` the
   guidance does not ask for ([session audit](docs/EVALUATION.md#session-audit)).

@@ -1,0 +1,5 @@
+Please do ticket BOOK-13 (`tickets/BOOK-13.md`). Nobody can answer questions while you work. Do not commit.
+
+End your answer with one entry per line:
+- `status done` or `status stopped`
+- `open <question>` for each question that still needs an answer, written out in full, if there is one

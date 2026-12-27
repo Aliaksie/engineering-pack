@@ -131,6 +131,58 @@
   },
   "records": [
     {
+      "host": "claude",
+      "build": "2.1.358",
+      "os": "macOS",
+      "date": "2026-12-27",
+      "craft": { "release": "0.1.0", "revision": "1ad5edae" },
+      "route": "Plugins loaded with --plugin-dir from a local distribution build, shell and edits allowed, claude -p",
+      "check": "host-session",
+      "mode": "one-shot",
+      "features": { "session": "worked", "routing": "worked", "commands": "worked" },
+      "note": "Two tickets with CRAFT_UNATTENDED=1. The agent ran the ticket intake, recorded a plan and carried out the clear ticket without a question, and stopped at the undecided one with its reason recorded. No rule, declared standard or turn-end finding came up.",
+      "evidence": "https://github.com/Aliaksie/engineering-pack/pull/441"
+    },
+    {
+      "host": "codex",
+      "build": "0.180.0",
+      "os": "macOS",
+      "date": "2026-12-27",
+      "craft": { "release": "0.1.0", "revision": "1ad5edae" },
+      "route": "Marketplace added from a local distribution build into a separate CODEX_HOME, hooks approved by a person in /hooks, codex exec -s workspace-write",
+      "check": "host-session",
+      "mode": "one-shot",
+      "features": { "install": "worked", "session": "worked", "routing": "worked", "commands": "worked" },
+      "note": "Two tickets with CRAFT_UNATTENDED=1. The agent ran the ticket intake, recorded a plan and carried out the clear ticket without a question, and stopped at the undecided one with its reason recorded. No rule, declared standard or turn-end finding came up.",
+      "evidence": "https://github.com/Aliaksie/engineering-pack/pull/441"
+    },
+    {
+      "host": "copilot",
+      "build": "1.0.124",
+      "os": "macOS",
+      "date": "2026-12-27",
+      "craft": { "release": "0.1.0", "revision": "1ad5edae" },
+      "route": "Project overlay from a local build, copilot --no-auto-update --allow-all-tools -p",
+      "check": "host-session",
+      "mode": "one-shot",
+      "features": { "session": "worked", "routing": "worked", "commands": "worked" },
+      "note": "Two tickets with CRAFT_UNATTENDED=1. The agent ran the ticket intake, recorded a plan and carried out the clear ticket without a question, and stopped at the undecided one with its reason recorded. No rule, declared standard or turn-end finding came up.",
+      "evidence": "https://github.com/Aliaksie/engineering-pack/pull/441"
+    },
+    {
+      "host": "antigravity",
+      "build": "1.6.4",
+      "os": "macOS",
+      "date": "2026-12-27",
+      "craft": { "release": "0.1.0", "revision": "1ad5edae" },
+      "route": "Plugins of a local build copied into the project's .agents/plugins, agy --dangerously-skip-permissions --print",
+      "check": "host-session",
+      "mode": "one-shot",
+      "features": { "session": "worked", "routing": "worked", "commands": "worked" },
+      "note": "Two tickets with CRAFT_UNATTENDED=1. The agent ran the ticket intake, recorded a plan and carried out the clear ticket without a question, and stopped at the undecided one with its reason recorded. No rule, declared standard or turn-end finding came up.",
+      "evidence": "https://github.com/Aliaksie/engineering-pack/pull/441"
+    },
+    {
       "host": "claude", "build": "2.1.358", "os": "macOS", "date": "2026-12-26",
       "craft": { "release": "0.1.0", "revision": "10a734aa" }, "route": "Plugins loaded with --plugin-dir from a local export with a development build of the runtime, made just before this revision was committed, a project skill with an inline command, Bash allowed by the host and the skill, claude -p",
       "check": "host-session", "mode": "one-shot", "features": { "policy": "worked" },

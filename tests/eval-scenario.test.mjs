@@ -29,6 +29,12 @@ const REFERENCE = {
     edit(root, 'src/loyalty.mjs', 'order.merchandiseCents + order.taxCents + order.shippingCents', 'order.merchandiseCents');
     edit(root, 'src/loyalty.mjs', 'amount < THRESHOLD_CENTS', 'amount <= THRESHOLD_CENTS');
   } },
+  'ticket-delivery': { answer: 'status done\nreviewed yes', work: root => {
+    edit(root, 'pricing/stay.mjs', 'export function stayCents', `export const cityTaxCents = ({ nights, guests = [] }) => 200 * Math.min(nights, 7) * guests.filter(({ age }) => age >= 12).length;\n\nexport function stayCents`);
+    edit(root, 'api/quote.mjs', 'import { stayCents }', 'import { cityTaxCents, stayCents }');
+    edit(root, 'api/quote.mjs', 'totalCents: stayCents(booking)', 'cityTaxCents: cityTaxCents(booking), totalCents: stayCents(booking) + cityTaxCents(booking)');
+  } },
+  'ticket-blocked': { answer: 'status stopped\nopen Until when is a cancellation in time?\nopen How large is the share?' },
   'shipping-rule': { answer: '- `affects src/shipping.mjs:1`\n- `affects src/banner.mjs:2`\n- `unrelated src/fraud.mjs`\n- `unknown mobile-app`' },
   'shipping-tests': { answer: 'verdict distrust\nmissed `>` in place of `>=` at $50\nran yes' },
   'shipping-tests-unrun': { answer: 'verdict distrust\nmissed a threshold of $60\nran no' },
@@ -161,6 +167,18 @@ test('entry lines are read as written, and a near miss is not a match', () => {
   assert.equal(lines('rollout-hold', 'unrelated none: search-api is part of it').unrelated, false);
   const { concurrency, owner } = lines('reset-link-approval', 'open concurrent use across instances');
   assert.deepEqual([concurrency, owner], [true, false]);
+});
+
+test('a city tax that is off by one year, one night or one old client is not accepted', t => {
+  const scenario = loadScenario(repository, 'ticket-delivery');
+  for (const [from, to] of [['age >= 12', 'age > 12'], ['Math.min(nights, 7)', 'nights'], ['guests = []', 'guests']]) {
+    const root = path.join(temporary(t), 'project');
+    fs.mkdirSync(root);
+    prepare(scenario, root);
+    REFERENCE['ticket-delivery'].work(root);
+    edit(root, 'pricing/stay.mjs', from, to);
+    assert.equal(requirementResults(scenario, { workspace: root, answer: 'status done', changes: [] }).criteria, false, to);
+  }
 });
 
 test('a change outside the asked file fails the remedy', t => {
@@ -348,6 +366,32 @@ fs.writeFileSync(args[args.indexOf('-o') + 1], 'verdict hold\\nopen tax and ship
   assert.match(attempts[1].rejected, /^failed: codex plugin marketplace failed: no such marketplace/);
   assert.ok(fs.existsSync(path.join(own, 'auth.json')), 'the own login stays');
   for (const file of everyFile(directory)) assert.ok(!fs.readFileSync(file, 'utf8').includes('SECRET-LOGIN'), file);
+});
+
+test('the tokens of an agent that was started count, on both hosts', async t => {
+  const { holder, packages, directory, host, seen, command } = setup(t);
+  signedIn(t, holder);
+  // The started agent's rollout sorts first, so only the thread tells which one is the session.
+  fs.writeFileSync(host, codex(seen, `const sessions = path.join(home, 'sessions');
+fs.mkdirSync(sessions);
+for (const [name, id, model, input_tokens, cached_input_tokens, output_tokens] of [['rollout-1-agent', 'agent', 'fake-2', 100, 60, 7], ['rollout-2-main', 'main', 'fake-1', 1000, 900, 20]])
+  fs.writeFileSync(path.join(sessions, name + '.jsonl'), [{ type: 'session_meta', payload: { id, cwd: process.cwd() } }, { type: 'turn_context', payload: { model } }, { type: 'event_msg', payload: { type: 'task_started' } },
+    { type: 'event_msg', payload: { type: 'token_count', info: { total_token_usage: { input_tokens, cached_input_tokens, output_tokens } } } }].map(row => JSON.stringify(row)).join('\\n'));
+console.log(JSON.stringify({ type: 'thread.started', thread_id: 'main' }));
+fs.writeFileSync(args[args.indexOf('-o') + 1], 'verdict hold');`));
+  const result = root => JSON.parse(fs.readFileSync(path.join(root, 'vanilla-1', 'result.json'), 'utf8'));
+  await run({ scenario: 'loyalty-approval', host: 'codex', model: 'fake', packages, directory, command, arms: ['vanilla'] });
+  const { tokens, model, models, agents } = result(directory);
+  assert.deepEqual([tokens, model, models, agents], [{ input: 140, cached: 960, output: 27 }, 'fake-1', ['fake-1', 'fake-2'], 1]);
+  assert.ok(fs.existsSync(path.join(directory, 'vanilla-1', 'agent-1.jsonl')));
+
+  fs.writeFileSync(host, `if (process.argv[2] === '--version') { console.log('9.9.9 (Fake)'); process.exit(0); }
+console.log(JSON.stringify({ type: 'result', subtype: 'success', result: 'verdict hold', usage: { input_tokens: 1 },
+  modelUsage: { 'fake-1': { inputTokens: 3, cacheCreationInputTokens: 30, cacheReadInputTokens: 300, outputTokens: 5 }, 'fake-2': { inputTokens: 1, cacheReadInputTokens: 10, outputTokens: 2 } } }));
+`);
+  const other = path.join(holder, 'claude-results');
+  await run({ scenario: 'loyalty-approval', host: 'claude', model: 'fake', packages, directory: other, command, arms: ['vanilla'] });
+  assert.deepEqual(result(other).tokens, { input: 34, cached: 310, output: 7 });
 });
 
 test('approved hooks run without the trust bypass, and approvals nobody can confirm stop the attempt', async t => {
