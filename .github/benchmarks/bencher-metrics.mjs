@@ -66,6 +66,7 @@ export function bencherMetrics(results, read) {
     metrics[`${cell}/store`] = { 'file-size': { value: index.bytes }, ...latency(index.phasesMs.store) };
     metrics[`${cell}/extract`] = latency(index.phasesMs.extract);
     metrics[`${cell}/unchanged-store`] = latency(index.unchanged.phasesMs.store);
+    metrics[`${cell}/edited-store`] = latency(index.edited.phasesMs.store);
     metrics[`${cell}/warm-up`] = latency(index.warmUp.wallTimeMs);
   }
   metrics['install/native-binary'] = { 'file-size': { value: results.runtime.nativeBytes } };
