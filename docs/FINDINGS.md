@@ -207,6 +207,8 @@ Craft cost more here too. Over its six scenarios Claude Code came to $0.91 with 
 Twenty more attempts of the three free shipping questions were accepted and are not recorded. Eight were
 a first try of the scoring. Twelve were repeated because the trace was wrong: it counted a refused command
 as a check that ran, and it asked the tests question for a `file:line` its step does not ask for.
+One more attempt with Craft of each question of 26 December, on Claude Code and this build, was accepted
+and is not recorded either.
 
 ## Live runs without a comparison
 
