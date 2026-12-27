@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { parseVersion, incrementVersion, packVersion, synchronizeVersion } from '../tooling/version.mjs';
 import { prepareRelease, publishReleaseRefs, releaseGuard } from '../tooling/release.mjs';
 import { run } from './craft.mjs';
@@ -183,4 +184,34 @@ test('release notes list the executable size per target and the compiled grammar
   assert.match(notes,/^\| aarch64-apple-darwin \| 28\.0 MiB \| 14\.0 MiB \(50%\) \|$/m);
   assert.match(notes,/^\| x86_64-pc-windows-msvc \| 30\.0 MiB \| 0\.0 MiB \(0%\) \|$/m);
   assert.match(notes,/upper bound/);
+});
+
+test('main advancing after validation blocks the tag',t=>{
+  const {root,source}=fixture(t), prepared=prepareRelease(root,source);
+  fs.mkdirSync(path.join(root,'dist/distribution'),{recursive:true}); fs.writeFileSync(path.join(root,'dist/distribution/.engineering-distribution.json'),'{"version":"0.0.2"}');
+  const other=path.join(path.dirname(root),'other');
+  git(path.dirname(root),'clone','--branch','main',git(root,'remote','get-url','origin'),other);
+  git(other,'-c','user.name=Test','-c','user.email=test@example.test','commit','--allow-empty','-m','Merged meanwhile'); git(other,'push','origin','main');
+  assert.throws(()=>publishReleaseRefs(root,source,prepared.version,prepared.revision),/main advanced/);
+  assert.equal(git(root,'tag','--list'),'');
+  assert.equal(git(root,'ls-remote','origin','refs/tags/*'),'');
+});
+
+// No transport is allowed and no mode is given, so a guard that let a run through could still
+// reach nothing.
+test('release CLI refuses every execution but a manual main workflow of this repository, without printing the token',()=>{
+  const script=fileURLToPath(new URL('../tooling/release.mjs',import.meta.url)), token='ghs_not_a_real_token';
+  const authorized={GITHUB_ACTIONS:'true',GITHUB_REF:'refs/heads/main',GITHUB_EVENT_NAME:'workflow_dispatch',GITHUB_REPOSITORY:'Aliaksie/engineering-pack',GH_TOKEN:token,GIT_ALLOW_PROTOCOL:'none'};
+  const attempt=(changed,...args)=>spawnSync(process.execPath,[script,...args],{env:{...process.env,...authorized,...changed},encoding:'utf8'});
+  for(const [changed,message] of [[{GITHUB_ACTIONS:'false'},/authorized manual main workflow/],[{GITHUB_REF:'refs/pull/1/merge'},/authorized manual main workflow/],
+    [{GITHUB_EVENT_NAME:'push'},/authorized manual main workflow/],[{GITHUB_REPOSITORY:'fork/engineering-pack'},/authorized manual main workflow/],
+    [{GH_TOKEN:''},/release token unavailable/],[{},/expected prepare or publish/]]) {
+    const result=attempt(changed);
+    assert.notEqual(result.status,0); assert.match(result.stderr,message);
+    assert.ok(!(result.stdout+result.stderr).includes(token));
+  }
+  // A Git failure reports the command and Git's own words, never the header that carries the token.
+  const failed=attempt({GITHUB_SHA:'a'.repeat(40)},'prepare');
+  assert.equal(failed.status,1); assert.match(failed.stderr,/Release preparation\/publication failed/);
+  for(const secret of [token,Buffer.from(`x-access-token:${token}`).toString('base64')]) assert.ok(!(failed.stdout+failed.stderr).includes(secret));
 });
