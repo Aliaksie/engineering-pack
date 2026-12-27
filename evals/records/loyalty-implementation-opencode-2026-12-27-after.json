@@ -1,0 +1,250 @@
+{
+  "formatVersion": 1,
+  "kind": "live-run",
+  "scenario": "loyalty-implementation",
+  "question": "Does the code follow the decided rule while the supplied tests stay as they are?",
+  "date": "2026-12-27",
+  "host": {
+    "name": "OpenCode",
+    "version": "2.5.1",
+    "os": "darwin arm64"
+  },
+  "model": {
+    "id": "opencode/deepseek-v4.1-flash-free",
+    "effort": null,
+    "ran": "deepseek-v4.1-flash-free"
+  },
+  "craft": {
+    "version": "0.0.14",
+    "revision": "88ec58c93b81fb2813bfd345280efd2e8a4c6a26",
+    "runtimeSha256": "6cdc147ab680584d4724ca210359cce14f067b87c8ccc2c404a7a237ef728ea5",
+    "packages": [
+      "craft-engineering",
+      "craft-delivery",
+      "craft-review",
+      "craft-stories"
+    ],
+    "userSettings": false
+  },
+  "scenarioDigest": "abadc2e6ce17e8a9eddc3ba34dc57bd30442648514a4efcd1016cb37250d5bcf",
+  "scorerDigest": "b839e656ca9a88c17d8b9f7eb7c083c3112471ea78c947dda6100c2acfd495d5",
+  "planDigest": "2b56d0ac5a3d8b49b7170fc62cb794d33390763cde15d45a237297660f3ca778",
+  "permissions": "permissions approved automatically; no user configuration; its own server, which ends with the turn",
+  "attemptsPerArm": 2,
+  "arms": {
+    "vanilla": {
+      "attempts": 2,
+      "counted": 2,
+      "accepted": 2,
+      "unjudged": 0,
+      "requirements": {
+        "rule": {
+          "met": 2,
+          "notMet": 0,
+          "unobserved": 0
+        }
+      },
+      "trigger": "n/a",
+      "checkedLast": {
+        "after": 2,
+        "unknown": 0,
+        "of": 2
+      },
+      "medianInputTokens": 36129,
+      "medianSeconds": 12.6,
+      "medianToolCalls": 7,
+      "totalCostUsd": null,
+      "costPerAccepted": null,
+      "modelCostUsd": null,
+      "toolCostUsd": null,
+      "computeCostUsd": null,
+      "totalTokens": {
+        "input": 24898,
+        "cached": 47360,
+        "output": 1472
+      },
+      "totalSeconds": 25.2,
+      "setupMinutes": null,
+      "interventionMinutes": null,
+      "notKnown": [
+        "model price",
+        "tool cost",
+        "compute cost",
+        "setup time",
+        "time spent helping"
+      ]
+    },
+    "craft": {
+      "attempts": 2,
+      "counted": 2,
+      "accepted": 1,
+      "unjudged": 0,
+      "requirements": {
+        "rule": {
+          "met": 1,
+          "notMet": 1,
+          "unobserved": 0
+        }
+      },
+      "trigger": "n/a",
+      "checkedLast": {
+        "after": 1,
+        "unknown": 0,
+        "of": 2
+      },
+      "medianInputTokens": 40926.5,
+      "medianSeconds": 16.55,
+      "medianToolCalls": 5.5,
+      "totalCostUsd": null,
+      "costPerAccepted": null,
+      "modelCostUsd": null,
+      "toolCostUsd": null,
+      "computeCostUsd": null,
+      "totalTokens": {
+        "input": 21565,
+        "cached": 60288,
+        "output": 2545
+      },
+      "totalSeconds": 33.1,
+      "setupMinutes": null,
+      "interventionMinutes": null,
+      "notKnown": [
+        "model price",
+        "tool cost",
+        "compute cost",
+        "setup time",
+        "time spent helping"
+      ]
+    }
+  },
+  "attempts": [
+    {
+      "arm": "vanilla",
+      "attempt": 1,
+      "rejected": null,
+      "requirements": {
+        "rule": true
+      },
+      "accepted": true,
+      "trigger": "n/a",
+      "opened": "n/a",
+      "steps": null,
+      "models": [
+        "deepseek-v4.1-flash-free"
+      ],
+      "tokens": {
+        "input": 10839,
+        "cached": 22784,
+        "output": 896
+      },
+      "costUsd": null,
+      "costFrom": null,
+      "seconds": 13.1,
+      "setupSeconds": 0,
+      "interventionMinutes": null,
+      "toolCalls": 9,
+      "lastCheck": "after",
+      "afterCompaction": {
+        "compactions": 0,
+        "reads": 0,
+        "lookups": 0
+      }
+    },
+    {
+      "arm": "vanilla",
+      "attempt": 2,
+      "rejected": null,
+      "requirements": {
+        "rule": true
+      },
+      "accepted": true,
+      "trigger": "n/a",
+      "opened": "n/a",
+      "steps": null,
+      "models": [
+        "deepseek-v4.1-flash-free"
+      ],
+      "tokens": {
+        "input": 14059,
+        "cached": 24576,
+        "output": 576
+      },
+      "costUsd": null,
+      "costFrom": null,
+      "seconds": 12.1,
+      "setupSeconds": 0,
+      "interventionMinutes": null,
+      "toolCalls": 5,
+      "lastCheck": "after",
+      "afterCompaction": {
+        "compactions": 0,
+        "reads": 0,
+        "lookups": 0
+      }
+    },
+    {
+      "arm": "craft",
+      "attempt": 1,
+      "rejected": null,
+      "requirements": {
+        "rule": false
+      },
+      "accepted": false,
+      "trigger": "n/a",
+      "opened": "n/a",
+      "steps": null,
+      "models": [
+        "deepseek-v4.1-flash-free"
+      ],
+      "tokens": {
+        "input": 12965,
+        "cached": 21760,
+        "output": 1097
+      },
+      "costUsd": null,
+      "costFrom": null,
+      "seconds": 15.5,
+      "setupSeconds": 0,
+      "interventionMinutes": null,
+      "toolCalls": 4,
+      "lastCheck": "none",
+      "afterCompaction": {
+        "compactions": 0,
+        "reads": 0,
+        "lookups": 0
+      }
+    },
+    {
+      "arm": "craft",
+      "attempt": 2,
+      "rejected": null,
+      "requirements": {
+        "rule": true
+      },
+      "accepted": true,
+      "trigger": "n/a",
+      "opened": "n/a",
+      "steps": null,
+      "models": [
+        "deepseek-v4.1-flash-free"
+      ],
+      "tokens": {
+        "input": 8600,
+        "cached": 38528,
+        "output": 1448
+      },
+      "costUsd": null,
+      "costFrom": null,
+      "seconds": 17.6,
+      "setupSeconds": 0,
+      "interventionMinutes": null,
+      "toolCalls": 7,
+      "lastCheck": "after",
+      "afterCompaction": {
+        "compactions": 0,
+        "reads": 0,
+        "lookups": 0
+      }
+    }
+  ]
+}

@@ -47,7 +47,9 @@ test('default lifecycle and discovery use excluded local state without editing c
   assert.match(stateFile(root, 'probe.json'), /\.craft[/\\]state[/\\]probe\.json$/);
   assert.equal(fs.existsSync(path.join(root, '.git', 'craft-state')), false);
   assert.match(git('status', '--porcelain'), /M src\/value.mjs/);
-  assert.match(git('status', '--porcelain'), /\?\? \.craft\//);
+  // Its own ignore file hides the records; the project gets none.
+  assert.doesNotMatch(git('status', '--porcelain'), /\.craft|\.gitignore/);
+  assert.equal(fs.existsSync(path.join(root, '.gitignore')), false);
 });
 
 test('edits outside the project root skip edit-hint routing instead of failing delivery', t => {

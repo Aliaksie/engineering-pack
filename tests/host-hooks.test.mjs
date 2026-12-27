@@ -18,7 +18,7 @@ const stateNames = root => {
   return fs.existsSync(base) ? walk(base) : [];
 };
 const session = /^sessions\/[0-9a-f]{24}\//;
-const only = (names, allowed) => names.every(name => name.startsWith('telemetry/') || allowed.test(name.replace(session, '')) && session.test(name));
+const only = (names, allowed) => names.every(name => name === '.gitignore' || name.startsWith('telemetry/') || allowed.test(name.replace(session, '')) && session.test(name));
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const native = ['claude', 'codex', 'cursor', 'copilot', 'gemini'];

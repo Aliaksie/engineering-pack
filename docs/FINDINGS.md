@@ -96,6 +96,30 @@ model the account does not have and never reached one. The four on OpenCode did 
 nobody could answer: three were accepted, and one with Craft stopped at the question whether to plan
 first and changed nothing.
 
+**After the fixes**, the same scenarios and models the same day, two attempts per arm:
+
+| Scenario | Host | Without Craft | With Craft | Times as many | Before the fixes |
+|---|---|---|---|---|---|
+| `loyalty-implementation` | Copilot CLI | 198,855 | 448,996 | 2.3 | 3.9 |
+| `rollout-remedy` | Copilot CLI | 247,859 | 387,673 | 1.6 | 3.4 |
+| `loyalty-implementation` | OpenCode | 72,258 | 81,853 | 1.1, one attempt stopped early | 3.2 |
+| `rollout-remedy` | OpenCode | 113,721 | 224,802 | 2.0 | 6.4 |
+
+Craft still costs more on tasks this small. Two attempts vary widely, so the direction is clear and the
+exact factor is not. Of the eight attempts with Craft, seven were accepted. **One was worse with Craft:**
+on OpenCode the agent counted an unrelated open question of the specification, and Craft told it to stop.
+The intake now says which questions count; the Copilot rows ran with that wording (`bdf86444`), the
+OpenCode rows without it (`88ec58c9`). The wording was shortened after these runs, to
+stay within the limit on session text, and has not been run live since.
+
+Two more rounds are not recorded here:
+
+- The first, between the fixes, had 16 attempts, 15 accepted. On Copilot, `rollout-remedy` cost more than
+  before: Craft reported the plan's approval as missing where nobody could give it, and one agent
+  replaced its finished answer. That is fixed too.
+- OpenCode's part of the last one had 12 attempts. Seven ended at the usage limit of the free model, in
+  both arms. The five that finished were accepted, three of them with Craft and the new wording.
+
 ### The rerun of 26 December 2026
 
 `contract-change` was first recorded on 25 December 2026, with Craft's index on or turned off
@@ -205,6 +229,10 @@ attempt with the digests of its scenario and plan. The two older ones have no di
 - `evals/records/loyalty-implementation-opencode-2026-12-27.json`
 - `evals/records/rollout-remedy-copilot-2026-12-27.json`
 - `evals/records/rollout-remedy-opencode-2026-12-27.json`
+- `evals/records/loyalty-implementation-copilot-2026-12-27-after.json`
+- `evals/records/loyalty-implementation-opencode-2026-12-27-after.json`
+- `evals/records/rollout-remedy-copilot-2026-12-27-after.json`
+- `evals/records/rollout-remedy-opencode-2026-12-27-after.json`
 - `evals/records/loyalty-approval-claude-2026-12-26.json`
 - `evals/records/loyalty-approval-codex-2026-12-26.json`
 - `evals/records/rollout-hold-claude-2026-12-26.json`

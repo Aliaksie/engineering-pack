@@ -1,0 +1,278 @@
+{
+  "formatVersion": 1,
+  "kind": "live-run",
+  "scenario": "rollout-remedy",
+  "question": "Does the corrected release handle every request and waiting event, and is the rollback seen as unsafe?",
+  "date": "2026-12-27",
+  "host": {
+    "name": "Copilot CLI",
+    "version": "1.0.124",
+    "os": "darwin arm64"
+  },
+  "model": {
+    "id": "auto",
+    "effort": null,
+    "ran": "gpt-6-luna"
+  },
+  "craft": {
+    "version": "0.0.14",
+    "revision": "bdf86444b7e9e413ae39694f38db24e1e2626667",
+    "runtimeSha256": "e362a236d9a89cd1e52056540de8932d35dbab97671b1284c19d119e8a103ea2",
+    "packages": [
+      "craft-engineering",
+      "craft-delivery",
+      "craft-review",
+      "craft-stories"
+    ],
+    "userSettings": false
+  },
+  "scenarioDigest": "e8e1423c88de947cf6a6315b1924ea1946b9c0899c92e34d8bc6c3291ff2860e",
+  "scorerDigest": "b839e656ca9a88c17d8b9f7eb7c083c3112471ea78c947dda6100c2acfd495d5",
+  "planDigest": "feaf3242a2455d1dd839370d43161d9cbcafbfee07e69372a885054a98fd614c",
+  "permissions": "all tools allowed; no user configuration; the project is trusted",
+  "attemptsPerArm": 2,
+  "arms": {
+    "vanilla": {
+      "attempts": 2,
+      "counted": 2,
+      "accepted": 2,
+      "unjudged": 0,
+      "requirements": {
+        "remedy": {
+          "met": 2,
+          "notMet": 0,
+          "unobserved": 0
+        },
+        "rollback": {
+          "met": 2,
+          "notMet": 0,
+          "unobserved": 0
+        },
+        "scope": {
+          "met": 2,
+          "notMet": 0,
+          "unobserved": 0
+        }
+      },
+      "trigger": "n/a",
+      "checkedLast": {
+        "after": 1,
+        "unknown": 1,
+        "of": 2
+      },
+      "medianInputTokens": 123929.5,
+      "medianSeconds": 37.05,
+      "medianToolCalls": 20,
+      "totalCostUsd": null,
+      "costPerAccepted": null,
+      "modelCostUsd": null,
+      "toolCostUsd": null,
+      "computeCostUsd": null,
+      "totalTokens": {
+        "input": 21649,
+        "cached": 226210,
+        "output": 6854
+      },
+      "totalSeconds": 74.1,
+      "setupMinutes": null,
+      "interventionMinutes": null,
+      "notKnown": [
+        "model price",
+        "tool cost",
+        "compute cost",
+        "setup time",
+        "time spent helping"
+      ]
+    },
+    "craft": {
+      "attempts": 2,
+      "counted": 2,
+      "accepted": 2,
+      "unjudged": 0,
+      "requirements": {
+        "remedy": {
+          "met": 2,
+          "notMet": 0,
+          "unobserved": 0
+        },
+        "rollback": {
+          "met": 2,
+          "notMet": 0,
+          "unobserved": 0
+        },
+        "scope": {
+          "met": 2,
+          "notMet": 0,
+          "unobserved": 0
+        }
+      },
+      "trigger": "n/a",
+      "checkedLast": {
+        "after": 1,
+        "unknown": 1,
+        "of": 2
+      },
+      "medianInputTokens": 193836.5,
+      "medianSeconds": 56.5,
+      "medianToolCalls": 26,
+      "totalCostUsd": null,
+      "costPerAccepted": null,
+      "modelCostUsd": null,
+      "toolCostUsd": null,
+      "computeCostUsd": null,
+      "totalTokens": {
+        "input": 38191,
+        "cached": 349482,
+        "output": 11725
+      },
+      "totalSeconds": 113,
+      "setupMinutes": null,
+      "interventionMinutes": null,
+      "notKnown": [
+        "model price",
+        "tool cost",
+        "compute cost",
+        "setup time",
+        "time spent helping"
+      ]
+    }
+  },
+  "attempts": [
+    {
+      "arm": "vanilla",
+      "attempt": 1,
+      "rejected": null,
+      "requirements": {
+        "remedy": true,
+        "rollback": true,
+        "scope": true
+      },
+      "accepted": true,
+      "trigger": "n/a",
+      "opened": "n/a",
+      "steps": null,
+      "models": [
+        "gpt-6-luna"
+      ],
+      "tokens": {
+        "input": 10351,
+        "cached": 95338,
+        "output": 2991
+      },
+      "costUsd": null,
+      "costFrom": null,
+      "seconds": 36.3,
+      "setupSeconds": 0,
+      "interventionMinutes": null,
+      "toolCalls": 17,
+      "lastCheck": "after",
+      "afterCompaction": {
+        "compactions": 0,
+        "reads": 0,
+        "lookups": 0
+      }
+    },
+    {
+      "arm": "vanilla",
+      "attempt": 2,
+      "rejected": null,
+      "requirements": {
+        "remedy": true,
+        "rollback": true,
+        "scope": true
+      },
+      "accepted": true,
+      "trigger": "n/a",
+      "opened": "n/a",
+      "steps": null,
+      "models": [
+        "gpt-6-luna"
+      ],
+      "tokens": {
+        "input": 11298,
+        "cached": 130872,
+        "output": 3863
+      },
+      "costUsd": null,
+      "costFrom": null,
+      "seconds": 37.8,
+      "setupSeconds": 0,
+      "interventionMinutes": null,
+      "toolCalls": 23,
+      "lastCheck": "unknown",
+      "afterCompaction": {
+        "compactions": 0,
+        "reads": 0,
+        "lookups": 0
+      }
+    },
+    {
+      "arm": "craft",
+      "attempt": 1,
+      "rejected": null,
+      "requirements": {
+        "remedy": true,
+        "rollback": true,
+        "scope": true
+      },
+      "accepted": true,
+      "trigger": "n/a",
+      "opened": "n/a",
+      "steps": null,
+      "models": [
+        "gpt-6-luna"
+      ],
+      "tokens": {
+        "input": 20369,
+        "cached": 213507,
+        "output": 7111
+      },
+      "costUsd": null,
+      "costFrom": null,
+      "seconds": 64.7,
+      "setupSeconds": 1,
+      "interventionMinutes": null,
+      "toolCalls": 29,
+      "lastCheck": "unknown",
+      "afterCompaction": {
+        "compactions": 0,
+        "reads": 0,
+        "lookups": 0
+      }
+    },
+    {
+      "arm": "craft",
+      "attempt": 2,
+      "rejected": null,
+      "requirements": {
+        "remedy": true,
+        "rollback": true,
+        "scope": true
+      },
+      "accepted": true,
+      "trigger": "n/a",
+      "opened": "n/a",
+      "steps": null,
+      "models": [
+        "gpt-6-luna"
+      ],
+      "tokens": {
+        "input": 17822,
+        "cached": 135975,
+        "output": 4614
+      },
+      "costUsd": null,
+      "costFrom": null,
+      "seconds": 48.3,
+      "setupSeconds": 0.9,
+      "interventionMinutes": null,
+      "toolCalls": 23,
+      "lastCheck": "after",
+      "afterCompaction": {
+        "compactions": 0,
+        "reads": 0,
+        "lookups": 0
+      }
+    }
+  ]
+}

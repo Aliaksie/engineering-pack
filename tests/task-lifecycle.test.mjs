@@ -52,7 +52,7 @@ test('ordinary lifecycle binds discovery, records semantic acceptance, saves con
   assert.equal(readSessionState(root, 'host-session', 'fix-value').attempts.length, 1);
   assert.equal(fs.existsSync(path.join(root, '.craft', 'state')), true);
   assert.equal(fs.existsSync(path.join(root, '.craft', 'project.json')), false);
-  assert.equal(git('status', '--porcelain'), '?? .craft/');
+  assert.equal(git('status', '--porcelain'), '', 'the records hide themselves from Git');
 });
 
 test('declared task risks select the route capability and persist across task-start', t => {
