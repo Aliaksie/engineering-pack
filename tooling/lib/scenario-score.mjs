@@ -131,7 +131,7 @@ export function scoreAttempt(scenario, plan, result, verdicts = {}, unusable = n
     arm: result.arm, attempt: result.attempt, rejected: null, requirements,
     accepted: values.includes(false) ? false : values.includes(null) ? null : true,
     // Only Craft can show its guidance, so the other arm has nothing to recall.
-    trigger: result.arm !== 'craft' || !scenario.expect ? 'n/a' : row ? row.triggered === true : null,
+    trigger: result.arm !== 'craft' || !scenario.expect ? 'n/a' : row && row.triggered !== null ? row.triggered === true : null,
     opened: result.arm !== 'craft' || !scenario.guide ? 'n/a' : result.opened ?? null,
     steps: result.arm === 'craft' && row?.demands.length ? { met: seen(true), notMet: seen(false), unobserved: seen('unknown') } : null,
   };

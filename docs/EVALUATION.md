@@ -60,8 +60,9 @@ In the source repository, `npm run eval:scenario` runs a scenario of `examples/e
 host, once with Craft and once without it, and scores both the same way. [Findings](FINDINGS.md)
 holds what was recorded so far.
 
-**This uses your account.** A Claude Code or Codex login or API key is needed, and every attempt
-is billed or counts against your plan. An attempt takes about a minute or less with a small model.
+**This uses your account.** The host needs a login or an API key, and every attempt is billed or counts
+against your plan; OpenCode also has free models that need none. An attempt takes up to about two
+minutes with a small model.
 
 ```sh
 npm run build && npm run build:native && npm run build:distribution      # from a clean commit; needs Rust
@@ -71,9 +72,11 @@ node tooling/native-install.mjs dist/project-evidence ../craft-under-test --curr
 npm run eval:scenario -- list
 npm run eval:scenario -- run loyalty-approval --host claude --model sonnet --packages ../craft-under-test
 npm run eval:scenario -- run loyalty-approval --host codex --model <id> --effort low --attempts 3 --packages ../craft-under-test
+npm run eval:scenario -- run loyalty-implementation --host opencode --model <provider/model> --packages ../craft-under-test
 ```
 
-To evaluate a release, use a checkout of the `distribution` branch as `--packages`.
+To evaluate a release, use a checkout of the `distribution` branch as `--packages`. It holds no Copilot
+overlay: see [the other hosts](#copilot-cli-opencode-and-antigravity).
 
 - **Fixed first.** `plan.json` names the host version, model, Craft revision and runtime digest,
   permissions, attempts and digests over the prompt, the fixture and the scoring, before the first
@@ -106,6 +109,20 @@ checked is not accepted. What a transcript does not show, such as the price of a
 For a scenario that changes files, the report also says whether a check ran after the last change
 (`Checked after the last change`). It does not say that the check passed, and it reads unknown when a
 later command may have written a file.
+
+### Copilot CLI, OpenCode and Antigravity
+
+These hosts run the same scenarios. Craft is told that nobody can answer
+([when no one can answer](ROUTING.md#when-no-one-can-answer)).
+
+| Host | How Craft gets in | What to know |
+|---|---|---|
+| `copilot` | The overlay is copied into the project and left out of its Git status | Add it to the packages first: `cp -R dist/copilot ../craft-under-test/copilot`, then `node tooling/native-install.mjs dist/project-evidence ../craft-under-test/copilot --current-target`. `--model auto` lets Copilot choose; a report names the model that answered, and arms with different models are not compared |
+| `opencode` | Its own configuration names the skills and the plugin | `--effort` selects a model variant. The home is new, with a copy of your login. Free models have a usage limit that a few dozen attempts reach |
+| `antigravity` | The plugins are copied into the project's `.agents/plugins` | It has no switch for one session's plugins. With Craft installed in your home the run is refused, because the arm without Craft would have it too: sign in once with `HOME=<directory> agy` and pass `--host-home <directory>` |
+
+None of them reports a price. Antigravity does not record what a hook showed, so `Guidance shown` is
+unknown there. Its adapter is tested with a stand-in and has no recorded live run yet.
 
 ### Hooks approved by a person
 
@@ -171,7 +188,7 @@ real session shows a wrong or missing decision.
 ## Session audit
 
 `npm run eval:audit -- <transcript.jsonl>` prints an engagement card for one real session. It
-joins the host's own transcript (a Claude Code session file or a Codex rollout) with the
+joins the host's own transcript (a Claude Code session file or a Codex rollout, or the `transcript.jsonl` a scenario run kept for another host) with the
 events Craft recorded for the same session in that project: tool calls, shell searches,
 rereads, reads and lookups repeated after a compaction, and tokens next to hooks and their latency, routing, selected guidance, lookups,
 checkpoints and failures. Signals such as `no-routing`, `search-without-lookup` or a failure

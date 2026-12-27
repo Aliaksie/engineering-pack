@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // Reruns a scenario of examples/evals on a real host, with Craft and without it:
 //   npm run eval:scenario -- list
-//   npm run eval:scenario -- run <scenario> --host claude|codex --model <id> --packages <distribution>
-//       [--effort <level>] [--arms vanilla,craft] [--attempts <n>] [--directory <results>] [--approved-hooks <codex home>]
+//   npm run eval:scenario -- run <scenario> --host claude|codex|copilot|opencode|antigravity --model <id> --packages <distribution>
+//       [--effort <level>] [--arms vanilla,craft] [--attempts <n>] [--directory <results>] [--approved-hooks <codex home>] [--host-home <antigravity home>]
 //   npm run eval:scenario -- report <results> [--judge <verdicts.json>] [--costs <costs.json>] [--out <record.json>] [--json]
 //   npm run eval:scenario -- compare <earlier record or folder> <later record or folder> [--json]
 // `run` calls a model on your account. It fixes the plan first, then gives every attempt a fresh
@@ -16,6 +16,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { applyStep, resetExample } from './example-reset.mjs';
 import { ARMS, changed, loadScenario, markdown, planDigest, requirementResults, snapshot, summarize } from './lib/scenario-score.mjs';
+import { antigravityRows, copilotRows, modelsOf, opencodeRows } from './lib/host-records.mjs';
 import { compare, comparisonMarkdown } from './lib/scenario-compare.mjs';
 import { lastCheck } from './lib/session-actions.mjs';
 import { audit, readTranscript, sessionEvents } from './session-audit.mjs';
@@ -46,8 +47,8 @@ const discard = directory => {
 
 // The caller's session, Craft, Git and model settings would make two machines run two experiments.
 // What signs in stays, or an account without a stored login could not run.
-const SIGN_IN = /^(?:CLAUDE_CONFIG_DIR|CLAUDE_CODE_OAUTH_TOKEN|CLAUDE_CODE_USE_(?:BEDROCK|VERTEX|FOUNDRY)|CODEX_API_KEY)$/;
-const SETTING = /^(?:CLAUDE|CRAFT_|CODEX_|GIT_|NODE_TEST_CONTEXT|ANTHROPIC_(?:\w*_)?MODEL)/;
+const SIGN_IN = /^(?:CLAUDE_CONFIG_DIR|CLAUDE_CODE_OAUTH_TOKEN|CLAUDE_CODE_USE_(?:BEDROCK|VERTEX|FOUNDRY)|CODEX_API_KEY|COPILOT_GITHUB_TOKEN|OPENCODE_API_KEY)$/;
+const SETTING = /^(?:CLAUDE|CRAFT_|CODEX_|COPILOT_|OPENCODE_|GIT_|NODE_TEST_CONTEXT|ANTHROPIC_(?:\w*_)?MODEL)/;
 function cleanEnvironment(extra) {
   return { ...Object.fromEntries(Object.entries(process.env).filter(([name]) => SIGN_IN.test(name) || !SETTING.test(name))), ...extra };
 }
@@ -72,13 +73,16 @@ function launch([executable, ...leading], args, { cwd, env, input, output, timeo
 }
 
 const events = file => fs.readFileSync(file, 'utf8').split('\n').flatMap(line => { try { return line.trim() ? [JSON.parse(line)] : []; } catch { return []; } });
+// Why the host itself says a run ended: a usage limit or a model the account does not have.
+const hostError = file => { const said = events(file).findLast(event => /^(?:session\.)?error$/.test(event.type)); return said?.data?.message ?? said?.error?.message ?? null; };
 const find = (root, matches) => !fs.existsSync(root) ? undefined
   : fs.readdirSync(root, { recursive: true }).map(name => path.join(root, name)).find(file => matches(path.basename(file)));
 
-/** Every text a tool call was given, from a Claude Code session or a Codex rollout. */
+/** Every text a tool call was given, from a Claude Code session, a Codex rollout or the rows of another host. */
 function toolInputs(records) {
   const texts = value => typeof value === 'string' ? [value] : value && typeof value === 'object' ? Object.values(value).flatMap(texts) : [];
-  return records.flatMap(({ type, message, payload }) => [
+  return records.flatMap(({ type, message, payload, input }) => [
+    ...(type === 'call' ? texts(input) : []),
     ...(type === 'assistant' && Array.isArray(message?.content) ? message.content.filter(part => part.type === 'tool_use').flatMap(part => texts(part.input)) : []),
     ...(type === 'response_item' && /_call$/.test(payload?.type) ? texts([payload.arguments, payload.input, payload.action]) : []),
   ]);
@@ -95,6 +99,19 @@ export function hookApprovals(home) {
   return tables.map(table => table.trimEnd()).join('\n\n');
 }
 
+/** An OpenCode session's messages in order and the instructions its plugins gave, from its store. */
+export async function storedSession(file, session) {
+  const { DatabaseSync } = await import('node:sqlite');
+  const store = new DatabaseSync(file, { readOnly: true });
+  try {
+    // The parts of a message are rows of their own.
+    const parts = Map.groupBy(store.prepare('SELECT message_id, data FROM session_part WHERE session_id = ? ORDER BY message_id, ordinal').all(session), row => row.message_id);
+    return { messages: store.prepare('SELECT id, type, data FROM session_message WHERE session_id = ? ORDER BY seq').all(session)
+      .map(({ id, type, data }) => ({ type, data: { ...JSON.parse(data), content: (parts.get(id) ?? []).map(part => JSON.parse(part.data)) } })),
+      instructions: store.prepare('SELECT value FROM instruction_entry WHERE session_id = ?').all(session).map(({ value }) => JSON.parse(value)).filter(value => typeof value === 'string') };
+  } finally { store.close(); }
+}
+
 /** The packages whose hooks Codex would skip, from the answer of `craft doctor`; no answer is an error. */
 export function unapproved({ stdout, stderr, error }) {
   let hosts;
@@ -103,6 +120,29 @@ export function unapproved({ stdout, stderr, error }) {
   const installed = hosts.find(entry => entry.host === 'codex')?.packages ?? [];
   return PACKAGES.filter(name => installed.find(entry => entry.id === `${name}@engineering-pack`)?.checks.find(entry => entry.check === 'approval')?.status !== 'ok');
 }
+
+// Craft placed in the project, as a consumer does where the host reads it there. Git leaves it out
+// of its status, so the agent sees the same changes in both arms.
+function placeInProject(workspace, source, target = '') {
+  if (!fs.existsSync(source)) throw new Error(`${source} is missing: the packages hold no export for this host; see docs/EVALUATION.md`);
+  const into = path.join(workspace, target), names = target ? [target.split('/')[0]] : fs.readdirSync(source).filter(name => !fs.existsSync(path.join(workspace, name)));
+  fs.cpSync(source, into, { recursive: true, force: false });
+  const exclude = path.join(workspace, '.git', 'info', 'exclude');
+  if (fs.existsSync(path.dirname(path.dirname(exclude)))) {
+    fs.mkdirSync(path.dirname(exclude), { recursive: true });
+    fs.appendFileSync(exclude, `\n${names.map(name => `/${name}`).join('\n')}\n`);
+  }
+}
+const keepRows = (directory, rows) => {
+  const file = path.join(directory, 'transcript.jsonl');
+  fs.writeFileSync(file, rows.map(row => `${JSON.stringify(row)}\n`).join(''));
+  return file;
+};
+// The rows of a session and what they say about the model.
+const observed = (directory, rows) => { const models = modelsOf(rows); return { transcript: rows.length ? keepRows(directory, rows) : null, models, model: models.length === 1 ? models[0] : null, costUsd: null, plugins: null }; };
+// These hosts do not tell Craft that nobody can answer, so the job says so, as docs/ROUTING.md asks.
+const UNATTENDED = { CRAFT_UNATTENDED: '1' };
+const lastSaid = rows => rows.findLast(row => row.type === 'said')?.text ?? '';
 
 const HOSTS = {
   claude: {
@@ -154,6 +194,72 @@ const HOSTS = {
         const models = rollout ? [...new Set(events(rollout).filter(event => event.type === 'turn_context').map(event => event.payload.model))] : [];
         return { ...run, answer: fs.existsSync(answer) ? fs.readFileSync(answer, 'utf8') : '', error: null, model: models.length === 1 ? models[0] : null, models, costUsd: null, plugins: null, transcript };
       } finally { discard(home); }
+    },
+  },
+  copilot: {
+    // Without the flag the command starts a newer build it downloaded, whatever version was asked for.
+    name: 'Copilot CLI', command: ['copilot', '--no-auto-update'],
+    permissions: 'all tools allowed; no user configuration; the project is trusted',
+    install({ workspace, packages }) { placeInProject(workspace, path.join(packages, 'copilot')); },
+    async attempt({ command, plan, workspace, prompt, directory, timeoutMs }) {
+      const home = temporary('copilot'), session = crypto.randomUUID();
+      try {
+        const run = await launch(command, ['-p', prompt, '--model', plan.model.id, ...(plan.model.effort ? ['--reasoning-effort', plan.model.effort] : []), '--session-id', session,
+          '--output-format', 'json', '--allow-all-tools', '--no-ask-user', '--disable-builtin-mcps'],
+        { cwd: workspace, env: cleanEnvironment({ COPILOT_HOME: home, COPILOT_ALLOW_ALL: 'true', ...UNATTENDED }), input: '', output: path.join(directory, 'events.jsonl'), timeoutMs });
+        const record = path.join(home, 'session-state', session, 'events.jsonl');
+        const ended = hostError(path.join(directory, 'events.jsonl'));
+        if (!fs.existsSync(record)) return { ...run, session, answer: '', error: ended ?? 'Copilot kept no record of the session', model: null, models: [], costUsd: null, plugins: null, transcript: null };
+        const { rows, version } = copilotRows(events(record));
+        return { ...run, session, answer: lastSaid(rows), error: version && version !== plan.host.version ? `Copilot ${version} ran, not ${plan.host.version}` : run.exitCode ? ended : null, ...observed(directory, rows) };
+      } finally { discard(home); }
+    },
+  },
+  opencode: {
+    name: 'OpenCode', command: ['opencode'],
+    permissions: 'permissions approved automatically; no user configuration; its own server, which ends with the turn',
+    async attempt({ command, plan, arm, workspace, prompt, directory, packages, timeoutMs }) {
+      const home = temporary('opencode'), place = name => path.join(home, name, 'opencode');
+      try {
+        for (const name of ['config', 'data', 'state', 'cache']) fs.mkdirSync(place(name), { recursive: true });
+        const login = path.join(process.env.XDG_DATA_HOME ?? path.join(os.homedir(), '.local', 'share'), 'opencode', 'auth.json');
+        if (fs.existsSync(login)) fs.copyFileSync(login, path.join(place('data'), 'auth.json'));
+        if (arm === 'craft') {
+          const own = path.join(packages, 'opencode');
+          if (!fs.existsSync(path.join(own, 'plugin'))) throw new Error(`${own} is missing: the packages hold no export for this host`);
+          writeJson(path.join(place('config'), 'opencode.json'), { skills: [path.join(own, 'skills')], plugins: [path.join(own, 'plugin')] });
+        }
+        const env = cleanEnvironment({ XDG_CONFIG_HOME: path.join(home, 'config'), XDG_DATA_HOME: path.join(home, 'data'), XDG_STATE_HOME: path.join(home, 'state'),
+          XDG_CACHE_HOME: path.join(home, 'cache'), OPENCODE_DISABLE_AUTOUPDATE: '1', OPENCODE_DISABLE_CLAUDE_CODE: '1', ...UNATTENDED });
+        const output = path.join(directory, 'events.jsonl');
+        const run = await launch(command, ['run', '--standalone', '--format', 'json', '--auto', '-m', plan.model.effort ? `${plan.model.id}#${plan.model.effort}` : plan.model.id, prompt],
+          { cwd: workspace, env, input: '', output, timeoutMs });
+        const session = events(output).find(event => event.sessionID)?.sessionID ?? null, store = path.join(place('data'), 'opencode.db');
+        const rows = session && fs.existsSync(store) ? opencodeRows({ id: session, cwd: workspace, ...await storedSession(store, session) }) : [];
+        return { ...run, session, answer: lastSaid(rows), error: (run.exitCode ? hostError(output) : null) ?? (rows.length ? null : 'OpenCode kept no record of the session'), ...observed(directory, rows) };
+      } finally { discard(home); }
+    },
+  },
+  antigravity: {
+    name: 'Antigravity CLI', command: ['agy'],
+    permissions: 'all tools allowed; a separate home with a login and no plugins',
+    // It has no switch for one session's plugins, so an installed Craft would be in both arms.
+    home(given) {
+      const home = path.resolve(given ?? os.homedir()), plugins = path.join(home, '.gemini', 'config', 'plugins');
+      const present = fs.existsSync(plugins) ? fs.readdirSync(plugins).filter(name => name.startsWith('craft-')) : [];
+      if (present.length) throw new Error(`Antigravity has ${present.join(', ')} installed in ${plugins}, so a run without Craft would have it too. Sign in once in an empty home (HOME=<directory> agy) and pass --host-home <directory>`);
+      return home;
+    },
+    install({ workspace, packages }) { for (const name of PACKAGES) placeInProject(workspace, path.join(packages, 'antigravity', 'plugins', name), `.agents/plugins/${name}`); },
+    async attempt({ command, plan, workspace, prompt, directory, home, timeoutMs }) {
+      const output = path.join(directory, 'events.jsonl'), log = path.join(directory, 'host.log');
+      const run = await launch(command, ['--output-format', 'stream-json', '--dangerously-skip-permissions', '--model', plan.model.id, ...(plan.model.effort ? ['--effort', plan.model.effort] : []),
+        '--log-file', log, '--print', prompt], { cwd: workspace, env: cleanEnvironment({ HOME: home, USERPROFILE: home, ...UNATTENDED }), input: '', output, timeoutMs });
+      const stream = events(output), result = stream.findLast(event => event.event === 'result')?.result;
+      // Only its log names the model that was used.
+      const model = [...(fs.existsSync(log) ? fs.readFileSync(log, 'utf8') : '').matchAll(/selected model override to backend: label="([^"]+)"/g)].at(-1)?.[1];
+      const rows = antigravityRows(stream, model);
+      return { ...run, session: result?.conversation_id || null, answer: result?.response ?? '', error: result?.status === 'SUCCESS' ? null : `the host reported ${result?.error ?? 'no result'}`, ...observed(directory, rows) };
     },
   },
 };
@@ -223,13 +329,15 @@ export function packIdentity(packages) {
     userSettings: fs.existsSync(path.join(os.homedir(), '.config', 'craft', 'preferences.json')) };
 }
 
-export async function run({ scenario: id, host, model, effort = null, packages, arms = ARMS, attempts = 1, directory, 'approved-hooks': approvedHooks, command = HOSTS[host]?.command, timeoutMs = TIMEOUT_MS, log = () => {} }) {
+export async function run({ scenario: id, host, model, effort = null, packages, arms = ARMS, attempts = 1, directory, 'approved-hooks': approvedHooks, 'host-home': hostHome, command = HOSTS[host]?.command, timeoutMs = TIMEOUT_MS, log = () => {} }) {
   if (!HOSTS[host]) throw new Error(`--host is one of ${Object.keys(HOSTS).join(', ')}`);
   if (!model) throw new Error('--model is required: a result belongs to one model');
   if (!packages) throw new Error('--packages is required: the distribution under test');
   if (!Number.isInteger(attempts) || attempts < 1 || attempts > 20) throw new Error('--attempts is 1 to 20');
   if (!arms.length || arms.some(arm => !ARMS.includes(arm)) || new Set(arms).size !== arms.length) throw new Error(`--arms takes ${ARMS.join(' and ')}`);
   if (approvedHooks && host !== 'codex') throw new Error('--approved-hooks is for codex: Claude Code asks for no approval of a plugin\'s hooks');
+  if (hostHome && host !== 'antigravity') throw new Error('--host-home is for antigravity: the other hosts get an empty home for every attempt');
+  const home = HOSTS[host].home?.(hostHome);
   const approvals = approvedHooks && hookApprovals(path.resolve(approvedHooks));
   const scenario = loadScenario(repository, id), pack = path.resolve(packages);
   const version = invoke(command, ['--version']);
@@ -237,7 +345,7 @@ export async function run({ scenario: id, host, model, effort = null, packages, 
   tryScoring(scenario);
   const plan = {
     formatVersion: 1, scenario: id, scenarioDigest: scenario.digest, scorerDigest: scenario.scorerDigest, createdAt: new Date().toISOString(),
-    host: { name: HOSTS[host].name, version: /\d+\.\d+\.\d+\S*/.exec(version.stdout)?.[0] ?? version.stdout.trim(), os: `${process.platform} ${process.arch}` },
+    host: { name: HOSTS[host].name, version: /\d+\.\d+\.\d+(?:[-+][\w.+-]*\w)?/.exec(version.stdout)?.[0] ?? version.stdout.trim(), os: `${process.platform} ${process.arch}` },
     model: { id: model, effort }, craft: packIdentity(pack), permissions: approvals ? HOSTS[host].approved : HOSTS[host].permissions, arms, attempts,
   };
   const results = path.resolve(directory ?? path.join(repository, '.eval-results', 'scenarios', `${id}-${host}-${plan.createdAt.replace(/[:.]/g, '-')}`));
@@ -256,8 +364,10 @@ export async function run({ scenario: id, host, model, effort = null, packages, 
         const root = path.join(workspace, 'project');
         fs.mkdirSync(root);
         prepare(scenario, root);
-        const before = snapshot(root), started = Date.now();
-        const { stderr, transcript, plugins, session, ...outcome } = await HOSTS[host].attempt({ command, plan, arm, workspace: root, prompt: scenario.prompt, directory: own, packages: pack, approvals, timeoutMs });
+        const started = Date.now();
+        if (arm === 'craft') HOSTS[host].install?.({ workspace: root, packages: pack });
+        const before = snapshot(root);
+        const { stderr, transcript, plugins, session, ...outcome } = await HOSTS[host].attempt({ command, plan, arm, workspace: root, prompt: scenario.prompt, directory: own, packages: pack, approvals, home, timeoutMs });
         // Installing the packages is setup, not the agent's work.
         Object.assign(result, outcome, { setupSeconds: Math.max(0, Math.round((Date.now() - started) / 100 - outcome.seconds * 10) / 10), changes: changed(before, snapshot(root)) });
         if (stderr) fs.writeFileSync(path.join(own, 'stderr.txt'), stderr);
@@ -302,7 +412,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.a
   const later = action === 'compare' ? rest.shift() : null;
   process.on('exit', () => { running.forEach(stop); open.forEach(discard); });
   for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => process.exit(130));
-  const flags = { run: ['host', 'model', 'effort', 'packages', 'arms', 'attempts', 'directory', 'approved-hooks'], report: ['judge', 'costs', 'out', 'json'], compare: ['json'], list: [] }[action];
+  const flags = { run: ['host', 'model', 'effort', 'packages', 'arms', 'attempts', 'directory', 'approved-hooks', 'host-home'], report: ['judge', 'costs', 'out', 'json'], compare: ['json'], list: [] }[action];
   try {
     if (!flags || (action !== 'list' && !target) || (action === 'compare' && !later)) throw new Error('usage: npm run eval:scenario -- list | run <scenario> --host <host> --model <id> --packages <distribution> | report <results> | compare <earlier> <later>');
     for (let i = 0; i < rest.length; i++) {

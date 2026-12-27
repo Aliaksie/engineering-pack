@@ -204,6 +204,32 @@ function codex(records) {
     window: window(records.map(r => r.timestamp)) };
 }
 
+// The common rows of `lib/host-records.mjs`: Copilot, OpenCode and Antigravity.
+function hosted(records) {
+  const { host, id: session, cwd: root, contextSeen } = records.find(r => r.type === 'host_session');
+  const tools = {}, commands = [], reads = [], skills = [], turns = [], actions = [], usage = records.filter(r => r.type === 'usage');
+  const named = { shell: 'Bash', edit: 'Edit', read: 'Read', lookup: 'Grep', skill: 'Skill', quiet: 'text' };
+  for (const { type, text, name, kind, input, command, path: file, failed } of records) {
+    const current = turns.at(-1);
+    if (type === 'request') turns.push(turn());
+    else if (type === 'context') current?.context.push(text);
+    else if (type === 'said') current?.answer.push(text);
+    else if (type === 'compaction') { actions.push({ kind: 'compaction' }); if (current) current.compacted = true; }
+    if (type !== 'call') continue;
+    increment(tools, name);
+    used(current, named[kind] ?? name, command ? [command] : []);
+    if (kind === 'edit') { actions.push({ kind: 'edit', ...(failed ? { failed } : {}) }); if (failed) undone(current); }
+    else if (command) { commands.push(command); actions.push(...looked(command, root)); }
+    else if (kind === 'read' && file) { reads.push(file); actions.push({ kind: 'read', key: `${path.resolve(root ?? '.', file)} ${JSON.stringify(input)}` }); }
+    else if (kind === 'lookup') actions.push({ kind: 'lookup', key: `${name} ${JSON.stringify(input)}` });
+    else if (kind === 'skill') skills.push(input?.skill ?? input?.name ?? input?.id ?? 'unknown');
+    else if (kind !== 'quiet') actions.push({ kind: 'other' });
+  }
+  const sum = key => usage.reduce((total, row) => total + row[key], 0);
+  return { host, session, root, prompts: turns.length, turns, tools, commands, reads, skills, actions, contextSeen, modelCalls: usage.length,
+    tokens: usage.length ? { input: sum('input'), cached: sum('cached'), output: sum('output') } : null, window: window([]) };
+}
+
 function window(stamps) {
   const sorted = stamps.filter(Boolean).sort();
   return { first: sorted[0] ?? null, last: sorted.at(-1) ?? null };
@@ -214,6 +240,7 @@ const failureKey = (event, command, reason) => [event, command, reason ?? 'unkno
 
 export function readTranscript(file) {
   const records = lines(file);
+  if (records.some(r => r.type === 'host_session')) return hosted(records);
   if (records.some(r => r.type === 'session_meta')) return codex(records);
   if (records.some(r => r.type === 'assistant' || r.type === 'user')) return claude(records);
   throw new Error('unrecognized transcript: expected a Claude Code session or a Codex rollout');
@@ -335,6 +362,8 @@ export function audit(transcript, events, report, expected = []) {
       retainedFrom: report?.window?.first ?? null, summarized: summary !== null },
   };
   card.trace = trace(transcript.turns ?? [], expected);
+  // Where the host does not record what a hook showed, a step not seen may still have been given.
+  if (transcript.contextSeen === false) for (const row of card.trace) if (row.triggered === false) row.triggered = null;
   card.signals = signals(card);
   return card;
 }
