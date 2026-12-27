@@ -917,3 +917,67 @@ fn only_a_small_first_fill_gives_its_indexes_up_again() {
     store.resume_fill(100).unwrap();
     assert!(store.indexed());
 }
+
+/// One source per name, each with its own settled stamp, under the JavaScript provider.
+fn stamped(names: &[&str]) -> Store {
+    let mut store = Store::initialize(Connection::open_in_memory().unwrap()).unwrap();
+    let epoch = store.begin_inventory().unwrap();
+    for name in names {
+        let extraction = extract(name, b"const value = 1;").unwrap();
+        store
+            .replace(&extraction, "1", epoch, Some(&format!("stamp of {name}")))
+            .unwrap();
+    }
+    store
+        .finish_inventory(epoch, &json!({"kind":"git"}), &[], 0)
+        .unwrap();
+    store
+}
+
+#[test]
+fn each_source_is_reused_by_its_own_stamp_and_provider_only() {
+    let mut store = stamped(&["a.js", "b.js"]);
+    store.begin_inventory().unwrap();
+    assert!(store.reuse_stamped("a.js", PROVIDER, "stamp of a.js"));
+    assert!(store.reuse_stamped("b.js", PROVIDER, "stamp of b.js"));
+    assert!(!store.reuse_stamped("a.js", PROVIDER, "stamp of b.js"));
+    assert!(!store.reuse_stamped("a.js", "another", "stamp of a.js"));
+}
+
+#[test]
+fn a_provider_retired_during_an_inventory_leaves_nothing_to_reuse() {
+    let mut store = stamped(&["a.js"]);
+    let epoch = store.begin_inventory().unwrap();
+    assert_eq!(store.retain_providers(&[PROVIDER]).unwrap(), 0);
+    assert_eq!(store.retain_providers(&[]).unwrap(), 1);
+    assert!(!store.holds("a.js", PROVIDER));
+    store
+        .finish_inventory(epoch, &json!({"kind":"git"}), &[], 0)
+        .unwrap();
+    assert_eq!(store.status().unwrap()["sources"], 0);
+    assert_eq!(store.status().unwrap()["inventoryComplete"], true);
+}
+
+#[test]
+fn an_unseen_source_sharing_a_path_with_a_seen_one_is_still_retired() {
+    let mut store = stamped(&["a.js"]);
+    store
+        .connection
+        .execute(
+            "INSERT INTO sources(path,provider,hash,outcome,observed_at) VALUES ('a.js','another','','ok','')",
+            [],
+        )
+        .unwrap();
+    let epoch = store.begin_inventory().unwrap();
+    // The pass sees only one of the two rows of the path.
+    let provider = store.known.by_path["a.js"].provider;
+    let provider = store.known.providers[provider].clone();
+    assert!(store.holds("a.js", &provider));
+    let sid = store.known.by_path["a.js"].sid;
+    store.saw(sid);
+    let removed = store
+        .finish_inventory(epoch, &json!({"kind":"git"}), &[], 0)
+        .unwrap();
+    assert_eq!(removed, 1);
+    assert_eq!(store.status().unwrap()["sources"], 1);
+}

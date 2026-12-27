@@ -94,7 +94,9 @@ export function afterSearch({ native, directory, workspace, home, runs, coldRuns
     const empty = path.join(workspace, 'no-index');
     fs.mkdirSync(empty, { recursive: true });
     remember(indexing, root, refresh, null, [empty, path.join(root, '.craft/state/intelligence')], null, 1);
-    report.index = largeIndex(native, root, env);
+    report.index = largeIndex(native, root, dataset.search.file, env);
+    // Each edit must have been seen, or the time beside it is that of an unchanged refresh.
+    if (report.index.edited.changed.some(changed => changed !== 1)) results.failures.push(`${indexing}: a refresh after one edit changed ${report.index.edited.changed} sources`);
     const known = (out, outcome) => once(outcome) ?? (!dataset.answers ? null
       : outcome.answered !== 1 || !out.includes(dataset.search.file) ? `did not answer ${dataset.search.name} from ${dataset.search.file}` : null);
     timed('warm', search, 'warm', runs, known);

@@ -40,15 +40,74 @@ pub struct Store {
     /// Whether `evidence` has its indexes. Without them the store is being filled: rows are
     /// only appended, and nothing may look one up until [`Store::index`].
     indexed: bool,
-    /// What the store held of each source as the inventory began, by path.
-    known: HashMap<String, Known>,
+    /// What the store held of each source as the inventory began.
+    known: Sources,
+}
+
+/// Every source read in one pass, kept compact: loading them is most of what a refresh that
+/// changes nothing does with the store.
+#[derive(Default)]
+struct Sources {
+    by_path: HashMap<String, Known>,
+    /// Stored rows, which can exceed the paths: one path may be held by two providers.
+    rows: usize,
+    /// Each distinct provider once; a source names its own by position.
+    providers: Vec<String>,
+    /// Every stored stamp end to end; a source names its own by position.
+    stamps: String,
 }
 
 struct Known {
     sid: i64,
-    provider: String,
-    stamp: Option<String>,
+    provider: usize,
+    stamp: Option<std::ops::Range<usize>>,
     pending: bool,
+}
+
+impl Sources {
+    fn load(connection: &Connection) -> Result<Self, Error> {
+        let mut sources = Self::default();
+        // Collected before the map is built, which then takes its size once.
+        let mut found = Vec::new();
+        let mut statement =
+            connection.prepare("SELECT path,sid,provider,stamp,outcome='pending' FROM sources")?;
+        let mut rows = statement.query([])?;
+        while let Some(r) = rows.next()? {
+            let name = r.get_ref(2)?.as_str().map_err(rusqlite::Error::from)?;
+            let provider = match sources.providers.iter().position(|p| p == name) {
+                Some(position) => position,
+                None => {
+                    sources.providers.push(name.to_string());
+                    sources.providers.len() - 1
+                }
+            };
+            let stamp = r
+                .get_ref(3)?
+                .as_str_or_null()
+                .map_err(rusqlite::Error::from)?
+                .map(|stamp| {
+                    let start = sources.stamps.len();
+                    sources.stamps.push_str(stamp);
+                    start..sources.stamps.len()
+                });
+            let known = Known {
+                sid: r.get(1)?,
+                provider,
+                stamp,
+                pending: r.get(4)?,
+            };
+            found.push((r.get::<_, String>(0)?, known));
+        }
+        sources.rows = found.len();
+        sources.by_path = found.into_iter().collect();
+        Ok(sources)
+    }
+
+    fn get(&self, path: &str, provider: &str) -> Option<&Known> {
+        self.by_path
+            .get(path)
+            .filter(|known| self.providers[known.provider] == provider)
+    }
 }
 
 /// Why a reading store refused a write.
@@ -61,6 +120,8 @@ const NEEDS_WRITING: &str = "the evidence store needs a refresh that writes";
 struct Pass {
     epoch: i64,
     recorded: bool,
+    /// How many sources the store held, which only a recorded pass can have changed.
+    sources: usize,
     seen: HashSet<i64>,
 }
 
@@ -122,7 +183,7 @@ impl Store {
             reading: true,
             needs_writing: false,
             indexed: true,
-            known: HashMap::new(),
+            known: Sources::default(),
         }))
     }
 
@@ -209,7 +270,7 @@ impl Store {
             inventory: None,
             reading: false,
             needs_writing: false,
-            known: HashMap::new(),
+            known: Sources::default(),
         })
     }
 
@@ -384,9 +445,8 @@ impl Store {
         // Already waiting: nothing to write, or every bounded refresh of a large project would
         // rewrite all it leaves. A store opened to read still asks for its turn to extract.
         if !self.reading
-            && let Some(known) = self.known.get(path)
+            && let Some(known) = self.known.get(path, provider)
             && known.pending
-            && known.provider == provider
         {
             let sid = known.sid;
             self.saw(sid);
@@ -404,20 +464,12 @@ impl Store {
 
     /// Retire contributions before acquisition, including after provider upgrades.
     pub fn retain_providers(&mut self, active: &[&str]) -> Result<usize, Error> {
-        if self.reading {
-            let mut statement = self
-                .connection
-                .prepare("SELECT DISTINCT provider FROM sources")?;
-            let mut providers = statement.query_map([], |row| row.get::<_, String>(0))?;
-            let retired = providers.any(|p| p.is_ok_and(|p| !active.contains(&p.as_str())));
-            drop(providers);
-            drop(statement);
-            if !retired {
-                return Ok(0);
-            }
-            self.writable()?;
-        }
-        let providers = {
+        // An inventory that has written nothing has just read every source, so the providers
+        // need no second pass over them.
+        let loaded = self.inventory.as_ref().is_some_and(|pass| !pass.recorded);
+        let providers = if loaded {
+            self.known.providers.clone()
+        } else {
             let mut statement = self
                 .connection
                 .prepare("SELECT DISTINCT provider FROM sources")?;
@@ -428,6 +480,7 @@ impl Store {
         if providers.iter().all(|p| active.contains(&p.as_str())) {
             return Ok(0);
         }
+        self.writable()?;
         let tx = self.connection.transaction()?;
         let mut removed = 0;
         for provider in providers {
@@ -449,6 +502,9 @@ impl Store {
             )?;
         }
         tx.commit()?;
+        if loaded {
+            self.load_known()?;
+        }
         if self.indexed && self.rows()? == 0 {
             self.unindex()?;
         }
@@ -462,33 +518,25 @@ impl Store {
             [],
             |r| r.get(0),
         )?;
-        // One pass over the sources: a lookup per path took longer than all else an unchanged
-        // refresh of a large repository does with the store.
-        let sources: i64 = self
-            .connection
-            .query_row("SELECT count(*) FROM sources", [], |r| r.get(0))?;
-        self.known = HashMap::with_capacity(sources as usize);
-        let mut statement = self
-            .connection
-            .prepare("SELECT path,sid,provider,stamp,outcome='pending' FROM sources")?;
-        let mut rows = statement.query([])?;
-        while let Some(r) = rows.next()? {
-            let known = Known {
-                sid: r.get(1)?,
-                provider: r.get(2)?,
-                stamp: r.get(3)?,
-                pending: r.get(4)?,
-            };
-            self.known.insert(r.get(0)?, known);
-        }
-        drop(rows);
-        drop(statement);
         self.inventory = Some(Pass {
             epoch: epoch + 1,
             recorded: false,
-            seen: HashSet::with_capacity(sources as usize),
+            sources: 0,
+            seen: HashSet::new(),
         });
+        self.load_known()?;
         Ok(epoch + 1)
+    }
+
+    /// Read every source in one pass: a lookup per path took longer than all else an
+    /// unchanged refresh of a large repository does with the store.
+    fn load_known(&mut self) -> Result<(), Error> {
+        self.known = Sources::load(&self.connection)?;
+        if let Some(pass) = &mut self.inventory {
+            pass.sources = self.known.rows;
+            pass.seen.reserve(pass.sources);
+        }
+        Ok(())
     }
 
     /// Whether the source was stored from a file with this settled stamp as the inventory
@@ -496,7 +544,12 @@ impl Store {
     pub fn reuse_stamped(&mut self, path: &str, provider: &str, stamp: &str) -> bool {
         let sid = self
             .extracted(path, provider)
-            .filter(|known| known.stamp.as_deref() == Some(stamp))
+            .filter(|known| {
+                known
+                    .stamp
+                    .clone()
+                    .is_some_and(|at| self.known.stamps[at] == *stamp)
+            })
             .map(|known| known.sid);
         if let Some(sid) = sid {
             self.saw(sid);
@@ -512,8 +565,8 @@ impl Store {
 
     fn extracted(&self, path: &str, provider: &str) -> Option<&Known> {
         self.known
-            .get(path)
-            .filter(|known| known.provider == provider && !known.pending)
+            .get(path, provider)
+            .filter(|known| !known.pending)
     }
 
     /// Whether the source still holds evidence for this content; a read, so a refresh over
@@ -624,18 +677,19 @@ impl Store {
                 |r| r.get::<_, i64>(0),
             )? == 4)
         };
+        // Only a recorded pass wrote, so otherwise the store holds as many sources as it read.
+        let sources: i64 = if pass.recorded {
+            self.connection
+                .query_row("SELECT count(*) FROM sources", [], |r| r.get(0))?
+        } else {
+            pass.sources as i64
+        };
         if self.reading {
-            let sources: i64 =
-                self.connection
-                    .query_row("SELECT count(*) FROM sources", [], |r| r.get(0))?;
             if sources as usize == pass.seen.len() && unchanged(&self.connection)? {
                 return Ok(0);
             }
             self.writable()?;
         }
-        let sources: i64 = self
-            .connection
-            .query_row("SELECT count(*) FROM sources", [], |r| r.get(0))?;
         let tx = self.connection.transaction()?;
         let mut removed = 0;
         // Every seen source is stored, so equal counts leave nothing unseen.

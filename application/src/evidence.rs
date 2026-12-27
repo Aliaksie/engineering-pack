@@ -343,8 +343,9 @@ pub(crate) fn refresh(
     let exclusions =
         craft_engine::contracts::evidence_exclusions(&crate::project::configuration(root)?)?;
     let secrets = crate::project::secret_files(root);
-    let retired = phases.time(Phase::Store, || store.retain_providers(&ACTIVE))?;
     let epoch = phases.time(Phase::Store, || store.begin_inventory())?;
+    // After the inventory has read the sources, so their providers are not scanned again.
+    let retired = phases.time(Phase::Store, || store.retain_providers(&ACTIVE))?;
     let mut inventory = phases.time(Phase::Inventory, || Inventory::start(root, &exclusions))?;
     phases.time(Phase::Store, || store.begin_batch())?;
     let (mut files, mut reused, mut changed, mut failed, mut bytes, mut deferred) =

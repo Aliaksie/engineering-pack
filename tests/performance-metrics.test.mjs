@@ -1,7 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { ALERTED, bencherMetrics, testbed } from '../.github/benchmarks/bencher-metrics.mjs';
+import { largeIndex } from '../.github/benchmarks/large-index.mjs';
 import { ARTIFACTS_BUDGET, BUDGET, sizeFailure } from '../.github/benchmarks/size-budget.mjs';
 
 const run = (seconds, extra = {}) => ({ time_wall_clock: { value: seconds, unit: 'second' }, time_user: { value: seconds / 2, unit: 'second' }, ...extra });
@@ -61,13 +64,34 @@ test('takes peak memory measured outside Hyperfine only where Hyperfine recorded
 });
 
 test('reports the indexing of each large checkout by phase with its bytes', () => {
-  const index = { bytes: 5000, phasesMs: { extract: 30, store: 90 }, unchanged: { phasesMs: { store: 2 } }, warmUp: { wallTimeMs: 400 } };
+  const index = { bytes: 5000, phasesMs: { extract: 30, store: 90 }, unchanged: { phasesMs: { store: 2 } }, edited: { phasesMs: { store: 7 } }, warmUp: { wallTimeMs: 400 } };
   const metrics = bencherMetrics({ ...results, afterSearch: { datasets: [{ name: 'big', index }, { name: 'unmeasured' }] } }, file => exports[file]);
   assert.deepEqual(metrics['after-search/big/index/store'], { 'file-size': { value: 5000 }, latency: { value: 90e6 } });
   assert.deepEqual(metrics['after-search/big/index/extract'], { latency: { value: 30e6 } });
   assert.deepEqual(metrics['after-search/big/index/unchanged-store'], { latency: { value: 2e6 } });
   assert.deepEqual(metrics['after-search/big/index/warm-up'], { latency: { value: 400e6 } });
+  assert.deepEqual(metrics['after-search/big/index/edited-store'], { latency: { value: 7e6 } });
   assert.equal(Object.keys(metrics).some(name => name.includes('unmeasured')), false);
+});
+
+test('times a refresh after one edit as the median of several and puts the file back', t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'craft-large-index-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(root, 'source.go'), 'package source\n');
+  // Stands in for Craft, run by Node: it logs what each operation saw and reports the store
+  // times of the edited refreshes out of order.
+  fs.writeFileSync(path.join(root, 'project-evidence'), `const fs = require('node:fs');
+    const content = fs.readFileSync('source.go', 'utf8'), edited = content.includes('// edit');
+    fs.appendFileSync('seen.log', JSON.stringify([process.argv[2], content]) + '\\n');
+    const store = edited ? [9, 3, 7, 1, 5][Number(content.trim().split(' ').at(-1))] : 2;
+    fs.mkdirSync('.craft/state/intelligence', { recursive: true });
+    console.log(JSON.stringify({ changed: edited ? 1 : 0, wallTimeMs: store * 10, phasesMs: { store } }));`);
+  const report = largeIndex(process.execPath, root, 'source.go');
+  assert.deepEqual(report.edited, { changed: [1, 1, 1, 1, 1], wallTimeMs: 50, phasesMs: { store: 5 }, storeMs: [9, 3, 7, 1, 5] });
+  assert.equal(fs.readFileSync(path.join(root, 'source.go'), 'utf8'), 'package source\n');
+  const seen = fs.readFileSync(path.join(root, 'seen.log'), 'utf8').trim().split('\n').map(line => JSON.parse(line));
+  assert.equal(new Set(seen.map(([, content]) => content)).size, 6, 'every edit differs from the last and from the original');
+  assert.deepEqual(seen.at(-1), ['refresh', 'package source\n'], 'the index ends as it began');
 });
 
 test('names the testbed by runner label and CPU model', () => {

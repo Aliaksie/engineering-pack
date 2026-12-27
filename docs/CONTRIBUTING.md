@@ -218,8 +218,9 @@ no-op (the same hook after a file read). The job fails when:
 
 The results record each dataset's commit, file count and each case's delivered bytes and
 recorded outcome. Indexing is kept apart from lookup time (`large-index.mjs`): how far the
-session's background warm-up gets from nothing, one full refresh and one with nothing changed,
-each by phase, with the index bytes and the full refresh's peak memory. Locally, add `--datasets <directory>`. The suite fetches
+session's background warm-up gets from nothing, one full refresh, one with nothing changed and
+one after a single edit (the median of five), each by phase, with the index bytes and the full
+refresh's peak memory. Locally, add `--datasets <directory>`. The suite fetches
 any missing checkout into it; `node .github/benchmarks/datasets.mjs <directory>` fetches them
 ahead of time. Raise the deadline or the tolerance only in the change that needs it, with the
 reason in the pull request.
