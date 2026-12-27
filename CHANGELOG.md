@@ -16,9 +16,9 @@
   an unrelated open question in the specification stopped the work.
 - A `--data` file that does not exist is named in the error, and JSON text passed in its place is
   recognised, with what to do instead.
-- For small work with no ticket, `craft ticket` now names the guidance for the files you give it,
-  so the agent can read it together with them before the first edit. Until now the edit's own hint
-  named it, when the change was already written ([work from a ticket](docs/ROUTING.md#work-from-a-ticket)).
+- For small work with no ticket, `craft ticket` now prints the guidance for the files you give it, up
+  to 4 KB, and names what does not fit, so the agent has it before the first edit. Until now the
+  edit's own hint named it, when the change was already written ([work from a ticket](docs/ROUTING.md#work-from-a-ticket)).
 - The turn-end review also names an assertion whose expected value was rewritten when the same edit
   renamed its test. Until now any rename unrelated to the value hid the change
   ([stop review](docs/ROUTING.md#stop-review)).

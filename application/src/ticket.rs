@@ -16,6 +16,8 @@ const RECORD_BYTES: usize = 8192;
 /// How many paths and labels one decision reads.
 const PATHS: usize = 256;
 const LABELS: usize = 32;
+/// How much guidance text one answer carries; a file that does not fit is named instead.
+const GUIDANCE_BYTES: usize = 4096;
 
 /// What the agent states about the ticket, from the command line.
 pub struct Request<'a> {
@@ -388,14 +390,15 @@ pub fn run(root: &Path, settings: &Value, request: &Request) -> Result<Value, Fa
                     state::write(&file, &record, RECORD_BYTES, false)?;
                 }
             }
-            let read = edit_guidance(root, settings, request, &paths);
+            let (shown, read) = edit_guidance(root, settings, request, &paths);
+            let guidance = guidance_step(!shown.is_empty(), &read);
+            if !shown.is_empty() {
+                decision["guidance"] = json!(shown);
+            }
             if !read.is_empty() {
                 decision["read"] = json!(read);
             }
-            format!(
-                "Tell the user this line as is, then implement directly: {line}.{}",
-                read_first(&read)
-            )
+            format!("Tell the user this line as is, then implement directly: {line}.{guidance}")
         }
     };
     let next = format!("{next}{retried}");
@@ -410,17 +413,19 @@ pub fn run(root: &Path, settings: &Value, request: &Request) -> Result<Value, Fa
     Ok(with_issue(decision))
 }
 
-/// The installed guidance files for editing `paths`, by path: what the first edit's hint would
-/// name once the file is already written. Best effort, as that hint is: a route or a record
-/// that fails leaves it to the hint.
+/// The installed guidance for editing `paths`, which the first edit's hint would name once the
+/// file is already written: `{path, text}` of the files that fit in `GUIDANCE_BYTES`, so the
+/// agent needs no further call for them, and the paths of the others. What this context was
+/// already given is left out. Best effort, as that hint is: a route or a record that fails
+/// leaves it to the hint.
 fn edit_guidance(
     root: &Path,
     settings: &Value,
     request: &Request,
     paths: &[String],
-) -> Vec<String> {
+) -> (Vec<Value>, Vec<String>) {
     if paths.is_empty() || settings["routing"]["editHints"] != true {
-        return Vec::new();
+        return Default::default();
     }
     let files: Vec<Value> = paths.iter().map(|path| json!(path)).collect();
     let Ok(mut plan) = routing::route(
@@ -437,35 +442,59 @@ fn edit_guidance(
             artifact: None,
         },
     ) else {
-        return Vec::new();
+        return Default::default();
     };
     crate::guidance::locate_guidance(&mut plan, &crate::guidance::hook_package_roots());
-    let (references, files): (Vec<String>, Vec<String>) = plan["paths"]
+    let mut located: Vec<(String, String)> = plan["paths"]
         .as_object()
         .into_iter()
         .flatten()
         .filter_map(|(reference, path)| Some((reference.clone(), path.as_str()?.to_owned())))
         .take(craft_engine::delivery::HINT_REFERENCES)
-        .unzip();
-    if let (Some(session), Some(host), false) =
-        (request.session, request.host, references.is_empty())
+        .collect();
+    if let (Some(session), Some(host), false) = (request.session, request.host, located.is_empty())
     {
+        let references: Vec<String> = located.iter().map(|(name, _)| name.clone()).collect();
         // Unrecorded, the edit's hint names them once more.
-        let _ = crate::hook::delivery::remember_references(root, session, host, &references);
+        if let Ok(held) =
+            crate::hook::delivery::remember_references(root, session, host, &references)
+        {
+            located.retain(|(name, _)| !held.contains(name));
+        }
     }
-    files
+    let (mut shown, mut read, mut left) = (Vec::new(), Vec::new(), GUIDANCE_BYTES);
+    for (_, path) in located {
+        let text = craft_platform::files::read_bounded(Path::new(&path), left)
+            .ok()
+            .and_then(|bytes| String::from_utf8(bytes).ok());
+        match text {
+            Some(text) => {
+                left -= text.len();
+                shown.push(json!({"path": path, "text": text}));
+            }
+            None => read.push(path),
+        }
+    }
+    (shown, read)
 }
 
-/// The step that has the agent read `files` before it edits, in a call it makes anyway.
-fn read_first(files: &[String]) -> String {
-    if files.is_empty() {
-        return String::new();
+/// The step that has the agent use the guidance `shown` with this answer and read `files`
+/// before it edits, in a call it makes anyway.
+fn guidance_step(shown: bool, files: &[String]) -> String {
+    let mut step = String::new();
+    if shown {
+        step.push_str(
+            " The guidance for these files comes with this answer; do not open it again.",
+        );
     }
-    let named: Vec<String> = files.iter().map(|file| format!("`{file}`")).collect();
-    format!(
-        " Before the first edit, read {} in the same call as the files you change.",
-        named.join(" and ")
-    )
+    if !files.is_empty() {
+        let named: Vec<String> = files.iter().map(|file| format!("`{file}`")).collect();
+        step.push_str(&format!(
+            " Before the first edit, read {} in the same call as the files you change.",
+            named.join(" and ")
+        ));
+    }
+    step
 }
 
 /// Most bytes `git ls-tree` may answer with for the paths an issue names.

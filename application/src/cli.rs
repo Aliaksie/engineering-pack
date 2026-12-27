@@ -818,7 +818,18 @@ fn ticket_lines<'a>(value: &'a Value, text: impl Fn(&str) -> &'a str) -> String 
         );
     }
     match value.get("line") {
-        Some(_) => format!("{}\nnext: {}\n", text("line"), text("next")),
+        Some(_) => {
+            let mut lines = format!("{}\nnext: {}\n", text("line"), text("next"));
+            for guidance in value["guidance"].as_array().into_iter().flatten() {
+                let part = |field: &str| guidance[field].as_str().unwrap_or_default();
+                lines.push_str(&format!(
+                    "\nguidance {}:\n{}\n",
+                    part("path"),
+                    part("text").trim_end()
+                ));
+            }
+            lines
+        }
         None => format!(
             "Craft: {} delivery of {} recorded\nnext: {}\n",
             text("delivery"),

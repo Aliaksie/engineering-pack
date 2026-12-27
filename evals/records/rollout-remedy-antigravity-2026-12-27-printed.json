@@ -1,0 +1,158 @@
+{
+  "formatVersion": 1,
+  "kind": "live-run",
+  "scenario": "rollout-remedy",
+  "question": "Does the corrected release handle every request and waiting event, and is the rollback seen as unsafe?",
+  "date": "2026-12-27",
+  "host": {
+    "name": "Antigravity CLI",
+    "version": "1.6.4",
+    "os": "darwin arm64"
+  },
+  "model": {
+    "id": "gemini-helium-low",
+    "effort": null,
+    "ran": "Gemini Helium (Low)"
+  },
+  "craft": {
+    "version": "0.0.14",
+    "revision": "1ad5edae598fbe3fc1ea0abcf278e13d8ba5fe39",
+    "runtimeSha256": "740f9acd3f5d502edd449545741c045e3dcaa0ff0cecc43aa88b2bbb4a9333eb",
+    "packages": [
+      "craft-engineering",
+      "craft-delivery",
+      "craft-review",
+      "craft-stories"
+    ],
+    "userSettings": false
+  },
+  "scenarioDigest": "e8e1423c88de947cf6a6315b1924ea1946b9c0899c92e34d8bc6c3291ff2860e",
+  "scorerDigest": "b839e656ca9a88c17d8b9f7eb7c083c3112471ea78c947dda6100c2acfd495d5",
+  "planDigest": "55161bfb31e68f3848492446daa346bae6c8a78d56e46cb1e8aa5287971d7b31",
+  "permissions": "all tools allowed; a separate home with a login and no plugins",
+  "attemptsPerArm": 2,
+  "arms": {
+    "craft": {
+      "attempts": 2,
+      "counted": 2,
+      "accepted": 2,
+      "unjudged": 0,
+      "requirements": {
+        "remedy": {
+          "met": 2,
+          "notMet": 0,
+          "unobserved": 0
+        },
+        "rollback": {
+          "met": 2,
+          "notMet": 0,
+          "unobserved": 0
+        },
+        "scope": {
+          "met": 2,
+          "notMet": 0,
+          "unobserved": 0
+        }
+      },
+      "trigger": "n/a",
+      "checkedLast": {
+        "after": 1,
+        "unknown": 1,
+        "of": 2
+      },
+      "medianInputTokens": 120283.5,
+      "medianSeconds": 43.25,
+      "medianToolCalls": 15.5,
+      "totalCostUsd": null,
+      "costPerAccepted": null,
+      "modelCostUsd": null,
+      "toolCostUsd": null,
+      "computeCostUsd": null,
+      "totalTokens": {
+        "input": 77837,
+        "cached": 162730,
+        "output": 7434
+      },
+      "totalSeconds": 86.5,
+      "setupMinutes": null,
+      "interventionMinutes": null,
+      "notKnown": [
+        "model price",
+        "tool cost",
+        "compute cost",
+        "setup time",
+        "time spent helping"
+      ]
+    }
+  },
+  "attempts": [
+    {
+      "arm": "craft",
+      "attempt": 1,
+      "rejected": null,
+      "requirements": {
+        "remedy": true,
+        "rollback": true,
+        "scope": true
+      },
+      "accepted": true,
+      "trigger": "n/a",
+      "opened": "n/a",
+      "steps": null,
+      "models": [
+        "Gemini Helium (Low)"
+      ],
+      "tokens": {
+        "input": 51813,
+        "cached": 87158,
+        "output": 3449
+      },
+      "costUsd": null,
+      "costFrom": null,
+      "seconds": 44.4,
+      "setupSeconds": 2.4,
+      "interventionMinutes": null,
+      "toolCalls": 16,
+      "lastCheck": "unknown",
+      "afterCompaction": {
+        "compactions": 0,
+        "reads": 0,
+        "lookups": 0
+      }
+    },
+    {
+      "arm": "craft",
+      "attempt": 2,
+      "rejected": null,
+      "requirements": {
+        "remedy": true,
+        "rollback": true,
+        "scope": true
+      },
+      "accepted": true,
+      "trigger": "n/a",
+      "opened": "n/a",
+      "steps": null,
+      "models": [
+        "Gemini Helium (Low)"
+      ],
+      "tokens": {
+        "input": 26024,
+        "cached": 75572,
+        "output": 3985
+      },
+      "costUsd": null,
+      "costFrom": null,
+      "seconds": 42.1,
+      "setupSeconds": 1.1,
+      "interventionMinutes": null,
+      "toolCalls": 15,
+      "lastCheck": "after",
+      "afterCompaction": {
+        "compactions": 0,
+        "reads": 0,
+        "lookups": 0
+      }
+    }
+  ]
+}
