@@ -79,6 +79,18 @@ only. A host that documents a manifest field for its version range (Claude Code'
 gets a declaration only when such a bound exists and every supported host build accepts the
 field.
 
+### Cost check
+
+Before the release PR, run `contract-migration`, `loyalty-implementation` and `rollout-remedy` on Claude
+Code and Codex with the same build, two attempts each, and
+[compare](EVALUATION.md#compare-with-an-earlier-release) each with the last release's record of the same
+model. Commit the new records in `evals/records/` and list them in [Findings](FINDINGS.md). For a
+scenario that grew, repeat the run; if it stays, reduce it or give the reason in the release PR. The runs
+use the maintainer's accounts, and no workflow starts them. The fixed part, such as the skill listing and
+hook output, has its own [ceilings in CI](CONTRIBUTING.md#overhead-budget).
+
+### What the workflow does
+
 The workflow validates the version, changelog and tag absence, runs workflow linting, dependency
 security checks, CodeQL and `npm run check`. It builds and tests release `craft` on Linux
 x86-64 and arm64, macOS Apple Silicon and Windows x86-64, and runs every host's registered hook

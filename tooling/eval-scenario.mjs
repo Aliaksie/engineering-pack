@@ -4,6 +4,7 @@
 //   npm run eval:scenario -- run <scenario> --host claude|codex --model <id> --packages <distribution>
 //       [--effort <level>] [--arms vanilla,craft] [--attempts <n>] [--directory <results>] [--approved-hooks <codex home>]
 //   npm run eval:scenario -- report <results> [--judge <verdicts.json>] [--costs <costs.json>] [--out <record.json>] [--json]
+//   npm run eval:scenario -- compare <earlier record or folder> <later record or folder> [--json]
 // `run` calls a model on your account. It fixes the plan first, then gives every attempt a fresh
 // workspace outside this checkout and a session without your own settings, plugins and MCP
 // servers. Answers and transcripts stay in the results directory; a record holds counts only.
@@ -15,6 +16,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { applyStep, resetExample } from './example-reset.mjs';
 import { ARMS, changed, loadScenario, markdown, planDigest, requirementResults, snapshot, summarize } from './lib/scenario-score.mjs';
+import { compare, comparisonMarkdown } from './lib/scenario-compare.mjs';
 import { lastCheck } from './lib/session-actions.mjs';
 import { audit, readTranscript, sessionEvents } from './session-audit.mjs';
 
@@ -291,13 +293,18 @@ export function report(directory, judged, costs) {
   return summarize(scenario, plan, results, judged, costs);
 }
 
+// A record, or every live-run record of a folder.
+const recordsAt = place => (fs.statSync(place).isDirectory() ? fs.readdirSync(place).filter(name => name.endsWith('.json')).sort().map(name => path.join(place, name)) : [place])
+  .map(readJson).filter(record => !fs.statSync(place).isDirectory() || record.kind === 'live-run');
+
 if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
   const [action, target, ...rest] = process.argv.slice(2), options = {};
+  const later = action === 'compare' ? rest.shift() : null;
   process.on('exit', () => { running.forEach(stop); open.forEach(discard); });
   for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => process.exit(130));
-  const flags = { run: ['host', 'model', 'effort', 'packages', 'arms', 'attempts', 'directory', 'approved-hooks'], report: ['judge', 'costs', 'out', 'json'], list: [] }[action];
+  const flags = { run: ['host', 'model', 'effort', 'packages', 'arms', 'attempts', 'directory', 'approved-hooks'], report: ['judge', 'costs', 'out', 'json'], compare: ['json'], list: [] }[action];
   try {
-    if (!flags || (action !== 'list' && !target)) throw new Error('usage: npm run eval:scenario -- list | run <scenario> --host <host> --model <id> --packages <distribution> | report <results>');
+    if (!flags || (action !== 'list' && !target) || (action === 'compare' && !later)) throw new Error('usage: npm run eval:scenario -- list | run <scenario> --host <host> --model <id> --packages <distribution> | report <results> | compare <earlier> <later>');
     for (let i = 0; i < rest.length; i++) {
       const name = rest[i].replace(/^--/, '');
       if (!rest[i].startsWith('--') || !flags.includes(name)) throw new Error(`unknown option ${rest[i]}`);
@@ -309,6 +316,10 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.a
       const { scenarios, elsewhere } = readJson(path.join(repository, 'examples', 'evals', 'scenarios.json'));
       for (const { id, question, rubric } of scenarios) console.log(`${id}: ${question}${rubric ? ' (needs a judge)' : ''}`);
       for (const [name, where] of Object.entries(elsewhere)) console.log(`${name}: ${where}`);
+    } else if (action === 'compare') {
+      const result = compare(recordsAt(target), recordsAt(later));
+      console.log(options.json ? JSON.stringify(result, null, 2) : comparisonMarkdown(result));
+      if (!result.ok) process.exitCode = 1;
     } else if (action === 'run') {
       const results = await run({ ...options, scenario: target, arms: options.arms?.split(','), attempts: options.attempts === undefined ? 1 : Number(options.attempts), log: console.error });
       console.log(`${results}\n\n${markdown(report(results))}`);

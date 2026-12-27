@@ -388,7 +388,14 @@ pub fn run(root: &Path, settings: &Value, request: &Request) -> Result<Value, Fa
                     state::write(&file, &record, RECORD_BYTES, false)?;
                 }
             }
-            format!("Tell the user this line as is, then implement directly: {line}.")
+            let read = edit_guidance(root, settings, request, &paths);
+            if !read.is_empty() {
+                decision["read"] = json!(read);
+            }
+            format!(
+                "Tell the user this line as is, then implement directly: {line}.{}",
+                read_first(&read)
+            )
         }
     };
     let next = format!("{next}{retried}");
@@ -401,6 +408,64 @@ pub fn run(root: &Path, settings: &Value, request: &Request) -> Result<Value, Fa
     decision["next"] = json!(next);
     decision["facts"] = facts;
     Ok(with_issue(decision))
+}
+
+/// The installed guidance files for editing `paths`, by path: what the first edit's hint would
+/// name once the file is already written. Best effort, as that hint is: a route or a record
+/// that fails leaves it to the hint.
+fn edit_guidance(
+    root: &Path,
+    settings: &Value,
+    request: &Request,
+    paths: &[String],
+) -> Vec<String> {
+    if paths.is_empty() || settings["routing"]["editHints"] != true {
+        return Vec::new();
+    }
+    let files: Vec<Value> = paths.iter().map(|path| json!(path)).collect();
+    let Ok(mut plan) = routing::route(
+        settings,
+        &routing::Request {
+            packages: None,
+            intent: Some("implement"),
+            files: &files,
+            risks: &[],
+            host: request.host.unwrap_or_default(),
+            delegate: false,
+            task: None,
+            verification_mode: None,
+            artifact: None,
+        },
+    ) else {
+        return Vec::new();
+    };
+    crate::guidance::locate_guidance(&mut plan, &crate::guidance::hook_package_roots());
+    let (references, files): (Vec<String>, Vec<String>) = plan["paths"]
+        .as_object()
+        .into_iter()
+        .flatten()
+        .filter_map(|(reference, path)| Some((reference.clone(), path.as_str()?.to_owned())))
+        .take(craft_engine::delivery::HINT_REFERENCES)
+        .unzip();
+    if let (Some(session), Some(host), false) =
+        (request.session, request.host, references.is_empty())
+    {
+        // Unrecorded, the edit's hint names them once more.
+        let _ = crate::hook::delivery::remember_references(root, session, host, &references);
+    }
+    files
+}
+
+/// The step that has the agent read `files` before it edits, in a call it makes anyway.
+fn read_first(files: &[String]) -> String {
+    if files.is_empty() {
+        return String::new();
+    }
+    let named: Vec<String> = files.iter().map(|file| format!("`{file}`")).collect();
+    format!(
+        " Before the first edit, read {} in the same call as the files you change.",
+        named.join(" and ")
+    )
 }
 
 /// Most bytes `git ls-tree` may answer with for the paths an issue names.
