@@ -141,7 +141,7 @@
       "mode": "one-shot",
       "features": { "session": "worked", "routing": "worked", "commands": "worked" },
       "note": "Two tickets with CRAFT_UNATTENDED=1. The agent ran the ticket intake, recorded a plan and carried out the clear ticket without a question, and stopped at the undecided one with its reason recorded. No rule, declared standard or turn-end finding came up.",
-      "evidence": "https://github.com/Aliaksie/engineering-pack/blob/main/docs/FINDINGS.md#two-tickets-with-nobody-to-ask"
+      "evidence": "https://github.com/Aliaksie/engineering-pack/pull/441"
     },
     {
       "host": "codex",
@@ -154,7 +154,7 @@
       "mode": "one-shot",
       "features": { "install": "worked", "session": "worked", "routing": "worked", "commands": "worked" },
       "note": "Two tickets with CRAFT_UNATTENDED=1. The agent ran the ticket intake, recorded a plan and carried out the clear ticket without a question, and stopped at the undecided one with its reason recorded. No rule, declared standard or turn-end finding came up.",
-      "evidence": "https://github.com/Aliaksie/engineering-pack/blob/main/docs/FINDINGS.md#two-tickets-with-nobody-to-ask"
+      "evidence": "https://github.com/Aliaksie/engineering-pack/pull/441"
     },
     {
       "host": "copilot",
@@ -167,7 +167,7 @@
       "mode": "one-shot",
       "features": { "session": "worked", "routing": "worked", "commands": "worked" },
       "note": "Two tickets with CRAFT_UNATTENDED=1. The agent ran the ticket intake, recorded a plan and carried out the clear ticket without a question, and stopped at the undecided one with its reason recorded. No rule, declared standard or turn-end finding came up.",
-      "evidence": "https://github.com/Aliaksie/engineering-pack/blob/main/docs/FINDINGS.md#two-tickets-with-nobody-to-ask"
+      "evidence": "https://github.com/Aliaksie/engineering-pack/pull/441"
     },
     {
       "host": "antigravity",
@@ -180,7 +180,7 @@
       "mode": "one-shot",
       "features": { "session": "worked", "routing": "worked", "commands": "worked" },
       "note": "Two tickets with CRAFT_UNATTENDED=1. The agent ran the ticket intake, recorded a plan and carried out the clear ticket without a question, and stopped at the undecided one with its reason recorded. No rule, declared standard or turn-end finding came up.",
-      "evidence": "https://github.com/Aliaksie/engineering-pack/blob/main/docs/FINDINGS.md#two-tickets-with-nobody-to-ask"
+      "evidence": "https://github.com/Aliaksie/engineering-pack/pull/441"
     },
     {
       "host": "claude", "build": "2.1.358", "os": "macOS", "date": "2026-12-26",
