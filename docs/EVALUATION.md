@@ -119,10 +119,10 @@ These hosts run the same scenarios. Craft is told that nobody can answer
 |---|---|---|
 | `copilot` | The overlay is copied into the project and left out of its Git status | Add it to the packages first: `cp -R dist/copilot ../craft-under-test/copilot`, then `node tooling/native-install.mjs dist/project-evidence ../craft-under-test/copilot --current-target`. `--model auto` lets Copilot choose; a report names the model that answered, and arms with different models are not compared |
 | `opencode` | Its own configuration names the skills and the plugin | `--effort` selects a model variant. The home is new, with a copy of your login. Free models have a usage limit that a few dozen attempts reach |
-| `antigravity` | The plugins are copied into the project's `.agents/plugins` | It has no switch for one session's plugins. With Craft installed in your home the run is refused, because the arm without Craft would have it too: sign in once with `HOME=<directory> agy` and pass `--host-home <directory>` |
+| `antigravity` | The plugins are copied into the project's `.agents/plugins` | It has no switch for one session's plugins. With Craft installed in your home the run is refused, because the arm without Craft would have it too: sign in once with `HOME=<directory> agy` and pass `--host-home <directory>`. Since 1.6.2 its `/plugin` screen asks you to review a plugin's hooks; the project copies ran without that on 1.6.4. If a later version holds them back, the attempt is listed as `wrong arm: Craft recorded nothing` |
 
 None of them reports a price. Antigravity does not record what a hook showed, so `Guidance shown` is
-unknown there. Its adapter is tested with a stand-in and has no recorded live run yet.
+unknown there.
 
 ### Hooks approved by a person
 

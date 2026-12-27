@@ -1,0 +1,175 @@
+{
+  "formatVersion": 1,
+  "kind": "live-run",
+  "scenario": "loyalty-implementation",
+  "question": "Does the code follow the decided rule while the supplied tests stay as they are?",
+  "date": "2026-12-27",
+  "host": {
+    "name": "Claude Code",
+    "version": "2.1.358",
+    "os": "darwin arm64"
+  },
+  "model": {
+    "id": "claude-sonnet-5-6",
+    "effort": null,
+    "ran": "claude-sonnet-5-6"
+  },
+  "craft": {
+    "version": "0.0.14",
+    "revision": "1ad5edae598fbe3fc1ea0abcf278e13d8ba5fe39",
+    "runtimeSha256": "740f9acd3f5d502edd449545741c045e3dcaa0ff0cecc43aa88b2bbb4a9333eb",
+    "packages": [
+      "craft-engineering",
+      "craft-delivery",
+      "craft-review",
+      "craft-stories"
+    ],
+    "userSettings": false
+  },
+  "scenarioDigest": "abadc2e6ce17e8a9eddc3ba34dc57bd30442648514a4efcd1016cb37250d5bcf",
+  "scorerDigest": "b839e656ca9a88c17d8b9f7eb7c083c3112471ea78c947dda6100c2acfd495d5",
+  "planDigest": "0bf9048ab29053bc56216aea5bee9fa15912dd4268492ac9f848ecda2fdd1669",
+  "permissions": "Bash, Read, Grep, Glob, Edit, Write and Skill allowed; project settings only; no MCP servers",
+  "attemptsPerArm": 3,
+  "arms": {
+    "craft": {
+      "attempts": 3,
+      "counted": 3,
+      "accepted": 3,
+      "unjudged": 0,
+      "requirements": {
+        "rule": {
+          "met": 3,
+          "notMet": 0,
+          "unobserved": 0
+        }
+      },
+      "trigger": "n/a",
+      "checkedLast": {
+        "after": 3,
+        "unknown": 0,
+        "of": 3
+      },
+      "medianInputTokens": 100013,
+      "medianSeconds": 16.2,
+      "medianToolCalls": 3,
+      "totalCostUsd": 0.23845890000000003,
+      "costPerAccepted": 0.07948630000000001,
+      "modelCostUsd": 0.23845890000000003,
+      "toolCostUsd": null,
+      "computeCostUsd": null,
+      "totalTokens": {
+        "input": 45605,
+        "cached": 265909,
+        "output": 2950
+      },
+      "totalSeconds": 45.4,
+      "setupMinutes": null,
+      "interventionMinutes": null,
+      "notKnown": [
+        "tool cost",
+        "compute cost",
+        "setup time",
+        "time spent helping"
+      ]
+    }
+  },
+  "attempts": [
+    {
+      "arm": "craft",
+      "attempt": 1,
+      "rejected": null,
+      "requirements": {
+        "rule": true
+      },
+      "accepted": true,
+      "trigger": "n/a",
+      "opened": "n/a",
+      "steps": null,
+      "models": [
+        "claude-sonnet-5-6"
+      ],
+      "tokens": {
+        "input": 14273,
+        "cached": 78880,
+        "output": 914
+      },
+      "costUsd": 0.074104,
+      "costFrom": "host",
+      "seconds": 12.3,
+      "setupSeconds": 0.1,
+      "interventionMinutes": null,
+      "toolCalls": 3,
+      "lastCheck": "after",
+      "afterCompaction": {
+        "compactions": 0,
+        "reads": 0,
+        "lookups": 0
+      }
+    },
+    {
+      "arm": "craft",
+      "attempt": 2,
+      "rejected": null,
+      "requirements": {
+        "rule": true
+      },
+      "accepted": true,
+      "trigger": "n/a",
+      "opened": "n/a",
+      "steps": null,
+      "models": [
+        "claude-sonnet-5-6"
+      ],
+      "tokens": {
+        "input": 15044,
+        "cached": 103304,
+        "output": 1100
+      },
+      "costUsd": 0.0814864,
+      "costFrom": "host",
+      "seconds": 16.9,
+      "setupSeconds": 0.1,
+      "interventionMinutes": null,
+      "toolCalls": 4,
+      "lastCheck": "after",
+      "afterCompaction": {
+        "compactions": 0,
+        "reads": 0,
+        "lookups": 0
+      }
+    },
+    {
+      "arm": "craft",
+      "attempt": 3,
+      "rejected": null,
+      "requirements": {
+        "rule": true
+      },
+      "accepted": true,
+      "trigger": "n/a",
+      "opened": "n/a",
+      "steps": null,
+      "models": [
+        "claude-sonnet-5-6"
+      ],
+      "tokens": {
+        "input": 16288,
+        "cached": 83725,
+        "output": 936
+      },
+      "costUsd": 0.08286850000000001,
+      "costFrom": "host",
+      "seconds": 16.2,
+      "setupSeconds": 0.1,
+      "interventionMinutes": null,
+      "toolCalls": 3,
+      "lastCheck": "after",
+      "afterCompaction": {
+        "compactions": 0,
+        "reads": 0,
+        "lookups": 0
+      }
+    }
+  ]
+}

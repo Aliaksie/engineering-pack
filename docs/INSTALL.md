@@ -195,7 +195,9 @@ agy plugin list
 
 Install `craft-review`, `craft-stories` or `craft-artifacts` the same way when needed. Installing replaces a
 plugin of the same name, including one converted from `craft/claude/plugins` by an earlier
-install, which kept skills only. Antigravity loads plugin hooks without asking for trust.
+install, which kept skills only. On 1.6.4 `agy -p` ran the hooks right after `agy plugin install`,
+without asking for trust. Installing or enabling a plugin on the interactive `/plugin` screen shows its
+hooks since 1.6.2, and they stay off until you confirm with `y`; Craft has not been tried that way.
 
 Skill names carry their package, for example `craft-review-workflow-review-change` and
 `craft-engineering-workflow-review-change`. The hooks give session context at start, prompt

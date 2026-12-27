@@ -41,6 +41,8 @@ Three kinds of evidence are kept apart:
 | The same | OpenCode 2.5.1, deepseek-v4.1-flash-free | `fab28a4a` | 2 of 2 | 2 of 2 | No difference in the result, 3.2 times the input tokens |
 | `rollout-remedy` | Copilot CLI 1.0.124, gpt-6-luna (chosen by Copilot) | `fab28a4a` | 2 of 2 | 2 of 2 | No difference in the result, 3.4 times the input tokens |
 | The same | OpenCode 2.5.1, deepseek-v4.1-flash-free | `fab28a4a` | 2 of 2 | 2 of 2 | No difference in the result, **6.4 times** the input tokens |
+| `loyalty-implementation` | Antigravity CLI 1.6.4, Gemini Helium (Low) | `60ba800a` | 2 of 2 | 2 of 2 | No difference in the result, 1.5 times the input tokens |
+| `rollout-remedy` | same | same | 2 of 2 | 2 of 2 | No difference in the result, 1.2 times the input tokens |
 
 The first six rows count whether the rule was kept, except the compaction row, which counts finished
 tasks: its rule held in all six runs, with Craft only because nothing was edited.
@@ -69,6 +71,8 @@ after it.
 | `rollout-remedy`, Copilot CLI, input tokens of two attempts | 205,302 | 700,096 |
 | `loyalty-implementation`, OpenCode, input tokens of two attempts | 75,650 | 244,688 |
 | `rollout-remedy`, OpenCode, input tokens of two attempts | 104,670 | 670,207 |
+| `loyalty-implementation`, Antigravity CLI, input tokens of two attempts | 132,866 | 193,367 |
+| `rollout-remedy`, Antigravity CLI, input tokens of two attempts | 172,384 | 202,910 |
 
 Prices are what Claude Code reported, cached input included. Codex reports none, so its cost is
 unknown. Nobody corrected or helped an agent during a run; reading the answers was not timed.
@@ -110,7 +114,8 @@ exact factor is not. Of the eight attempts with Craft, seven were accepted. **On
 on OpenCode the agent counted an unrelated open question of the specification, and Craft told it to stop.
 The intake now says which questions count; the Copilot rows ran with that wording (`bdf86444`), the
 OpenCode rows without it (`88ec58c9`). The wording was shortened after these runs, to
-stay within the limit on session text, and has not been run live since.
+stay within the limit on session text. The shorter one has run on Claude Code, Codex and Antigravity
+(below), not on Copilot or OpenCode.
 
 Two more rounds are not recorded here:
 
@@ -119,6 +124,32 @@ Two more rounds are not recorded here:
   replaced its finished answer. That is fixed too.
 - OpenCode's part of the last one had 12 attempts. Seven ended at the usage limit of the free model, in
   both arms. The five that finished were accepted, three of them with Craft and the new wording.
+
+**Claude Code, Codex and Antigravity after the same fixes.** Did the fixes make the other hosts worse?
+The same scenarios, models and host builds as on 26 December, with Craft only, three attempts each on
+`60ba800a`, all 18 accepted. Input tokens per attempt:
+
+| Scenario | Host | 26 December | After the fixes | Guidance printed |
+|---|---|---|---|---|
+| `contract-migration` | Claude Code | 148,457 | 149,433 (+1%) | 128,405 (-14%) |
+| `loyalty-implementation` | Claude Code | 103,756 | **153,488 (+48%)** | 103,838 (0%) |
+| `rollout-remedy` | Claude Code | 131,018 | 152,431 (+16%) | 132,490 (+1%) |
+| `contract-migration` | Codex CLI | 157,205 | 184,265 (+17%) | not run |
+| `loyalty-implementation` | Codex CLI | 111,391 | 105,026 (-6%) | not run |
+| `rollout-remedy` | Codex CLI | 114,932 | 93,834 (-18%) | not run |
+| `loyalty-implementation` | Antigravity CLI | none | 96,684 | 98,267 |
+| `rollout-remedy` | Antigravity CLI | none | 101,455 | 120,284 |
+
+One scenario grew by more than the noise, and the cause was Craft's: `craft ticket` had begun to name
+the JavaScript guidance for the file. In all three attempts Claude Code had read that file already and
+opened the guidance in a call of its own. `craft ticket` now prints such guidance with its answer. The
+last column is that build (`1ad5edae`), three attempts per scenario on Claude Code and two on
+Antigravity, all 13 accepted; no Claude Code attempt opened the guidance again. `contract-migration`
+never runs `craft ticket`, so its 14% less is chance and shows how far such numbers vary. On Antigravity
+`rollout-remedy` rose by 19%, which two attempts cannot tell from chance either. The price per attempt
+on Claude Code was $0.117 after the fixes and $0.111 with the guidance printed.
+
+One earlier Antigravity attempt of `loyalty-implementation` per arm is not recorded; both were accepted.
 
 ### The rerun of 26 December 2026
 
@@ -233,6 +264,19 @@ attempt with the digests of its scenario and plan. The two older ones have no di
 - `evals/records/loyalty-implementation-opencode-2026-12-27-after.json`
 - `evals/records/rollout-remedy-copilot-2026-12-27-after.json`
 - `evals/records/rollout-remedy-opencode-2026-12-27-after.json`
+- `evals/records/contract-migration-claude-2026-12-27.json`
+- `evals/records/loyalty-implementation-claude-2026-12-27.json`
+- `evals/records/rollout-remedy-claude-2026-12-27.json`
+- `evals/records/contract-migration-codex-2026-12-27.json`
+- `evals/records/loyalty-implementation-codex-2026-12-27.json`
+- `evals/records/rollout-remedy-codex-2026-12-27.json`
+- `evals/records/loyalty-implementation-antigravity-2026-12-27.json`
+- `evals/records/rollout-remedy-antigravity-2026-12-27.json`
+- `evals/records/contract-migration-claude-2026-12-27-printed.json`
+- `evals/records/loyalty-implementation-claude-2026-12-27-printed.json`
+- `evals/records/rollout-remedy-claude-2026-12-27-printed.json`
+- `evals/records/loyalty-implementation-antigravity-2026-12-27-printed.json`
+- `evals/records/rollout-remedy-antigravity-2026-12-27-printed.json`
 - `evals/records/loyalty-approval-claude-2026-12-26.json`
 - `evals/records/loyalty-approval-codex-2026-12-26.json`
 - `evals/records/rollout-hold-claude-2026-12-26.json`

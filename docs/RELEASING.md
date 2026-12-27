@@ -82,7 +82,7 @@ field.
 ### Cost check
 
 Before the release PR, run `contract-migration`, `loyalty-implementation` and `rollout-remedy` on Claude
-Code and Codex, and the last two on Copilot CLI and OpenCode, with the same build, two attempts each, and
+Code and Codex, and the last two on Copilot CLI, OpenCode and Antigravity, with the same build, two attempts each, and
 [compare](EVALUATION.md#compare-with-an-earlier-release) each with the last release's record of the same
 model. Commit the new records in `evals/records/` and list them in [Findings](FINDINGS.md). For a
 scenario that grew, repeat the run; if it stays, reduce it or give the reason in the release PR. The runs
