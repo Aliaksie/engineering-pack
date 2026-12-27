@@ -154,7 +154,7 @@ fn views_read_files_and_refuse_options_outside_their_reader() {
         ),
         (
             &["--view", "product", "--focus", "missing.json"],
-            "cannot read missing.json: no such file",
+            "cannot read missing.json: ",
         ),
     ] {
         let outcome = view(extra);

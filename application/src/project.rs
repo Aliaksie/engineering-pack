@@ -46,13 +46,13 @@ pub(crate) fn read_input(
         "INVALID_INPUT",
         Map::new(),
         |_, _| {
-            input(Path::new(file)).map_err(|failure| {
+            input(Path::new(file)).map_err(|mut failure| {
                 // An agent may pass the document itself where its file is expected.
                 if file.trim_start().starts_with(['{', '[']) {
-                    "expected the path of a JSON file, got JSON text: write it to a file and pass its path"
-                        .into()
-                } else if !Path::new(file).exists() {
-                    format!("cannot read {file}: no such file").into()
+                    failure.message = "expected the path of a JSON file, got JSON text: write it to a file and pass its path".into();
+                    failure
+                } else if std::fs::symlink_metadata(file).is_err() {
+                    failure.about(&format!("cannot read {file}"))
                 } else {
                     failure
                 }
