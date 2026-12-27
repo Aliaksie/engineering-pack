@@ -137,6 +137,34 @@ fn changed_files(
         .collect())
 }
 
+/// The project folder of the main checkout that answers to `root`, a folder of a linked
+/// worktree; read from Git's own files.
+fn in_main_checkout(root: &Path) -> Option<std::path::PathBuf> {
+    let root = state::canonical_root(root).ok()?;
+    let top = root.ancestors().find(|dir| dir.join(".git").exists())?;
+    Some(state::main_checkout(top)?.join(root.strip_prefix(top).ok()?))
+}
+
+/// The settings the checks of the project folder `root` run and gate commits under: `own`,
+/// except that a linked worktree without a project file or declared checks of its own takes
+/// the main checkout's, and cannot switch off a gate the main checkout has on. `load` reads
+/// the settings of another folder.
+pub(crate) fn followed(
+    root: &Path,
+    own: Value,
+    mut load: impl FnMut(&Path) -> Result<Value, Failure>,
+) -> Result<Value, Failure> {
+    let declares = |folder: &Path| folder.join(".craft/project.json").is_file();
+    let Some(main) = in_main_checkout(root).filter(|main| declares(main)) else {
+        return Ok(own);
+    };
+    let main = load(&main)?;
+    if !declares(root) {
+        return Ok(main);
+    }
+    Ok(checks::worktree_settings(own, main)?)
+}
+
 /// The refusal of the session's `git commit` while a declared commit-stage check covers a
 /// changed file and has not passed on the current files in a `craft check` run of the
 /// session; `None` to let it through. Runs no check: reads the changes, the session's check
@@ -145,6 +173,7 @@ pub(crate) fn commit_gate(
     root: &Path,
     settings: &Value,
     session: &str,
+    at: &str,
 ) -> Result<Option<Value>, Failure> {
     if !checks::gates_commits(settings) {
         return Ok(None);
@@ -174,6 +203,7 @@ pub(crate) fn commit_gate(
         &source,
         &whole,
         session,
+        at,
     ))
 }
 

@@ -500,7 +500,19 @@ fn a_commit_names_the_directory_it_runs_in() {
             vec![changes(&["/tmp/clone"])],
         ),
         ("cd /a && git -C b commit -m x", vec![changes(&["/a", "b"])]),
-        ("pushd \"/tmp/my clone\" && git commit", vec![Unknown]),
+        (
+            "pushd \"/tmp/my clone\" && git commit",
+            vec![changes(&["/tmp/my clone"])],
+        ),
+        (
+            "git -C '/tmp/my clone' commit -m 'a b'",
+            vec![changes(&["/tmp/my clone"])],
+        ),
+        (
+            "W=\"/tmp/my clone\"; cd \"$W\" && git -c user.name=\"A B\" commit",
+            vec![changes(&["/tmp/my clone"])],
+        ),
+        ("cd /tmp/my\\ clone && git commit", vec![Unknown]),
         (
             "cd \"/tmp/clone\" && git commit",
             vec![changes(&["/tmp/clone"])],

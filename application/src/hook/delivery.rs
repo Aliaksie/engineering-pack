@@ -15,6 +15,7 @@ use craft_platform::{state, telemetry::uuid};
 use serde_json::{Map, Value, json};
 use std::path::{Component, Path, PathBuf};
 
+mod commit_gate;
 mod next_step;
 
 const HINT_BYTES: usize = 4096;
@@ -259,14 +260,19 @@ fn project_commits(event: &Event, command: &str) -> Vec<standards::Commit> {
     project_git(event, command, &|subcommand, _| subcommand == "commit").collect()
 }
 
+/// The `git` calls of `command` that `wanted` accepts, wherever they run.
+fn git_calls(command: &str, wanted: &dyn Fn(&str, &[&str]) -> bool) -> Vec<standards::Commit> {
+    let env = |name: &str| std::env::var(name).ok().filter(|value| !value.is_empty());
+    standards::git_directories(command, &env, wanted)
+}
+
 /// The `git` calls of `command` that `wanted` accepts, in the project's repository.
 fn project_git<'a>(
     event: &'a Event,
     command: &str,
     wanted: &dyn Fn(&str, &[&str]) -> bool,
 ) -> impl Iterator<Item = standards::Commit> + 'a {
-    let env = |name: &str| std::env::var(name).ok().filter(|value| !value.is_empty());
-    standards::git_directories(command, &env, wanted)
+    git_calls(command, wanted)
         .into_iter()
         .filter(move |commit| match &commit.directory {
             standards::CommitDirectory::Unknown => true,
@@ -284,14 +290,6 @@ fn project_git<'a>(
 /// Whether `command` commits in the project's repository.
 fn project_commit(event: &Event, command: &str) -> bool {
     !project_commits(event, command).is_empty()
-}
-
-/// Whether `command` commits in the project's repository without a `craft check` that must
-/// pass first: `craft check --stage commit && git commit` holds itself.
-fn unchecked_project_commit(event: &Event, command: &str) -> bool {
-    project_commits(event, command)
-        .iter()
-        .any(|commit| !commit.checked)
 }
 
 /// Whether `directory` is the project root, below it, or a checkout of the same repository.
@@ -459,19 +457,14 @@ pub fn run(event: &Event, recorder: &mut Recorder, hook: &Operation) -> Result<V
             return Ok(json!({"decision": "deny", "rule": "plan-question", "reason": reason}));
         }
     }
-    // An agent's commit waits for the declared commit-stage checks to pass on its files. A
-    // gate that cannot read its facts lets the commit through and says so in telemetry.
+    // An agent's commit waits for the declared commit-stage checks to pass on its files.
     if let ("before-tool", Some(session), Some(command)) = (
         event.lifecycle,
         event.session.filter(|s| !s.is_empty()),
         event.command,
-    ) && unchecked_project_commit(event, command)
+    ) && let Some(held) = commit_gate::held(event, &settings, session, command, recorder, hook)
     {
-        match crate::checks::commit_gate(event.root, &settings, session) {
-            Ok(Some(held)) => return Ok(held),
-            Ok(None) => {}
-            Err(_) => recorder.report("state", "STATE_UNAVAILABLE", Map::new(), hook),
-        }
+        return Ok(held);
     }
     // A ticket the user chose to plan first: edits of the repository's files wait until the
     // user approved its plan as it stands. Files elsewhere, such as the plan's own task list

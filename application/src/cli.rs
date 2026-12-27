@@ -588,8 +588,13 @@ fn check(options: &Options, recorder: &mut Recorder, parent: &Operation) -> Resu
         return Err("check takes --apply only with --install-hook".into());
     }
     let settings = loaded(options, recorder, parent)?;
+    let (root, preferences) = (root(options), options.get("preferences").map(Path::new));
+    // A linked worktree may take the main checkout's declaration, as its commit gate does.
+    let settings = crate::checks::followed(&root, settings, |main| {
+        project::loaded(recorder, parent, main, preferences)
+    })?;
     crate::checks::run(
-        &root(options),
+        &root,
         &settings,
         &crate::checks::Request {
             stage: options

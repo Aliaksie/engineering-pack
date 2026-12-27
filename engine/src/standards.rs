@@ -1095,6 +1095,31 @@ fn segments(command: &str) -> Vec<Segment> {
     segments
 }
 
+/// The words of one simple command, quotes kept: white space inside quotes, or escaped, is
+/// part of its word, as in `git -C "/work tree" commit`.
+fn words(text: &str) -> Vec<&str> {
+    let mut words = Vec::new();
+    let (mut start, mut quote, mut escaped) = (None, None, false);
+    for (at, c) in text.char_indices() {
+        if quote.is_none() && !escaped && c.is_whitespace() {
+            words.extend(start.take().map(|from| &text[from..at]));
+            continue;
+        }
+        start.get_or_insert(at);
+        if escaped {
+            escaped = false;
+        } else if quote == Some(c) {
+            quote = None;
+        } else if c == '\\' && quote != Some('\'') {
+            escaped = true;
+        } else if quote.is_none() && (c == '"' || c == '\'') {
+            quote = Some(c);
+        }
+    }
+    words.extend(start.map(|from| &text[from..]));
+    words
+}
+
 /// Whether a shell command runs `git commit`: in any simple command of it, `git` with its
 /// global options (`-C <dir>`, `-c <key=value>`, flags) then `commit`. Text in quotes or in a
 /// here-document only names it.
@@ -1168,9 +1193,8 @@ pub fn directories(
         names.assign(&segment.text);
         // The segment's command word, after environment assignments: `echo git commit`
         // only prints.
-        let mut words = segment
-            .text
-            .split_whitespace()
+        let mut words = words(&segment.text)
+            .into_iter()
             .skip_while(|word| word.contains('=') && !word.starts_with('-'));
         let Some(first) = words.next() else {
             checked = false;
@@ -1290,7 +1314,7 @@ impl Names<'_> {
     /// Keep the values of a segment that only assigns, such as `S=/scratch/repo`. A name
     /// assigned more than once, as in two branches, keeps none.
     fn assign(&mut self, segment: &str) {
-        let words: Vec<&str> = segment.split_whitespace().collect();
+        let words = words(segment);
         let words = words.strip_prefix(&["export"]).unwrap_or(&words);
         let pairs: Option<Vec<(&str, &str)>> =
             words.iter().map(|word| word.split_once('=')).collect();
