@@ -100,3 +100,9 @@ for (const defect of ['version', 'revision', 'dirty', 'lock', 'target', 'checksu
     assert.equal(fs.existsSync(options.output), false);
   });
 }
+test('release refuses an absent platform before creating assets', t => {
+  const options = fixture(t);
+  fs.rmSync(path.join(options.input, releaseTargets[3]), { recursive: true });
+  assert.throws(() => assembleNativeRelease(options), /ENOENT/);
+  assert.equal(fs.existsSync(options.output), false);
+});

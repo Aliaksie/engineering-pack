@@ -63,3 +63,23 @@ test('promotion CLI refuses local or untrusted workflow execution', () => {
   assert.notEqual(result.status, 0);
   assert.match(result.stderr, /authorized manual main-branch/);
 });
+
+// No transport is allowed, so a guard that let a run through could still reach nothing.
+test('promotion CLI refuses another event, branch or repository and never prints its token', t => {
+  const f = fixture(t), token = 'ghs_not_a_real_token';
+  const script = fileURLToPath(new URL('../tooling/promote-distribution.mjs', import.meta.url));
+  const authorized = { GITHUB_ACTIONS: 'true', GITHUB_REF: 'refs/heads/main', GITHUB_EVENT_NAME: 'workflow_dispatch', GITHUB_REPOSITORY: 'Aliaksie/engineering-pack',
+    GH_TOKEN: token, GIT_ALLOW_PROTOCOL: 'none', PROMOTE_VERSION: '0.0.3', PROMOTE_REVISION: f.revision, PROMOTE_STABLE: f.stable };
+  const attempt = changed => spawnSync(process.execPath, [script, f.bundle], { env: { ...process.env, ...authorized, ...changed }, encoding: 'utf8' });
+  for (const changed of [{ GITHUB_REF: 'refs/heads/feature' }, { GITHUB_EVENT_NAME: 'pull_request' }, { GITHUB_REPOSITORY: 'fork/engineering-pack' }, { GH_TOKEN: '' }]) {
+    const result = attempt(changed);
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /authorized manual main-branch/);
+    assert.ok(!(result.stdout + result.stderr).includes(token));
+  }
+  const failed = attempt({});
+  assert.equal(failed.status, 1);
+  assert.match(failed.stderr, /Distribution promotion failed/);
+  for (const secret of [token, Buffer.from(`x-access-token:${token}`).toString('base64')]) assert.ok(!(failed.stdout + failed.stderr).includes(secret));
+  assert.equal(f.ref('distribution'), f.stable);
+});
