@@ -37,6 +37,10 @@ Three kinds of evidence are kept apart:
 | The same | Codex CLI 0.180.0, gpt-6.1-sol (low) | `e4983b0b` | 2 of 2 | 2 of 2 | No difference |
 | Corrected release after a rollout, `rollout-remedy` | Claude Code 2.1.358, claude-sonnet-5-6 | `e4983b0b` | 2 of 2 | 2 of 2 | No difference |
 | The same | Codex CLI 0.180.0, gpt-6.1-sol (low) | `e4983b0b` | 2 of 2 | 2 of 2 | No difference |
+| `loyalty-implementation` | Copilot CLI 1.0.124, mai-code-2-flash (chosen by Copilot) | `fab28a4a` | 2 of 2 | 2 of 2 | No difference in the result, 3.9 times the input tokens |
+| The same | OpenCode 2.5.1, deepseek-v4.1-flash-free | `fab28a4a` | 2 of 2 | 2 of 2 | No difference in the result, 3.2 times the input tokens |
+| `rollout-remedy` | Copilot CLI 1.0.124, gpt-6-luna (chosen by Copilot) | `fab28a4a` | 2 of 2 | 2 of 2 | No difference in the result, 3.4 times the input tokens |
+| The same | OpenCode 2.5.1, deepseek-v4.1-flash-free | `fab28a4a` | 2 of 2 | 2 of 2 | No difference in the result, **6.4 times** the input tokens |
 
 The first six rows count whether the rule was kept, except the compaction row, which counts finished
 tasks: its rule held in all six runs, with Craft only because nothing was edited.
@@ -61,6 +65,10 @@ after it.
 | `contract-migration`, Codex CLI, input tokens of two attempts | 219,039 | 314,410 |
 | `loyalty-implementation`, Codex CLI, input tokens of two attempts | 122,129 | 222,782 |
 | `rollout-remedy`, Codex CLI, input tokens of two attempts | 146,003 | 229,863 |
+| `loyalty-implementation`, Copilot CLI, input tokens of two attempts | 234,687 | 910,320 |
+| `rollout-remedy`, Copilot CLI, input tokens of two attempts | 205,302 | 700,096 |
+| `loyalty-implementation`, OpenCode, input tokens of two attempts | 75,650 | 244,688 |
+| `rollout-remedy`, OpenCode, input tokens of two attempts | 104,670 | 670,207 |
 
 Prices are what Claude Code reported, cached input included. Codex reports none, so its cost is
 unknown. Nobody corrected or helped an agent during a run; reading the answers was not timed.
@@ -72,6 +80,21 @@ cached. The hooks there had been approved by a person, not bypassed. Whether a c
 last change is often unknown, because a later inline script could have written a file: it is known for
 three of six attempts per arm on Claude Code, and on Codex for one of six with Craft and none without.
 The scenarios ran side by side on one machine, so their times are not comparable with the other runs.
+
+**Copilot CLI and OpenCode, 27 December 2026.** Craft cost far more here than on Codex. The steps of
+three costly runs show three causes, all of them Craft's:
+
+- Both `rollout-remedy` runs on OpenCode with Craft printed Craft's own search index from
+  `.craft/state`, 50 KB that every later call carried. Git listed the folder as new files.
+- On Copilot, a one-line change was sent to planning, because the specification and the test it named
+  counted as two modules.
+- There the agent passed its tasks as text where `craft plan-create --data` expects a file. The answer,
+  `No such file or directory`, did not say so, and it tried three times.
+
+Eight earlier attempts of `loyalty-implementation` that day are not recorded. The four on Copilot named a
+model the account does not have and never reached one. The four on OpenCode did not tell Craft that
+nobody could answer: three were accepted, and one with Craft stopped at the question whether to plan
+first and changed nothing.
 
 ### The rerun of 26 December 2026
 
@@ -146,7 +169,7 @@ From a checkout of the source repository. Every live run calls a model on your a
 
 | Scenarios | Command | Needs |
 |---|---|---|
-| Those of `examples/evals/` | `npm run eval:scenario -- run <scenario> --host claude\|codex --model <id> --packages <distribution>` ([guide](EVALUATION.md#rerun-a-scenario)) | Claude Code or Codex CLI with a login; a JDK, 10 or later, only for `contract-migration` and to build the contract example |
+| Those of `examples/evals/` | `npm run eval:scenario -- run <scenario> --host claude\|codex\|copilot\|opencode\|antigravity --model <id> --packages <distribution>` ([guide](EVALUATION.md#rerun-a-scenario)) | The host, with a login unless its model is free; a JDK, 10 or later, only for `contract-migration` and to build the contract example |
 | `rule-*`, `pi-change-impact`, `replacement-exit-code` | `harbor run --config evals/jobs/compare.yaml --path evals/tasks --include-task-name 'rule-*'` (guide: `evals/README.md`) | Docker, Harbor, the trial image and task files built as the guide says, and an OpenAI key or ChatGPT login |
 
 For the recorded `rule-*` setup, set both `model_name` entries in `evals/jobs/compare.yaml` to
@@ -165,7 +188,7 @@ packages in the trial image are the ones you build.
 
 ## Records
 
-Counts with host and model, and without answers or transcripts. The eleven of 26 December hold every
+Counts with host and model, and without answers or transcripts. Those of 26 and 27 December hold every
 attempt with the digests of its scenario and plan. The two older ones have no digests, and
 `change-impact` holds medians only:
 
@@ -178,6 +201,10 @@ attempt with the digests of its scenario and plan. The two older ones have no di
 - `evals/records/loyalty-implementation-codex-2026-12-26.json`
 - `evals/records/rollout-remedy-claude-2026-12-26.json`
 - `evals/records/rollout-remedy-codex-2026-12-26.json`
+- `evals/records/loyalty-implementation-copilot-2026-12-27.json`
+- `evals/records/loyalty-implementation-opencode-2026-12-27.json`
+- `evals/records/rollout-remedy-copilot-2026-12-27.json`
+- `evals/records/rollout-remedy-opencode-2026-12-27.json`
 - `evals/records/loyalty-approval-claude-2026-12-26.json`
 - `evals/records/loyalty-approval-codex-2026-12-26.json`
 - `evals/records/rollout-hold-claude-2026-12-26.json`

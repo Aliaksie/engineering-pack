@@ -28,7 +28,7 @@ CI, Node 26 for forward checks. Rust 1.90+ builds the runtime.
 | `npm run version:sync -- <x.y.z>` | Set the pack version and its projections; `version:check` rejects drift |
 | `npm run eval:report -- <result.json>` | Check recorded eval evidence; does not run or judge a model |
 | `npm run eval:scenario -- run <scenario> ...` | Rerun one example scenario on a real host with Craft and without it; calls a model |
-| `npm run eval:audit -- <transcript.jsonl>` | Engagement card for one real Claude Code or Codex session |
+| `npm run eval:audit -- <transcript.jsonl>` | Engagement card for one real Claude Code or Codex session, or another host's scenario run |
 | `npm run eval:misses -- <transcripts...> --replay` | Which recorded Claude and Codex searches the after-search hook answers, and the kinds of the rest |
 | `npm run eval:probes` | Generate the unfamiliar-repository probe tasks from their manifest |
 | `npm run eval:resolution` | Score Java call resolution against frozen compiler labels on a pinned repository, beside grep and `--callers` |
