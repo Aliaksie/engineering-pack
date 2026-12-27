@@ -1915,6 +1915,59 @@ fn where_no_one_can_answer_a_planned_ticket_is_carried_out_or_stopped_never_aske
 }
 
 #[test]
+fn where_no_one_can_answer_a_small_clear_ticket_needs_no_plan() {
+    let repo = Repo::new(
+        "ticket-unattended-small",
+        &[("api/quote.rs", "fn q() {}\n")],
+    );
+    let ticket = |session: &str, extra: &[&str]| {
+        let mut args = vec!["ticket", "--ticket", ISSUE, "--session", session];
+        args.extend([
+            "--criteria",
+            "clear",
+            "--affects",
+            "api",
+            "--host",
+            "claude",
+        ]);
+        args.extend(["--path", "api/quote.rs", "--path", "pricing/stay.rs"]);
+        args.extend(extra);
+        repo.cli(&args).unwrap()
+    };
+    let edit = json!({"file_path": "api/quote.rs", "old_string": "q", "new_string": "r"});
+    // Someone who can answer is still offered the plan.
+    assert_eq!(ticket("attended", &[])["mode"], "plan");
+
+    started(&repo, "S1", "claude", UNATTENDED);
+    let small = ticket("S1", &[]);
+    assert_eq!(small["mode"], "direct", "{small}");
+    assert!(
+        small["line"]
+            .as_str()
+            .unwrap()
+            .contains("no one to approve"),
+        "{small}"
+    );
+    assert!(!before("claude", &repo, "Edit", edit.clone()).starts_with("deny "));
+    // Work that turns out larger is planned after all.
+    let grown = ["web/a.rs", "web/b.rs", "web/c.rs", "web/d.rs"];
+    let grown: Vec<&str> = grown.iter().flat_map(|file| ["--path", *file]).collect();
+    assert_eq!(ticket("S1", &grown)["mode"], "plan");
+
+    // A plan written for the ticket is carried out, in any session.
+    let tasks = repo.input(
+        "tasks.json",
+        &json!({"tasks": [{"id": "a", "goal": "Change a"}]}),
+    );
+    let plan = ["plan-create", "--plan", "issue-145", "--goal", "Ship"];
+    repo.cli(&[&plan[..], &["--data", &tasks]].concat())
+        .unwrap();
+    started(&repo, "S2", "claude", UNATTENDED);
+    let kept = ticket("S2", &[]);
+    assert_eq!(kept["mode"], "plan", "{kept}");
+}
+
+#[test]
 fn where_no_one_can_answer_open_questions_still_block_the_work() {
     let repo = Repo::new("ticket-unattended-ask", &[(".craft/project.json", PROJECT)]);
     started(&repo, "S1", "codex", UNATTENDED);

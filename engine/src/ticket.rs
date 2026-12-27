@@ -462,6 +462,44 @@ pub fn decide(facts: &Facts) -> Value {
     json!({"mode": "direct", "reasons": direct})
 }
 
+/// The most files a change may name to be delivered without a plan where no one can answer.
+pub const SMALL_CHANGE: usize = 5;
+
+/// `decision` for a session no one can answer. A plan is there for someone to approve, or to
+/// carry larger work; a small change with clear criteria has neither need, so it is direct.
+/// `files` are the named files, `declared` says that the project declares modules. A plan
+/// stays for declared modules, a label, a folder, and any contract but a stated API change.
+pub fn unattended(decision: Value, facts: &Facts, files: &[String], declared: bool) -> Value {
+    let small =
+        (1..=SMALL_CHANGE).contains(&files.len()) && !files.iter().any(|file| file.ends_with('/'));
+    let labelled = facts
+        .labels
+        .iter()
+        .any(|label| PLAN_LABELS.contains(&label.to_ascii_lowercase().as_str()));
+    let several = declared && facts.modules.len() > 1;
+    let api = facts.contracts.iter().any(|kind| kind == "api");
+    let contract = facts.contracts.iter().any(|kind| kind != "api");
+    if decision["mode"] != "plan"
+        || facts.criteria != "clear"
+        || !small
+        || labelled
+        || several
+        || contract
+    {
+        return decision;
+    }
+    let mut reasons = vec![match files.len() {
+        1 => "1 file".to_owned(),
+        count => format!("{count} files"),
+    }];
+    if api {
+        reasons.push("api change".into());
+    }
+    reasons.push("clear acceptance criteria".into());
+    reasons.push("no one to approve a plan".into());
+    json!({"mode": "direct", "reasons": reasons})
+}
+
 /// Whether anyone can answer the agent in a session, and what said so.
 #[derive(Debug, PartialEq)]
 pub struct Attendance {

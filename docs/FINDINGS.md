@@ -230,8 +230,8 @@ of them is not counted:** Copilot, left to choose, used a second model for its h
 - **What Craft did:** in every attempt it told the agent that nobody could answer. The agents recorded a plan
   and carried it out without asking, and on the blocked ticket recorded why they stopped.
 - **What that cost:** over both tickets 54% more on Claude Code and 79% more input tokens on Codex, for the
-  same results. The clear ticket changes two small files and still got a plan, because the agents named an API
-  change.
+  same results. The clear ticket changes two small files and still got a plan: the agents named an API
+  change, and in most attempts their two folders counted as two modules.
 - **Who reviewed:** in 11 of the 12 deliveries the transcript or the answer names another agent. In one Codex
   attempt with Craft the same session reviewed its own change and said that this was not independent. The
   script accepts `reviewed yes` either way.

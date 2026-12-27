@@ -166,6 +166,55 @@ fn the_mode_follows_the_tickets_facts() {
     );
 }
 
+/// Where no one can answer, a small clear change needs no plan; whatever makes the work larger,
+/// risky or unclear keeps it, and so does a question.
+#[test]
+fn a_small_clear_change_no_one_can_approve_is_direct() {
+    let owned = |items: &[&str]| items.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+    let case =
+        |criteria, questions, label: &[&str], contracts: &[&str], files: &[&str], declared| {
+            let (labels, modules, contracts) =
+                (owned(label), owned(&["api", "pricing"]), owned(contracts));
+            let facts = Facts {
+                criteria,
+                questions,
+                labels: &labels,
+                modules: &modules,
+                contracts: &contracts,
+                status: None,
+            };
+            unattended(decide(&facts), &facts, &owned(files), declared)
+        };
+    let files = ["api/quote.mjs", "pricing/stay.mjs", "test/quote.test.mjs"];
+    let small = case("clear", 0, &[], &["api"], &files, false);
+    assert_eq!(small["mode"], "direct");
+    assert_eq!(
+        line(&small),
+        "Craft: direct delivery (3 files, api change, clear acceptance criteria, no one to approve a plan)"
+    );
+    let six = ["a/1", "a/2", "a/3", "b/1", "b/2", "b/3"];
+    for (kept, decision) in [
+        ("unclear", case("unclear", 0, &[], &[], &files, false)),
+        ("missing", case("missing", 0, &[], &[], &files, false)),
+        ("label", case("clear", 0, &["Epic"], &[], &files, false)),
+        (
+            "schema",
+            case("clear", 0, &[], &["api", "schema"], &files, false),
+        ),
+        ("state", case("clear", 0, &[], &["state"], &files, false)),
+        ("six files", case("clear", 0, &[], &[], &six, false)),
+        ("no file", case("clear", 0, &[], &["api"], &[], false)),
+        (
+            "folder",
+            case("clear", 0, &[], &[], &["api/", "pricing/a"], false),
+        ),
+        ("declared modules", case("clear", 0, &[], &[], &files, true)),
+    ] {
+        assert_eq!(decision["mode"], "plan", "{kept}");
+    }
+    assert_eq!(case("clear", 1, &[], &[], &files, false)["mode"], "ask");
+}
+
 #[test]
 fn labels_that_ask_for_discussion_or_design_decide_too() {
     let labelled = |label: &str| {
