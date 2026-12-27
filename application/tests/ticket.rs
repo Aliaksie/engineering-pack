@@ -1404,7 +1404,7 @@ fn package(repo: &Repo) -> (std::path::PathBuf, String) {
 }
 
 #[test]
-fn small_work_names_its_edit_guidance_before_the_first_edit_and_the_edit_does_not_repeat_it() {
+fn small_work_gets_its_edit_guidance_before_the_first_edit_and_the_edit_does_not_repeat_it() {
     let repo = Repo::new("ticket-guidance", &[("src/a.mjs", "export const a = 1;\n")]);
     let base = std::path::PathBuf::from(repo.path()).with_extension("installed");
     let _ = std::fs::remove_dir_all(&base);
@@ -1438,7 +1438,7 @@ fn small_work_names_its_edit_guidance_before_the_first_edit_and_the_edit_does_no
                 "command": format!("*** Begin Patch\n*** Update File: {file}\n@@\n-a\n+b\n*** End Patch")}}),
         )
     };
-    let decide = |paths: &[&str]| -> Value {
+    let answer = |paths: &[&str], json: bool| -> String {
         let mut args = vec![
             "ticket",
             "--work",
@@ -1451,13 +1451,16 @@ fn small_work_names_its_edit_guidance_before_the_first_edit_and_the_edit_does_no
             "codex",
             "--session",
             "S1",
-            "--json",
         ];
         for path in paths {
             args.extend(["--path", path]);
         }
-        serde_json::from_str(&launched_run(&bundle, &repo, &args, "")).unwrap()
+        if json {
+            args.push("--json");
+        }
+        launched_run(&bundle, &repo, &args, "")
     };
+    let decide = |paths: &[&str]| -> Value { serde_json::from_str(&answer(paths, true)).unwrap() };
     event("session-start", json!({"source": "startup"}));
 
     let none = decide(&[]);
@@ -1465,12 +1468,22 @@ fn small_work_names_its_edit_guidance_before_the_first_edit_and_the_edit_does_no
 
     let direct = decide(&["src/a.mjs"]);
     assert_eq!(direct["mode"], "direct", "{direct}");
-    let read = direct["read"][0].as_str().expect("a file to read");
-    assert!(std::path::Path::new(read).is_file(), "{read}");
-    assert!(read.ends_with("javascript.md"), "{read}");
+    let given = &direct["guidance"][0];
+    let path = given["path"].as_str().expect("the guidance file");
+    assert!(std::path::Path::new(path).is_file(), "{path}");
+    assert!(path.ends_with("javascript.md"), "{path}");
+    assert_eq!(given["text"], "# Guidance\n");
+    assert!(
+        direct.get("read").is_none(),
+        "nothing left to read: {direct}"
+    );
     let next = direct["next"].as_str().unwrap();
-    assert!(next.contains("Before the first edit, read"), "{next}");
-    assert!(next.contains("javascript.md"), "{next}");
+    assert!(next.contains("comes with this answer"), "{next}");
+    assert!(!next.contains("Before the first edit, read"), "{next}");
+
+    let again = decide(&["src/a.mjs"]);
+    assert!(again.get("guidance").is_none(), "given once: {again}");
+    assert!(again.get("read").is_none(), "given once: {again}");
 
     let hint = edit("src/a.mjs");
     assert!(!hint.contains("javascript.md"), "named once: {hint}");
@@ -1480,6 +1493,23 @@ fn small_work_names_its_edit_guidance_before_the_first_edit_and_the_edit_does_no
     event("after-compact", json!({"source": "compact"}));
     let hint = edit("src/b.mjs");
     assert!(hint.contains("javascript.md"), "{hint}");
+
+    // The text answer carries the guidance after the next step.
+    event("before-compact", json!({"trigger": "auto"}));
+    event("after-compact", json!({"source": "compact"}));
+    let text = answer(&["src/a.mjs"], false);
+    assert!(text.ends_with("javascript.md:\n# Guidance\n"), "{text}");
+
+    // Guidance too long for the answer is named, to be read with the files.
+    std::fs::write(base.join(languages).join("javascript.md"), "x".repeat(4097)).unwrap();
+    event("before-compact", json!({"trigger": "auto"}));
+    event("after-compact", json!({"source": "compact"}));
+    let long = decide(&["src/a.mjs"]);
+    assert!(long.get("guidance").is_none(), "{long}");
+    let read = long["read"][0].as_str().expect("a file to read");
+    assert!(read.ends_with("javascript.md"), "{read}");
+    let next = long["next"].as_str().unwrap();
+    assert!(next.contains("Before the first edit, read"), "{next}");
 }
 
 #[test]

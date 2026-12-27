@@ -2895,26 +2895,30 @@ fn reuse_hint(
 }
 
 /// Remember the `references` a command named to the session before its first edit, so the
-/// edit's hint does not name them again until the context that holds them is gone.
+/// edit's hint does not name them again until the context that holds them is gone. Returns
+/// those of them this context was already given.
 pub(crate) fn remember_references(
     root: &Path,
     session: &str,
     host: &str,
     references: &[String],
-) -> Result<(), Failure> {
+) -> Result<Vec<String>, Failure> {
     let file = hint_file(root, session, host)?;
     let Some(_lock) = state::lock(&file)? else {
-        return Ok(());
+        return Ok(Vec::new());
     };
     let previous = read_hint(&file)?;
     let generation = read_hint(&generation_file(&file))?;
     let key = generation["key"].as_str();
     let mut named = delivery::named_references(&previous, key);
-    for reference in references {
-        if !named.iter().any(|known| known == reference) {
-            named.push(json!(reference));
-        }
+    let (held, new): (Vec<String>, Vec<String>) = references
+        .iter()
+        .cloned()
+        .partition(|reference| named.iter().any(|known| known == reference));
+    if new.is_empty() {
+        return Ok(held);
     }
+    named.extend(new.into_iter().map(Value::from));
     let excess = named.len().saturating_sub(delivery::HINT_REFERENCES);
     named.drain(..excess);
     let mut hint = json!({"formatVersion": 1, "key": previous["key"],
@@ -2923,7 +2927,8 @@ pub(crate) fn remember_references(
     if previous["generation"].as_str() == key && previous["steps"].is_array() {
         hint["steps"] = previous["steps"].clone();
     }
-    Ok(state::write(&file, &hint, HINT_BYTES, false)?)
+    state::write(&file, &hint, HINT_BYTES, false)?;
+    Ok(held)
 }
 
 #[cfg(test)]

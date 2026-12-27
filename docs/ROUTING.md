@@ -225,9 +225,10 @@ its reply. The question ends with a mark (`[deliver 12]`) and its options are nu
 (`1. Plan first`, `2. Implement directly`), so the agent may ask in the user's language: Craft
 knows the question by its mark and reads the answer by its number. Direct work with no ticket
 gets the line and no question, and the session keeps that decision with no further command.
-Its next step also names the installed guidance files for the `--path` files (`read` in the JSON),
-to be read with those files before the first edit; the edit's hint then leaves them out until a
-compaction. With `routing.editHints` off nothing is named, and work the user is asked about gets
+The answer also carries the installed guidance for the `--path` files, up to 4 KB of text
+(`guidance` in the JSON), so the agent needs no further call for it. A file that does not fit is
+named instead (`read`), to be read with those files before the first edit. Neither a repeated
+intake nor the edit's hint gives the same guidance again until a compaction. With `routing.editHints` off nothing is named, and work the user is asked about gets
 its guidance with the edit.
 `craft ticket --accept plan|direct --session <id>` keeps the choice the user made when asked.
 Where Craft observes the host's question tool, `--accept direct` is refused until the user
