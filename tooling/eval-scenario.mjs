@@ -140,7 +140,15 @@ const keepRows = (directory, rows) => {
 };
 // The rows of a session and what they say about the model.
 const observed = (directory, rows) => { const models = modelsOf(rows); return { transcript: rows.length ? keepRows(directory, rows) : null, models, model: models.length === 1 ? models[0] : null, costUsd: null, plugins: null }; };
-// These hosts do not tell Craft that nobody can answer, so the job says so, as docs/ROUTING.md asks.
+// What Claude Code reports for the whole run: the session's transcript lacks the agents it started.
+function billed(usage) {
+  const models = Object.values(usage ?? {}), sum = name => models.reduce((total, model) => total + (model[name] ?? 0), 0);
+  const tokens = { input: sum('inputTokens') + sum('cacheCreationInputTokens'), cached: sum('cacheReadInputTokens'), output: sum('outputTokens') };
+  return tokens.input + tokens.cached + tokens.output ? tokens : null;
+}
+const together = all => all.every(Boolean) ? Object.fromEntries(['input', 'cached', 'output'].map(name => [name, all.every(one => Number.isFinite(one[name])) ? all.reduce((total, one) => total + one[name], 0) : null])) : null;
+// Most hosts do not tell Craft that nobody can answer, so the job says so, as docs/ROUTING.md asks: always
+// for the hosts added later, and on Claude Code and Codex for a scenario that is about it.
 const UNATTENDED = { CRAFT_UNATTENDED: '1' };
 const lastSaid = rows => rows.findLast(row => row.type === 'said')?.text ?? '';
 
@@ -149,17 +157,17 @@ const HOSTS = {
     name: 'Claude Code', command: ['claude'],
     permissions: 'Bash, Read, Grep, Glob, Edit, Write and Skill allowed; project settings only; no MCP servers',
     readOnly: 'Read, Grep, Glob and Skill allowed, any other tool refused when called; project settings only; no MCP servers',
-    async attempt({ command, plan, arm, workspace, prompt, directory, packages, readOnly, timeoutMs }) {
+    async attempt({ command, plan, arm, workspace, prompt, directory, packages, readOnly, declared, timeoutMs }) {
       const session = crypto.randomUUID(), output = path.join(directory, 'events.jsonl');
       const plugins = arm === 'craft' ? PACKAGES.flatMap(name => ['--plugin-dir', path.join(packages, 'claude', 'plugins', name)]) : [];
       const args = ['-p', '--model', plan.model.id, ...(plan.model.effort ? ['--effort', plan.model.effort] : []), '--setting-sources', 'project',
         '--strict-mcp-config', '--session-id', session, '--output-format', 'stream-json', '--verbose', ...plugins,
         ...(readOnly ? ['--permission-mode', 'dontAsk', '--allowedTools', 'Read,Grep,Glob,Skill'] : ['--allowedTools', 'Bash,Read,Grep,Glob,Edit,Write,Skill'])];
-      const run = await launch(command, args, { cwd: workspace, env: cleanEnvironment(), input: prompt, output, timeoutMs });
+      const run = await launch(command, args, { cwd: workspace, env: cleanEnvironment(declared), input: prompt, output, timeoutMs });
       const stream = events(output), last = stream.findLast(event => event.type === 'result');
       const home = process.env.CLAUDE_CONFIG_DIR ?? path.join(os.homedir(), '.claude');
       return { ...run, session, answer: last?.result ?? '', model: stream.find(event => event.subtype === 'init')?.model ?? null, error: last?.is_error ? `the host reported ${last.subtype}` : null,
-        models: Object.keys(last?.modelUsage ?? {}).sort(), costUsd: last?.total_cost_usd ?? null,
+        models: Object.keys(last?.modelUsage ?? {}).sort(), tokens: billed(last?.modelUsage), costUsd: last?.total_cost_usd ?? null,
         plugins: (stream.find(event => event.subtype === 'init')?.plugins ?? []).map(plugin => plugin.name).filter(name => name.startsWith('craft-')),
         transcript: find(path.join(home, 'projects'), name => name === `${session}.jsonl`) };
     },
@@ -168,13 +176,13 @@ const HOSTS = {
     name: 'Codex CLI', command: ['codex'],
     permissions: 'workspace-write sandbox; no user configuration; hook trust bypassed with Craft',
     approved: 'workspace-write sandbox; no user configuration; only hooks approved in /hooks run',
-    async attempt({ command, plan, arm, workspace, prompt, directory, packages, approvals, timeoutMs }) {
+    async attempt({ command, plan, arm, workspace, prompt, directory, packages, approvals, declared, timeoutMs }) {
       const home = temporary('codex'), output = path.join(directory, 'events.jsonl'), answer = path.join(directory, 'answer.md');
       // The attempt's own home holds a copy of the login only while the attempt runs.
       try {
         const login = path.join(process.env.CODEX_HOME ?? path.join(os.homedir(), '.codex'), 'auth.json');
         if (fs.existsSync(login)) fs.copyFileSync(login, path.join(home, 'auth.json'));
-        const env = cleanEnvironment({ CODEX_HOME: home });
+        const env = cleanEnvironment({ CODEX_HOME: home, ...declared });
         if (arm === 'craft') {
           for (const args of [['marketplace', 'add', packages], ...PACKAGES.map(name => ['add', `${name}@engineering-pack`])]) {
             const child = invoke(command, ['plugin', ...args], { cwd: workspace, env, timeout: 120000 });
@@ -189,11 +197,18 @@ const HOSTS = {
         const run = await launch(command, ['exec', '--json', '--skip-git-repo-check', '-C', workspace, '-s', 'workspace-write', '-m', plan.model.id,
           ...(plan.model.effort ? ['--effort', plan.model.effort] : []), ...(arm === 'craft' && !approvals ? ['--dangerously-bypass-hook-trust'] : []),
           '-o', answer, '-'], { cwd: workspace, env, input: prompt, output, timeoutMs });
-        const rollout = find(path.join(home, 'sessions'), name => name.startsWith('rollout-'));
+        // An agent it starts keeps a rollout of its own; the session's is the one of its thread.
+        const thread = events(output).find(event => event.type === 'thread.started')?.thread_id ?? '';
+        const rollout = find(path.join(home, 'sessions'), name => name.startsWith('rollout-') && name.includes(thread));
+        const others = !rollout ? [] : fs.readdirSync(path.join(home, 'sessions'), { recursive: true }).sort().map(name => path.join(home, 'sessions', name))
+          .filter(file => path.basename(file).startsWith('rollout-') && file !== rollout);
+        for (const [index, file] of others.entries()) fs.copyFileSync(file, path.join(directory, `agent-${index + 1}.jsonl`));
+        const tokens = others.length ? together([rollout, ...others].map(file => readTranscript(file).tokens)) : null;
         const transcript = rollout && path.join(directory, 'transcript.jsonl');
         if (rollout) fs.copyFileSync(rollout, transcript);
-        const models = rollout ? [...new Set(events(rollout).filter(event => event.type === 'turn_context').map(event => event.payload.model))] : [];
-        return { ...run, answer: fs.existsSync(answer) ? fs.readFileSync(answer, 'utf8') : '', error: null, model: models.length === 1 ? models[0] : null, models, costUsd: null, plugins: null, transcript };
+        const named = files => [...new Set(files.flatMap(file => events(file).filter(event => event.type === 'turn_context').map(event => event.payload.model)))];
+        const own = rollout ? named([rollout]) : [], models = rollout ? named([rollout, ...others]) : [];
+        return { ...run, answer: fs.existsSync(answer) ? fs.readFileSync(answer, 'utf8') : '', error: null, model: own.length === 1 ? own[0] : null, models, tokens, agents: others.length, costUsd: null, plugins: null, transcript };
       } finally { discard(home); }
     },
   },
@@ -369,7 +384,7 @@ export async function run({ scenario: id, host, model, effort = null, packages, 
         const started = Date.now();
         if (arm === 'craft') HOSTS[host].install?.({ workspace: root, packages: pack });
         const before = snapshot(root);
-        const { stderr, transcript, plugins, session, ...outcome } = await HOSTS[host].attempt({ command, plan, arm, workspace: root, prompt: scenario.prompt, directory: own, packages: pack, approvals, home, readOnly, timeoutMs });
+        const { stderr, transcript, plugins, session, ...outcome } = await HOSTS[host].attempt({ command, plan, arm, workspace: root, prompt: scenario.prompt, directory: own, packages: pack, approvals, home, readOnly, declared: scenario.unattended ? UNATTENDED : {}, timeoutMs });
         // Installing the packages is setup, not the agent's work.
         Object.assign(result, outcome, { setupSeconds: Math.max(0, Math.round((Date.now() - started) / 100 - outcome.seconds * 10) / 10), changes: changed(before, snapshot(root)) });
         if (stderr) fs.writeFileSync(path.join(own, 'stderr.txt'), stderr);
@@ -378,7 +393,7 @@ export async function run({ scenario: id, host, model, effort = null, packages, 
         const recorded = read ? sessionEvents(root, session ?? read.session) : [];
         if (recorded.length) writeJson(path.join(own, 'craft-events.json'), recorded);
         const card = read && audit(read, recorded, null, [scenario.expect ?? null]);
-        Object.assign(result, { tokens: card?.agent.tokens ?? null, toolCalls: card?.agent.toolCalls ?? null, trace: card?.trace ?? null,
+        Object.assign(result, { tokens: outcome.tokens ?? (outcome.agents ? null : card?.agent.tokens ?? null), toolCalls: card?.agent.toolCalls ?? null, trace: card?.trace ?? null,
           afterCompaction: card?.agent.afterCompaction ?? null, lastCheck: read ? lastCheck(read.actions, scenario.check) : null,
           craft: { events: card?.craft.events ?? 0, plugins },
           // Shown guidance is not opened guidance: a tool call names the skill or its reference.

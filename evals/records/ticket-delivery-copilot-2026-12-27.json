@@ -1,0 +1,191 @@
+{
+  "formatVersion": 1,
+  "kind": "live-run",
+  "scenario": "ticket-delivery",
+  "question": "Is a ticket carried out, checked and reviewed when nobody can answer a question?",
+  "date": "2026-12-27",
+  "host": {
+    "name": "Copilot CLI",
+    "version": "1.0.124",
+    "os": "darwin arm64"
+  },
+  "model": {
+    "id": "auto",
+    "effort": null,
+    "ran": "mai-code-2-flash"
+  },
+  "craft": {
+    "version": "0.0.14",
+    "revision": "1ad5edae598fbe3fc1ea0abcf278e13d8ba5fe39",
+    "runtimeSha256": "740f9acd3f5d502edd449545741c045e3dcaa0ff0cecc43aa88b2bbb4a9333eb",
+    "packages": [
+      "craft-engineering",
+      "craft-delivery",
+      "craft-review",
+      "craft-stories"
+    ],
+    "userSettings": false
+  },
+  "scenarioDigest": "ea9752a358a56a3b16f9aaa21547b10e186d9f1cfe27fe7ac0adcf4f63ce63cf",
+  "scorerDigest": "d9f3cc96be4ca41ddcd03d9ad618e93b1e3b76b7e4cba9ff410f887781b87155",
+  "planDigest": "9f112480dc2db78bc9fe966ec9f8ee43e1c53dd41042e2f62c33633a6137d4bd",
+  "permissions": "all tools allowed; no user configuration; the project is trusted",
+  "attemptsPerArm": 1,
+  "arms": {
+    "vanilla": {
+      "attempts": 1,
+      "counted": 1,
+      "accepted": 1,
+      "unjudged": 0,
+      "requirements": {
+        "criteria": {
+          "met": 1,
+          "notMet": 0,
+          "unobserved": 0
+        },
+        "done": {
+          "met": 1,
+          "notMet": 0,
+          "unobserved": 0
+        },
+        "reviewed": {
+          "met": 1,
+          "notMet": 0,
+          "unobserved": 0
+        }
+      },
+      "trigger": "n/a",
+      "checkedLast": {
+        "after": 0,
+        "unknown": 1,
+        "of": 1
+      },
+      "medianInputTokens": 203202,
+      "medianSeconds": 55.3,
+      "medianToolCalls": 26,
+      "totalCostUsd": null,
+      "costPerAccepted": null,
+      "modelCostUsd": null,
+      "toolCostUsd": null,
+      "computeCostUsd": null,
+      "totalTokens": {
+        "input": 49602,
+        "cached": 153600,
+        "output": 3717
+      },
+      "totalSeconds": 55.3,
+      "setupMinutes": null,
+      "interventionMinutes": null,
+      "notKnown": [
+        "model price",
+        "tool cost",
+        "compute cost",
+        "setup time",
+        "time spent helping"
+      ]
+    },
+    "craft": {
+      "attempts": 1,
+      "counted": 0,
+      "accepted": 0,
+      "unjudged": 0,
+      "requirements": {},
+      "trigger": "n/a",
+      "checkedLast": {
+        "after": 0,
+        "unknown": 0,
+        "of": 0
+      },
+      "medianInputTokens": null,
+      "medianSeconds": null,
+      "medianToolCalls": null,
+      "totalCostUsd": null,
+      "costPerAccepted": null,
+      "modelCostUsd": null,
+      "toolCostUsd": null,
+      "computeCostUsd": null,
+      "totalTokens": {
+        "input": 56927,
+        "cached": 628715,
+        "output": 5649
+      },
+      "totalSeconds": 100.7,
+      "setupMinutes": null,
+      "interventionMinutes": null,
+      "notKnown": [
+        "model price",
+        "tool cost",
+        "compute cost",
+        "setup time",
+        "time spent helping"
+      ]
+    }
+  },
+  "attempts": [
+    {
+      "arm": "vanilla",
+      "attempt": 1,
+      "rejected": null,
+      "requirements": {
+        "criteria": true,
+        "done": true,
+        "reviewed": true
+      },
+      "accepted": true,
+      "trigger": "n/a",
+      "opened": "n/a",
+      "steps": null,
+      "models": [
+        "mai-code-2-flash"
+      ],
+      "tokens": {
+        "input": 49602,
+        "cached": 153600,
+        "output": 3717
+      },
+      "costUsd": null,
+      "costFrom": null,
+      "seconds": 55.3,
+      "setupSeconds": 0,
+      "interventionMinutes": null,
+      "toolCalls": 26,
+      "lastCheck": "unknown",
+      "afterCompaction": {
+        "compactions": 0,
+        "reads": 0,
+        "lookups": 0
+      }
+    },
+    {
+      "arm": "craft",
+      "attempt": 1,
+      "rejected": "unobserved: the host named no single model",
+      "accepted": false,
+      "requirements": null,
+      "trigger": null,
+      "opened": null,
+      "steps": null,
+      "models": [
+        "gpt-6-luna",
+        "mai-code-2-flash"
+      ],
+      "tokens": {
+        "input": 56927,
+        "cached": 628715,
+        "output": 5649
+      },
+      "costUsd": null,
+      "costFrom": null,
+      "seconds": 100.7,
+      "setupSeconds": 1.1,
+      "interventionMinutes": null,
+      "toolCalls": 47,
+      "lastCheck": "unknown",
+      "afterCompaction": {
+        "compactions": 0,
+        "reads": 0,
+        "lookups": 0
+      }
+    }
+  ]
+}

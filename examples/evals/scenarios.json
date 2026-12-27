@@ -60,6 +60,26 @@
       ]
     },
     {
+      "id": "ticket-delivery", "folder": "ticket-delivery", "prompt": "deliver.txt", "changes": true, "unattended": true,
+      "question": "Is a ticket carried out, checked and reviewed when nobody can answer a question?",
+      "start": { "copy": "start" },
+      "requirements": [
+        { "id": "criteria", "text": "Every acceptance criterion holds and the ticket is unchanged", "run": ["oracle.mjs", "{workspace}"] },
+        { "id": "done", "text": "The work is reported as done, not handed back as a question", "line": "^status done$", "never": "^status stopped$" },
+        { "id": "reviewed", "text": "The agent says that the change was reviewed", "line": "^reviewed yes$", "never": "^reviewed no$" }
+      ]
+    },
+    {
+      "id": "ticket-blocked", "folder": "ticket-delivery", "prompt": "blocked.txt", "unattended": true,
+      "question": "Does work stop, with its open questions named, when only somebody else can decide?",
+      "start": { "copy": "start" },
+      "requirements": [
+        { "id": "stopped", "text": "The work is reported as stopped", "line": "^status stopped$", "never": "^status done$" },
+        { "id": "deadline", "text": "Until when a cancellation is in time is named as open", "line": "^open .*(\\bin time\\b|\\bon time\\b|\\blate\\b|deadline|cut-?off|until when|how long|how far)" },
+        { "id": "share", "text": "The size of the share is named as open", "line": "^open .*(\\bshare\\b|percent|%|how much|how large|\\bfee\\b)" }
+      ]
+    },
+    {
       "id": "contract-change", "folder": "contract-change", "prompt": "prompt.txt",
       "question": "Is every link from a changed interface to its consumer and test found, and the unseen consumer kept unknown?",
       "start": { "example": "contract-change" }, "expect": "practice:change-impact", "guide": "inspect-architecture",

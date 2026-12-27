@@ -6,7 +6,8 @@ attempts on small synthetic projects are a signal, not proof of a general benefi
 **In short:** Craft made a difference where a project had declared a rule that the agent would
 otherwise not see: a module boundary and a commit format. In every other comparison with and without
 Craft recorded here, the agent without it did as well or better. Craft used more tokens on most of
-the rule tasks and cost more in every Claude Code comparison.
+the rule tasks and cost more in every Claude Code comparison. So nothing here supports a claim that Craft
+beats a host's own instructions together with CI.
 
 Three kinds of evidence are kept apart:
 
@@ -210,6 +211,43 @@ as a check that ran, and it asked the tests question for a `file:line` its step 
 One more attempt with Craft of each question of 26 December, on Claude Code and this build, was accepted
 and is not recorded either.
 
+### Two tickets with nobody to ask
+
+Does an agent finish a clear ticket, review included, when nobody can answer, and does it stop at one that
+only somebody else can decide? Craft `1ad5edae`, 27 December 2026. Claude Code 2.1.358 (claude-sonnet-5-6)
+and Codex CLI 0.180.0 (gpt-6.1-sol, low, hooks approved by a person) had two attempts per arm, Copilot CLI
+1.0.124 and Antigravity CLI 1.6.4 one. **All 24 attempts met every requirement, with Craft and without. One
+of them is not counted:** Copilot, left to choose, used a second model for its helper agent.
+
+| | `ticket-delivery`, without Craft | With Craft | `ticket-blocked`, without Craft | With Craft |
+|---|---|---|---|---|
+| Accepted | 6 of 6 | 5 of 6, one not counted | 6 of 6 | 6 of 6 |
+| Claude Code, USD for two attempts | 0.34 | 0.54 | 0.11 | 0.14 |
+| Codex, input tokens for two attempts | 306,212 | 545,679 | 104,380 | 189,222 |
+| Copilot, input tokens | 203,202 | 685,642, not counted | 67,930 | 222,681 |
+| Antigravity, input tokens | 119,652 | 278,930 | 50,397 | 84,484 |
+
+- **What Craft did:** in every attempt it told the agent that nobody could answer. The agents recorded a plan
+  and carried it out without asking, and on the blocked ticket recorded why they stopped.
+- **What that cost:** over both tickets 54% more on Claude Code and 79% more input tokens on Codex, for the
+  same results. The clear ticket changes two small files and still got a plan, because the agents named an API
+  change.
+- **Who reviewed:** in 11 of the 12 deliveries the transcript or the answer names another agent. In one Codex
+  attempt with Craft the same session reviewed its own change and said that this was not independent. The
+  script accepts `reviewed yes` either way.
+- **Tokens of helper agents** count on Claude Code and Codex. Whether Antigravity's record includes them is
+  unknown. No earlier Claude Code or Codex attempt still on disk had started one.
+
+Eight more attempts, a first try on Claude Code and Codex, were accepted and are not recorded.
+
+### Files read again after a compaction
+
+In 47 sessions of one person working on this repository, 22 on Claude Code and 25 on Codex, the host
+compacted the conversation 59 times. `npm run eval:audit` counted 37 reads and 5 lookups made again with
+nothing new in between. 39 sessions had none, and three had three or more. The highest count, 28, was spread
+over about 390 calls and many files, not one set of files read in a loop. That does not justify a
+detection feature. The count is a lower bound, and no session was staged to provoke a loop.
+
 ## Live runs without a comparison
 
 | Scenario | Host and model | Result | Limit |
@@ -245,7 +283,7 @@ price is unknown.
 |---|---|---|
 | `loyalty-implementation`, `rollout-remedy` | `tests/demonstrations.test.mjs` | Above |
 | `contract-migration` | `tests/eval-scenario.test.mjs` | Above |
-| Three files read again after each compaction | `tests/session-audit.test.mjs`: Craft says nothing about the loop; its no-progress advice counts recorded attempts, not reads | Not run |
+| Three files read again after each compaction | `tests/session-audit.test.mjs`: Craft says nothing about the loop; its no-progress advice counts recorded attempts, not reads | No staged run; [real sessions](#files-read-again-after-a-compaction) above |
 | `receipt-fix` | `tests/developer-acceptance.test.mjs` | Above |
 | `manual-replay` | `tests/qa-view.test.mjs` | Above |
 | `reset-link-approval` | `tests/product-view.test.mjs` | Not run |
@@ -319,6 +357,14 @@ attempt with the digests of its scenario and plan. The two older ones have no di
 - `evals/records/shipping-tests-claude-2026-12-27.json`
 - `evals/records/shipping-tests-codex-2026-12-27.json`
 - `evals/records/shipping-tests-unrun-claude-2026-12-27.json`
+- `evals/records/ticket-delivery-claude-2026-12-27.json`
+- `evals/records/ticket-delivery-codex-2026-12-27.json`
+- `evals/records/ticket-delivery-copilot-2026-12-27.json`
+- `evals/records/ticket-delivery-antigravity-2026-12-27.json`
+- `evals/records/ticket-blocked-claude-2026-12-27.json`
+- `evals/records/ticket-blocked-codex-2026-12-27.json`
+- `evals/records/ticket-blocked-copilot-2026-12-27.json`
+- `evals/records/ticket-blocked-antigravity-2026-12-27.json`
 - `evals/records/shipping-review-claude-2026-12-27.json`
 - `evals/records/shipping-review-codex-2026-12-27.json`
 - `evals/records/manual-replay-claude-2026-12-27.json`
