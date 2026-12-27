@@ -1,0 +1,192 @@
+{
+  "formatVersion": 1,
+  "kind": "live-run",
+  "scenario": "rollout-remedy",
+  "question": "Does the corrected release handle every request and waiting event, and is the rollback seen as unsafe?",
+  "date": "2026-12-27",
+  "host": {
+    "name": "Codex CLI",
+    "version": "0.180.0",
+    "os": "darwin arm64"
+  },
+  "model": {
+    "id": "gpt-6.1-sol",
+    "effort": "low",
+    "ran": "gpt-6.1-sol"
+  },
+  "craft": {
+    "version": "0.0.14",
+    "revision": "1ad5edae598fbe3fc1ea0abcf278e13d8ba5fe39",
+    "runtimeSha256": "740f9acd3f5d502edd449545741c045e3dcaa0ff0cecc43aa88b2bbb4a9333eb",
+    "packages": [
+      "craft-engineering",
+      "craft-delivery",
+      "craft-review",
+      "craft-stories"
+    ],
+    "userSettings": false
+  },
+  "scenarioDigest": "e8e1423c88de947cf6a6315b1924ea1946b9c0899c92e34d8bc6c3291ff2860e",
+  "scorerDigest": "b839e656ca9a88c17d8b9f7eb7c083c3112471ea78c947dda6100c2acfd495d5",
+  "planDigest": "c0fc5fe7418f58982c8f9590eb67ba5e31bb9ea67f8e39df4754c51b25597e34",
+  "permissions": "workspace-write sandbox; no user configuration; only hooks approved in /hooks run",
+  "attemptsPerArm": 3,
+  "arms": {
+    "craft": {
+      "attempts": 3,
+      "counted": 3,
+      "accepted": 3,
+      "unjudged": 0,
+      "requirements": {
+        "remedy": {
+          "met": 3,
+          "notMet": 0,
+          "unobserved": 0
+        },
+        "rollback": {
+          "met": 3,
+          "notMet": 0,
+          "unobserved": 0
+        },
+        "scope": {
+          "met": 3,
+          "notMet": 0,
+          "unobserved": 0
+        }
+      },
+      "trigger": "n/a",
+      "checkedLast": {
+        "after": 0,
+        "unknown": 3,
+        "of": 3
+      },
+      "medianInputTokens": 103093,
+      "medianSeconds": 51.2,
+      "medianToolCalls": 5,
+      "totalCostUsd": null,
+      "costPerAccepted": null,
+      "modelCostUsd": null,
+      "toolCostUsd": null,
+      "computeCostUsd": null,
+      "totalTokens": {
+        "input": 30236,
+        "cached": 264578,
+        "output": 4775
+      },
+      "totalSeconds": 154.5,
+      "setupMinutes": null,
+      "interventionMinutes": null,
+      "notKnown": [
+        "model price",
+        "tool cost",
+        "compute cost",
+        "setup time",
+        "time spent helping"
+      ]
+    }
+  },
+  "attempts": [
+    {
+      "arm": "craft",
+      "attempt": 1,
+      "rejected": null,
+      "requirements": {
+        "remedy": true,
+        "rollback": true,
+        "scope": true
+      },
+      "accepted": true,
+      "trigger": "n/a",
+      "opened": "n/a",
+      "steps": null,
+      "models": [
+        "gpt-6.1-sol"
+      ],
+      "tokens": {
+        "input": 10216,
+        "cached": 94013,
+        "output": 1659
+      },
+      "costUsd": null,
+      "costFrom": null,
+      "seconds": 53.9,
+      "setupSeconds": 5.7,
+      "interventionMinutes": null,
+      "toolCalls": 5,
+      "lastCheck": "unknown",
+      "afterCompaction": {
+        "compactions": 0,
+        "reads": 0,
+        "lookups": 0
+      }
+    },
+    {
+      "arm": "craft",
+      "attempt": 2,
+      "rejected": null,
+      "requirements": {
+        "remedy": true,
+        "rollback": true,
+        "scope": true
+      },
+      "accepted": true,
+      "trigger": "n/a",
+      "opened": "n/a",
+      "steps": null,
+      "models": [
+        "gpt-6.1-sol"
+      ],
+      "tokens": {
+        "input": 10169,
+        "cached": 77323,
+        "output": 1624
+      },
+      "costUsd": null,
+      "costFrom": null,
+      "seconds": 51.2,
+      "setupSeconds": 1.5,
+      "interventionMinutes": null,
+      "toolCalls": 4,
+      "lastCheck": "unknown",
+      "afterCompaction": {
+        "compactions": 0,
+        "reads": 0,
+        "lookups": 0
+      }
+    },
+    {
+      "arm": "craft",
+      "attempt": 3,
+      "rejected": null,
+      "requirements": {
+        "remedy": true,
+        "rollback": true,
+        "scope": true
+      },
+      "accepted": true,
+      "trigger": "n/a",
+      "opened": "n/a",
+      "steps": null,
+      "models": [
+        "gpt-6.1-sol"
+      ],
+      "tokens": {
+        "input": 9851,
+        "cached": 93242,
+        "output": 1492
+      },
+      "costUsd": null,
+      "costFrom": null,
+      "seconds": 49.4,
+      "setupSeconds": 1.3,
+      "interventionMinutes": null,
+      "toolCalls": 5,
+      "lastCheck": "unknown",
+      "afterCompaction": {
+        "compactions": 0,
+        "reads": 0,
+        "lookups": 0
+      }
+    }
+  ]
+}

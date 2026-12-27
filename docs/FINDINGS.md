@@ -134,17 +134,19 @@ The same scenarios, models and host builds as on 26 December, with Craft only, t
 | `contract-migration` | Claude Code | 148,457 | 149,433 (+1%) | 128,405 (-14%) |
 | `loyalty-implementation` | Claude Code | 103,756 | **153,488 (+48%)** | 103,838 (0%) |
 | `rollout-remedy` | Claude Code | 131,018 | 152,431 (+16%) | 132,490 (+1%) |
-| `contract-migration` | Codex CLI | 157,205 | 184,265 (+17%) | not run |
-| `loyalty-implementation` | Codex CLI | 111,391 | 105,026 (-6%) | not run |
-| `rollout-remedy` | Codex CLI | 114,932 | 93,834 (-18%) | not run |
+| `contract-migration` | Codex CLI | 157,205 | 184,265 (+17%) | 162,632 (+3%) |
+| `loyalty-implementation` | Codex CLI | 111,391 | 105,026 (-6%) | 98,689 (-11%) |
+| `rollout-remedy` | Codex CLI | 114,932 | 93,834 (-18%) | 98,271 (-14%) |
 | `loyalty-implementation` | Antigravity CLI | none | 96,684 | 98,267 |
 | `rollout-remedy` | Antigravity CLI | none | 101,455 | 120,284 |
 
 One scenario grew by more than the noise, and the cause was Craft's: `craft ticket` had begun to name
 the JavaScript guidance for the file. In all three attempts Claude Code had read that file already and
 opened the guidance in a call of its own. `craft ticket` now prints such guidance with its answer. The
-last column is that build (`1ad5edae`), three attempts per scenario on Claude Code and two on
-Antigravity, all 13 accepted; no Claude Code attempt opened the guidance again. `contract-migration`
+last column is that build (`1ad5edae`), three attempts per scenario on Claude Code and Codex and two on
+Antigravity, all 22 accepted; no Claude Code attempt opened the guidance again. Two Codex attempts of
+`loyalty-implementation` opened the file in the same step that ran `craft ticket`, before they could see
+the printed text, so they hold it twice. On Codex no scenario moved by more than chance. `contract-migration`
 never runs `craft ticket`, so its 14% less is chance and shows how far such numbers vary. On Antigravity
 `rollout-remedy` rose by 19%, which two attempts cannot tell from chance either. The price per attempt
 on Claude Code was $0.117 after the fixes and $0.111 with the guidance printed.
@@ -275,6 +277,9 @@ attempt with the digests of its scenario and plan. The two older ones have no di
 - `evals/records/contract-migration-claude-2026-12-27-printed.json`
 - `evals/records/loyalty-implementation-claude-2026-12-27-printed.json`
 - `evals/records/rollout-remedy-claude-2026-12-27-printed.json`
+- `evals/records/contract-migration-codex-2026-12-27-printed.json`
+- `evals/records/loyalty-implementation-codex-2026-12-27-printed.json`
+- `evals/records/rollout-remedy-codex-2026-12-27-printed.json`
 - `evals/records/loyalty-implementation-antigravity-2026-12-27-printed.json`
 - `evals/records/rollout-remedy-antigravity-2026-12-27-printed.json`
 - `evals/records/loyalty-approval-claude-2026-12-26.json`
