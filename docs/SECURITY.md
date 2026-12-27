@@ -277,6 +277,24 @@ unapproved hook in Codex, `/hooks disable-all` in Gemini CLI. `craft doctor` rep
 `disableAllHooks` set in a project's Claude Code settings or Craft's Copilot hook file as a
 problem.
 
+## Development runtime override
+
+When `CRAFT_NATIVE_BINARY` is set and not empty, Craft's hooks and `craft` launchers run the file it
+names instead of the package's bundled runtime. It is meant for development builds. No package
+checksum covers that file, and the safety policy and the read-only guard are only as good as it. If
+the path names no file, nothing falls back to the bundled runtime. A relative path is resolved where
+each hook runs, so a file in a project can be what runs. `CRAFT_ARTIFACTS_BINARY` does the same for
+`craft-artifacts`.
+
+Whoever controls the environment a host starts its hooks in can set it: you, a shell profile, a CI
+job or a program that starts the host. Claude Code also takes environment values from the `env`
+block of its settings files, including a project's committed `.claude/settings.json`. Whether such a
+value reaches Craft's hooks has not been checked in a session, on Claude Code or another host, so
+review a change to that block like a change to a hook.
+
+`craft doctor` reports the variable when it is set where doctor itself runs. It does not see a host's
+own environment and does not read those `env` blocks.
+
 ## Builds and state
 
 Builds reject symlinked or escaping package paths, stage output, replace only managed

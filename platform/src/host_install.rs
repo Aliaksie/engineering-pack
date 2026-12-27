@@ -153,6 +153,31 @@ fn runnable(_: &Path) -> bool {
     true
 }
 
+/// What the launchers find at the path a runtime override names: `relative` when it is not an
+/// absolute path, so each hook resolves it for itself; `missing` when it is no file;
+/// `not-executable` (POSIX) or `runnable`.
+pub fn override_state(path: &Path) -> &'static str {
+    if !path.is_absolute() {
+        return "relative";
+    }
+    match std::fs::metadata(path) {
+        Ok(found) if found.is_file() && executable(&found) => "runnable",
+        Ok(found) if found.is_file() => "not-executable",
+        _ => "missing",
+    }
+}
+
+#[cfg(unix)]
+fn executable(found: &std::fs::Metadata) -> bool {
+    use std::os::unix::fs::PermissionsExt;
+    found.permissions().mode() & 0o111 != 0
+}
+
+#[cfg(not(unix))]
+fn executable(_: &std::fs::Metadata) -> bool {
+    true
+}
+
 /// Shell hook commands in a Claude-shaped settings object: `hooks.<Event>[].hooks[].command`.
 fn settings_commands(settings: &Value) -> Vec<String> {
     settings["hooks"]

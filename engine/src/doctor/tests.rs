@@ -1106,3 +1106,41 @@ fn each_service_check_is_one_row_and_a_failure_names_its_fix_without_blocking() 
     assert_eq!(row["status"], "unknown");
     assert_eq!(row["detail"], "tasks: not checked: --offline: no live read");
 }
+
+#[test]
+fn a_runtime_override_is_named_without_blocking() {
+    let unset = report(&facts());
+    let named = |report: &Value| {
+        report["configuration"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|c| c["check"] == "runtime-override")
+            .cloned()
+    };
+    assert!(named(&unset).is_none());
+    for (file, status, says) in [
+        ("runnable", "unknown", "instead of the bundled runtime"),
+        ("not-executable", "problem", "is not executable"),
+        ("relative", "problem", "not an absolute path"),
+        ("missing", "problem", "do not fall back"),
+    ] {
+        let mut facts = facts();
+        facts["runtimeOverride"] = json!({"executable": "/dev/craft", "file": file});
+        let report = report(&facts);
+        let row = named(&report).unwrap();
+        assert_eq!(row["status"], status, "{file}");
+        assert_eq!(row["executable"], "/dev/craft");
+        let detail = row["detail"].as_str().unwrap();
+        assert!(
+            detail.contains("/dev/craft") && detail.contains(says),
+            "{detail}"
+        );
+        assert_eq!(report["blocking"], false, "{file}");
+        assert_eq!(
+            report["next"].as_array().unwrap().is_empty(),
+            status == "unknown",
+            "{file}"
+        );
+    }
+}

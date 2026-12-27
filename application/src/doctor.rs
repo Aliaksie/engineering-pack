@@ -503,6 +503,16 @@ fn write_fail_closed(root: &Path, claude: &Value, codex: &Value, overlays: &[Val
     json!(done)
 }
 
+/// The development build this environment names for hooks to run instead of the bundled
+/// runtime. An empty value counts as unset, as the launchers take it.
+fn runtime_override() -> Option<Value> {
+    let path = std::env::var_os("CRAFT_NATIVE_BINARY").filter(|value| !value.is_empty())?;
+    Some(json!({
+        "executable": path.to_string_lossy(),
+        "file": host_install::override_state(Path::new(&path)),
+    }))
+}
+
 /// The doctor report for the project at `root`. Each of `writes`, the consumer's consent, is
 /// applied first, so the report reads the settings as written.
 pub fn run(root: &Path, writes: Writes, live: bool, host: Option<&str>) -> Result<Value, Failure> {
@@ -576,6 +586,7 @@ pub fn run(root: &Path, writes: Writes, live: bool, host: Option<&str>) -> Resul
     let facts = json!({
         "currentHost": host.map(str::to_owned).or_else(invoking_host),
         "configuration": configuration,
+        "runtimeOverride": runtime_override(),
         "project": root.to_string_lossy(),
         "craftVersion": crate::telemetry::pack_version(),
         "telemetry": hook_events(&root),

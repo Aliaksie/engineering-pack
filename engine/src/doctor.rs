@@ -808,6 +808,55 @@ fn overlay(facts: &Value, seen: &[Value], telemetry: &Value, report: &mut Report
     json!({"host": host, "status": host_status(&checks), "path": facts["path"], "checks": checks})
 }
 
+/// The runtime override of doctor's own environment. A runnable one is a choice, not damage,
+/// but no checksum check covers it; one the launchers cannot run as named is a problem. The
+/// host's environment can differ, so nothing is said when doctor sees none.
+fn runtime_override(found: &Value, report: &mut Report) -> Option<Value> {
+    let path = found["executable"].as_str()?;
+    let file = found["file"].as_str()?;
+    let (status, said) = match file {
+        "runnable" => (
+            "unknown",
+            format!(
+                "hooks and launchers started with this value run {path} instead of the bundled runtime, and no package checksum covers it"
+            ),
+        ),
+        "not-executable" => (
+            "problem",
+            format!(
+                "it names {path}, which is not executable: sh hook commands and launchers set the executable bit where they can and run it, while Craft's OpenCode plugin gets no runtime"
+            ),
+        ),
+        "relative" => (
+            "problem",
+            format!(
+                "it names {path}, which is not an absolute path: each hook resolves it for itself, so what runs, if anything, depends on the directory and PATH"
+            ),
+        ),
+        _ => (
+            "problem",
+            format!(
+                "it names {path}, which is not a file: hooks and launchers started with this value get no runtime and do not fall back to the bundled one"
+            ),
+        ),
+    };
+    if status == "problem" {
+        report.next.push(
+            "Unset CRAFT_NATIVE_BINARY, or set it to the absolute path of an executable craft build, where your hosts start".into(),
+        );
+    }
+    let mut row = check(
+        "runtime-override",
+        status,
+        format!(
+            "CRAFT_NATIVE_BINARY is set where doctor runs: {said}. A host started from another environment may see another value"
+        ),
+    );
+    row["executable"] = json!(path);
+    row["file"] = json!(file);
+    Some(row)
+}
+
 /// What the configuration layers say about this project: a file that cannot be used, fields
 /// of an organization or user file this build left out, and a safety policy no host hook has
 /// applied here yet.
@@ -1672,12 +1721,15 @@ pub fn report(facts: &Value) -> Value {
     if let Some(current) = facts["currentHost"].as_str() {
         hosts.sort_by_key(|host| host["host"] != current);
     }
-    let mut configuration = configuration(facts, &hosts, &mut state);
-    configuration.extend(history(telemetry));
+    let mut checks: Vec<Value> = runtime_override(&facts["runtimeOverride"], &mut state)
+        .into_iter()
+        .collect();
+    checks.extend(configuration(facts, &hosts, &mut state));
+    checks.extend(history(telemetry));
     state.next.dedup();
     json!({
         "formatVersion": 1, "readOnly": true, "project": facts["project"], "craftVersion": facts["craftVersion"],
-        "currentHost": facts["currentHost"], "hosts": hosts, "configuration": configuration, "blocking": state.blocking, "next": state.next,
+        "currentHost": facts["currentHost"], "hosts": hosts, "configuration": checks, "blocking": state.blocking, "next": state.next,
         "unknown": [
             "whether a running host session loaded the current install (hosts keep no record on disk)",
             "whether a Codex hook's declaration still matches its approval (only the plugin content is compared)",
