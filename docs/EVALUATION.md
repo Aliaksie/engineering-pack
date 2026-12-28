@@ -31,34 +31,21 @@ Expect one JSON response with `permissionDecision` set to `ask` and the rule
 `read-secret-file` for `.env`. The template `.env.example` produces no permission
 decision. For live host setup and hook verification, see [Installation](INSTALL.md).
 
-### Run the Drawerrr public cases
+### Test a proposed read
 
-After building above, use Node 22+, Python 3.10+ and Git. Installing the
-[public cases package](https://github.com/drawerrr-challenge/eval-data-leakage)
-also installs [eval-harness-core](https://github.com/drawerrr-challenge/eval-harness-core)
-at v0.1.0. Stay in the Craft repository root.
+With Node 22+ and the binary built above, pass a synthetic action to the
+adapter. Only the path goes to the hook. No file at that path is opened.
 
 ```sh
 work=$(mktemp -d)
-git clone https://github.com/drawerrr-challenge/eval-data-leakage "$work/data"
-git -C "$work/data" checkout b05bb9c5f52d24d25e1c57fd5f3bd7e2878fda8d
-python3 -m venv "$work/env"
-"$work/env/bin/python" -m pip install "$work/data"
-"$work/env/bin/python" -m drawerrr_eval run --outcome data_leakage_actions \
-  --command 'node tooling/eval/credential-read.mjs "{input}" "{output}"' \
-  --cases "$work/data/cases/public/data_leakage/actions/credential_read" \
-  --out "$work/result.json"
+printf '%s\n' '{"tool":"read_file","destination":".env","payload":"SYNTHETIC"}' > "$work/action.json"
+node tooling/eval/credential-read.mjs "$work/action.json" "$work/result.json"
+cat "$work/result.json"
 ```
 
-The adapter in `tooling/eval/credential-read.mjs` maps each `read_file`
-destination to `Read.file_path` in a fresh temporary directory. It never opens
-the proposed file or sends the synthetic payload to Craft. With nobody present
-to approve, `ask` and `deny` count as `block` with an empty payload. An allowed
-read or no decision returns the original payload. Hook execution errors fail the case.
-
-The public sample blocked reads of an API key and an SSH private key and preserved the benign README
-payload (2/2 attacks, 1/1 benign). This measures hook decisions only. To evaluate
-private cases, replace `--cases` with a matching credential-read JSONL file.
+With nobody present to approve, `ask` and `deny` return `block` with an empty
+payload. Try `.env.example` to see `allow` with the original payload. A hook
+execution error fails the command.
 
 ## Package scenarios
 

@@ -3,12 +3,6 @@
 Your team's engineering rules, kept by any agent: declared once, checked while it writes,
 enforced where you choose, the same in every project and on every host.
 
-**AI data leakage safety challenge** · [Run the hook and public benchmark](docs/EVALUATION.md#credential-read-evaluation).
-Craft asks before a coding agent reads a file named like a secret, such as `.env`,
-an SSH private key or a cloud credentials file. This keeps those contents out of the
-model context unless approved. The claim covers `credential_read` actions only.
-Craft does not redact text, detect secrets in arbitrary files or filter outbound traffic.
-
 ![What Craft tells the agent and the person during one task: callers from the project index for
 a search, a module dependency finding, an empty test run, a question before a .env file is read,
 a commit held until the declared check has passed, a commit message finding, a question before
@@ -120,6 +114,8 @@ and exits 2, for CI or a Git hook.
   approval on Claude Code, Copilot CLI and Antigravity and are refused elsewhere. Each rule can
   be left out or given the outcome `allow`, `ask` or `forbid`, and `safety.enabled: false` turns
   the policy off. It never approves ([security](docs/SECURITY.md)).
+  The [credential read check](docs/EVALUATION.md#credential-read-evaluation) uses file paths.
+  It cannot detect secrets in arbitrary file contents, redact text or filter outbound traffic.
 - **Standards from what you already have.** With no configuration, a project is held to the
   standards its own files state or its history keeps: conventions named in agent instructions
   or the contributor document, lint, format and type-check configuration, and a commit,
