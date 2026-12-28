@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- "Can these two changes ship together?" now gets the review step and "which rules changed?" the change
+  impact step. The first was not recognized and the second got no guidance
+  ([questions](docs/ROUTING.md#hints-and-guidance-size)).
 - You can [evaluate the secret-file hook](docs/EVALUATION.md#credential-read-evaluation) with synthetic file reads.
 - In a session no one can answer, `craft ticket` no longer asks for a plan for a small, clear change of up
   to five files only because they are in several folders or change an API. Declared modules, contract files,

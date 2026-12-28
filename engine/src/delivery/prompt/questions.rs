@@ -161,6 +161,32 @@ fn asks_rollback(raw: &[String], words: &[String]) -> bool {
                     || contains(words, &["be", "rolled", "back"])))
 }
 
+/// "Can these two changes ship together?", "is it safe to release both together?": whether
+/// separate work fits, not a request to deliver it and not what one package contains. Read over
+/// the whole clause, whose "and" joins what is to ship ("can the API and the app ship together").
+pub(super) fn asks_together(raw: &[String], words: &[String]) -> bool {
+    const SHIPS: &[&str] = &[
+        "ship", "release", "deploy", "shipped", "released", "deployed",
+    ];
+    let packaging = has(
+        words,
+        &["package", "bundle", "binary", "image", "installer"],
+    );
+    let asked = permission(raw).is_some_and(|(_, rest)| leads(rest, SHIPS))
+        || leads(words, &["can", "could", "may", "is", "are"])
+            && words.get(1).is_none_or(|who| who != "you");
+    asked && !packaging && has(words, &["together"]) && has(words, SHIPS)
+}
+
+/// "Which rules changed?", "what changed in the refund rules": a rule that already says
+/// something else.
+fn asks_changed_rule(words: &[String]) -> bool {
+    leads(words, &["what", "which"])
+        && has(words, &["rule", "rules"])
+        && has(words, &["changed"])
+        && !contains(words, &["rules", "of"])
+}
+
 /// Something went wrong after a release ("errors went up after the deploy"), or a question
 /// whether the released version is healthy.
 fn after_release(words: &[String]) -> bool {
@@ -349,7 +375,9 @@ pub(super) fn risks(clauses: &[Vec<String>], intent: &str) -> Vec<&'static str> 
         let named = clauses.iter().any(|clause| {
             has(clause, ALTERS) || contains(clause, &["goes", "from"]) || !failure && wished(clause)
         });
-        if any(&asks_impact) && (named || any(&supposed)) {
+        if any(&asks_impact) && (named || any(&supposed))
+            || any(&|_, words| asks_changed_rule(words))
+        {
             found.push("change-impact");
         }
     }

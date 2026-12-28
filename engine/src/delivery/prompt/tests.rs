@@ -859,6 +859,33 @@ fn ordinary_questions_reach_the_workflow_that_answers_them() {
         ("Is this PR safe to merge?", Some("review"), &[]),
         ("Can I merge this PR?", Some("review"), &[]),
         ("Anything wrong with my changes?", Some("review"), &[]),
+        (
+            "The specification changed in the last commit. Which rules changed, and what does that mean for a customer?",
+            Some("investigate"),
+            IMPACT,
+        ),
+        (
+            "What changed in the refund rules?",
+            Some("investigate"),
+            IMPACT,
+        ),
+        ("Can these two changes ship together?", Some("review"), &[]),
+        (
+            "Each team says its checks are green. Can they ship together as they are now?",
+            Some("review"),
+            &[],
+        ),
+        ("Can we release both together?", Some("review"), &[]),
+        (
+            "Can catalog and storefront ship together?",
+            Some("review"),
+            &[],
+        ),
+        (
+            "Is it safe to deploy the API and the web app together?",
+            Some("review"),
+            &[],
+        ),
     ]);
 }
 
@@ -875,6 +902,14 @@ fn one_shared_word_does_not_reach_a_workflow() {
         ("The meeting after the release was fun", None, &[]),
         ("Write a haiku about autumn", None, &[]),
         ("Can we merge main into my branch?", None, &[]),
+        ("Can we have lunch together?", None, &[]),
+        ("Can you ship both together", None, &[]),
+        (
+            "Can the docs and the tool ship together in one package?",
+            None,
+            &[],
+        ),
+        ("What changed in the rules of chess?", None, &[]),
         // A request to do it stays one, whatever risk word it carries.
         ("Can we remove the unused import?", Some("implement"), &[]),
         (
@@ -907,6 +942,7 @@ fn an_instruction_after_a_question_is_the_request() {
         ("Can I remove this flag now? Please do it", change),
         ("Is it safe to remove the flag? Go ahead", change),
         ("Are these changes ready? Ship it", None),
+        ("Can both ship together? If not, fix the caller", change),
         ("Are my changes good? Commit them", None),
         // A prohibition keeps the question.
         (
