@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- You can [evaluate the secret-file hook](docs/EVALUATION.md#credential-read-evaluation) with synthetic file reads.
 - `npm run eval:scenario` counts the tokens of agents that a Claude Code or Codex session started, such as a
   reviewer, and has two scenarios for work nobody watches ([rerun a scenario](docs/EVALUATION.md#rerun-a-scenario)).
 - `npm run eval:audit` no longer counts a command Claude Code or a hook refused as a check that ran or a

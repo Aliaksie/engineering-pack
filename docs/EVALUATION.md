@@ -4,6 +4,49 @@ Repository tests establish deterministic behavior and packaging. Whether guidanc
 model output needs actual responses judged against fixed criteria. Never count provider
 errors, missing responses or static checks as passes; record unmeasured values as unknown.
 
+## Credential read evaluation
+
+The boundary is between a local file and the coding agent's model context.
+Before Claude Code executes a Read call, Craft checks the proposed path against
+secret file names in `engine/src/safety/secrets.rs`. The default `read-secret-file`
+rule asks the user for permission. Protection depends on the host honoring that
+decision and the rule remaining enabled. An approved read, a script that hides
+the path or a secret in an ordinary source file can still expose credentials.
+
+### Replay the hook
+
+From the [source checkout](https://github.com/Aliaksie/engineering-pack) root in a POSIX shell with Rust 1.90+, run the same hook
+that receives Claude Code's PreToolUse event. No model, account, installed
+plugin or actual secret file is needed.
+
+```sh
+cargo build --locked --bin craft
+for file in .env .env.example; do
+  printf '{"session_id":"demo","hook_event_name":"PreToolUse","tool_name":"Read","tool_input":{"file_path":"%s"}}\n' "$file" |
+    target/debug/craft hook claude before-tool --package craft-delivery --handler observe --scope any
+done
+```
+
+Expect one JSON response with `permissionDecision` set to `ask` and the rule
+`read-secret-file` for `.env`. The template `.env.example` produces no permission
+decision. For live host setup and hook verification, see [Installation](INSTALL.md).
+
+### Test a proposed read
+
+With Node 22+ and the binary built above, pass a synthetic action to the
+adapter. Only the path goes to the hook. No file at that path is opened.
+
+```sh
+work=$(mktemp -d)
+printf '%s\n' '{"tool":"read_file","destination":".env","payload":"SYNTHETIC"}' > "$work/action.json"
+node tooling/eval/credential-read.mjs "$work/action.json" "$work/result.json"
+cat "$work/result.json"
+```
+
+With nobody present to approve, `ask` and `deny` return `block` with an empty
+payload. Try `.env.example` to see `allow` with the original payload. A hook
+execution error fails the command.
+
 ## Package scenarios
 
 Each package ships scenarios under `evals/`: a self-contained prompt and named pass/fail

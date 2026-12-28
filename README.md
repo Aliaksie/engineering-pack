@@ -114,6 +114,8 @@ and exits 2, for CI or a Git hook.
   approval on Claude Code, Copilot CLI and Antigravity and are refused elsewhere. Each rule can
   be left out or given the outcome `allow`, `ask` or `forbid`, and `safety.enabled: false` turns
   the policy off. It never approves ([security](docs/SECURITY.md)).
+  The [credential read check](docs/EVALUATION.md#credential-read-evaluation) uses file paths.
+  It cannot detect secrets in arbitrary file contents, redact text or filter outbound traffic.
 - **Standards from what you already have.** With no configuration, a project is held to the
   standards its own files state or its history keeps: conventions named in agent instructions
   or the contributor document, lint, format and type-check configuration, and a commit,
