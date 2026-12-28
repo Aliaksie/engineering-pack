@@ -4,9 +4,10 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { score } from '../examples/evals/contract-change/score.mjs';
 import { applyStep, resetExample } from '../tooling/example-reset.mjs';
+import { acceptanceView, contractDigest } from './acceptance-view.mjs';
 import { nativeCommand, run } from './craft.mjs';
 import { stateLocation } from './state.mjs';
 import { readSessionState } from './session-state.mjs';
@@ -148,6 +149,54 @@ test('loyalty points: one decision reaches every reader, and a revised rule take
   assert.equal(completed.exitCode, 0, completed.stderr);
   assert.equal(view('second', 'product').coverage.complete, true);
   assert.equal(oracle('loyalty-points', root, 'revised').passed, true);
+});
+
+test('loyalty points: what a tester saw counts for that build and that rule only', async t => {
+  const { root, apply, input, edit } = start(t, 'loyalty-points');
+  const git = (...args) => spawnSync('git', ['-C', root, ...args], { encoding: 'utf8' }).stdout.trim();
+  // The specification decides what is asked; a person's observation is accepted as the answer.
+  const required = () => {
+    const { contract } = run(['acceptance-import', '--root', root, '--spec', 'specs/loyalty-points', '--out', input({})]);
+    return { ...contract, criteria: contract.criteria.filter(({ id }) => id.endsWith('FR-001')).map(criterion => ({ ...criterion, evidenceKind: 'manual' })) };
+  };
+  // The tester pays one order per row on a build and writes down the points it gives.
+  const byHand = async (contract, rows) => {
+    const build = git('rev-parse', 'HEAD');
+    const { createLoyalty } = await import(`${pathToFileURL(path.join(root, 'src/loyalty.mjs'))}?build=${build}`);
+    const seen = rows.map(([merchandiseCents, taxCents, expected]) => ({ expected,
+      actual: createLoyalty().award({ id: 'by-hand', paid: true, merchandiseCents, taxCents, shippingCents: 0 }).points }));
+    const [criterion] = contract.criteria;
+    return { build, seen, record: { id: `by-hand-${build.slice(0, 7)}`, criterionIds: [criterion.id], scope: criterion.scope, contract: contractDigest(contract),
+      binding: { kind: 'environment', identity: build }, checkId: criterion.checkIds[0], kind: 'manual', artifact: JSON.stringify(seen), observedAt: '2026-12-01T00:00:00Z', reporter: 'tester',
+      basis: 'Pay each order once and read its receipt', support: 'verified', execution: seen.every(({ expected, actual }) => expected === actual) ? 'passed' : 'failed' } };
+  };
+  const reads = (contract, records, build) => {
+    const { ok, result, error } = acceptanceView('qa', { contract, current: { kind: 'environment', identity: build }, evidence: { formatVersion: 1, records },
+      probes: [{ id: contract.criteria[0].checkIds[0], criterionIds: [contract.criteria[0].id], risk: 'Points for an order the rule leaves out', flows: ['Pay an order'], preconditions: ['A synthetic order'], actions: ['Pay each order once', 'Read its receipt'], expectedBasis: 'The rule in the specification', evidenceIds: records.map(record => record.id) }] });
+    assert.equal(ok, true, error);
+    return result.criteria[0].acceptance;
+  };
+  const ROWS = [[5000, 0, 0], [4800, 400, 0], [5001, 0, 50]];
+
+  apply('decided');
+  const decided = required(), broken = await byHand(decided, ROWS);
+  assert.deepEqual(broken.seen.map(({ actual }) => actual), [50, 48, 50]);
+  assert.equal(reads(decided, [broken.record], broken.build), 'failed');
+
+  edit('src/loyalty.mjs', 'order.merchandiseCents + order.taxCents + order.shippingCents', 'order.merchandiseCents');
+  edit('src/loyalty.mjs', 'amount < THRESHOLD_CENTS', 'amount <= THRESHOLD_CENTS');
+  git('-c', 'user.name=Developer', '-c', 'user.email=developer@example.test', '-c', 'commit.gpgsign=false', 'commit', '-qam', 'fix: count merchandise only');
+  // Operations asks about the new build: the earlier result says nothing about it until the retest.
+  const fixed = git('rev-parse', 'HEAD');
+  assert.equal(reads(decided, [broken.record], fixed), 'gap');
+  const retest = await byHand(decided, ROWS);
+  assert.equal(reads(decided, [broken.record, retest.record], fixed), 'verified');
+  assert.equal(reads(decided, [broken.record, retest.record], broken.build), 'failed');
+
+  // The owner moves the threshold: the same build, the same observations, and no longer an answer.
+  apply('revised');
+  const revised = required();
+  assert.equal(reads(revised, [retest.record], fixed), 'gap');
 });
 
 test('loyalty points: an edited expectation does not pass the oracle', t => {

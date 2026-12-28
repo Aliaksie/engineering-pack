@@ -184,7 +184,9 @@ covered in [installation](docs/INSTALL.md).
 2. Ask an ordinary question about your checkout, such as "Where is the order total
    calculated, and which test covers rounding?". Or ask for a draft story from a loose
    request. [First use](docs/INSTALL.md#first-use) shows the answers to expect, and what to
-   check when they show no sign of Craft.
+   check when they show no sign of Craft. Product owner, analyst, architect, developer, tester,
+   platform engineer or tech lead: there is a [first session](docs/FIRST-SESSIONS.md) for your
+   role, with what your host already does without Craft.
 
 3. Give the agent a real task through a workflow, for example in Claude Code:
 

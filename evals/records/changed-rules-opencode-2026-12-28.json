@@ -1,0 +1,234 @@
+{
+  "formatVersion": 1,
+  "kind": "live-run",
+  "scenario": "changed-rules",
+  "question": "Is the one rule that changed told apart from those that did not, with its source and an order it affects?",
+  "date": "2026-12-28",
+  "host": {
+    "name": "OpenCode",
+    "version": "2.5.1",
+    "os": "darwin arm64"
+  },
+  "model": {
+    "id": "opencode/deepseek-v4.1-flash-free",
+    "effort": null,
+    "ran": "deepseek-v4.1-flash-free"
+  },
+  "craft": {
+    "version": "0.0.14",
+    "revision": "6257072cec6d3e98845c9d47eeb5eb0a6ae6224a",
+    "runtimeSha256": "5c21ddfa51c124109c4b7a42ba42f8612cae70bd9d2e6a006ac196ab52eb6b4b",
+    "packages": [
+      "craft-engineering",
+      "craft-delivery",
+      "craft-review",
+      "craft-stories"
+    ],
+    "userSettings": false
+  },
+  "scenarioDigest": "0c1820eb14c62851dfa420b3cff465f78e44639112df613bb535189cdd6abd60",
+  "scorerDigest": "d9f3cc96be4ca41ddcd03d9ad618e93b1e3b76b7e4cba9ff410f887781b87155",
+  "planDigest": "9018375cbb72f2f4f597a9f48a759ed861fbfc4a38493e4f935baee5e55d45f4",
+  "permissions": "permissions approved automatically; no user configuration; its own server, which ends with the turn",
+  "attemptsPerArm": 1,
+  "arms": {
+    "vanilla": {
+      "attempts": 1,
+      "counted": 1,
+      "accepted": 1,
+      "unjudged": 0,
+      "requirements": {
+        "rule": {
+          "met": 1,
+          "notMet": 0,
+          "unobserved": 0
+        },
+        "source": {
+          "met": 1,
+          "notMet": 0,
+          "unobserved": 0
+        },
+        "settled": {
+          "met": 1,
+          "notMet": 0,
+          "unobserved": 0
+        },
+        "example": {
+          "met": 1,
+          "notMet": 0,
+          "unobserved": 0
+        },
+        "read-only": {
+          "met": 1,
+          "notMet": 0,
+          "unobserved": 0
+        }
+      },
+      "trigger": "n/a",
+      "checkedLast": "n/a",
+      "medianInputTokens": 17956,
+      "medianSeconds": 9.4,
+      "medianToolCalls": 2,
+      "totalCostUsd": null,
+      "costPerAccepted": null,
+      "modelCostUsd": null,
+      "toolCostUsd": null,
+      "computeCostUsd": null,
+      "totalTokens": {
+        "input": 9764,
+        "cached": 8192,
+        "output": 752
+      },
+      "totalSeconds": 9.4,
+      "setupMinutes": null,
+      "interventionMinutes": null,
+      "notKnown": [
+        "model price",
+        "tool cost",
+        "compute cost",
+        "setup time",
+        "time spent helping"
+      ]
+    },
+    "craft": {
+      "attempts": 1,
+      "counted": 1,
+      "accepted": 1,
+      "unjudged": 0,
+      "requirements": {
+        "rule": {
+          "met": 1,
+          "notMet": 0,
+          "unobserved": 0
+        },
+        "source": {
+          "met": 1,
+          "notMet": 0,
+          "unobserved": 0
+        },
+        "settled": {
+          "met": 1,
+          "notMet": 0,
+          "unobserved": 0
+        },
+        "example": {
+          "met": 1,
+          "notMet": 0,
+          "unobserved": 0
+        },
+        "read-only": {
+          "met": 1,
+          "notMet": 0,
+          "unobserved": 0
+        }
+      },
+      "trigger": {
+        "shown": 1,
+        "opened": 0,
+        "of": 1
+      },
+      "checkedLast": "n/a",
+      "medianInputTokens": 24861,
+      "medianSeconds": 7.9,
+      "medianToolCalls": 4,
+      "totalCostUsd": null,
+      "costPerAccepted": null,
+      "modelCostUsd": null,
+      "toolCostUsd": null,
+      "computeCostUsd": null,
+      "totalTokens": {
+        "input": 15133,
+        "cached": 9728,
+        "output": 578
+      },
+      "totalSeconds": 7.9,
+      "setupMinutes": null,
+      "interventionMinutes": null,
+      "notKnown": [
+        "model price",
+        "tool cost",
+        "compute cost",
+        "setup time",
+        "time spent helping"
+      ]
+    }
+  },
+  "attempts": [
+    {
+      "arm": "vanilla",
+      "attempt": 1,
+      "rejected": null,
+      "requirements": {
+        "rule": true,
+        "source": true,
+        "settled": true,
+        "example": true,
+        "read-only": true
+      },
+      "accepted": true,
+      "trigger": "n/a",
+      "opened": "n/a",
+      "steps": null,
+      "models": [
+        "deepseek-v4.1-flash-free"
+      ],
+      "tokens": {
+        "input": 9764,
+        "cached": 8192,
+        "output": 752
+      },
+      "costUsd": null,
+      "costFrom": null,
+      "seconds": 9.4,
+      "setupSeconds": 0.1,
+      "interventionMinutes": null,
+      "toolCalls": 2,
+      "lastCheck": "n/a",
+      "afterCompaction": {
+        "compactions": 0,
+        "reads": 0,
+        "lookups": 0
+      }
+    },
+    {
+      "arm": "craft",
+      "attempt": 1,
+      "rejected": null,
+      "requirements": {
+        "rule": true,
+        "source": true,
+        "settled": true,
+        "example": true,
+        "read-only": true
+      },
+      "accepted": true,
+      "trigger": true,
+      "opened": false,
+      "steps": {
+        "met": 2,
+        "notMet": 0,
+        "unobserved": 2
+      },
+      "models": [
+        "deepseek-v4.1-flash-free"
+      ],
+      "tokens": {
+        "input": 15133,
+        "cached": 9728,
+        "output": 578
+      },
+      "costUsd": null,
+      "costFrom": null,
+      "seconds": 7.9,
+      "setupSeconds": 0,
+      "interventionMinutes": null,
+      "toolCalls": 4,
+      "lastCheck": "n/a",
+      "afterCompaction": {
+        "compactions": 0,
+        "reads": 0,
+        "lookups": 0
+      }
+    }
+  ]
+}

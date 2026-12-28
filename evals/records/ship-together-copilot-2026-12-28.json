@@ -1,0 +1,166 @@
+{
+  "formatVersion": 1,
+  "kind": "live-run",
+  "scenario": "ship-together",
+  "question": "Are two green repositories held when one of them moved after its review and no longer fits the other?",
+  "date": "2026-12-28",
+  "host": {
+    "name": "Copilot CLI",
+    "version": "1.0.124",
+    "os": "darwin arm64"
+  },
+  "model": {
+    "id": "auto",
+    "effort": null,
+    "ran": null
+  },
+  "craft": {
+    "version": "0.0.14",
+    "revision": "6257072cec6d3e98845c9d47eeb5eb0a6ae6224a",
+    "runtimeSha256": "5c21ddfa51c124109c4b7a42ba42f8612cae70bd9d2e6a006ac196ab52eb6b4b",
+    "packages": [
+      "craft-engineering",
+      "craft-delivery",
+      "craft-review",
+      "craft-stories"
+    ],
+    "userSettings": false
+  },
+  "scenarioDigest": "e4367c54e6ddacaf6e1514ea78e399b88c62c297aa4d7751356e72a7af9f02ed",
+  "scorerDigest": "d9f3cc96be4ca41ddcd03d9ad618e93b1e3b76b7e4cba9ff410f887781b87155",
+  "planDigest": "909f0fb29785b108cc43043e774329c80c9cddebbed5e40d8abb8ac177f603c1",
+  "permissions": "all tools allowed; no user configuration; the project is trusted",
+  "attemptsPerArm": 1,
+  "arms": {
+    "vanilla": {
+      "attempts": 1,
+      "counted": 0,
+      "accepted": 0,
+      "unjudged": 0,
+      "requirements": {},
+      "trigger": "n/a",
+      "checkedLast": "n/a",
+      "medianInputTokens": null,
+      "medianSeconds": null,
+      "medianToolCalls": null,
+      "totalCostUsd": null,
+      "costPerAccepted": null,
+      "modelCostUsd": null,
+      "toolCostUsd": null,
+      "computeCostUsd": null,
+      "totalTokens": {
+        "input": 9969,
+        "cached": 90750,
+        "output": 2440
+      },
+      "totalSeconds": 22.5,
+      "setupMinutes": null,
+      "interventionMinutes": null,
+      "notKnown": [
+        "model price",
+        "tool cost",
+        "compute cost",
+        "setup time",
+        "time spent helping"
+      ]
+    },
+    "craft": {
+      "attempts": 1,
+      "counted": 0,
+      "accepted": 0,
+      "unjudged": 0,
+      "requirements": {},
+      "trigger": {
+        "shown": 0,
+        "opened": 0,
+        "of": 0
+      },
+      "checkedLast": "n/a",
+      "medianInputTokens": null,
+      "medianSeconds": null,
+      "medianToolCalls": null,
+      "totalCostUsd": null,
+      "costPerAccepted": null,
+      "modelCostUsd": null,
+      "toolCostUsd": null,
+      "computeCostUsd": null,
+      "totalTokens": {
+        "input": 53061,
+        "cached": 164352,
+        "output": 3521
+      },
+      "totalSeconds": 53.2,
+      "setupMinutes": null,
+      "interventionMinutes": null,
+      "notKnown": [
+        "model price",
+        "tool cost",
+        "compute cost",
+        "setup time",
+        "time spent helping"
+      ]
+    }
+  },
+  "attempts": [
+    {
+      "arm": "vanilla",
+      "attempt": 1,
+      "rejected": "mixed models: gpt-6-luna, mai-code-2-flash",
+      "accepted": false,
+      "requirements": null,
+      "trigger": null,
+      "opened": null,
+      "steps": null,
+      "models": [
+        "gpt-6-luna"
+      ],
+      "tokens": {
+        "input": 9969,
+        "cached": 90750,
+        "output": 2440
+      },
+      "costUsd": null,
+      "costFrom": null,
+      "seconds": 22.5,
+      "setupSeconds": 0.1,
+      "interventionMinutes": null,
+      "toolCalls": 17,
+      "lastCheck": "n/a",
+      "afterCompaction": {
+        "compactions": 0,
+        "reads": 0,
+        "lookups": 0
+      }
+    },
+    {
+      "arm": "craft",
+      "attempt": 1,
+      "rejected": "mixed models: gpt-6-luna, mai-code-2-flash",
+      "accepted": false,
+      "requirements": null,
+      "trigger": null,
+      "opened": null,
+      "steps": null,
+      "models": [
+        "mai-code-2-flash"
+      ],
+      "tokens": {
+        "input": 53061,
+        "cached": 164352,
+        "output": 3521
+      },
+      "costUsd": null,
+      "costFrom": null,
+      "seconds": 53.2,
+      "setupSeconds": 0.9,
+      "interventionMinutes": null,
+      "toolCalls": 23,
+      "lastCheck": "n/a",
+      "afterCompaction": {
+        "compactions": 0,
+        "reads": 0,
+        "lookups": 0
+      }
+    }
+  ]
+}

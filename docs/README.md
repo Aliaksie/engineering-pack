@@ -1,6 +1,6 @@
 # Documentation
 
-New here? Start with [installation](INSTALL.md), then [commands](COMMANDS.md). To declare your
+New here? Start with [installation](INSTALL.md), then the [first session](FIRST-SESSIONS.md) for your role. To declare your
 project's own standards, read [project standards](ROUTING.md#project-standards). To configure a
 project, read [project configuration](PROJECT-CONFIG.md), [routing](ROUTING.md) and
 [integrations](INTEGRATIONS.md). Contributors start
@@ -11,6 +11,7 @@ with [contributing](CONTRIBUTING.md) and [architecture](ARCHITECTURE.md).
 | Document | Purpose |
 |---|---|
 | [Installation](INSTALL.md) | Channels, per-host installation, first use, updates and local builds |
+| [First sessions](FIRST-SESSIONS.md) | One short session for each of eight roles, and one rule handed through all of them |
 | [Checking an installation](INSTALL.md#checking-an-installation) | `craft doctor`: whether each host would run Craft for the project |
 | [Commands](COMMANDS.md) | Every `craft` command, its purpose and effects |
 | [Project configuration](PROJECT-CONFIG.md) | Every `.craft/project.json` field with its type, default and meaning |
