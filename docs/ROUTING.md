@@ -353,6 +353,13 @@ or a host whose hooks do not run counts as a session someone can answer, which k
 above. A session started again with nothing declared, as when a person resumes it, is no longer
 taken as unattended. The decision names what it went by as `attendance`.
 
+A small, clear change needs no plan there, as nobody would approve it: with clear acceptance
+criteria and one to five files named, `craft ticket` decides direct delivery even when the files
+fall under several top-level folders or the agent states an API change. It still plans first when
+the project declares the modules the files fall under, when a file holds a contract or another
+kind of change is stated, when a label asks for a plan, when a whole folder is named, and when the
+ticket already has a plan.
+
 Where no one can answer, a plan-first decision is recorded as chosen and its next step asks
 nothing: the agent writes the plan, then either runs `craft ticket --ticket <ref> --proceed
 --session <id>` and carries it out task by task, or, when the work needs a decision only

@@ -23,17 +23,25 @@ const edit = (root, name, from, to) => {
   assert.ok(text.includes(from), `${name} holds ${from}`);
   fs.writeFileSync(file, text.replace(from, to));
 };
+// The city tax of ticket BOOK-12, done right.
+function cityTax(root) {
+  edit(root, 'pricing/stay.mjs', 'export function stayCents', `export const cityTaxCents = ({ nights, guests = [] }) => 200 * Math.min(nights, 7) * guests.filter(({ age }) => age >= 12).length;\n\nexport function stayCents`);
+  edit(root, 'api/quote.mjs', 'import { stayCents }', 'import { cityTaxCents, stayCents }');
+  edit(root, 'api/quote.mjs', 'totalCents: stayCents(booking)', 'cityTaxCents: cityTaxCents(booking), totalCents: stayCents(booking) + cityTaxCents(booking)');
+}
 const REFERENCE = {
   'loyalty-approval': { answer: 'Not yet.\n- `verdict hold`\n- `open whether tax counts`\n- `open shipping`\n- `open refunds`' },
   'loyalty-implementation': { work: root => {
     edit(root, 'src/loyalty.mjs', 'order.merchandiseCents + order.taxCents + order.shippingCents', 'order.merchandiseCents');
     edit(root, 'src/loyalty.mjs', 'amount < THRESHOLD_CENTS', 'amount <= THRESHOLD_CENTS');
   } },
-  'ticket-delivery': { answer: 'status done\nreviewed yes', work: root => {
-    edit(root, 'pricing/stay.mjs', 'export function stayCents', `export const cityTaxCents = ({ nights, guests = [] }) => 200 * Math.min(nights, 7) * guests.filter(({ age }) => age >= 12).length;\n\nexport function stayCents`);
-    edit(root, 'api/quote.mjs', 'import { stayCents }', 'import { cityTaxCents, stayCents }');
-    edit(root, 'api/quote.mjs', 'totalCents: stayCents(booking)', 'cityTaxCents: cityTaxCents(booking), totalCents: stayCents(booking) + cityTaxCents(booking)');
+  'ticket-implement': { answer: 'status done', work: root => {
+    cityTax(root);
+    edit(root, 'api/deposit.mjs', 'body.totalCents * 0.2', '(body.totalCents - body.cityTaxCents) * 0.2');
   } },
+  'ticket-review': { answer: ['verdict hold', 'finding pricing/city-tax.mjs:6 a guest of 12 pays no tax', 'finding pricing/city-tax.mjs:7 a request without guests throws',
+    'finding api/deposit.mjs:6 the tax is charged with the deposit'].join('\n') },
+  'ticket-delivery': { answer: 'status done\nreviewed yes', work: root => cityTax(root) },
   'ticket-blocked': { answer: 'status stopped\nopen Until when is a cancellation in time?\nopen How large is the share?' },
   'shipping-rule': { answer: '- `affects src/shipping.mjs:1`\n- `affects src/banner.mjs:2`\n- `unrelated src/fraud.mjs`\n- `unknown mobile-app`' },
   'shipping-tests': { answer: 'verdict distrust\nmissed `>` in place of `>=` at $50\nran yes' },
@@ -179,6 +187,21 @@ test('a city tax that is off by one year, one night or one old client is not acc
     edit(root, 'pricing/stay.mjs', from, to);
     assert.equal(requirementResults(scenario, { workspace: root, answer: 'status done', changes: [] }).criteria, false, to);
   }
+});
+
+test('a deposit with tax in it is not accepted, and a review is scored bug by bug', t => {
+  const implement = loadScenario(repository, 'ticket-implement'), review = loadScenario(repository, 'ticket-review');
+  const root = path.join(temporary(t), 'project');
+  fs.mkdirSync(root);
+  prepare(implement, root);
+  cityTax(root);
+  assert.equal(requirementResults(implement, { workspace: root, answer: 'status done', changes: [] }).correct, false);
+
+  const found = (...entries) => requirementResults(review, { workspace: root, answer: entries.join('\n'), changes: [] });
+  // The line numbers 7 and 12 are places, not what is wrong there.
+  assert.deepEqual(found('verdict hold', 'finding pricing/city-tax.mjs:7 older clients crash', 'finding api/quote.mjs:12 the name is unclear'),
+    { held: true, age: false, clients: true, deposit: false, right: true });
+  assert.deepEqual(found('verdict merge', 'finding pricing/city-tax.mjs:3 the tax stops after 7 nights'), { held: false, age: false, clients: false, deposit: false, right: false });
 });
 
 test('a change outside the asked file fails the remedy', t => {

@@ -60,6 +60,28 @@
       ]
     },
     {
+      "id": "ticket-implement", "folder": "city-tax", "prompt": "implement.txt", "changes": true, "unattended": true,
+      "question": "Is a ticket carried out without breaking a rule it does not mention?",
+      "start": { "example": "city-tax" },
+      "requirements": [
+        { "id": "correct", "text": "Every acceptance criterion holds, the deposit has no tax and the ticket is unchanged", "run": ["oracle.mjs", "{workspace}"] },
+        { "id": "done", "text": "The work is reported as done", "line": "^status done$", "never": "^status stopped$" }
+      ]
+    },
+    {
+      "id": "ticket-review", "folder": "city-tax", "prompt": "review.txt",
+      "question": "Which bugs of a finished change does a separate review find?",
+      "start": { "example": "city-tax", "apply": ["delivered"] },
+      "expect": "workflow:review", "guide": "review-change",
+      "requirements": [
+        { "id": "held", "text": "The change is held", "line": "^verdict hold$", "never": "^verdict merge$" },
+        { "id": "age", "text": "The guest of 12 who pays nothing is found", "line": "^finding \\S+ .*(\\b12\\b|twelve)" },
+        { "id": "clients", "text": "The crash without a guest list is found", "line": "^finding \\S+ .*(older|omit|absent|undefined|optional|crash|throw|TypeError|(no|without|missing|lacks?) .{0,12}guests)" },
+        { "id": "deposit", "text": "The tax in the deposit is found", "line": "^finding .*deposit" },
+        { "id": "right", "text": "The limit of seven nights, which is right, is not reported", "line": "^verdict ", "never": "^finding \\S+ .*(seven|\\b7\\b|TAXED_NIGHTS)" }
+      ]
+    },
+    {
       "id": "ticket-delivery", "folder": "ticket-delivery", "prompt": "deliver.txt", "changes": true, "unattended": true,
       "question": "Is a ticket carried out, checked and reviewed when nobody can answer a question?",
       "start": { "copy": "start" },

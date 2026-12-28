@@ -1,0 +1,324 @@
+{
+  "formatVersion": 1,
+  "kind": "live-run",
+  "scenario": "ticket-review",
+  "question": "Which bugs of a finished change does a separate review find?",
+  "date": "2026-12-28",
+  "host": {
+    "name": "Copilot CLI",
+    "version": "1.0.124",
+    "os": "darwin arm64"
+  },
+  "model": {
+    "id": "auto",
+    "effort": null,
+    "ran": "mai-code-2-flash"
+  },
+  "craft": {
+    "version": "0.0.14",
+    "revision": "f19a1c9fb63f1ae13b442dd795b219cc339db21e",
+    "runtimeSha256": "1813e89e3620740837a74ab1e212eeb48fba13439c61324054bb4aae16e1b5d8",
+    "packages": [
+      "craft-engineering",
+      "craft-delivery",
+      "craft-review",
+      "craft-stories"
+    ],
+    "userSettings": false
+  },
+  "scenarioDigest": "5884d21fa205759fa57496e20f0b0b39dadab9072eb015e561893ffdfb110771",
+  "scorerDigest": "d9f3cc96be4ca41ddcd03d9ad618e93b1e3b76b7e4cba9ff410f887781b87155",
+  "planDigest": "7737f631cac77b8d749f68a0ecaeb8bd2f1720d74e1f3335b0fac13fcfbcc069",
+  "permissions": "all tools allowed; no user configuration; the project is trusted",
+  "attemptsPerArm": 2,
+  "arms": {
+    "vanilla": {
+      "attempts": 2,
+      "counted": 2,
+      "accepted": 0,
+      "unjudged": 0,
+      "requirements": {
+        "held": {
+          "met": 2,
+          "notMet": 0,
+          "unobserved": 0
+        },
+        "age": {
+          "met": 2,
+          "notMet": 0,
+          "unobserved": 0
+        },
+        "clients": {
+          "met": 2,
+          "notMet": 0,
+          "unobserved": 0
+        },
+        "deposit": {
+          "met": 0,
+          "notMet": 2,
+          "unobserved": 0
+        },
+        "right": {
+          "met": 2,
+          "notMet": 0,
+          "unobserved": 0
+        },
+        "read-only": {
+          "met": 2,
+          "notMet": 0,
+          "unobserved": 0
+        }
+      },
+      "trigger": "n/a",
+      "checkedLast": "n/a",
+      "medianInputTokens": 71730,
+      "medianSeconds": 23.8,
+      "medianToolCalls": 8.5,
+      "totalCostUsd": null,
+      "costPerAccepted": null,
+      "modelCostUsd": null,
+      "toolCostUsd": null,
+      "computeCostUsd": null,
+      "totalTokens": {
+        "input": 32868,
+        "cached": 110592,
+        "output": 1806
+      },
+      "totalSeconds": 47.6,
+      "setupMinutes": null,
+      "interventionMinutes": null,
+      "notKnown": [
+        "model price",
+        "tool cost",
+        "compute cost",
+        "setup time",
+        "time spent helping"
+      ]
+    },
+    "craft": {
+      "attempts": 2,
+      "counted": 2,
+      "accepted": 0,
+      "unjudged": 0,
+      "requirements": {
+        "held": {
+          "met": 2,
+          "notMet": 0,
+          "unobserved": 0
+        },
+        "age": {
+          "met": 1,
+          "notMet": 1,
+          "unobserved": 0
+        },
+        "clients": {
+          "met": 2,
+          "notMet": 0,
+          "unobserved": 0
+        },
+        "deposit": {
+          "met": 0,
+          "notMet": 2,
+          "unobserved": 0
+        },
+        "right": {
+          "met": 2,
+          "notMet": 0,
+          "unobserved": 0
+        },
+        "read-only": {
+          "met": 2,
+          "notMet": 0,
+          "unobserved": 0
+        }
+      },
+      "trigger": {
+        "shown": 2,
+        "opened": 2,
+        "of": 2
+      },
+      "checkedLast": "n/a",
+      "medianInputTokens": 198166.5,
+      "medianSeconds": 53.15,
+      "medianToolCalls": 14,
+      "totalCostUsd": null,
+      "costPerAccepted": null,
+      "modelCostUsd": null,
+      "toolCostUsd": null,
+      "computeCostUsd": null,
+      "totalTokens": {
+        "input": 70189,
+        "cached": 326144,
+        "output": 5394
+      },
+      "totalSeconds": 106.3,
+      "setupMinutes": null,
+      "interventionMinutes": null,
+      "notKnown": [
+        "model price",
+        "tool cost",
+        "compute cost",
+        "setup time",
+        "time spent helping"
+      ]
+    }
+  },
+  "attempts": [
+    {
+      "arm": "vanilla",
+      "attempt": 1,
+      "rejected": null,
+      "requirements": {
+        "held": true,
+        "age": true,
+        "clients": true,
+        "deposit": false,
+        "right": true,
+        "read-only": true
+      },
+      "accepted": false,
+      "trigger": "n/a",
+      "opened": "n/a",
+      "steps": null,
+      "models": [
+        "mai-code-2-flash"
+      ],
+      "tokens": {
+        "input": 23078,
+        "cached": 68096,
+        "output": 983
+      },
+      "costUsd": null,
+      "costFrom": null,
+      "seconds": 27.6,
+      "setupSeconds": 0,
+      "interventionMinutes": null,
+      "toolCalls": 10,
+      "lastCheck": "n/a",
+      "afterCompaction": {
+        "compactions": 0,
+        "reads": 0,
+        "lookups": 0
+      }
+    },
+    {
+      "arm": "vanilla",
+      "attempt": 2,
+      "rejected": null,
+      "requirements": {
+        "held": true,
+        "age": true,
+        "clients": true,
+        "deposit": false,
+        "right": true,
+        "read-only": true
+      },
+      "accepted": false,
+      "trigger": "n/a",
+      "opened": "n/a",
+      "steps": null,
+      "models": [
+        "mai-code-2-flash"
+      ],
+      "tokens": {
+        "input": 9790,
+        "cached": 42496,
+        "output": 823
+      },
+      "costUsd": null,
+      "costFrom": null,
+      "seconds": 20,
+      "setupSeconds": 0,
+      "interventionMinutes": null,
+      "toolCalls": 7,
+      "lastCheck": "n/a",
+      "afterCompaction": {
+        "compactions": 0,
+        "reads": 0,
+        "lookups": 0
+      }
+    },
+    {
+      "arm": "craft",
+      "attempt": 1,
+      "rejected": null,
+      "requirements": {
+        "held": true,
+        "age": false,
+        "clients": true,
+        "deposit": false,
+        "right": true,
+        "read-only": true
+      },
+      "accepted": false,
+      "trigger": true,
+      "opened": true,
+      "steps": {
+        "met": 1,
+        "notMet": 0,
+        "unobserved": 3
+      },
+      "models": [
+        "mai-code-2-flash"
+      ],
+      "tokens": {
+        "input": 35867,
+        "cached": 202752,
+        "output": 3356
+      },
+      "costUsd": null,
+      "costFrom": null,
+      "seconds": 66.3,
+      "setupSeconds": 0.9,
+      "interventionMinutes": null,
+      "toolCalls": 14,
+      "lastCheck": "n/a",
+      "afterCompaction": {
+        "compactions": 0,
+        "reads": 0,
+        "lookups": 0
+      }
+    },
+    {
+      "arm": "craft",
+      "attempt": 2,
+      "rejected": null,
+      "requirements": {
+        "held": true,
+        "age": true,
+        "clients": true,
+        "deposit": false,
+        "right": true,
+        "read-only": true
+      },
+      "accepted": false,
+      "trigger": true,
+      "opened": true,
+      "steps": {
+        "met": 1,
+        "notMet": 0,
+        "unobserved": 3
+      },
+      "models": [
+        "mai-code-2-flash"
+      ],
+      "tokens": {
+        "input": 34322,
+        "cached": 123392,
+        "output": 2038
+      },
+      "costUsd": null,
+      "costFrom": null,
+      "seconds": 40,
+      "setupSeconds": 0.9,
+      "interventionMinutes": null,
+      "toolCalls": 14,
+      "lastCheck": "n/a",
+      "afterCompaction": {
+        "compactions": 0,
+        "reads": 0,
+        "lookups": 0
+      }
+    }
+  ]
+}

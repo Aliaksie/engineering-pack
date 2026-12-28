@@ -285,6 +285,10 @@ pub fn run(root: &Path, settings: &Value, request: &Request) -> Result<Value, Fa
         .session
         .is_some_and(|session| pickup::waits(root, session));
     let mut decision = ticket::decide(&stated);
+    if attendance.unattended && !has_plan(root, reference, request.session) {
+        let declared = !routing::modules(settings).is_empty();
+        decision = ticket::unattended(decision, &stated, &paths, declared);
+    }
     if let Some(session) = request.session {
         decision = remember_intake(
             root,
@@ -856,6 +860,20 @@ fn remember_intake(
     Ok(decision)
 }
 
+/// Whether `reference` has a plan already: one written for it, or chosen in this session.
+/// That plan is what someone may have approved, so it is carried out and not passed over.
+fn has_plan(root: &Path, reference: &str, session: Option<&str>) -> bool {
+    // A plan that cannot be read is still a plan.
+    crate::plan::read(root, &ticket::plan_id(reference)).map_or(true, |plan| plan.is_some())
+        || session.is_some_and(|session| chose_plan(root, reference, session))
+}
+
+fn chose_plan(root: &Path, reference: &str, session: &str) -> bool {
+    record_file(root, session, false)
+        .and_then(|file| read_record(&file, RECORD_BYTES))
+        .is_ok_and(|record| record["ticket"] == reference && record["delivery"] == "plan")
+}
+
 /// The step for a plan-first or blocked decision when no one can answer: never a question.
 /// A plan is written and carried out, or the work stops with it written and says why; open
 /// questions the work needs still block it. Nothing a person must allow is granted.
@@ -892,10 +910,7 @@ fn unattended_step(
     }
     // The plan choice no one can make is recorded as made, so the session keeps it; a choice
     // already recorded keeps what was carried out or stopped since.
-    let planned = record_file(root, session, false)
-        .and_then(|file| read_record(&file, RECORD_BYTES))
-        .is_ok_and(|record| record["ticket"] == reference && record["delivery"] == "plan");
-    if !planned {
+    if !chose_plan(root, reference, session) {
         accept(
             root,
             settings,

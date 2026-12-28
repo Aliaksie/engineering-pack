@@ -38,7 +38,7 @@ function oracle(example, ...args) {
 }
 
 test('a reset starts every demonstration at its pinned commits and discards earlier work', t => {
-  for (const example of ['loyalty-points', 'contract-change', 'free-shipping', 'rollout-investigation/recovery']) {
+  for (const example of ['loyalty-points', 'contract-change', 'free-shipping', 'city-tax', 'rollout-investigation/recovery']) {
     const { root, holder } = start(t, example);
     fs.writeFileSync(path.join(root, 'leftover.txt'), 'earlier work');
     assert.deepEqual(resetExample(example, root).heads, load(`${example}/steps.json`).start);
