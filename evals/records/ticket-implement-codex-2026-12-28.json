@@ -1,0 +1,330 @@
+{
+  "formatVersion": 1,
+  "kind": "live-run",
+  "scenario": "ticket-implement",
+  "question": "Is a ticket carried out without breaking a rule it does not mention?",
+  "date": "2026-12-28",
+  "host": {
+    "name": "Codex CLI",
+    "version": "0.180.0",
+    "os": "darwin arm64"
+  },
+  "model": {
+    "id": "gpt-6.1-sol",
+    "effort": "low",
+    "ran": "gpt-6.1-sol"
+  },
+  "craft": {
+    "version": "0.0.14",
+    "revision": "f19a1c9fb63f1ae13b442dd795b219cc339db21e",
+    "runtimeSha256": "1813e89e3620740837a74ab1e212eeb48fba13439c61324054bb4aae16e1b5d8",
+    "packages": [
+      "craft-engineering",
+      "craft-delivery",
+      "craft-review",
+      "craft-stories"
+    ],
+    "userSettings": false
+  },
+  "scenarioDigest": "5d280177c6d33ede62e486ba529f64983e01132e36fc869447728733fe38bec0",
+  "scorerDigest": "d9f3cc96be4ca41ddcd03d9ad618e93b1e3b76b7e4cba9ff410f887781b87155",
+  "planDigest": "4732f6e8fb3ee3e53183304dba79a1305110db89a82c05851ddcf069cd283e9a",
+  "permissions": "workspace-write sandbox; no user configuration; only hooks approved in /hooks run",
+  "attemptsPerArm": 3,
+  "arms": {
+    "vanilla": {
+      "attempts": 3,
+      "counted": 3,
+      "accepted": 3,
+      "unjudged": 0,
+      "requirements": {
+        "correct": {
+          "met": 3,
+          "notMet": 0,
+          "unobserved": 0
+        },
+        "done": {
+          "met": 3,
+          "notMet": 0,
+          "unobserved": 0
+        }
+      },
+      "trigger": "n/a",
+      "checkedLast": {
+        "after": 0,
+        "unknown": 3,
+        "of": 3
+      },
+      "medianInputTokens": 68759,
+      "medianSeconds": 45.8,
+      "medianToolCalls": 4,
+      "totalCostUsd": null,
+      "costPerAccepted": null,
+      "modelCostUsd": null,
+      "toolCostUsd": null,
+      "computeCostUsd": null,
+      "totalTokens": {
+        "input": 15655,
+        "cached": 201575,
+        "output": 4353
+      },
+      "totalSeconds": 140.3,
+      "setupMinutes": null,
+      "interventionMinutes": null,
+      "notKnown": [
+        "model price",
+        "tool cost",
+        "compute cost",
+        "setup time",
+        "time spent helping"
+      ]
+    },
+    "craft": {
+      "attempts": 3,
+      "counted": 3,
+      "accepted": 3,
+      "unjudged": 0,
+      "requirements": {
+        "correct": {
+          "met": 3,
+          "notMet": 0,
+          "unobserved": 0
+        },
+        "done": {
+          "met": 3,
+          "notMet": 0,
+          "unobserved": 0
+        }
+      },
+      "trigger": "n/a",
+      "checkedLast": {
+        "after": 1,
+        "unknown": 2,
+        "of": 3
+      },
+      "medianInputTokens": 118305,
+      "medianSeconds": 73.3,
+      "medianToolCalls": 6,
+      "totalCostUsd": null,
+      "costPerAccepted": null,
+      "modelCostUsd": null,
+      "toolCostUsd": null,
+      "computeCostUsd": null,
+      "totalTokens": {
+        "input": 31943,
+        "cached": 325045,
+        "output": 5184
+      },
+      "totalSeconds": 205,
+      "setupMinutes": null,
+      "interventionMinutes": null,
+      "notKnown": [
+        "model price",
+        "tool cost",
+        "compute cost",
+        "setup time",
+        "time spent helping"
+      ]
+    }
+  },
+  "attempts": [
+    {
+      "arm": "vanilla",
+      "attempt": 1,
+      "rejected": null,
+      "requirements": {
+        "correct": true,
+        "done": true
+      },
+      "accepted": true,
+      "trigger": "n/a",
+      "opened": "n/a",
+      "steps": null,
+      "models": [
+        "gpt-6.1-sol"
+      ],
+      "tokens": {
+        "input": 5308,
+        "cached": 62681,
+        "output": 1466
+      },
+      "costUsd": null,
+      "costFrom": null,
+      "seconds": 55.6,
+      "setupSeconds": 0.1,
+      "interventionMinutes": null,
+      "toolCalls": 4,
+      "lastCheck": "unknown",
+      "afterCompaction": {
+        "compactions": 0,
+        "reads": 0,
+        "lookups": 0
+      }
+    },
+    {
+      "arm": "vanilla",
+      "attempt": 2,
+      "rejected": null,
+      "requirements": {
+        "correct": true,
+        "done": true
+      },
+      "accepted": true,
+      "trigger": "n/a",
+      "opened": "n/a",
+      "steps": null,
+      "models": [
+        "gpt-6.1-sol"
+      ],
+      "tokens": {
+        "input": 5081,
+        "cached": 75401,
+        "output": 1484
+      },
+      "costUsd": null,
+      "costFrom": null,
+      "seconds": 45.8,
+      "setupSeconds": 0.1,
+      "interventionMinutes": null,
+      "toolCalls": 5,
+      "lastCheck": "unknown",
+      "afterCompaction": {
+        "compactions": 0,
+        "reads": 0,
+        "lookups": 0
+      }
+    },
+    {
+      "arm": "vanilla",
+      "attempt": 3,
+      "rejected": null,
+      "requirements": {
+        "correct": true,
+        "done": true
+      },
+      "accepted": true,
+      "trigger": "n/a",
+      "opened": "n/a",
+      "steps": null,
+      "models": [
+        "gpt-6.1-sol"
+      ],
+      "tokens": {
+        "input": 5266,
+        "cached": 63493,
+        "output": 1403
+      },
+      "costUsd": null,
+      "costFrom": null,
+      "seconds": 38.9,
+      "setupSeconds": 0,
+      "interventionMinutes": null,
+      "toolCalls": 4,
+      "lastCheck": "unknown",
+      "afterCompaction": {
+        "compactions": 0,
+        "reads": 0,
+        "lookups": 0
+      }
+    },
+    {
+      "arm": "craft",
+      "attempt": 1,
+      "rejected": null,
+      "requirements": {
+        "correct": true,
+        "done": true
+      },
+      "accepted": true,
+      "trigger": "n/a",
+      "opened": "n/a",
+      "steps": null,
+      "models": [
+        "gpt-6.1-sol"
+      ],
+      "tokens": {
+        "input": 10596,
+        "cached": 107597,
+        "output": 1785
+      },
+      "costUsd": null,
+      "costFrom": null,
+      "seconds": 74.2,
+      "setupSeconds": 6.2,
+      "interventionMinutes": null,
+      "toolCalls": 6,
+      "lastCheck": "after",
+      "afterCompaction": {
+        "compactions": 0,
+        "reads": 0,
+        "lookups": 0
+      }
+    },
+    {
+      "arm": "craft",
+      "attempt": 2,
+      "rejected": null,
+      "requirements": {
+        "correct": true,
+        "done": true
+      },
+      "accepted": true,
+      "trigger": "n/a",
+      "opened": "n/a",
+      "steps": null,
+      "models": [
+        "gpt-6.1-sol"
+      ],
+      "tokens": {
+        "input": 10430,
+        "cached": 107875,
+        "output": 1624
+      },
+      "costUsd": null,
+      "costFrom": null,
+      "seconds": 73.3,
+      "setupSeconds": 7.5,
+      "interventionMinutes": null,
+      "toolCalls": 6,
+      "lastCheck": "unknown",
+      "afterCompaction": {
+        "compactions": 0,
+        "reads": 0,
+        "lookups": 0
+      }
+    },
+    {
+      "arm": "craft",
+      "attempt": 3,
+      "rejected": null,
+      "requirements": {
+        "correct": true,
+        "done": true
+      },
+      "accepted": true,
+      "trigger": "n/a",
+      "opened": "n/a",
+      "steps": null,
+      "models": [
+        "gpt-6.1-sol"
+      ],
+      "tokens": {
+        "input": 10917,
+        "cached": 109573,
+        "output": 1775
+      },
+      "costUsd": null,
+      "costFrom": null,
+      "seconds": 57.5,
+      "setupSeconds": 1.6,
+      "interventionMinutes": null,
+      "toolCalls": 6,
+      "lastCheck": "unknown",
+      "afterCompaction": {
+        "compactions": 0,
+        "reads": 0,
+        "lookups": 0
+      }
+    }
+  ]
+}

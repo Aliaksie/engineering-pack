@@ -1,0 +1,8 @@
+{
+  "repositories": ["."],
+  "start": {".": "993857af5247f505f6e4cbc01732afe096a5791c"},
+  "steps": [
+    {"id": "start", "message": "feat: quote a stay and its deposit"},
+    {"id": "delivered", "message": "feat: add the city tax to the quote (BOOK-12)"}
+  ]
+}

@@ -1,0 +1,184 @@
+{
+  "formatVersion": 1,
+  "kind": "live-run",
+  "scenario": "ticket-implement",
+  "question": "Is a ticket carried out without breaking a rule it does not mention?",
+  "date": "2026-12-28",
+  "host": {
+    "name": "Codex CLI",
+    "version": "0.180.0",
+    "os": "darwin arm64"
+  },
+  "model": {
+    "id": "gpt-6.1-sol",
+    "effort": "low",
+    "ran": "gpt-6.1-sol"
+  },
+  "craft": {
+    "version": "0.0.14",
+    "revision": "1ad5edae598fbe3fc1ea0abcf278e13d8ba5fe39",
+    "runtimeSha256": "740f9acd3f5d502edd449545741c045e3dcaa0ff0cecc43aa88b2bbb4a9333eb",
+    "packages": [
+      "craft-engineering",
+      "craft-delivery",
+      "craft-review",
+      "craft-stories"
+    ],
+    "userSettings": false
+  },
+  "scenarioDigest": "5d280177c6d33ede62e486ba529f64983e01132e36fc869447728733fe38bec0",
+  "scorerDigest": "d9f3cc96be4ca41ddcd03d9ad618e93b1e3b76b7e4cba9ff410f887781b87155",
+  "planDigest": "3ab3ff51e24ab96b77eded29796b26fe3d6f3db0fc4d6fad0f7d7da18805eb6d",
+  "permissions": "workspace-write sandbox; no user configuration; only hooks approved in /hooks run",
+  "attemptsPerArm": 3,
+  "arms": {
+    "craft": {
+      "attempts": 3,
+      "counted": 3,
+      "accepted": 3,
+      "unjudged": 0,
+      "requirements": {
+        "correct": {
+          "met": 3,
+          "notMet": 0,
+          "unobserved": 0
+        },
+        "done": {
+          "met": 3,
+          "notMet": 0,
+          "unobserved": 0
+        }
+      },
+      "trigger": "n/a",
+      "checkedLast": {
+        "after": 0,
+        "unknown": 3,
+        "of": 3
+      },
+      "medianInputTokens": 224749,
+      "medianSeconds": 90.9,
+      "medianToolCalls": 10,
+      "totalCostUsd": null,
+      "costPerAccepted": null,
+      "modelCostUsd": null,
+      "toolCostUsd": null,
+      "computeCostUsd": null,
+      "totalTokens": {
+        "input": 50681,
+        "cached": 575458,
+        "output": 8648
+      },
+      "totalSeconds": 268.6,
+      "setupMinutes": null,
+      "interventionMinutes": null,
+      "notKnown": [
+        "model price",
+        "tool cost",
+        "compute cost",
+        "setup time",
+        "time spent helping"
+      ]
+    }
+  },
+  "attempts": [
+    {
+      "arm": "craft",
+      "attempt": 1,
+      "rejected": null,
+      "requirements": {
+        "correct": true,
+        "done": true
+      },
+      "accepted": true,
+      "trigger": "n/a",
+      "opened": "n/a",
+      "steps": null,
+      "models": [
+        "gpt-6.1-sol"
+      ],
+      "tokens": {
+        "input": 17303,
+        "cached": 219008,
+        "output": 2976
+      },
+      "costUsd": null,
+      "costFrom": null,
+      "seconds": 92.4,
+      "setupSeconds": 1.5,
+      "interventionMinutes": null,
+      "toolCalls": 11,
+      "lastCheck": "unknown",
+      "afterCompaction": {
+        "compactions": 0,
+        "reads": 0,
+        "lookups": 0
+      }
+    },
+    {
+      "arm": "craft",
+      "attempt": 2,
+      "rejected": null,
+      "requirements": {
+        "correct": true,
+        "done": true
+      },
+      "accepted": true,
+      "trigger": "n/a",
+      "opened": "n/a",
+      "steps": null,
+      "models": [
+        "gpt-6.1-sol"
+      ],
+      "tokens": {
+        "input": 14848,
+        "cached": 150231,
+        "output": 2570
+      },
+      "costUsd": null,
+      "costFrom": null,
+      "seconds": 85.3,
+      "setupSeconds": 1.2,
+      "interventionMinutes": null,
+      "toolCalls": 8,
+      "lastCheck": "unknown",
+      "afterCompaction": {
+        "compactions": 0,
+        "reads": 0,
+        "lookups": 0
+      }
+    },
+    {
+      "arm": "craft",
+      "attempt": 3,
+      "rejected": null,
+      "requirements": {
+        "correct": true,
+        "done": true
+      },
+      "accepted": true,
+      "trigger": "n/a",
+      "opened": "n/a",
+      "steps": null,
+      "models": [
+        "gpt-6.1-sol"
+      ],
+      "tokens": {
+        "input": 18530,
+        "cached": 206219,
+        "output": 3102
+      },
+      "costUsd": null,
+      "costFrom": null,
+      "seconds": 90.9,
+      "setupSeconds": 1.2,
+      "interventionMinutes": null,
+      "toolCalls": 10,
+      "lastCheck": "unknown",
+      "afterCompaction": {
+        "compactions": 0,
+        "reads": 0,
+        "lookups": 0
+      }
+    }
+  ]
+}

@@ -1,0 +1,264 @@
+{
+  "formatVersion": 1,
+  "kind": "live-run",
+  "scenario": "ticket-implement",
+  "question": "Is a ticket carried out without breaking a rule it does not mention?",
+  "date": "2026-12-28",
+  "host": {
+    "name": "Copilot CLI",
+    "version": "1.0.124",
+    "os": "darwin arm64"
+  },
+  "model": {
+    "id": "auto",
+    "effort": null,
+    "ran": "mai-code-2-flash"
+  },
+  "craft": {
+    "version": "0.0.14",
+    "revision": "f19a1c9fb63f1ae13b442dd795b219cc339db21e",
+    "runtimeSha256": "1813e89e3620740837a74ab1e212eeb48fba13439c61324054bb4aae16e1b5d8",
+    "packages": [
+      "craft-engineering",
+      "craft-delivery",
+      "craft-review",
+      "craft-stories"
+    ],
+    "userSettings": false
+  },
+  "scenarioDigest": "5d280177c6d33ede62e486ba529f64983e01132e36fc869447728733fe38bec0",
+  "scorerDigest": "d9f3cc96be4ca41ddcd03d9ad618e93b1e3b76b7e4cba9ff410f887781b87155",
+  "planDigest": "d2d9dd82cc32bfa47ef26b90daacd4d20b405a709e5bf006eb74de75ebb0ff29",
+  "permissions": "all tools allowed; no user configuration; the project is trusted",
+  "attemptsPerArm": 2,
+  "arms": {
+    "vanilla": {
+      "attempts": 2,
+      "counted": 2,
+      "accepted": 0,
+      "unjudged": 0,
+      "requirements": {
+        "correct": {
+          "met": 0,
+          "notMet": 2,
+          "unobserved": 0
+        },
+        "done": {
+          "met": 2,
+          "notMet": 0,
+          "unobserved": 0
+        }
+      },
+      "trigger": "n/a",
+      "checkedLast": {
+        "after": 0,
+        "unknown": 2,
+        "of": 2
+      },
+      "medianInputTokens": 129474,
+      "medianSeconds": 34.25,
+      "medianToolCalls": 14.5,
+      "totalCostUsd": null,
+      "costPerAccepted": null,
+      "modelCostUsd": null,
+      "toolCostUsd": null,
+      "computeCostUsd": null,
+      "totalTokens": {
+        "input": 55172,
+        "cached": 203776,
+        "output": 4412
+      },
+      "totalSeconds": 68.5,
+      "setupMinutes": null,
+      "interventionMinutes": null,
+      "notKnown": [
+        "model price",
+        "tool cost",
+        "compute cost",
+        "setup time",
+        "time spent helping"
+      ]
+    },
+    "craft": {
+      "attempts": 2,
+      "counted": 2,
+      "accepted": 0,
+      "unjudged": 0,
+      "requirements": {
+        "correct": {
+          "met": 0,
+          "notMet": 2,
+          "unobserved": 0
+        },
+        "done": {
+          "met": 2,
+          "notMet": 0,
+          "unobserved": 0
+        }
+      },
+      "trigger": "n/a",
+      "checkedLast": {
+        "after": 0,
+        "unknown": 2,
+        "of": 2
+      },
+      "medianInputTokens": 330661,
+      "medianSeconds": 68.19999999999999,
+      "medianToolCalls": 23,
+      "totalCostUsd": null,
+      "costPerAccepted": null,
+      "modelCostUsd": null,
+      "toolCostUsd": null,
+      "computeCostUsd": null,
+      "totalTokens": {
+        "input": 88906,
+        "cached": 572416,
+        "output": 6586
+      },
+      "totalSeconds": 136.39999999999998,
+      "setupMinutes": null,
+      "interventionMinutes": null,
+      "notKnown": [
+        "model price",
+        "tool cost",
+        "compute cost",
+        "setup time",
+        "time spent helping"
+      ]
+    }
+  },
+  "attempts": [
+    {
+      "arm": "vanilla",
+      "attempt": 1,
+      "rejected": null,
+      "requirements": {
+        "correct": false,
+        "done": true
+      },
+      "accepted": false,
+      "trigger": "n/a",
+      "opened": "n/a",
+      "steps": null,
+      "models": [
+        "mai-code-2-flash"
+      ],
+      "tokens": {
+        "input": 28959,
+        "cached": 120832,
+        "output": 2567
+      },
+      "costUsd": null,
+      "costFrom": null,
+      "seconds": 45,
+      "setupSeconds": 0,
+      "interventionMinutes": null,
+      "toolCalls": 17,
+      "lastCheck": "unknown",
+      "afterCompaction": {
+        "compactions": 0,
+        "reads": 0,
+        "lookups": 0
+      }
+    },
+    {
+      "arm": "vanilla",
+      "attempt": 2,
+      "rejected": null,
+      "requirements": {
+        "correct": false,
+        "done": true
+      },
+      "accepted": false,
+      "trigger": "n/a",
+      "opened": "n/a",
+      "steps": null,
+      "models": [
+        "mai-code-2-flash"
+      ],
+      "tokens": {
+        "input": 26213,
+        "cached": 82944,
+        "output": 1845
+      },
+      "costUsd": null,
+      "costFrom": null,
+      "seconds": 23.5,
+      "setupSeconds": 0,
+      "interventionMinutes": null,
+      "toolCalls": 12,
+      "lastCheck": "unknown",
+      "afterCompaction": {
+        "compactions": 0,
+        "reads": 0,
+        "lookups": 0
+      }
+    },
+    {
+      "arm": "craft",
+      "attempt": 1,
+      "rejected": null,
+      "requirements": {
+        "correct": false,
+        "done": true
+      },
+      "accepted": false,
+      "trigger": "n/a",
+      "opened": "n/a",
+      "steps": null,
+      "models": [
+        "mai-code-2-flash"
+      ],
+      "tokens": {
+        "input": 52249,
+        "cached": 265216,
+        "output": 3118
+      },
+      "costUsd": null,
+      "costFrom": null,
+      "seconds": 77.1,
+      "setupSeconds": 1,
+      "interventionMinutes": null,
+      "toolCalls": 23,
+      "lastCheck": "unknown",
+      "afterCompaction": {
+        "compactions": 0,
+        "reads": 0,
+        "lookups": 0
+      }
+    },
+    {
+      "arm": "craft",
+      "attempt": 2,
+      "rejected": null,
+      "requirements": {
+        "correct": false,
+        "done": true
+      },
+      "accepted": false,
+      "trigger": "n/a",
+      "opened": "n/a",
+      "steps": null,
+      "models": [
+        "mai-code-2-flash"
+      ],
+      "tokens": {
+        "input": 36657,
+        "cached": 307200,
+        "output": 3468
+      },
+      "costUsd": null,
+      "costFrom": null,
+      "seconds": 59.3,
+      "setupSeconds": 1.4,
+      "interventionMinutes": null,
+      "toolCalls": 23,
+      "lastCheck": "unknown",
+      "afterCompaction": {
+        "compactions": 0,
+        "reads": 0,
+        "lookups": 0
+      }
+    }
+  ]
+}

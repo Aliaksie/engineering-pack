@@ -240,6 +240,40 @@ of them is not counted:** Copilot, left to choose, used a second model for its h
 
 Eight more attempts, a first try on Claude Code and Codex, were accepted and are not recorded.
 
+### Implementing and reviewing, measured apart
+
+`ticket-delivery` above asks for a change and its review in one prompt. Some agents then started a reviewer,
+others read their own work, so its cost says little about either. Here the two are separate sessions. In
+`ticket-implement` nobody mentions a review. In `ticket-review` every reviewer gets the same finished
+change with three bugs behind passing tests. 28 December 2026, Craft `f19a1c9f`, Claude Code 2.1.358
+(claude-sonnet-5-6) and Codex CLI 0.180.0 (gpt-6.1-sol, low, hooks approved by a person), three attempts
+per arm. "Before" is Craft `1ad5edae`, which asked for a plan for this ticket. Averages per attempt:
+
+| | Without Craft | Craft before | Craft |
+|---|---|---|---|
+| Implemented correctly, both hosts | 6 of 6 | 6 of 6 | 6 of 6 |
+| Claude Code, USD | 0.071 | 0.146 | 0.097 |
+| Claude Code, input tokens | 81,010 | 224,781 | 124,079 |
+| Codex, input tokens | 72,410 | 208,713 | 118,996 |
+
+| Review | Without Craft | Craft |
+|---|---|---|
+| All three bugs found, nothing right reported as wrong | 6 of 6 | 6 of 6 |
+| Claude Code, USD | 0.072 | 0.075 |
+| Claude Code, input tokens | 86,502 | 68,760 |
+| Codex, input tokens | 70,714 | 89,193 |
+
+- **Without the plan** the extra cost of an implementation on Claude Code went from 106% to 37%, and the
+  extra tokens on Codex from 188% to 64%, with the same results. A person who can answer is still offered
+  the plan.
+- **Craft made no difference to what a review found** with these two models. The bugs were too easy for them
+  to tell the arms apart.
+- **A smaller model missed one bug, with Craft too.** Copilot CLI 1.0.124 chose mai-code-2-flash, two attempts
+  per arm. The deposit is worked out from the total, and `docs/deposit.md` says that it has no tax. None of
+  the four implementations kept the tax out of it, and none of the four reviews reported it. No agent opened
+  that document, and Craft did not name it. One review with Craft also missed the guest of 12. No attempt was
+  accepted, and with Craft they used more than twice the input tokens.
+
 ### Files read again after a compaction
 
 In 47 sessions of one person working on this repository, 22 on Claude Code and 25 on Codex, the host
@@ -315,7 +349,7 @@ packages in the trial image are the ones you build.
 
 ## Records
 
-Counts with host and model, and without answers or transcripts. Those of 26 and 27 December hold every
+Counts with host and model, and without answers or transcripts. Those of 26 to 28 December hold every
 attempt with the digests of its scenario and plan. The two older ones have no digests, and
 `change-impact` holds medians only:
 
@@ -365,6 +399,14 @@ attempt with the digests of its scenario and plan. The two older ones have no di
 - `evals/records/ticket-blocked-codex-2026-12-27.json`
 - `evals/records/ticket-blocked-copilot-2026-12-27.json`
 - `evals/records/ticket-blocked-antigravity-2026-12-27.json`
+- `evals/records/ticket-implement-claude-2026-12-28.json`
+- `evals/records/ticket-implement-codex-2026-12-28.json`
+- `evals/records/ticket-implement-copilot-2026-12-28.json`
+- `evals/records/ticket-implement-claude-2026-12-28-before.json`
+- `evals/records/ticket-implement-codex-2026-12-28-before.json`
+- `evals/records/ticket-review-claude-2026-12-28.json`
+- `evals/records/ticket-review-codex-2026-12-28.json`
+- `evals/records/ticket-review-copilot-2026-12-28.json`
 - `evals/records/shipping-review-claude-2026-12-27.json`
 - `evals/records/shipping-review-codex-2026-12-27.json`
 - `evals/records/manual-replay-claude-2026-12-27.json`

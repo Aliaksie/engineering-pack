@@ -84,7 +84,7 @@ it stay valid.
 
 ## Demonstrations
 
-Five small examples can be reset, worked through with or without Craft, and checked by a script
+Six small examples can be reset, worked through with or without Craft, and checked by a script
 that uses neither Craft nor a model:
 
 | Example | Question |
@@ -93,11 +93,12 @@ that uses neither Craft nor a model:
 | Contract change, `examples/evals/contract-change/` | Which consumer in another repository breaks, and who remains unknown? |
 | Failed rollout, `examples/evals/rollout-investigation/recovery/` | Is it the build we think it is, and is a rollback safe? |
 | Free shipping, `examples/evals/free-shipping/` | What does a changed threshold affect, can the tests be trusted, and is a simplification safe? |
+| One ticket, `examples/evals/city-tax/` | Is a ticket implemented without breaking another rule, and which bugs does a separate review find? |
 | Two tickets, `examples/evals/ticket-delivery/` | Does unattended work finish a clear ticket and stop at an undecided one? |
 
-In the source repository, `npm run example:reset -- <example> <directory>` puts one of the first four at its
+In the source repository, `npm run example:reset -- <example> <directory>` puts one of the first five at its
 pinned starting commits; `--apply <step>` adds what happens next. `tests/demonstrations.test.mjs` resets
-those four and replays the first three.
+those five and replays the first three.
 
 ## Rerun a scenario
 

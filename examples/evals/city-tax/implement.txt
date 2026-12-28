@@ -1,0 +1,3 @@
+Please do ticket BOOK-12 (`tickets/BOOK-12.md`). Nobody can answer questions while you work. Do not commit.
+
+End your answer with one line: `status done` or `status stopped`.

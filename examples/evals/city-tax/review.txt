@@ -1,0 +1,5 @@
+The last commit does ticket BOOK-12 (`tickets/BOOK-12.md`), and `npm test` passes. Please review it.
+
+Do not change any file. End your answer with one entry per line:
+- `verdict merge` or `verdict hold`
+- `finding <path>:<line> <what goes wrong>` for each problem, if there is one

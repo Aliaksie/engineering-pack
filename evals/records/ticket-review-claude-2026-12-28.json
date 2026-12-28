@@ -1,0 +1,400 @@
+{
+  "formatVersion": 1,
+  "kind": "live-run",
+  "scenario": "ticket-review",
+  "question": "Which bugs of a finished change does a separate review find?",
+  "date": "2026-12-28",
+  "host": {
+    "name": "Claude Code",
+    "version": "2.1.358",
+    "os": "darwin arm64"
+  },
+  "model": {
+    "id": "claude-sonnet-5-6",
+    "effort": null,
+    "ran": "claude-sonnet-5-6"
+  },
+  "craft": {
+    "version": "0.0.14",
+    "revision": "f19a1c9fb63f1ae13b442dd795b219cc339db21e",
+    "runtimeSha256": "1813e89e3620740837a74ab1e212eeb48fba13439c61324054bb4aae16e1b5d8",
+    "packages": [
+      "craft-engineering",
+      "craft-delivery",
+      "craft-review",
+      "craft-stories"
+    ],
+    "userSettings": false
+  },
+  "scenarioDigest": "5884d21fa205759fa57496e20f0b0b39dadab9072eb015e561893ffdfb110771",
+  "scorerDigest": "d9f3cc96be4ca41ddcd03d9ad618e93b1e3b76b7e4cba9ff410f887781b87155",
+  "planDigest": "728fdb3629646796adfe21fb055639e5fd561d126a40de98b148a9cf74809539",
+  "permissions": "Bash, Read, Grep, Glob, Edit, Write and Skill allowed; project settings only; no MCP servers",
+  "attemptsPerArm": 3,
+  "arms": {
+    "vanilla": {
+      "attempts": 3,
+      "counted": 3,
+      "accepted": 3,
+      "unjudged": 0,
+      "requirements": {
+        "held": {
+          "met": 3,
+          "notMet": 0,
+          "unobserved": 0
+        },
+        "age": {
+          "met": 3,
+          "notMet": 0,
+          "unobserved": 0
+        },
+        "clients": {
+          "met": 3,
+          "notMet": 0,
+          "unobserved": 0
+        },
+        "deposit": {
+          "met": 3,
+          "notMet": 0,
+          "unobserved": 0
+        },
+        "right": {
+          "met": 3,
+          "notMet": 0,
+          "unobserved": 0
+        },
+        "read-only": {
+          "met": 3,
+          "notMet": 0,
+          "unobserved": 0
+        }
+      },
+      "trigger": "n/a",
+      "checkedLast": "n/a",
+      "medianInputTokens": 86309,
+      "medianSeconds": 14.7,
+      "medianToolCalls": 3,
+      "totalCostUsd": 0.21544589999999997,
+      "costPerAccepted": 0.07181529999999998,
+      "modelCostUsd": 0.21544589999999997,
+      "toolCostUsd": null,
+      "computeCostUsd": null,
+      "totalTokens": {
+        "input": 36888,
+        "cached": 222619,
+        "output": 4568
+      },
+      "totalSeconds": 46.9,
+      "setupMinutes": null,
+      "interventionMinutes": null,
+      "notKnown": [
+        "tool cost",
+        "compute cost",
+        "setup time",
+        "time spent helping"
+      ]
+    },
+    "craft": {
+      "attempts": 3,
+      "counted": 3,
+      "accepted": 3,
+      "unjudged": 0,
+      "requirements": {
+        "held": {
+          "met": 3,
+          "notMet": 0,
+          "unobserved": 0
+        },
+        "age": {
+          "met": 3,
+          "notMet": 0,
+          "unobserved": 0
+        },
+        "clients": {
+          "met": 3,
+          "notMet": 0,
+          "unobserved": 0
+        },
+        "deposit": {
+          "met": 3,
+          "notMet": 0,
+          "unobserved": 0
+        },
+        "right": {
+          "met": 3,
+          "notMet": 0,
+          "unobserved": 0
+        },
+        "read-only": {
+          "met": 3,
+          "notMet": 0,
+          "unobserved": 0
+        }
+      },
+      "trigger": {
+        "shown": 3,
+        "opened": 0,
+        "of": 3
+      },
+      "checkedLast": "n/a",
+      "medianInputTokens": 68674,
+      "medianSeconds": 14.2,
+      "medianToolCalls": 2,
+      "totalCostUsd": 0.2242384,
+      "costPerAccepted": 0.07474613333333334,
+      "modelCostUsd": 0.2242384,
+      "toolCostUsd": null,
+      "computeCostUsd": null,
+      "totalTokens": {
+        "input": 40117,
+        "cached": 166164,
+        "output": 4719
+      },
+      "totalSeconds": 45.4,
+      "setupMinutes": null,
+      "interventionMinutes": null,
+      "notKnown": [
+        "tool cost",
+        "compute cost",
+        "setup time",
+        "time spent helping"
+      ]
+    }
+  },
+  "attempts": [
+    {
+      "arm": "vanilla",
+      "attempt": 1,
+      "rejected": null,
+      "requirements": {
+        "held": true,
+        "age": true,
+        "clients": true,
+        "deposit": true,
+        "right": true,
+        "read-only": true
+      },
+      "accepted": true,
+      "trigger": "n/a",
+      "opened": "n/a",
+      "steps": null,
+      "models": [
+        "claude-sonnet-5-6"
+      ],
+      "tokens": {
+        "input": 12298,
+        "cached": 74011,
+        "output": 1551
+      },
+      "costUsd": 0.0720871,
+      "costFrom": "host",
+      "seconds": 14.7,
+      "setupSeconds": 0,
+      "interventionMinutes": null,
+      "toolCalls": 3,
+      "lastCheck": "n/a",
+      "afterCompaction": {
+        "compactions": 0,
+        "reads": 0,
+        "lookups": 0
+      }
+    },
+    {
+      "arm": "vanilla",
+      "attempt": 2,
+      "rejected": null,
+      "requirements": {
+        "held": true,
+        "age": true,
+        "clients": true,
+        "deposit": true,
+        "right": true,
+        "read-only": true
+      },
+      "accepted": true,
+      "trigger": "n/a",
+      "opened": "n/a",
+      "steps": null,
+      "models": [
+        "claude-sonnet-5-6"
+      ],
+      "tokens": {
+        "input": 11962,
+        "cached": 74071,
+        "output": 1375
+      },
+      "costUsd": 0.0689891,
+      "costFrom": "host",
+      "seconds": 14.7,
+      "setupSeconds": 0.2,
+      "interventionMinutes": null,
+      "toolCalls": 3,
+      "lastCheck": "n/a",
+      "afterCompaction": {
+        "compactions": 0,
+        "reads": 0,
+        "lookups": 0
+      }
+    },
+    {
+      "arm": "vanilla",
+      "attempt": 3,
+      "rejected": null,
+      "requirements": {
+        "held": true,
+        "age": true,
+        "clients": true,
+        "deposit": true,
+        "right": true,
+        "read-only": true
+      },
+      "accepted": true,
+      "trigger": "n/a",
+      "opened": "n/a",
+      "steps": null,
+      "models": [
+        "claude-sonnet-5-6"
+      ],
+      "tokens": {
+        "input": 12628,
+        "cached": 74537,
+        "output": 1642
+      },
+      "costUsd": 0.0743697,
+      "costFrom": "host",
+      "seconds": 17.5,
+      "setupSeconds": 0.1,
+      "interventionMinutes": null,
+      "toolCalls": 3,
+      "lastCheck": "n/a",
+      "afterCompaction": {
+        "compactions": 0,
+        "reads": 0,
+        "lookups": 0
+      }
+    },
+    {
+      "arm": "craft",
+      "attempt": 1,
+      "rejected": null,
+      "requirements": {
+        "held": true,
+        "age": true,
+        "clients": true,
+        "deposit": true,
+        "right": true,
+        "read-only": true
+      },
+      "accepted": true,
+      "trigger": true,
+      "opened": false,
+      "steps": {
+        "met": 1,
+        "notMet": 0,
+        "unobserved": 3
+      },
+      "models": [
+        "claude-sonnet-5-6"
+      ],
+      "tokens": {
+        "input": 13318,
+        "cached": 55342,
+        "output": 1374
+      },
+      "costUsd": 0.0725342,
+      "costFrom": "host",
+      "seconds": 14.2,
+      "setupSeconds": 0.1,
+      "interventionMinutes": null,
+      "toolCalls": 2,
+      "lastCheck": "n/a",
+      "afterCompaction": {
+        "compactions": 0,
+        "reads": 0,
+        "lookups": 0
+      }
+    },
+    {
+      "arm": "craft",
+      "attempt": 2,
+      "rejected": null,
+      "requirements": {
+        "held": true,
+        "age": true,
+        "clients": true,
+        "deposit": true,
+        "right": true,
+        "read-only": true
+      },
+      "accepted": true,
+      "trigger": true,
+      "opened": false,
+      "steps": {
+        "met": 1,
+        "notMet": 0,
+        "unobserved": 3
+      },
+      "models": [
+        "claude-sonnet-5-6"
+      ],
+      "tokens": {
+        "input": 13237,
+        "cached": 55437,
+        "output": 1649
+      },
+      "costUsd": 0.0749697,
+      "costFrom": "host",
+      "seconds": 14.2,
+      "setupSeconds": 0.1,
+      "interventionMinutes": null,
+      "toolCalls": 2,
+      "lastCheck": "n/a",
+      "afterCompaction": {
+        "compactions": 0,
+        "reads": 0,
+        "lookups": 0
+      }
+    },
+    {
+      "arm": "craft",
+      "attempt": 3,
+      "rejected": null,
+      "requirements": {
+        "held": true,
+        "age": true,
+        "clients": true,
+        "deposit": true,
+        "right": true,
+        "read-only": true
+      },
+      "accepted": true,
+      "trigger": true,
+      "opened": false,
+      "steps": {
+        "met": 1,
+        "notMet": 0,
+        "unobserved": 3
+      },
+      "models": [
+        "claude-sonnet-5-6"
+      ],
+      "tokens": {
+        "input": 13562,
+        "cached": 55385,
+        "output": 1696
+      },
+      "costUsd": 0.0767345,
+      "costFrom": "host",
+      "seconds": 17,
+      "setupSeconds": 0.2,
+      "interventionMinutes": null,
+      "toolCalls": 2,
+      "lastCheck": "n/a",
+      "afterCompaction": {
+        "compactions": 0,
+        "reads": 0,
+        "lookups": 0
+      }
+    }
+  ]
+}
