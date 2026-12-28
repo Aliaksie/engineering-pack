@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- [First sessions](docs/FIRST-SESSIONS.md) shows one short session for each of eight roles, from product
+  owner to tech lead: what to ask in your own project, a real answer, how to check it, what your host does
+  without Craft and the limits. One rule is then handed through all of them.
 - "Can these two changes ship together?" now gets the review step and "which rules changed?" the change
   impact step. The first was not recognized and the second got no guidance
   ([questions](docs/ROUTING.md#hints-and-guidance-size)).

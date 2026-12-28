@@ -4,7 +4,7 @@ Eight short sessions, one per role. Each starts with a question in ordinary word
 easy to miss, and ends with something you can check yourself.
 
 **What to expect.** A good host answers these questions without Craft, too: in the recorded runs the
-answers were accepted just as often without it, and Craft cost more ([findings](FINDINGS.md)). What Craft
+answers were accepted at least as often without it, and Craft cost more ([findings](FINDINGS.md)). What Craft
 adds is what happens around the answer. The right guidance arrives without a command, open decisions and
 test runs are recorded, and "done" is refused while something required is missing. Each session below
 names that part and the test that shows it.

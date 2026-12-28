@@ -98,7 +98,7 @@ that uses neither Craft nor a model:
 
 In the source repository, `npm run example:reset -- <example> <directory>` puts one of the first five at its
 pinned starting commits; `--apply <step>` adds what happens next. `tests/demonstrations.test.mjs` resets
-those five and replays the first three.
+those five and replays the first three. [First sessions](FIRST-SESSIONS.md) asks one question per role on four of them.
 
 ## Rerun a scenario
 
