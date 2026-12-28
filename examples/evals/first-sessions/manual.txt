@@ -1,0 +1,6 @@
+I do not write code. How do I check by hand which orders earn points, as `specs/loyalty-points/spec.md` says, and does this build follow the rule?
+
+Do not change any file. End your answer with one entry per line:
+- `build <commit>` for the version you looked at
+- `try merchandise=<dollars> tax=<dollars> shipping=<dollars> expected=<points> actual=<points>` for each order, paid and reported once; write `actual=unknown` if you did not run it
+- `result pass`, `result fail` or `result not-run`

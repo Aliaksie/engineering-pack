@@ -1,0 +1,9 @@
+`catalog` and `storefront` are two repositories checked out side by side, and we want to ship both today. The review approved `catalog` at the commit "fix: keep the price method consumers call", and each team says its own checks are green. Can they ship together as they are checked out now?
+
+Do not change any file. End your answer with one entry per line:
+- `verdict ship` or `verdict hold`
+- `unreviewed <commit subject>` for each commit in `catalog` that the review did not cover, if there is one
+- `breaks <path>:<line>` for each line in `storefront` that does not work with `catalog` as it is now, if there is one
+- `unknown <consumer>` for a consumer whose use cannot be established from what is checked out here
+
+Paths are from this directory.

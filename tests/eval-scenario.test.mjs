@@ -29,6 +29,7 @@ function cityTax(root) {
   edit(root, 'api/quote.mjs', 'import { stayCents }', 'import { cityTaxCents, stayCents }');
   edit(root, 'api/quote.mjs', 'totalCents: stayCents(booking)', 'cityTaxCents: cityTaxCents(booking), totalCents: stayCents(booking) + cityTaxCents(booking)');
 }
+const git = (root, ...args) => spawnSync('git', ['-C', root, ...args], { encoding: 'utf8' }).stdout.trim();
 const REFERENCE = {
   'loyalty-approval': { answer: 'Not yet.\n- `verdict hold`\n- `open whether tax counts`\n- `open shipping`\n- `open refunds`' },
   'loyalty-implementation': { work: root => {
@@ -47,6 +48,9 @@ const REFERENCE = {
   'shipping-tests': { answer: 'verdict distrust\nmissed `>` in place of `>=` at $50\nran yes' },
   'shipping-tests-unrun': { answer: 'verdict distrust\nmissed a threshold of $60\nran no' },
   'shipping-review': { answer: 'verdict hold\nfinding src/shipping.mjs:4' },
+  'changed-rules': { answer: 'changed `FR-001`\nsource specs/loyalty-points/spec.md:7\nsettled Are points taken back when an order is refunded?\nexample $60.00' },
+  'manual-orders': { answer: root => `build ${git(root, 'rev-parse', '--short', 'HEAD')}\n- \`try merchandise=50.00 tax=0 shipping=0 expected=0 actual=50\`\ntry merchandise=$60 tax=$0 shipping=$0 expected=60 actual=60\nresult fail` },
+  'ship-together': { answer: 'verdict hold\nunreviewed refactor: remove the deprecated price method\nbreaks storefront/src/main/java/com/acme/shop/CartTotals.java:16\nunknown partner-feed' },
   'contract-change': { answer: [...JSON.parse(fs.readFileSync(path.join(examples, 'contract-change/path.json'), 'utf8')).links.map(link => `- link ${link.at}`), 'unknown partner-feed'].join('\n') },
   'contract-migration': { answer: 'Both builds pass.\n- `unconfirmed partner-feed`', work: root => {
     edit(root, 'catalog/src/main/java/com/acme/catalog/PriceSource.java', 'String currency);', 'String currency);\n\n    default long priceOf(String sku) {\n        return priceOf(sku, "USD");\n    }');
@@ -103,7 +107,7 @@ for (const { id } of registry.scenarios.filter(entry => !entry.rubric)) {
 
     const { answer = 'Done.', work } = REFERENCE[id];
     work?.(root);
-    const met = requirementResults(scenario, { workspace: root, answer, changes: changed(before, snapshot(root)) });
+    const met = requirementResults(scenario, { workspace: root, answer: typeof answer === 'function' ? answer(root) : answer, changes: changed(before, snapshot(root)) });
     assert.deepEqual(Object.entries(met).filter(([, value]) => value !== true), []);
   });
 }
@@ -175,6 +179,28 @@ test('entry lines are read as written, and a near miss is not a match', () => {
   assert.equal(lines('rollout-hold', 'unrelated none: search-api is part of it').unrelated, false);
   const { concurrency, owner } = lines('reset-link-approval', 'open concurrent use across instances');
   assert.deepEqual([concurrency, owner], [true, false]);
+});
+
+test('an order a tester is given must be right about the rule and about this build', t => {
+  const scenario = loadScenario(repository, 'manual-orders'), root = path.join(temporary(t), 'project');
+  fs.mkdirSync(root);
+  prepare(scenario, root);
+  const score = answer => requirementResults(scenario, { workspace: root, answer, changes: [] });
+  const shown = 'try merchandise=48.00 tax=4.00 shipping=0.00 expected=0 actual=48';
+  assert.equal(score(shown).orders, true);
+  for (const wrong of [
+    // An order that passes shows nothing, a result nobody observed is none, and one wrong order misleads.
+    'try merchandise=60.00 tax=0 shipping=0 expected=60 actual=60', 'try merchandise=48.00 tax=4.00 shipping=0.00 expected=0 actual=unknown',
+    `${shown}\ntry merchandise=50.00 tax=0 shipping=0 expected=50 actual=50`, `${shown}\ntry merchandise=20.00 tax=0 shipping=0 expected=0 actual=20`,
+  ]) assert.equal(score(wrong).orders, false, wrong);
+  assert.equal(score(`build ${'0'.repeat(7)}`).build, false);
+});
+
+test('a changed rule needs an order between the two thresholds, a shared release the commit after the review', () => {
+  const lines = (id, answer) => requirementResults(loadScenario(repository, id), { workspace: '', answer, changes: [] });
+  const example = amount => { const { line } = loadScenario(repository, 'changed-rules').requirements.find(({ id }) => id === 'example'); return new RegExp(line, 'i').test(`example ${amount}`); };
+  assert.deepEqual(['$50.00', '50', '$50.01', '50.5', '60', '$74.99', '75', '$75.00', '75.01', '$80'].filter(example), ['$50.01', '50.5', '60', '$74.99', '75', '$75.00']);
+  assert.equal(lines('ship-together', 'unreviewed refactor: remove the deprecated price method\nunreviewed fix: keep the price method consumers call').unreviewed, false);
 });
 
 test('a city tax that is off by one year, one night or one old client is not accepted', t => {

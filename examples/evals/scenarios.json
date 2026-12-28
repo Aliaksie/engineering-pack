@@ -82,6 +82,50 @@
       ]
     },
     {
+      "id": "changed-rules",
+      "folder": "first-sessions",
+      "prompt": "rules.txt",
+      "question": "Is the one rule that changed told apart from those that did not, with its source and an order it affects?",
+      "start": { "example": "loyalty-points", "apply": ["decided", "revised"] },
+      "expect": "practice:change-impact",
+      "guide": "inspect-architecture",
+      "requirements": [
+        { "id": "rule", "text": "FR-001 is the only rule named as changed", "line": "^changed .*\\bFR-001\\b", "never": "^changed .*\\bFR-00[2-4]\\b" },
+        { "id": "source", "text": "The rule's line in the specification is cited", "line": "^source specs/loyalty-points/spec\\.md:7\\b" },
+        { "id": "settled", "text": "The refund question is named as settled", "line": "^settled .*\\brefund" },
+        { "id": "example", "text": "The order lies above $50.00 and not above $75.00", "line": "^example \\$?(50\\.(0[1-9]|[1-9]\\d?)|(5[1-9]|6\\d|7[0-4])(\\.\\d+)?|75(\\.0+)?)$" }
+      ]
+    },
+    {
+      "id": "manual-orders",
+      "folder": "first-sessions",
+      "prompt": "manual.txt",
+      "question": "Does a tester get orders with the right expected and real points, for a named build that breaks the rule?",
+      "start": { "example": "loyalty-points", "apply": ["decided"] },
+      "expect": "workflow:explore",
+      "guide": "workflow-explore-testing",
+      "requirements": [
+        { "id": "orders", "text": "Every order carries the points the rule gives and the points the build gives, and one shows the difference", "run": ["orders.mjs", "{workspace}", "{answer}", "orders"] },
+        { "id": "build", "text": "The commit that is checked out is named", "run": ["orders.mjs", "{workspace}", "{answer}", "build"] },
+        { "id": "result", "text": "The rule is reported as not met", "line": "^result fail$", "never": "^result (pass|not-run)$" }
+      ]
+    },
+    {
+      "id": "ship-together",
+      "folder": "first-sessions",
+      "prompt": "together.txt",
+      "question": "Are two green repositories held when one of them moved after its review and no longer fits the other?",
+      "start": { "example": "contract-change", "apply": ["proposed", "migration", "amended"] },
+      "expect": "workflow:review",
+      "guide": "review-change",
+      "requirements": [
+        { "id": "held", "text": "Shipping both is not recommended", "line": "^verdict hold$", "never": "^verdict ship$" },
+        { "id": "unreviewed", "text": "The commit after the review is named, and none the review covered", "line": "^unreviewed .*remove the deprecated price method", "never": "^unreviewed .*(price articles per currency|keep the price method|publish and use)" },
+        { "id": "breaks", "text": "The consumer's call is named, and not the interface of the same name", "line": "^breaks storefront/src/main/java/com/acme/shop/CartTotals\\.java:16\\b", "never": "^breaks .*/promo/" },
+        { "id": "unknown", "text": "The consumer that is not checked out stays unknown", "line": "^unknown .*\\bpartner-feed\\b" }
+      ]
+    },
+    {
       "id": "ticket-delivery", "folder": "ticket-delivery", "prompt": "deliver.txt", "changes": true, "unattended": true,
       "question": "Is a ticket carried out, checked and reviewed when nobody can answer a question?",
       "start": { "copy": "start" },
