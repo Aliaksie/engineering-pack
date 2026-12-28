@@ -26,7 +26,8 @@ function scratch(t) {
   return { dir, project };
 }
 function exported(dir, host) {
-  const root = path.join(dir, `${host} export`);
+  // Shell arithmetic in the plugin path must stay literal.
+  const root = path.join(dir, `${host} export $((1+1))`);
   fs.cpSync(path.join(repo, 'dist', host), root, { recursive: true, filter: source => path.basename(source) !== 'native-bin' });
   return root;
 }
@@ -57,7 +58,8 @@ function forms(t) {
   const run = (file, args, env) => spawnSync(file, args, { cwd: project, env, input: publish(project), encoding: 'utf8' });
   const list = [
     { name: windows ? 'cmd launcher' : 'sh launcher', packageRoot: claude, run: env => runHook(claude, 'claude', 'read-only', { cwd: project, env, input: publish(project) }) },
-    { name: 'sh hook command', packageRoot: claude, run: env => run(windows ? 'bash' : 'sh', ['-c', registered(claude, 'command').replaceAll('${CLAUDE_PLUGIN_ROOT}', claude)], env) }
+    { name: 'sh hook command', packageRoot: claude,
+      run: env => run(windows ? 'bash' : 'sh', ['-c', registered(claude, 'command')], { ...env, CLAUDE_PLUGIN_ROOT: claude }) }
   ];
   if (windows) list.push({ name: 'PowerShell hook command', packageRoot: codex,
     run: env => run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', registered(codex, 'commandWindows')], { ...env, PLUGIN_ROOT: codex }) });
