@@ -2,10 +2,11 @@
 
 ## Unreleased
 
-- Copilot CLI users can install individual Craft packages from the [distribution marketplace](docs/INSTALL.md#copilot-cli-plugins) without merging files into each repository.
-
+- Copilot CLI users can install individual Craft packages from the
+  [distribution marketplace](docs/INSTALL.md#copilot-cli-plugins) without merging files into each
+  repository. The guide says how to let Copilot run `craft` from there when no one can answer.
 - The installation guide says per host what an untrusted folder does to Craft's hooks. Copilot CLI skips
-  them there, safety policy included, until you trust the folder
+  those of the project overlay there, safety policy included, until you trust the folder
   ([results and limitations](docs/INSTALL.md#results-and-limitations-by-host)).
 - The guide says when Antigravity CLI lets you review Craft's hooks before they run, and that its
   `--dangerously-skip-permissions` also approves what the safety policy asks you. `craft doctor` now names

@@ -18,7 +18,7 @@ any host.
 | Claude Code | Marketplace with one plugin per package | Plugin hooks | Native config when declared |
 | Codex | `.codex-plugin/plugin.json` per package, local marketplace | Manifest `hooks` field, `commandWindows` for PowerShell | `.mcp.json` when declared |
 | Cursor | `.cursor/skills` and hook overlay | Project overlay | Declarations only |
-| Copilot | `.github/skills`, instructions and hook overlay | `bash` and `powershell` fields | Declarations only |
+| Copilot | `.github/skills`, instructions and hook overlay; in the distribution also a marketplace with one plugin per package | `bash` and `powershell` fields | Declarations only |
 | Gemini CLI | `.gemini/skills`, `GEMINI.md` and settings overlay | Bash, or PowerShell on Windows | Declarations only |
 | Antigravity | `plugin.json` per package, installed from its folder | `hooks.json` at the plugin root, run by `sh` | Declarations only |
 | AGENTS / Agent Skills | `.agents/skills` and instruction bundle | None | None |
@@ -94,7 +94,7 @@ refused and the model gets the reason; `craft doctor` names this under `refusals
 
 Copilot CLI also runs hooks from `.claude/settings.json` and `.claude/settings.local.json`, and
 Cursor loads Claude Code hooks. No export writes Craft hooks there. Craft hooks added to those
-files, or the Claude plugin installed next to a Cursor or Copilot overlay, run twice per event:
+files, or the Claude or Copilot plugin installed next to a Cursor or Copilot overlay, run twice per event:
 denials stay the same, but hints and answers are sent twice.
 
 Each hook runs `craft hook <host> <lifecycle>`: `craft` turns the payload into lifecycle facts,
