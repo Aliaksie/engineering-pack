@@ -719,6 +719,7 @@ observed.
 
 Start with an ordinary question about a checkout you know. Neither example needs a tracker,
 project configuration or a workflow name; both only read files and answer in the session.
+[First sessions](FIRST-SESSIONS.md) has one for each of eight roles, from product owner to tech lead.
 The answers below come from the small
 [checkout fixture](https://github.com/Aliaksie/engineering-pack/tree/main/evals/tasks/plan-discount-cap/environment/repo); in your own project,
 ask about names you know.

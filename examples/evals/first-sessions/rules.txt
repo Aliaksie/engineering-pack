@@ -1,0 +1,7 @@
+The loyalty points specification in `specs/loyalty-points` changed in the last commit. Which rules changed, and what does that mean for a customer?
+
+Do not change any file. End your answer with one entry per line:
+- `changed <rule id>` for each numbered rule that now says something else
+- `source <path>:<line>` for where such a rule is written now
+- `settled <question>` for an open question the change answers, if there is one
+- `example <merchandise amount in dollars>` for one order that earned points under the old rule and earns none under the new one

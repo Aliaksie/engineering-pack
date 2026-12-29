@@ -888,12 +888,12 @@ A question needs no command name. These read as the work that answers them:
 | Question | Intent and guidance |
 |---|---|
 | "Can I approve this story?" | `story`: undecided rules first, no unconditional verdict |
-| "What does changing the limit affect?", "$75 instead of $50, what would that affect?", "is it safe to remove this endpoint?" | `investigate` with `change-impact` |
+| "What does changing the limit affect?", "$75 instead of $50, what would that affect?", "is it safe to remove this endpoint?", "which rules changed?" | `investigate` with `change-impact` |
 | "This used to work", "it stopped working" | `investigate` with `regression` |
 | "How do I reproduce this by hand?" | `explore`: steps someone without the code can follow |
 | "Can I trust these tests?" | `verify` with `test-credibility` |
 | "Errors went up after the deploy, should we roll back?" | `investigate` with `rollout` or `rollback` |
-| "Is this PR safe to merge?" | `review` |
+| "Is this PR safe to merge?", "can these two changes ship together?" | `review` |
 
 One shared word is not enough ("can I trust this website?" gets no hint), and an unusual wording
 gets none. An instruction after the question is the request: "is my change ok? If not, fix it" is

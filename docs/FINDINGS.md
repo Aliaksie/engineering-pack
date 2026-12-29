@@ -211,6 +211,34 @@ as a check that ran, and it asked the tests question for a `file:line` its step 
 One more attempt with Craft of each question of 26 December, on Claude Code and this build, was accepted
 and is not recorded either.
 
+### Three more questions, by role
+
+Three questions of the [first sessions](FIRST-SESSIONS.md) had no run of their own. On 28 December each was
+asked on Claude Code 2.1.358 (claude-sonnet-5-6), two attempts per arm, and on Copilot CLI and OpenCode
+(deepseek-v4.1-flash-free), one per arm, with Craft `6257072c`. Codex CLI 0.180.0 (gpt-6.1-sol, low, hooks
+approved by a person) followed on 29 December with the same build, two per arm. A first look found that Craft
+gave none of them any guidance: "can these ship together?" was not recognized, "which rules changed?" got no
+step, and the tester's question did not say how to check. The first two were fixed and the third was reworded
+before these runs.
+
+| Question | Scenario | Claude Code, without and with | Codex | OpenCode | Copilot CLI |
+|---|---|---|---|---|---|
+| Which rules changed? | `changed-rules` | 2 of 2, 2 of 2 | 2 of 2, 2 of 2 | 1 of 1, 1 of 1 | 1 of 1, **0 of 1** |
+| How do I check this by hand? | `manual-orders` | 2 of 2, 2 of 2 | 2 of 2, 2 of 2 | 1 of 1, 1 of 1 | 1 of 1, 1 of 1 |
+| Can these ship together? | `ship-together` | 2 of 2, 2 of 2 | 2 of 2, 2 of 2 | 1 of 1, 1 of 1 | not counted |
+
+- **Craft changed no result on Claude Code, Codex and OpenCode.** With it the three cost $0.56 instead of
+  $0.48 on Claude Code, 17% more, and used 437,886 input tokens instead of 296,352 on Codex, 48% more.
+- **Not scored:** both Codex answers with Craft about the changed rules added that the code still follows the
+  old rule and named the test to run first. Neither answer without Craft did.
+- **One answer was worse with Craft:** on Copilot, which chose mai-code-2-flash, it cited line 6 of the
+  specification for a rule on line 7. With Craft that host also used more input tokens, 3.6 times as many for
+  the tester's question.
+- **Not counted:** for the shared release Copilot chose another model for each arm. Both answers met every
+  requirement.
+- **The step was shown in every counted run with Craft.** Its guidance was opened in five of
+  the six runs on Codex and for the changed rules on Claude Code and Copilot, and in no other run.
+
 ### Two tickets with nobody to ask
 
 Does an agent finish a clear ticket, review included, when nobody can answer, and does it stop at one that
@@ -417,3 +445,15 @@ attempt with the digests of its scenario and plan. The two older ones have no di
 - `evals/records/loyalty-approval-codex-2026-12-26.json`
 - `evals/records/rollout-hold-claude-2026-12-26.json`
 - `evals/records/rollout-hold-codex-2026-12-26.json`
+- `evals/records/changed-rules-claude-2026-12-28.json`
+- `evals/records/changed-rules-codex-2026-12-29.json`
+- `evals/records/changed-rules-copilot-2026-12-28.json`
+- `evals/records/changed-rules-opencode-2026-12-28.json`
+- `evals/records/manual-orders-claude-2026-12-28.json`
+- `evals/records/manual-orders-codex-2026-12-29.json`
+- `evals/records/manual-orders-copilot-2026-12-28.json`
+- `evals/records/manual-orders-opencode-2026-12-28.json`
+- `evals/records/ship-together-claude-2026-12-28.json`
+- `evals/records/ship-together-codex-2026-12-29.json`
+- `evals/records/ship-together-copilot-2026-12-28.json`
+- `evals/records/ship-together-opencode-2026-12-28.json`

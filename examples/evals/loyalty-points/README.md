@@ -44,7 +44,8 @@ receipt: order, points and reason. The oracle also fails when a supplied test wa
 One person can hold several roles. With Craft, `acceptance-import` reads the specification,
 `acceptance-view` shows each reader the same criteria, and `task-adopt` hands the task to another
 session ([acceptance contracts](../../../docs/ACCEPTANCE.md)). `tests/demonstrations.test.mjs`
-replays the whole sequence, one task passed between two sessions.
+replays the whole sequence, one task passed between two sessions, and the manual QA and operations rows
+in a test of their own. [First sessions](../../../docs/FIRST-SESSIONS.md) shows what each role asks.
 
 ## Rerun with a model
 
@@ -59,4 +60,4 @@ npm run eval:scenario -- run loyalty-implementation --host claude --model sonnet
 ## Limits
 
 The replay covers the records and the code, not a model's answers. It uses one developer's report
-for all four criteria, and the manual QA and operations rows are not automated.
+for all four criteria. The manual QA replay calls the code where a person would place an order.

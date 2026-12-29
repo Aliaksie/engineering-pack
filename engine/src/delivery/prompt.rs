@@ -1071,6 +1071,14 @@ fn requested(prompt: &str) -> Option<Request> {
     for clause in clauses {
         // A failure anywhere in the clause makes it a report: "the total becomes NaN and throws".
         let stated = !names_failure(&clause) && parts(&clause).any(states_change);
+        if found.is_none() && questions::asks_together(&clause, skip_openers(&clause)) {
+            asked = true;
+            found = Some(Request {
+                intent: "review",
+                artifact: None,
+            });
+            continue;
+        }
         for (index, part) in parts(&clause).enumerate() {
             if asked && !unchanged {
                 match questions::then(part, skip_openers(part)) {
