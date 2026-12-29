@@ -10,6 +10,9 @@ use std::{
     path::{Path, PathBuf},
 };
 
+mod package_files;
+pub use package_files::package_files;
+
 /// How large a host record or configuration file is read.
 const RECORD_BYTES: usize = 4 * 1024 * 1024;
 /// How large a bundled native runtime is hashed.

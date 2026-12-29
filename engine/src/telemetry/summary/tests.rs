@@ -291,3 +291,50 @@ fn sessions_an_earlier_release_ran_are_named_as_uncounted() {
         json!({"sessions": 2, "versions": ["0.0.9", "0.0.11"]})
     );
 }
+
+#[test]
+fn a_state_failure_is_counted_and_shown_by_the_state_it_names() {
+    let at = "2026-12-10T10:00:00.000Z";
+    let failed = |state: Option<&str>| {
+        let attributes = state.map_or(json!({}), |state| json!({ "state": state }));
+        record(
+            "diagnostic",
+            at,
+            None,
+            json!({ "outcome": "failure", "reasonCode": "STATE_UNAVAILABLE", "attributes": attributes }),
+        )
+    };
+    let records = [
+        failed(Some("plan")),
+        failed(Some("plan")),
+        failed(Some("ticket")),
+        // An earlier release names none, and a value outside the set is dropped.
+        failed(None),
+        failed(Some("/private/path")),
+    ];
+    let state = fold(
+        &empty(),
+        &records,
+        timestamp::parse(at).unwrap(),
+        Policy::default(),
+    );
+    assert_eq!(validate(&state), Ok(()));
+    let failures = failures(state["entries"].as_array().unwrap());
+    let shown: Vec<String> = failures
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(failure_text)
+        .collect();
+    assert_eq!(
+        shown,
+        [
+            "diagnostic: STATE_UNAVAILABLE ×2",
+            "diagnostic: STATE_UNAVAILABLE (plan) ×2",
+            "diagnostic: STATE_UNAVAILABLE (ticket) ×1"
+        ]
+    );
+    let mut unknown = state.clone();
+    unknown["entries"][0]["failures"][0]["state"] = json!("/private/path");
+    assert!(validate(&unknown).is_err());
+}

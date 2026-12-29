@@ -46,6 +46,60 @@ fn runtime(bundle: &Value) -> (Value, bool) {
     (check("runtime", "problem", detail), true)
 }
 
+/// How many differing files a check names; `--json` lists them all.
+const NAMED_FILES: usize = 10;
+
+/// A bundle's own files beside the digests its build recorded, and whether they differ. A
+/// difference is reported and never blocks: Craft still runs, with other guidance than it ships.
+fn files(bundle: &Value) -> Option<(Value, bool)> {
+    let found = bundle.get("files")?;
+    match found["status"].as_str()? {
+        "not-recorded" => {
+            let detail = "not compared: the release that built this package recorded no checksums of its files";
+            return Some((check("files", "unknown", detail), false));
+        }
+        "compared" => {}
+        "too-many-files" => {
+            let detail = "not compared: the package's folder holds too many files";
+            return Some((check("files", "problem", detail), true));
+        }
+        _ => {
+            let detail = "support/files.json, the record of the package's files, cannot be used";
+            return Some((check("files", "problem", detail), true));
+        }
+    }
+    let kinds = ["changed", "missing", "extra", "unreadable"];
+    let named: Vec<String> = kinds
+        .iter()
+        .flat_map(|kind| {
+            let paths = found[*kind].as_array().into_iter().flatten();
+            paths.filter_map(move |path| Some(format!("{kind} {}", path.as_str()?)))
+        })
+        .collect();
+    if named.is_empty() {
+        let detail = "skills, references, hooks and other packaged files match the build";
+        return Some((check("files", "ok", detail), false));
+    }
+    let more = match named.len().saturating_sub(NAMED_FILES) {
+        0 => String::new(),
+        more => format!(" and {more} more in --json"),
+    };
+    let shown = &named[..named.len().min(NAMED_FILES)];
+    let detail = format!("not as built: {}{more}", shown.join(", "));
+    let mut row = check("files", "problem", detail);
+    for kind in kinds {
+        row[kind] = found[kind].clone();
+    }
+    Some((row, true))
+}
+
+/// What to do about an installed package whose files differ.
+fn restore_files(id: &str) -> String {
+    format!(
+        "Reinstall {id} to restore its files. If you changed one on purpose, move your version to a project or user skill first: an update replaces the package's files"
+    )
+}
+
 /// One line for the user on `package`, whose running executable is not the one its manifest
 /// names: `{version, runs}` are the versions the manifest and the executable state.
 pub fn altered_runtime_line(package: &str, found: &Value) -> String {
@@ -473,6 +527,10 @@ fn claude(
             let (hooks, next) = firing(seen, telemetry, &activation);
             checks.push(hooks);
             report.next.extend(next);
+            if let Some((files, differ)) = files(&found["bundle"]) {
+                checks.push(files);
+                report.next.extend(differ.then(|| restore_files(id)));
+            }
         }
         let status = host_status(&checks);
         packages.push(json!({"id": id, "scope": found["scope"], "version": found["version"], "status": status, "checks": checks}));
@@ -695,6 +753,10 @@ fn codex(facts: &Value, seen: &[Value], telemetry: &Value, report: &mut Report) 
             let (firing, next) = firing(seen, telemetry, &activation);
             pchecks.push(firing);
             report.next.extend(next);
+            if let Some((files, differ)) = files(&found["bundle"]) {
+                pchecks.push(files);
+                report.next.extend(differ.then(|| restore_files(id)));
+            }
         }
         let mut entry = json!({"id": id, "version": found["version"], "status": host_status(&pchecks), "checks": pchecks});
         if !older.is_empty() {
@@ -786,6 +848,17 @@ fn overlay(facts: &Value, seen: &[Value], telemetry: &Value, report: &mut Report
             report.next.push(format!("Rebuild or reinstall the {host} overlay: a hook command's package has no runnable runtime"));
         }
         checks.push(runtime);
+        if let Some((mut files, differ)) = files(bundle) {
+            let path = bundle["path"].as_str().unwrap_or("?");
+            files["detail"] = json!(format!(
+                "{path}: {}",
+                files["detail"].as_str().unwrap_or_default()
+            ));
+            checks.push(files);
+            report
+                .next
+                .extend(differ.then(|| restore_files(&format!("the {host} overlay's {path}"))));
+        }
     }
     let fired = seen
         .iter()

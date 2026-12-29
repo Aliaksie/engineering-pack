@@ -6,7 +6,10 @@ use sha2::{Digest, Sha256};
 
 pub mod otlp;
 pub mod report;
+mod state;
 pub mod summary;
+
+pub use state::State;
 
 const HOSTS: &[&str] = &[
     "claude",
@@ -157,6 +160,8 @@ const ENUMS: &[(&str, &[&str])] = &[
             "unknown",
         ],
     ),
+    // Which state a `STATE_UNAVAILABLE` failure is about.
+    ("state", State::NAMES),
     // Where a failed command stopped: reading its name, its options, or running it.
     ("failedAt", &["command", "options", "run"]),
     (

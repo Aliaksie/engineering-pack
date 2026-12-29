@@ -2,6 +2,7 @@
 use crate::failure::Failure;
 use crate::session::{active_task, read_record, read_state};
 use crate::telemetry::{Operation, Recorder, now_ms};
+use craft_engine::telemetry::State;
 use craft_engine::values::truthy;
 use craft_engine::{checkpoint, session, timestamp};
 use craft_platform::{repository::snapshot, state};
@@ -196,14 +197,14 @@ pub fn recover(
         match crate::hook::delivery::planning(root, session) {
             Ok(planning) if !planning.is_empty() => recovered["planning"] = json!(planning),
             Ok(_) => {}
-            Err(_) => recorder.report("state", "STATE_UNAVAILABLE", Map::new(), &operation),
+            Err(_) => recorder.state_unavailable(State::Intent, &operation),
         }
         let changed = recovered["changed"].clone();
         let mut recovery = task_recovery(
             root, session, &saved, &current, &changed, recorder, &operation,
         )
         .unwrap_or_else(|_| {
-            recorder.report("state", "STATE_UNAVAILABLE", Map::new(), &operation);
+            recorder.state_unavailable(State::Task, &operation);
             json!({"status": "unavailable"})
         });
         if let Some(resume) = recovery

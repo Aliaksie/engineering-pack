@@ -12,6 +12,7 @@ use crate::scratch::Action;
 use crate::telemetry::observe;
 use crate::telemetry::{Operation, Recorder, retained};
 use craft_engine::session::views::{self, Reader};
+use craft_engine::telemetry::State;
 use craft_engine::values::normalize_numbers;
 use craft_engine::{models, routing, services, values};
 use options::{Options, parse};
@@ -529,7 +530,7 @@ fn advisory_task(options: &Options, recorder: &mut Recorder, parent: &Operation)
     match crate::session::active_task(&root(options), Some(session)) {
         Ok(task) => task,
         Err(_) => {
-            recorder.report("state", "STATE_UNAVAILABLE", Map::new(), parent);
+            recorder.state_unavailable(State::Binding, parent);
             None
         }
     }
@@ -1117,7 +1118,7 @@ fn checkpoint_save(
     if task.is_none() && session.is_some() {
         match crate::session::active_task(&root, session) {
             Ok(active) => task = active.map(Value::String),
-            Err(_) => recorder.report("state", "STATE_UNAVAILABLE", Map::new(), parent),
+            Err(_) => recorder.state_unavailable(State::Binding, parent),
         }
     }
     if let Some(map) = metadata.as_object_mut() {
@@ -2027,7 +2028,7 @@ fn worker_status(
         None => match crate::session::active_task(&root(options), Some(name)) {
             Ok(t) => t,
             Err(_) => {
-                recorder.report("state", "STATE_UNAVAILABLE", Map::new(), parent);
+                recorder.state_unavailable(State::Binding, parent);
                 None
             }
         },

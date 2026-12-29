@@ -91,15 +91,25 @@ fn skill(text: &str) -> bool {
             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"-:_.".contains(&b))
 }
 
-/// Add one failure to a body's bounded list; past the bound, failures count under `null`s.
-fn add_failure(failures: &mut Vec<Value>, event: &Value, command: &Value, reason: &Value, by: i64) {
+/// What tells one kind of failure from another; `state` is there only where the event named one.
+const FAILURE_FIELDS: [&str; 4] = ["event", "command", "reason", "state"];
+
+/// Add `by` failures like `failure` to a body's bounded list; past the bound, failures count
+/// under `null`s.
+fn add_failure(failures: &mut Vec<Value>, failure: &Value, by: i64) {
     if let Some(found) = failures
         .iter_mut()
-        .find(|f| f["event"] == *event && f["command"] == *command && f["reason"] == *reason)
+        .find(|f| FAILURE_FIELDS.iter().all(|key| f[*key] == failure[*key]))
     {
         add(&mut found["count"], by);
     } else if failures.len() < FAILURES - 1 {
-        failures.push(json!({ "event": event, "command": command, "reason": reason, "count": by }));
+        let mut row = json!({ "event": failure["event"], "command": failure["command"],
+            "reason": failure["reason"], "count": by });
+        // Absent rather than null: a release that knows no `state` then reads the other rows.
+        if !failure["state"].is_null() {
+            row["state"] = failure["state"].clone();
+        }
+        failures.push(row);
     } else if let Some(rest) = failures.iter_mut().find(|f| f["event"].is_null()) {
         add(&mut rest["count"], by);
     } else {
@@ -164,7 +174,9 @@ pub fn summarize(records: &[Value]) -> Vec<Value> {
             };
             let reason = event.get("reasonCode").cloned().unwrap_or(Value::Null);
             let failures = entry["failures"].as_array_mut().unwrap();
-            add_failure(failures, &json!(name), &command, &reason, 1);
+            let failure = json!({ "event": name, "command": command, "reason": reason,
+                "state": attributes["state"] });
+            add_failure(failures, &failure, 1);
         }
         let operation = event["operationId"]
             .as_str()
@@ -245,13 +257,7 @@ pub fn merge(into: &mut Value, from: &Value) {
     let mut failures = into["failures"].as_array().cloned().unwrap_or_default();
     for failure in from["failures"].as_array().into_iter().flatten() {
         let count = failure["count"].as_i64().unwrap_or(0);
-        add_failure(
-            &mut failures,
-            &failure["event"],
-            &failure["command"],
-            &failure["reason"],
-            count,
-        );
+        add_failure(&mut failures, failure, count);
     }
     into["failures"] = json!(failures);
     let hooks = &from["hooks"];
@@ -363,7 +369,14 @@ fn valid_entry(entry: &Value) -> bool {
     let failures = entry["failures"].as_array().is_some_and(|failures| {
         failures.len() <= FAILURES
             && failures.iter().all(|f| {
-                f.as_object().is_some_and(|m| m.len() == 4)
+                let state = f.get("state");
+                f.as_object()
+                    .is_some_and(|m| m.len() == if state.is_some() { 5 } else { 4 })
+                    && state.is_none_or(|state| {
+                        state
+                            .as_str()
+                            .is_some_and(|s| super::enumerated("state", s))
+                    })
                     && text(&f["event"], &|n| super::EVENT_NAMES.contains(&n))
                     && text(&f["command"], &|c| super::enumerated("command", c))
                     && text(&f["reason"], &|r| super::REASON_CODES.contains(&r))
@@ -413,28 +426,16 @@ pub fn session<'a>(state: &'a Value, id: &str) -> Option<&'a Value> {
         .find(|entry| entry["session"] == id)
 }
 
-/// The failures of `bodies`, summed and ordered by count, then by event, command and reason.
+/// The failures of `bodies`, summed and ordered by count, then by event, command, reason and state.
 pub fn failures<'a>(bodies: impl IntoIterator<Item = &'a Value>) -> Value {
     let mut total = Vec::new();
     for body in bodies {
         for failure in body["failures"].as_array().into_iter().flatten() {
             let count = failure["count"].as_i64().unwrap_or(0);
-            add_failure(
-                &mut total,
-                &failure["event"],
-                &failure["command"],
-                &failure["reason"],
-                count,
-            );
+            add_failure(&mut total, failure, count);
         }
     }
-    let key = |f: &Value| {
-        (
-            f["event"].as_str().map(str::to_string),
-            f["command"].as_str().map(str::to_string),
-            f["reason"].as_str().map(str::to_string),
-        )
-    };
+    let key = |f: &Value| FAILURE_FIELDS.map(|field| f[field].as_str().map(str::to_string));
     total.sort_by(|a, b| {
         b["count"]
             .as_i64()
@@ -503,8 +504,11 @@ pub fn failure_text(failure: &Value) -> String {
         (None, _) => "other failures".to_string(),
     };
     let reason = failure["reason"].as_str().unwrap_or("no reason code");
+    let state = failure["state"]
+        .as_str()
+        .map_or(String::new(), |state| format!(" ({state})"));
     format!(
-        "{subject}: {reason} ×{}",
+        "{subject}: {reason}{state} ×{}",
         failure["count"].as_u64().unwrap_or(0)
     )
 }

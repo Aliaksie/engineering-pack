@@ -6,6 +6,7 @@ use crate::scratch::{self, Action};
 use crate::session::{active_task, read_state};
 use crate::telemetry::{Operation, Recorder, now_ms, pack_version};
 use craft_engine::session::status::{self, Observations};
+use craft_engine::telemetry::State;
 use craft_engine::values::truthy;
 use craft_engine::{checkpoint, routing, session};
 use craft_platform::repository::snapshot;
@@ -105,7 +106,7 @@ fn observe(
             Ok(bound) => task_id = bound.map(Value::String),
             Err(error) => {
                 binding_error = Some(error.message);
-                recorder.report("state", "STATE_UNAVAILABLE", Map::new(), operation);
+                recorder.state_unavailable(State::Binding, operation);
             }
         }
     }
@@ -159,7 +160,7 @@ fn observe(
             Ok(state) => observations.state = Some(state),
             Err(error) => {
                 observations.state_error = Some(error.message);
-                recorder.report("state", "STATE_UNAVAILABLE", Map::new(), operation);
+                recorder.state_unavailable(State::Task, operation);
             }
         }
     }
@@ -185,7 +186,7 @@ fn observe(
             Ok(repository) => Some(repository),
             Err(error) => {
                 repository_error = Some(error.to_string());
-                recorder.report("state", "STATE_UNAVAILABLE", Map::new(), operation);
+                recorder.state_unavailable(State::Repository, operation);
                 None
             }
         };
@@ -371,7 +372,7 @@ fn observe(
         operation,
     )
     .unwrap_or_else(|failure| {
-        recorder.report("state", "STATE_UNAVAILABLE", Map::new(), operation);
+        recorder.state_unavailable(State::Workspace, operation);
         json!({"status": "retained", "reason": failure.message})
     });
     if let Some(context) = &context {
@@ -399,14 +400,14 @@ fn observe(
         match crate::hook::delivery::planning(root, session) {
             Ok(planning) if !planning.is_empty() => result["planning"] = json!(planning),
             Ok(_) => {}
-            Err(_) => recorder.report("state", "STATE_UNAVAILABLE", Map::new(), operation),
+            Err(_) => recorder.state_unavailable(State::Intent, operation),
         }
     }
     if let Some(session) = session_id.as_ref().and_then(Value::as_str) {
         match crate::checks::last(root, session) {
             Ok(Some(last)) => result["lastCheck"] = last,
             Ok(None) => {}
-            Err(_) => recorder.report("state", "STATE_UNAVAILABLE", Map::new(), operation),
+            Err(_) => recorder.state_unavailable(State::Checks, operation),
         }
     }
     // What this session's hooks delivered, where its hooks kept the record.
@@ -425,7 +426,7 @@ fn observe(
                 result["delivered"] = delivered;
             }
             Ok(_) => {}
-            Err(_) => recorder.report("state", "STATE_UNAVAILABLE", Map::new(), operation),
+            Err(_) => recorder.state_unavailable(State::Delivered, operation),
         }
     }
     // Whether the last compaction's resume reached the model, and by which host event.
@@ -437,7 +438,7 @@ fn observe(
                     result["resume"] = view;
                 }
             }
-            Err(_) => recorder.report("state", "STATE_UNAVAILABLE", Map::new(), operation),
+            Err(_) => recorder.state_unavailable(State::Restore, operation),
         }
     }
     // The decisions the work rests on, one line each: the bound task's, or the session's own
@@ -473,7 +474,7 @@ fn observe(
                     result["decisions"] = decisions;
                 }
             }
-            Err(_) => recorder.report("state", "STATE_UNAVAILABLE", Map::new(), operation),
+            Err(_) => recorder.state_unavailable(State::Decisions, operation),
         }
     }
     // Files the session's plan task changed outside the ones it declares.
@@ -483,7 +484,7 @@ fn observe(
                 result["planDrift"] = found;
             }
             Ok(_) => {}
-            Err(_) => recorder.report("state", "STATE_UNAVAILABLE", Map::new(), operation),
+            Err(_) => recorder.state_unavailable(State::Plan, operation),
         }
     }
     result["packVersion"] = pack_version().map_or(Value::Null, Value::String);

@@ -8,6 +8,7 @@ import { setupControls } from '../hosts/onboarding.mjs';
 import { featureSupport, planningSupport } from '../hosts/capabilities.mjs';
 
 import { copy, releaseSource, rewriteLinks, skillName, write, writeJson } from './export/export.mjs';
+import { recordPackageFiles } from './export/package-files.mjs';
 import * as claude from './export/claude/index.mjs';
 import * as codex from './export/codex/index.mjs';
 import * as agents from './export/agents/index.mjs';
@@ -106,6 +107,7 @@ export function build(repo, target) {
       }
       if (fs.existsSync(path.join(repo, 'schemas'))) copy(path.join(repo, 'schemas'), path.join(stage, 'schemas'));
     }
+    for (const { manifest } of packages) recordPackageFiles(path.join(stage, packageFolder(target), manifest.name));
     write(stage, 'AGENTS.md', `# AI Capability Packages\n\nRead the target repository's own instructions before using these optional capabilities.\n\n${reports.map((entry) => `- ${entry.package}: ${packageFolder(target)}/${entry.package}/${instructionsFile(target)}`).join('\n')}\n\nSee adapter-report.json for feature support and limitations.\n`);
     writeJson(stage, 'adapter-report.json', { formatVersion: 1, version, adapter: target, packages: reports });
     writeJson(stage, MARKER, { formatVersion: 1, version, adapter: target });

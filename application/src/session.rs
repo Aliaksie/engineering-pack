@@ -1,8 +1,9 @@
 //! Session records: the active task binding, task state reads and locked task state
 //! updates.
 use crate::failure::Failure;
-use crate::telemetry::observe;
+use crate::telemetry::observe_state;
 use crate::telemetry::{Operation, Recorder};
+use craft_engine::telemetry::State;
 use craft_engine::{digest, session, values};
 use craft_platform::{repository::snapshot, state};
 use serde_json::{Map, Value, json};
@@ -93,11 +94,11 @@ pub fn read_state(
     parent: &Operation,
 ) -> Result<Value, Failure> {
     let summary = Map::from_iter([("area".to_string(), json!("session"))]);
-    observe(
+    observe_state(
         recorder,
         "state.read",
         parent,
-        "STATE_UNAVAILABLE",
+        State::Task,
         summary,
         |_, _| read(&state_file(root, session, task, false)?),
     )
@@ -113,11 +114,11 @@ pub fn update_state(
     update: impl FnOnce(&mut Value) -> Result<(), Failure>,
 ) -> Result<Value, Failure> {
     let summary = Map::from_iter([("area".to_string(), json!("session"))]);
-    observe(
+    observe_state(
         recorder,
         "state.updated",
         parent,
-        "STATE_UNAVAILABLE",
+        State::Task,
         summary,
         |recorder, operation| {
             let file = state_file(root, session, task, true)?;
@@ -265,7 +266,7 @@ pub fn add_activity(
     match result {
         Ok(_) => None,
         Err(failure) => {
-            recorder.report("state", "STATE_UNAVAILABLE", Map::new(), parent);
+            recorder.state_unavailable(State::Task, parent);
             Some(failure.message)
         }
     }

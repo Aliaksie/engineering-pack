@@ -463,7 +463,16 @@ fn a_plan_that_cannot_close_at_session_start_stays_listed_and_is_reported() {
     assert_eq!(status(&repo.root, "finished"), "open");
     let log = state::file(&repo.root, "telemetry/events.jsonl", false, None).unwrap();
     let events = fs::read_to_string(&log).unwrap_or_default();
-    assert!(events.contains("STATE_UNAVAILABLE"), "{events}");
+    let failed: Vec<Value> = events
+        .lines()
+        .map(|line| serde_json::from_str::<Value>(line).unwrap())
+        .filter(|event| event["reasonCode"] == "STATE_UNAVAILABLE")
+        .collect();
+    assert!(!failed.is_empty(), "{events}");
+    for event in &failed {
+        assert_eq!(event["attributes"]["state"], "plan", "{event}");
+        assert!(!event.to_string().contains(repo.path()), "{event}");
+    }
     let _ = fs::remove_dir_all(repo.root.with_extension("inputs"));
 }
 

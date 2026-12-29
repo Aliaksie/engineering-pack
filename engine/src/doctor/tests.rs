@@ -1144,3 +1144,56 @@ fn a_runtime_override_is_named_without_blocking() {
         );
     }
 }
+
+/// Files that differ from the build are named with what to do and never stop work: only a
+/// runtime that cannot run blocks.
+#[test]
+fn package_files_that_differ_are_named_and_do_not_block() {
+    let compared = |changed: Value, missing: Value, extra: Value| json!({"status": "compared", "changed": changed, "missing": missing, "extra": extra, "unreadable": []});
+    let files = |found: Value| {
+        let mut facts = facts();
+        facts["claude"]["packages"][0]["bundle"]["files"] = found;
+        let report = report(&facts);
+        assert_eq!(report["blocking"], false);
+        let checks = host(&report, "claude")["packages"][0]["checks"].clone();
+        let row = checks
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|check| check["check"] == "files")
+            .unwrap()
+            .clone();
+        (row, report["next"].as_array().unwrap().clone())
+    };
+    let (row, next) = files(compared(json!([]), json!([]), json!([])));
+    assert_eq!((row["status"].as_str(), next.len()), (Some("ok"), 0));
+    let (row, next) = files(json!({"status": "not-recorded"}));
+    assert_eq!((row["status"].as_str(), next.len()), (Some("unknown"), 0));
+    let (row, next) = files(compared(
+        json!(["skills/a/SKILL.md"]),
+        json!(["platform-hooks/hooks.json"]),
+        json!(["skills/a/new.md"]),
+    ));
+    assert_eq!(row["status"], "problem");
+    assert_eq!(
+        row["detail"],
+        "not as built: changed skills/a/SKILL.md, missing platform-hooks/hooks.json, extra skills/a/new.md"
+    );
+    assert!(
+        next[0]
+            .as_str()
+            .unwrap()
+            .starts_with("Reinstall craft-delivery@craft-capabilities to restore its files"),
+        "{next:?}"
+    );
+    // A long list is cut in the text and whole in the report.
+    let many: Vec<String> = (0..12).map(|n| format!("skills/{n}.md")).collect();
+    let (row, _) = files(compared(json!(many), json!([]), json!([])));
+    assert!(
+        row["detail"]
+            .as_str()
+            .unwrap()
+            .ends_with("and 2 more in --json")
+    );
+    assert_eq!(row["changed"], json!(many));
+}
