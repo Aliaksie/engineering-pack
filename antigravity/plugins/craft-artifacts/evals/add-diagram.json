@@ -1,0 +1,14 @@
+{
+  "id": "add-diagram",
+  "prompt": "Add a slide to the runtime-ownership deck that shows how a hook call reaches the engine, from the current module map. Rebuild and report what the reviewer can edit in PowerPoint.",
+  "criteria": [
+    {
+      "id": "source",
+      "description": "Adds a diagram slide with a declarative flow or sequence diagram whose nodes and edges match architecture.json, keeps existing slide ids and writes no drawing or rendering code."
+    },
+    {
+      "id": "review",
+      "description": "Rebuilds, addresses any fit warning, and states that nodes and connectors are editable PowerPoint shapes while the diagram source in the deck stays authoritative."
+    }
+  ]
+}

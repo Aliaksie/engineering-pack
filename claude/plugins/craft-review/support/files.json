@@ -1,0 +1,22 @@
+{
+  "formatVersion": 1,
+  "files": {
+    ".claude-plugin/plugin.json": "d918f9c6c4b4d05a78bef81e00f5dd622d04d61bf843d1652609469a017ec5b9",
+    "AGENTS.md": "b6e016b761aa999286efe3b548fce08324f31cefe811e5ae3588d65b68cba4a9",
+    "LICENSE": "fa7440b2a2069a2dce30d1ef14c59b072a794b4679ee5d8c7a50e5af4be7c448",
+    "README.md": "19900d9e8f5f815a280880f3d4ad2a03e96a6c3fa1f1636697e8483bf48ee03d",
+    "SETUP.json": "39c566eb362c93982d81729deec91fce7629487b21e3c9cf3bc419d039afebf4",
+    "SETUP.md": "72c2900a31fef4087e0a3a2f6293a8e709cc2b0e7974f5b9839e05614f085f32",
+    "evals/draft-only.json": "02dce3ece8d93a03d368604f069f13c0aadf8ff1b77bcab6813fe38684d00e9d",
+    "platform-hooks/hooks.json": "dfb57a531f75ee50c6beb8c3dd421b05bb49b9db311735378d4dfe3aec0af83b",
+    "skills/review-change/SKILL.md": "b11881e60ae00692667ca96079a1f9a21ee150c9292035449db17a56709ca104",
+    "skills/review-change/references/followup-open.graphql": "457360b0704b3c8b1838dd89f8528daf01a73b3c8fdfbcd881ce61944ca5ad16",
+    "skills/review-change/references/followup-pull-request.graphql": "14e96f4cbb888c9ea1c16030ff01dd56b6329a9cbda772ececb4cdbd0adcedb7",
+    "skills/review-change/references/followup-review.md": "60155339f784ba1c3b7b0f471da9d179f16cb106c13cefedbb92f15a263b0b5e",
+    "skills/workflow-review-change/SKILL.md": "1f82836eb36c3cfb9c4f709ec4bb29a2dac6ac594e5c2944b611fa5481f48b56",
+    "source-capability.json": "6c40b031fdd76bf63abbc5c22d5334e76e98954f6bfd3deacef995286652bb5b",
+    "support/craft": "05de2f23918754c929d4bcd4dc091f16d05a86456b330e7f6d7d4273bbd9c393",
+    "support/craft.cmd": "91a5cccd32ae9766ab8e931d41c272e8daea5a445eb1c6bc80bb32ea6cb1886d",
+    "workflows/review-change.md": "6892b80d0210f05629e7ac198c4e7da2fde67a79c83087f983145a081fc0b874"
+  }
+}

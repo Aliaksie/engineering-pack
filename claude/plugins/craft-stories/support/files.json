@@ -1,0 +1,21 @@
+{
+  "formatVersion": 1,
+  "files": {
+    ".claude-plugin/plugin.json": "e7753971b0e78f1f8901e80bbd9db39809c19ce23042735ebe149e2fcb3e9eb2",
+    "AGENTS.md": "15b2b651fadc1f9ec352ccd859438d0792d1f88dc6f479ba2138a232b20af6b5",
+    "LICENSE": "fa7440b2a2069a2dce30d1ef14c59b072a794b4679ee5d8c7a50e5af4be7c448",
+    "README.md": "977c39527ce68760e3ddf302ebe7201da091faebc5427041e4985d0e228eb0ff",
+    "SETUP.json": "48b7ffc662d0432ea2af6437ae34f225401d931c2c4a6f1597e91e8e0cc5c989",
+    "SETUP.md": "602c4026c5feadcbf52b5bcbced986d1479de9c7a4ad1ab1de92cea92486e5bc",
+    "evals/unreachable-source.json": "a0e79983f81ccd07c015ce0a70577852a152c1dc977136e5702e8990c12a8910",
+    "platform-hooks/hooks.json": "3f77a6e2e0c970d6e61481fe6fcb79d13ce4edc47492b20e338480c44b8ee48d",
+    "skills/audit-specs/SKILL.md": "ee9fd2f8840eb28ed0f5753d8aa70f29baa47b218e8906fd271fa03f0a6c5777",
+    "skills/ground-spec/SKILL.md": "8e20736eafaaac7eca90379e572218641c82323e2eef0fca0f50df93d5771686",
+    "skills/workflow-prepare-stories/SKILL.md": "e7962aaf93d8d8f7dfc1517d7966e7b48b99251cd6c060c1b5ef999f614d87fc",
+    "skills/write-stories/SKILL.md": "4206146eb682b21567eb5f651bad5bf8562b638ef1ddc3763eda4cad0b6f6ced",
+    "source-capability.json": "154c82515412ab81b8f0871e037b57a31eca7fc5d49978a0ca643460ced3db3a",
+    "support/craft": "586fad82d9aa084d548e665a9a4816d1578b43774d3e5d29237d541fa9e3ac68",
+    "support/craft.cmd": "7712eef9bed2a7bd68ed53e69a5a355f0cac26d39b4229d316347e2d2e8a8f33",
+    "workflows/prepare-stories.md": "b45bfeb14ca625df6253edab0f5224e8a98147cdea7b1df9670c79d83546c3ba"
+  }
+}

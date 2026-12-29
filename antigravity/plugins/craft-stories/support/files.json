@@ -1,0 +1,20 @@
+{
+  "formatVersion": 1,
+  "files": {
+    "LICENSE": "fa7440b2a2069a2dce30d1ef14c59b072a794b4679ee5d8c7a50e5af4be7c448",
+    "PACKAGE.md": "c787ddd989fc722fb32df10a7cf6dd8c69cf1f9e6910eca7e60cfa3e6fab567a",
+    "README.md": "481beed18d0f641cda443c2e3e4dca6c76fb2df5b3ed1e219b4e454ebb37861d",
+    "SETUP.json": "cb6b6a52c87324cfaf2a12052bb2931d115643f47abadc8e3ef80263c4f44185",
+    "SETUP.md": "38c3c6d4cb4f39f54b9b873ea26fb6c1cbe6f85705e4b5167c29e55faf50b7b5",
+    "evals/unreachable-source.json": "a0e79983f81ccd07c015ce0a70577852a152c1dc977136e5702e8990c12a8910",
+    "hooks.json": "88a8a0ea566f0ce30eeee461efb824218bf0876aaf2aeeb7877ed53d4dbf974f",
+    "plugin.json": "fce0df5cb245ad834c32f107bc75c5849f77fe33359302cf65d76e5aca502ff8",
+    "skills/craft-stories-audit-specs/SKILL.md": "c64879c6f2928e5f6b6344cc6e00a41d9df6d0b7e3bba56fcda5e9acb9cec6bd",
+    "skills/craft-stories-ground-spec/SKILL.md": "6a6bad8c5e2898fbeff70cf92fa0e0fc79344c75340cd91af48209eaa2602af9",
+    "skills/craft-stories-workflow-prepare-stories/SKILL.md": "a1bd636032cc91ef59bc411d9c1ac7a675210c18b0703e8bd4264d30f6763694",
+    "skills/craft-stories-write-stories/SKILL.md": "e1e2a80266bb772780fec6a8aed31ffcf3ed1da8f1aefacbe24d2c6c41540fb6",
+    "source-capability.json": "154c82515412ab81b8f0871e037b57a31eca7fc5d49978a0ca643460ced3db3a",
+    "support/craft": "8843707cb2970e44a47e3fc052b240f93c26d4ba13b0d1f894abd2dfcb4082cf",
+    "support/craft.cmd": "54e02d1687cfe6e5722e6187b1f7c38ba0e698d396037b88a6faf5b84781fd8c"
+  }
+}

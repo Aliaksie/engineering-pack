@@ -1,0 +1,21 @@
+{
+  "formatVersion": 1,
+  "files": {
+    "AGENTS.md": "153fa9312a122c5b42720b66b8fe5e3a170de68ff8066a9f235c15ff44f37c9d",
+    "LICENSE": "fa7440b2a2069a2dce30d1ef14c59b072a794b4679ee5d8c7a50e5af4be7c448",
+    "README.md": "6c7d4d2da70c5f3330fb72600aa987502f4802de7ce5dca3eb070d779d623cc6",
+    "evals/add-diagram.json": "2b3dc9acd3555f7bfa0ebdad4efe04741d20e1d109ead8e6c10081a3e1412e1d",
+    "evals/revise-chart.json": "d13caa444142c0012ac9e8e342d79dda05e261f3a8865a9cec06bcf88b4d92c3",
+    "plugin.json": "df2bec04d5e87af08b211022825e64783ca42d66db070610bb287891d00bb0f9",
+    "skills/craft-artifacts-build-deck/SKILL.md": "7a1b83a82828d27536d96bdb0ed526edba04b9e18c892a8fad4470198b9373ca",
+    "skills/craft-artifacts-build-deck/deck-format.md": "18751af32bf2eafb249df2024f10c86b114fc305590d8ec0544ce209382b2792",
+    "skills/craft-artifacts-build-deck/example/deck.json": "a0c134d80559c338ad75903976b740e0deabc92104175dd5de86b4943f8ca29e",
+    "skills/craft-artifacts-build-deck/example/intake.csv": "548bc81ad1b208cdc7b965207200a86fe303ca1bc41ba59fd91f1e0b5f32f1fc",
+    "skills/craft-artifacts-build-deck/sprint-demo-example/deck.json": "bbf8cc63ae97207d9b5c1b9357849d964191f0810a5d25f7cd208ef24c7884fc",
+    "skills/craft-artifacts-build-deck/sprint-demo-example/evidence.md": "428586149ef0056c65cd8a961f7e4f1cf55924cb3e8f5789b4bf52543fc05a04",
+    "skills/craft-artifacts-build-deck/sprint-demo.md": "c66ec60b39164a32c20e98b67ff1ac9dfdd21a15ad0b18b1ccd5fe76379f995d",
+    "source-capability.json": "60278748ab92c17f121d1536e511a23ea8db61a899578443f5d99ab4763dd04a",
+    "support/craft-artifacts": "2667d42739a3929a9833c3c05052abdd7c0c91f9ab1b6a393ae32c6674103dc7",
+    "support/craft-artifacts.cmd": "fbdbef9b47bc1a690ada60bff21e2ed5d3526602a8fcb21c51b16ed440dabc95"
+  }
+}

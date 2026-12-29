@@ -1,0 +1,12 @@
+{
+  "formatVersion": 1,
+  "artifacts": [
+    {
+      "target": "aarch64-apple-darwin",
+      "platform": "darwin",
+      "arch": "arm64",
+      "executable": "craft",
+      "sha256": "cf6d9b1acd8ec6709cb55c54403bc7894c1c8c19019f6a6e8e17319868328c4c"
+    }
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "formatVersion": 1,
+  "files": {
+    "AGENTS.md": "c2f87d7582292b9230b90050c496fcee5d2489b182a1d1bdc1e9561044f38629",
+    "LICENSE": "fa7440b2a2069a2dce30d1ef14c59b072a794b4679ee5d8c7a50e5af4be7c448",
+    "README.md": "7db9ef7a81a469687f9e1bf9fcaa553534abd3fcaf4364378cb12ece165684a0",
+    "SETUP.json": "a79ebff95e60dfa63c5b0bf704eb2f218dc63207869362af549987f641033fb4",
+    "SETUP.md": "b73b4cf2ebb5fe3d3b5e391e65ef48966cb33e6321eada16880939f750964acd",
+    "evals/draft-only.json": "02dce3ece8d93a03d368604f069f13c0aadf8ff1b77bcab6813fe38684d00e9d",
+    "skills/craft-review-review-change/SKILL.md": "37998a46ba8220652a73ab80fda9d36f3a080439f7897dd7e1072df85cd3207f",
+    "skills/craft-review-review-change/references/followup-open.graphql": "457360b0704b3c8b1838dd89f8528daf01a73b3c8fdfbcd881ce61944ca5ad16",
+    "skills/craft-review-review-change/references/followup-pull-request.graphql": "14e96f4cbb888c9ea1c16030ff01dd56b6329a9cbda772ececb4cdbd0adcedb7",
+    "skills/craft-review-review-change/references/followup-review.md": "60155339f784ba1c3b7b0f471da9d179f16cb106c13cefedbb92f15a263b0b5e",
+    "skills/craft-review-workflow-review-change/SKILL.md": "774e8e9161e1540bf9983dd749d37d6e28593300124cb01dbc5ee02f4013444c",
+    "source-capability.json": "6c40b031fdd76bf63abbc5c22d5334e76e98954f6bfd3deacef995286652bb5b",
+    "support/craft": "fe6705280ea489c7909727d71e66375c08442a8dd87a6dc86981599c3d2ce1d3",
+    "support/craft.cmd": "c578d1a8378322eec5d2bce1e87d603c5cd8bd5c9456c7f8ce2af27d87543b49",
+    "workflows/review-change.md": "cd7c91b7d9f9c0d0c027c7504a04302a43b6652cd128841bada1c8943ce2d8ce"
+  }
+}

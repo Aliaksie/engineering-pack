@@ -1,0 +1,69 @@
+{
+  "version": 1,
+  "hooks": {
+    "preToolUse": [
+      {
+        "type": "command",
+        "bash": "r=\"$COPILOT_HOOK_DIR\"; case \"$OSTYPE:${HOSTTYPE:-$CPUTYPE}\" in linux*:x86_64) b=\"$r/support/native-bin/x86_64-unknown-linux-gnu/native-bin/craft\" ;; linux*:aarch64) b=\"$r/support/native-bin/aarch64-unknown-linux-gnu/native-bin/craft\" ;; darwin*:arm64) b=\"$r/support/native-bin/aarch64-apple-darwin/native-bin/craft\" ;; msys:x86_64|cygwin:x86_64) b=\"$r/support/native-bin/x86_64-pc-windows-msvc/native-bin/craft.exe\" ;; *) b= ;; esac; [ -n \"$CRAFT_NATIVE_BINARY\" ] && b=$CRAFT_NATIVE_BINARY; if [ -x \"$b\" ]; then CRAFT_PACKAGE_ROOT=\"$r\" \"$b\" hook copilot before-tool --package craft-delivery --handler deliver --scope any; s=$?; [ \"$s\" -le 2 ] && exit \"$s\"; CRAFT_NATIVE_FAILED=1; export CRAFT_NATIVE_FAILED; fi; exec \"$r/support/craft\" hook copilot before-tool --package craft-delivery --handler deliver --scope any",
+        "powershell": "$r = \"$env:COPILOT_HOOK_DIR\"; $b = if ($env:CRAFT_NATIVE_BINARY) { $env:CRAFT_NATIVE_BINARY } else { \"$r\\support\\native-bin\\x86_64-pc-windows-msvc\\native-bin\\craft.exe\" }; if ([System.IO.File]::Exists($b)) { $env:CRAFT_PACKAGE_ROOT = $r; $s = 3; try { & $b hook copilot before-tool --package craft-delivery --handler deliver --scope any; $s = $LASTEXITCODE } catch {}; if ($s -ge 0 -and $s -le 2) { exit $s }; $env:CRAFT_NATIVE_FAILED = '1' }; & \"$r\\support\\craft.cmd\" hook copilot before-tool --package craft-delivery --handler deliver --scope any; exit $LASTEXITCODE",
+        "timeoutSec": 10
+      }
+    ],
+    "userPromptSubmitted": [
+      {
+        "type": "command",
+        "bash": "r=\"$COPILOT_HOOK_DIR\"; case \"$OSTYPE:${HOSTTYPE:-$CPUTYPE}\" in linux*:x86_64) b=\"$r/support/native-bin/x86_64-unknown-linux-gnu/native-bin/craft\" ;; linux*:aarch64) b=\"$r/support/native-bin/aarch64-unknown-linux-gnu/native-bin/craft\" ;; darwin*:arm64) b=\"$r/support/native-bin/aarch64-apple-darwin/native-bin/craft\" ;; msys:x86_64|cygwin:x86_64) b=\"$r/support/native-bin/x86_64-pc-windows-msvc/native-bin/craft.exe\" ;; *) b= ;; esac; [ -n \"$CRAFT_NATIVE_BINARY\" ] && b=$CRAFT_NATIVE_BINARY; if [ -x \"$b\" ]; then CRAFT_PACKAGE_ROOT=\"$r\" \"$b\" hook copilot before-prompt --package craft-delivery --handler deliver --scope any; s=$?; [ \"$s\" -le 2 ] && exit \"$s\"; CRAFT_NATIVE_FAILED=1; export CRAFT_NATIVE_FAILED; fi; exec \"$r/support/craft\" hook copilot before-prompt --package craft-delivery --handler deliver --scope any",
+        "powershell": "$r = \"$env:COPILOT_HOOK_DIR\"; $b = if ($env:CRAFT_NATIVE_BINARY) { $env:CRAFT_NATIVE_BINARY } else { \"$r\\support\\native-bin\\x86_64-pc-windows-msvc\\native-bin\\craft.exe\" }; if ([System.IO.File]::Exists($b)) { $env:CRAFT_PACKAGE_ROOT = $r; $s = 3; try { & $b hook copilot before-prompt --package craft-delivery --handler deliver --scope any; $s = $LASTEXITCODE } catch {}; if ($s -ge 0 -and $s -le 2) { exit $s }; $env:CRAFT_NATIVE_FAILED = '1' }; & \"$r\\support\\craft.cmd\" hook copilot before-prompt --package craft-delivery --handler deliver --scope any; exit $LASTEXITCODE",
+        "timeoutSec": 10
+      }
+    ],
+    "sessionStart": [
+      {
+        "type": "command",
+        "bash": "r=\"$COPILOT_HOOK_DIR\"; case \"$OSTYPE:${HOSTTYPE:-$CPUTYPE}\" in linux*:x86_64) b=\"$r/support/native-bin/x86_64-unknown-linux-gnu/native-bin/craft\" ;; linux*:aarch64) b=\"$r/support/native-bin/aarch64-unknown-linux-gnu/native-bin/craft\" ;; darwin*:arm64) b=\"$r/support/native-bin/aarch64-apple-darwin/native-bin/craft\" ;; msys:x86_64|cygwin:x86_64) b=\"$r/support/native-bin/x86_64-pc-windows-msvc/native-bin/craft.exe\" ;; *) b= ;; esac; [ -n \"$CRAFT_NATIVE_BINARY\" ] && b=$CRAFT_NATIVE_BINARY; if [ -x \"$b\" ]; then CRAFT_PACKAGE_ROOT=\"$r\" \"$b\" hook copilot session-start --package craft-delivery --handler deliver --scope any; s=$?; [ \"$s\" -le 2 ] && exit \"$s\"; CRAFT_NATIVE_FAILED=1; export CRAFT_NATIVE_FAILED; fi; exec \"$r/support/craft\" hook copilot session-start --package craft-delivery --handler deliver --scope any",
+        "powershell": "$r = \"$env:COPILOT_HOOK_DIR\"; $b = if ($env:CRAFT_NATIVE_BINARY) { $env:CRAFT_NATIVE_BINARY } else { \"$r\\support\\native-bin\\x86_64-pc-windows-msvc\\native-bin\\craft.exe\" }; if ([System.IO.File]::Exists($b)) { $env:CRAFT_PACKAGE_ROOT = $r; $s = 3; try { & $b hook copilot session-start --package craft-delivery --handler deliver --scope any; $s = $LASTEXITCODE } catch {}; if ($s -ge 0 -and $s -le 2) { exit $s }; $env:CRAFT_NATIVE_FAILED = '1' }; & \"$r\\support\\craft.cmd\" hook copilot session-start --package craft-delivery --handler deliver --scope any; exit $LASTEXITCODE",
+        "timeoutSec": 10
+      }
+    ],
+    "preCompact": [
+      {
+        "type": "command",
+        "bash": "r=\"$COPILOT_HOOK_DIR\"; case \"$OSTYPE:${HOSTTYPE:-$CPUTYPE}\" in linux*:x86_64) b=\"$r/support/native-bin/x86_64-unknown-linux-gnu/native-bin/craft\" ;; linux*:aarch64) b=\"$r/support/native-bin/aarch64-unknown-linux-gnu/native-bin/craft\" ;; darwin*:arm64) b=\"$r/support/native-bin/aarch64-apple-darwin/native-bin/craft\" ;; msys:x86_64|cygwin:x86_64) b=\"$r/support/native-bin/x86_64-pc-windows-msvc/native-bin/craft.exe\" ;; *) b= ;; esac; [ -n \"$CRAFT_NATIVE_BINARY\" ] && b=$CRAFT_NATIVE_BINARY; if [ -x \"$b\" ]; then CRAFT_PACKAGE_ROOT=\"$r\" \"$b\" hook copilot before-compact --package craft-delivery --handler deliver --scope any; s=$?; [ \"$s\" -le 2 ] && exit \"$s\"; CRAFT_NATIVE_FAILED=1; export CRAFT_NATIVE_FAILED; fi; exec \"$r/support/craft\" hook copilot before-compact --package craft-delivery --handler deliver --scope any",
+        "powershell": "$r = \"$env:COPILOT_HOOK_DIR\"; $b = if ($env:CRAFT_NATIVE_BINARY) { $env:CRAFT_NATIVE_BINARY } else { \"$r\\support\\native-bin\\x86_64-pc-windows-msvc\\native-bin\\craft.exe\" }; if ([System.IO.File]::Exists($b)) { $env:CRAFT_PACKAGE_ROOT = $r; $s = 3; try { & $b hook copilot before-compact --package craft-delivery --handler deliver --scope any; $s = $LASTEXITCODE } catch {}; if ($s -ge 0 -and $s -le 2) { exit $s }; $env:CRAFT_NATIVE_FAILED = '1' }; & \"$r\\support\\craft.cmd\" hook copilot before-compact --package craft-delivery --handler deliver --scope any; exit $LASTEXITCODE",
+        "timeoutSec": 10
+      }
+    ],
+    "postToolUse": [
+      {
+        "type": "command",
+        "bash": "r=\"$COPILOT_HOOK_DIR\"; case \"$OSTYPE:${HOSTTYPE:-$CPUTYPE}\" in linux*:x86_64) b=\"$r/support/native-bin/x86_64-unknown-linux-gnu/native-bin/craft\" ;; linux*:aarch64) b=\"$r/support/native-bin/aarch64-unknown-linux-gnu/native-bin/craft\" ;; darwin*:arm64) b=\"$r/support/native-bin/aarch64-apple-darwin/native-bin/craft\" ;; msys:x86_64|cygwin:x86_64) b=\"$r/support/native-bin/x86_64-pc-windows-msvc/native-bin/craft.exe\" ;; *) b= ;; esac; [ -n \"$CRAFT_NATIVE_BINARY\" ] && b=$CRAFT_NATIVE_BINARY; if [ -x \"$b\" ]; then CRAFT_PACKAGE_ROOT=\"$r\" \"$b\" hook copilot after-tool --package craft-delivery --handler deliver --scope any; s=$?; [ \"$s\" -le 2 ] && exit \"$s\"; CRAFT_NATIVE_FAILED=1; export CRAFT_NATIVE_FAILED; fi; exec \"$r/support/craft\" hook copilot after-tool --package craft-delivery --handler deliver --scope any",
+        "powershell": "$r = \"$env:COPILOT_HOOK_DIR\"; $b = if ($env:CRAFT_NATIVE_BINARY) { $env:CRAFT_NATIVE_BINARY } else { \"$r\\support\\native-bin\\x86_64-pc-windows-msvc\\native-bin\\craft.exe\" }; if ([System.IO.File]::Exists($b)) { $env:CRAFT_PACKAGE_ROOT = $r; $s = 3; try { & $b hook copilot after-tool --package craft-delivery --handler deliver --scope any; $s = $LASTEXITCODE } catch {}; if ($s -ge 0 -and $s -le 2) { exit $s }; $env:CRAFT_NATIVE_FAILED = '1' }; & \"$r\\support\\craft.cmd\" hook copilot after-tool --package craft-delivery --handler deliver --scope any; exit $LASTEXITCODE",
+        "timeoutSec": 10
+      }
+    ],
+    "agentStop": [
+      {
+        "type": "command",
+        "bash": "r=\"$COPILOT_HOOK_DIR\"; case \"$OSTYPE:${HOSTTYPE:-$CPUTYPE}\" in linux*:x86_64) b=\"$r/support/native-bin/x86_64-unknown-linux-gnu/native-bin/craft\" ;; linux*:aarch64) b=\"$r/support/native-bin/aarch64-unknown-linux-gnu/native-bin/craft\" ;; darwin*:arm64) b=\"$r/support/native-bin/aarch64-apple-darwin/native-bin/craft\" ;; msys:x86_64|cygwin:x86_64) b=\"$r/support/native-bin/x86_64-pc-windows-msvc/native-bin/craft.exe\" ;; *) b= ;; esac; [ -n \"$CRAFT_NATIVE_BINARY\" ] && b=$CRAFT_NATIVE_BINARY; if [ -x \"$b\" ]; then CRAFT_PACKAGE_ROOT=\"$r\" \"$b\" hook copilot turn-end --package craft-delivery --handler deliver --scope any; s=$?; [ \"$s\" -le 2 ] && exit \"$s\"; CRAFT_NATIVE_FAILED=1; export CRAFT_NATIVE_FAILED; fi; exec \"$r/support/craft\" hook copilot turn-end --package craft-delivery --handler deliver --scope any",
+        "powershell": "$r = \"$env:COPILOT_HOOK_DIR\"; $b = if ($env:CRAFT_NATIVE_BINARY) { $env:CRAFT_NATIVE_BINARY } else { \"$r\\support\\native-bin\\x86_64-pc-windows-msvc\\native-bin\\craft.exe\" }; if ([System.IO.File]::Exists($b)) { $env:CRAFT_PACKAGE_ROOT = $r; $s = 3; try { & $b hook copilot turn-end --package craft-delivery --handler deliver --scope any; $s = $LASTEXITCODE } catch {}; if ($s -ge 0 -and $s -le 2) { exit $s }; $env:CRAFT_NATIVE_FAILED = '1' }; & \"$r\\support\\craft.cmd\" hook copilot turn-end --package craft-delivery --handler deliver --scope any; exit $LASTEXITCODE",
+        "timeoutSec": 10
+      }
+    ],
+    "subagentStart": [
+      {
+        "type": "command",
+        "bash": "r=\"$COPILOT_HOOK_DIR\"; case \"$OSTYPE:${HOSTTYPE:-$CPUTYPE}\" in linux*:x86_64) b=\"$r/support/native-bin/x86_64-unknown-linux-gnu/native-bin/craft\" ;; linux*:aarch64) b=\"$r/support/native-bin/aarch64-unknown-linux-gnu/native-bin/craft\" ;; darwin*:arm64) b=\"$r/support/native-bin/aarch64-apple-darwin/native-bin/craft\" ;; msys:x86_64|cygwin:x86_64) b=\"$r/support/native-bin/x86_64-pc-windows-msvc/native-bin/craft.exe\" ;; *) b= ;; esac; [ -n \"$CRAFT_NATIVE_BINARY\" ] && b=$CRAFT_NATIVE_BINARY; if [ -x \"$b\" ]; then CRAFT_PACKAGE_ROOT=\"$r\" \"$b\" hook copilot agent-start --package craft-delivery --handler deliver --scope any; s=$?; [ \"$s\" -le 2 ] && exit \"$s\"; CRAFT_NATIVE_FAILED=1; export CRAFT_NATIVE_FAILED; fi; exec \"$r/support/craft\" hook copilot agent-start --package craft-delivery --handler deliver --scope any",
+        "powershell": "$r = \"$env:COPILOT_HOOK_DIR\"; $b = if ($env:CRAFT_NATIVE_BINARY) { $env:CRAFT_NATIVE_BINARY } else { \"$r\\support\\native-bin\\x86_64-pc-windows-msvc\\native-bin\\craft.exe\" }; if ([System.IO.File]::Exists($b)) { $env:CRAFT_PACKAGE_ROOT = $r; $s = 3; try { & $b hook copilot agent-start --package craft-delivery --handler deliver --scope any; $s = $LASTEXITCODE } catch {}; if ($s -ge 0 -and $s -le 2) { exit $s }; $env:CRAFT_NATIVE_FAILED = '1' }; & \"$r\\support\\craft.cmd\" hook copilot agent-start --package craft-delivery --handler deliver --scope any; exit $LASTEXITCODE",
+        "timeoutSec": 10
+      }
+    ],
+    "postToolUseFailure": [
+      {
+        "type": "command",
+        "bash": "r=\"$COPILOT_HOOK_DIR\"; case \"$OSTYPE:${HOSTTYPE:-$CPUTYPE}\" in linux*:x86_64) b=\"$r/support/native-bin/x86_64-unknown-linux-gnu/native-bin/craft\" ;; linux*:aarch64) b=\"$r/support/native-bin/aarch64-unknown-linux-gnu/native-bin/craft\" ;; darwin*:arm64) b=\"$r/support/native-bin/aarch64-apple-darwin/native-bin/craft\" ;; msys:x86_64|cygwin:x86_64) b=\"$r/support/native-bin/x86_64-pc-windows-msvc/native-bin/craft.exe\" ;; *) b= ;; esac; [ -n \"$CRAFT_NATIVE_BINARY\" ] && b=$CRAFT_NATIVE_BINARY; if [ -x \"$b\" ]; then CRAFT_PACKAGE_ROOT=\"$r\" \"$b\" hook copilot after-tool-failure --package craft-delivery --handler deliver --scope shell; s=$?; [ \"$s\" -le 2 ] && exit \"$s\"; CRAFT_NATIVE_FAILED=1; export CRAFT_NATIVE_FAILED; fi; exec \"$r/support/craft\" hook copilot after-tool-failure --package craft-delivery --handler deliver --scope shell",
+        "powershell": "$r = \"$env:COPILOT_HOOK_DIR\"; $b = if ($env:CRAFT_NATIVE_BINARY) { $env:CRAFT_NATIVE_BINARY } else { \"$r\\support\\native-bin\\x86_64-pc-windows-msvc\\native-bin\\craft.exe\" }; if ([System.IO.File]::Exists($b)) { $env:CRAFT_PACKAGE_ROOT = $r; $s = 3; try { & $b hook copilot after-tool-failure --package craft-delivery --handler deliver --scope shell; $s = $LASTEXITCODE } catch {}; if ($s -ge 0 -and $s -le 2) { exit $s }; $env:CRAFT_NATIVE_FAILED = '1' }; & \"$r\\support\\craft.cmd\" hook copilot after-tool-failure --package craft-delivery --handler deliver --scope shell; exit $LASTEXITCODE",
+        "timeoutSec": 10
+      }
+    ]
+  }
+}
