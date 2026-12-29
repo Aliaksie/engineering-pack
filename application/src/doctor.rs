@@ -168,6 +168,16 @@ fn status_line(root: &Path) -> Value {
     out
 }
 
+/// Adds to each package of `packages` what its installed files are beside its build's digests.
+fn compare_files(packages: &mut Value, bundle: fn(&mut Value) -> &mut Value) {
+    for package in packages.as_array_mut().into_iter().flatten() {
+        let bundle = bundle(package);
+        if let Some(path) = bundle["path"].as_str().map(str::to_owned) {
+            bundle["files"] = host_install::package_files(Path::new(&path));
+        }
+    }
+}
+
 /// Each host's own shell-command rules, `{claude|codex|gemini: {rules, notLoaded, unread}}`, every
 /// rule beside the decision Craft's policy gives the command it names. A file's text is only
 /// parsed here; the report keeps the rules, not the files.
@@ -537,6 +547,7 @@ pub fn run(root: &Path, writes: Writes, live: bool, host: Option<&str>) -> Resul
         .iter()
         .map(|(host, relative)| {
             let mut found = host_install::overlay(host, &root, relative);
+            compare_files(&mut found["bundles"], |bundle| bundle);
             if *host == "cursor" {
                 found["reincluded"] = json!(host_install::cursor_reincluded(&root));
             }
@@ -566,6 +577,7 @@ pub fn run(root: &Path, writes: Writes, live: bool, host: Option<&str>) -> Resul
         Err(failure) => json!({"error": failure.message}),
     };
     let mut codex = host_install::codex(&root);
+    compare_files(&mut codex["packages"], |package| &mut package["bundle"]);
     // The newest install: sessions before it are not this install's gap.
     let installed = codex["packages"]
         .as_array()
@@ -579,6 +591,7 @@ pub fn run(root: &Path, writes: Writes, live: bool, host: Option<&str>) -> Resul
         codex["gap"] = gap;
     }
     let mut claude = host_install::claude(&root);
+    compare_files(&mut claude["packages"], |package| &mut package["bundle"]);
     claude["statusLine"] = status_line(&root);
     claude["windows"] = json!(cfg!(windows));
     let host_rules = command_rules(&root, &claude, codex["trust"] == "trusted");

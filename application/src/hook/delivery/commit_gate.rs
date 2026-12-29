@@ -5,12 +5,13 @@ use crate::checks::Taking;
 use crate::failure::Failure;
 use crate::project::{self, project_root};
 use crate::telemetry::{Operation, Recorder};
+use craft_engine::telemetry::State;
 use craft_engine::{
     checks::{self, staged},
     standards::CommitDirectory,
 };
 use craft_platform::state;
-use serde_json::{Map, Value};
+use serde_json::Value;
 use std::path::{Path, PathBuf};
 
 /// The top of the Git checkout holding `directory`.
@@ -164,7 +165,7 @@ pub(super) fn held(
         let place = (&*folder.path, &*from);
         let commits = (&*folder.takings, folder.checked);
         gate(event, settings, session, place, commits, recorder, hook).unwrap_or_else(|_| {
-            recorder.report("state", "STATE_UNAVAILABLE", Map::new(), hook);
+            recorder.state_unavailable(State::Checks, hook);
             None
         })
     })

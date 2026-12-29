@@ -6,6 +6,7 @@ use crate::{
 };
 use craft_engine::discovery::{self, planning};
 use craft_engine::safety::secrets::Declared;
+use craft_engine::telemetry::State;
 use craft_platform::{search, state};
 use serde_json::{Map, Value, json};
 use std::path::Path;
@@ -63,7 +64,7 @@ pub fn observation(
                     }
                 }
                 Ok(_) => {}
-                Err(_) => recorder.report("state", "STATE_UNAVAILABLE", Map::new(), parent),
+                Err(_) => recorder.state_unavailable(State::Binding, parent),
             }
         }
     }
@@ -163,7 +164,7 @@ fn discover(
             .get("diagnostic")
             .cloned()
             .unwrap_or(json!("validated session state unavailable"));
-        recorder.report("state", "STATE_UNAVAILABLE", Map::new(), parent);
+        recorder.state_unavailable(State::Discovery, parent);
     }
     let paths: Vec<_> = request["paths"]
         .as_array()
@@ -270,12 +271,16 @@ fn discover(
             Ok(state::write(&file, &updated, 131072, false)?)
         })();
         if let Err(error) = &updated {
-            recorder.report("state", "STATE_UNAVAILABLE", Map::new(), &operation);
+            recorder.state_unavailable(State::Discovery, &operation);
             facts["diagnostic"] = json!(error.message);
+        }
+        let mut attributes = Map::from_iter([("area".into(), json!("session"))]);
+        if updated.is_err() {
+            attributes.insert("state".into(), json!(State::Discovery.name()));
         }
         recorder.complete(
             operation,
-            Map::from_iter([("area".into(), json!("session"))]),
+            attributes,
             updated.err().map(|_| "STATE_UNAVAILABLE"),
         );
     }

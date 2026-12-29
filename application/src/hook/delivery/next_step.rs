@@ -6,6 +6,7 @@
 use crate::telemetry::{Operation, Recorder, now_ms};
 use craft_engine::checks;
 use craft_engine::session::next::{self, Checkpoint, Facts};
+use craft_engine::telemetry::State;
 use serde_json::{Value, json};
 use std::path::Path;
 use std::time::UNIX_EPOCH;
@@ -29,7 +30,7 @@ pub(crate) fn line(
     let review = match crate::ticket::review_due(root, session, !changed.is_empty()) {
         Ok(review) => review.map(|ticket| (ticket, crate::hook::reviewer(Some(host)))),
         Err(_) => {
-            recorder.report("state", "STATE_UNAVAILABLE", serde_json::Map::new(), hook);
+            recorder.state_unavailable(State::Ticket, hook);
             None
         }
     };
@@ -48,7 +49,7 @@ pub(crate) fn line(
     }
     // Named now, so said once: the turn-end notice shows it or showed it already.
     if facts.review.is_some() && crate::ticket::review_offered(root, session).is_err() {
-        recorder.report("state", "STATE_UNAVAILABLE", serde_json::Map::new(), hook);
+        recorder.state_unavailable(State::Ticket, hook);
     }
     next::line(&facts)
 }

@@ -963,6 +963,13 @@ host and tracker can be read:
   in other hook files;
 - Cursor, Copilot CLI and Gemini CLI project overlays: the bundled runtime each command
   starts;
+- for each of these packages, its skills, references, hooks and other files beside the checksums
+  the build recorded in the package's `support/files.json`. Changed, missing and extra files are
+  named as a problem, which does not change the exit code and stops no hook. Line endings a Git
+  checkout converted do not count. Your own copies of a skill, in the project, your user folder
+  or a team baseline, are not part of a package and never compared, nor are the skills a project
+  overlay puts in the host's folder (`.cursor/skills`). A package built before checksums were
+  recorded is `unknown`. `craft-artifacts`, which bundles no `craft`, is not checked;
 - per host and package, the version installed and when (Claude's install record, the time
   Codex cached the plugin, whatever times its files carry), and the last hook event Craft recorded in this project with the
   version it ran. Those tell apart whether the host runs the installed version: a hook of it

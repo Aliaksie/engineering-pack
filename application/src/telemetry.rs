@@ -2,6 +2,7 @@
 //! local batches under the shared store lock. A finished remote export is returned to
 //! the caller, which posts it once the command's output is written.
 use crate::failure::Failure;
+use craft_engine::telemetry::State;
 use craft_engine::{telemetry, timestamp, values::js_length};
 use craft_platform::{state, telemetry as store};
 use serde_json::{Map, Value, json};
@@ -412,6 +413,12 @@ impl Recorder {
         self.record(event, id);
     }
 
+    /// State this run could not read or write: the diagnostic names it, never its path or content.
+    pub fn state_unavailable(&mut self, state: State, parent: &Operation) {
+        let attributes = Map::from_iter([("state".into(), json!(state.name()))]);
+        self.report("state", "STATE_UNAVAILABLE", attributes, parent);
+    }
+
     /// An observation under `parent`; a `skill` attribute is kept only when `skills` lists it.
     pub fn observe(
         &mut self,
@@ -619,11 +626,37 @@ pub(crate) fn observe<T>(
     summary: Map<String, Value>,
     work: impl FnOnce(&mut Recorder, &Operation) -> Result<T, Failure>,
 ) -> Result<T, Failure> {
+    let failed = Map::new();
+    observed(recorder, name, parent, fallback, (summary, failed), work)
+}
+
+/// [`observe`] for reading or writing `state`: a failure names it.
+pub(crate) fn observe_state<T>(
+    recorder: &mut Recorder,
+    name: &'static str,
+    parent: &Operation,
+    state: State,
+    summary: Map<String, Value>,
+    work: impl FnOnce(&mut Recorder, &Operation) -> Result<T, Failure>,
+) -> Result<T, Failure> {
+    let failed = Map::from_iter([("state".into(), json!(state.name()))]);
+    let fallback = "STATE_UNAVAILABLE";
+    observed(recorder, name, parent, fallback, (summary, failed), work)
+}
+
+fn observed<T>(
+    recorder: &mut Recorder,
+    name: &'static str,
+    parent: &Operation,
+    fallback: &'static str,
+    (summary, failed): (Map<String, Value>, Map<String, Value>),
+    work: impl FnOnce(&mut Recorder, &Operation) -> Result<T, Failure>,
+) -> Result<T, Failure> {
     let operation = recorder.start(name, Some(parent));
     let result = work(recorder, &operation);
     let (attributes, failure) = match &result {
         Ok(_) => (summary, None),
-        Err(error) => (Map::new(), Some(error.code(fallback))),
+        Err(error) => (failed, Some(error.code(fallback))),
     };
     recorder.complete(operation, attributes, failure);
     result

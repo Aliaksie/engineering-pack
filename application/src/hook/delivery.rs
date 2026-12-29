@@ -9,6 +9,7 @@ use crate::telemetry::{Operation, Recorder, now_ms};
 use craft_engine::delivery::{self, answer};
 use craft_engine::session::delivered::{self, Checked, Delivery};
 use craft_engine::session::restore;
+use craft_engine::telemetry::State;
 use craft_engine::{hash, identity, routing, standards};
 use craft_platform::repository::{snapshot::Reading, worktree};
 use craft_platform::{state, telemetry::uuid};
@@ -376,7 +377,7 @@ pub fn run(event: &Event, recorder: &mut Recorder, hook: &Operation) -> Result<V
                         refused["askNote"] = json!(confirmation.note);
                     }
                     Ok(None) => {}
-                    Err(_) => recorder.report("state", "STATE_UNAVAILABLE", Map::new(), hook),
+                    Err(_) => recorder.state_unavailable(State::Ticket, hook),
                 }
             } else {
                 match review::hold(event.root, session, event.host, &pull) {
@@ -386,7 +387,7 @@ pub fn run(event: &Event, recorder: &mut Recorder, hook: &Operation) -> Result<V
                         );
                     }
                     Ok(None) => uncovered = review::uncovered(event.root, session, &pull),
-                    Err(_) => recorder.report("state", "STATE_UNAVAILABLE", Map::new(), hook),
+                    Err(_) => recorder.state_unavailable(State::Ticket, hook),
                 }
             }
         }
@@ -402,7 +403,7 @@ pub fn run(event: &Event, recorder: &mut Recorder, hook: &Operation) -> Result<V
                 })
                 .is_err()
             {
-                recorder.report("state", "STATE_UNAVAILABLE", Map::new(), hook);
+                recorder.state_unavailable(State::Delivered, hook);
             }
             return Ok(refused);
         }
@@ -418,7 +419,7 @@ pub fn run(event: &Event, recorder: &mut Recorder, hook: &Operation) -> Result<V
         (event.lifecycle, event.session.filter(|s| !s.is_empty()))
         && crate::ticket::tool_seen(event.root, session, event.host, event.command).is_err()
     {
-        recorder.report("state", "STATE_UNAVAILABLE", Map::new(), hook);
+        recorder.state_unavailable(State::Ticket, hook);
     }
     // The user answered the host's own approval question: the approval of the plan revision
     // it named is recorded as the host observed it.
@@ -431,7 +432,7 @@ pub fn run(event: &Event, recorder: &mut Recorder, hook: &Operation) -> Result<V
         || crate::ticket::review::answered(event.root, session, answers).is_err()
         || crate::ticket::heard(event.root, session, false).is_err())
     {
-        recorder.report("state", "STATE_UNAVAILABLE", Map::new(), hook);
+        recorder.state_unavailable(State::Ticket, hook);
     }
     // Work on an issue the session read waits for the user's delivery choice at its first
     // branch, edit, named shell write or commit.
@@ -448,7 +449,7 @@ pub fn run(event: &Event, recorder: &mut Recorder, hook: &Operation) -> Result<V
         if let Some(ids) = read.as_ref().filter(|_| !event.subagent)
             && crate::ticket::pickup::note(event.root, session, ids).is_err()
         {
-            recorder.report("state", "STATE_UNAVAILABLE", Map::new(), hook);
+            recorder.state_unavailable(State::Ticket, hook);
         }
         let starting = starts_branch(event);
         if let Some(reason) = crate::ticket::pickup::due(event.root, session, event.host, starting)
@@ -493,7 +494,7 @@ pub fn run(event: &Event, recorder: &mut Recorder, hook: &Operation) -> Result<V
             _ => Ok(()),
         };
         if recorded.is_err() {
-            recorder.report("state", "STATE_UNAVAILABLE", Map::new(), hook);
+            recorder.state_unavailable(State::TurnReview, hook);
         }
     }
     // A commit the session's own command makes is its change at the stop; one another session
@@ -511,7 +512,7 @@ pub fn run(event: &Event, recorder: &mut Recorder, hook: &Operation) -> Result<V
             _ => Ok(()),
         };
         if recorded.is_err() {
-            recorder.report("state", "STATE_UNAVAILABLE", Map::new(), hook);
+            recorder.state_unavailable(State::TurnReview, hook);
         }
         // Evidence a commit of the whole tree carries to the commit's content stays current.
         let carried = match event.lifecycle {
@@ -522,7 +523,7 @@ pub fn run(event: &Event, recorder: &mut Recorder, hook: &Operation) -> Result<V
             _ => Ok(()),
         };
         if carried.is_err() {
-            recorder.report("state", "STATE_UNAVAILABLE", Map::new(), hook);
+            recorder.state_unavailable(State::ChangeRecord, hook);
         }
     }
     let mut decision = decide(event, &settings, recorder, hook)?;
@@ -544,7 +545,7 @@ pub fn run(event: &Event, recorder: &mut Recorder, hook: &Operation) -> Result<V
     if let Some(prompt) = event.prompt.filter(|_| event.lifecycle == "before-prompt")
         && crate::service_setup::remember(event.root, &settings, prompt).is_err()
     {
-        recorder.report("state", "STATE_UNAVAILABLE", Map::new(), hook);
+        recorder.state_unavailable(State::Services, hook);
     }
     // Who can answer, as the environment the host started this hook with declares it.
     if let (Some(session), lifecycle @ ("session-start" | "before-prompt")) =
@@ -557,14 +558,14 @@ pub fn run(event: &Event, recorder: &mut Recorder, hook: &Operation) -> Result<V
         )
         .is_err()
     {
-        recorder.report("state", "STATE_UNAVAILABLE", Map::new(), hook);
+        recorder.state_unavailable(State::Ticket, hook);
     }
     // A prompt after an intake may answer its questions: a repeated intake is reassessed.
     if let (Some(session), "before-prompt") =
         (event.session.filter(|s| !s.is_empty()), event.lifecycle)
         && crate::ticket::heard(event.root, session, true).is_err()
     {
-        recorder.report("state", "STATE_UNAVAILABLE", Map::new(), hook);
+        recorder.state_unavailable(State::Ticket, hook);
     }
     // A prompt that starts work from a ticket, once per ticket in a session.
     if let (Some(prompt), true) = (
@@ -607,7 +608,7 @@ pub fn run(event: &Event, recorder: &mut Recorder, hook: &Operation) -> Result<V
                 && crate::ticket::work_offer_due(event.root, session, || true, || true, false)
                     .is_err()
             {
-                recorder.report("state", "STATE_UNAVAILABLE", Map::new(), hook);
+                recorder.state_unavailable(State::Ticket, hook);
             }
         }
     } else if let (Some(session), true) = (
@@ -641,7 +642,7 @@ pub fn run(event: &Event, recorder: &mut Recorder, hook: &Operation) -> Result<V
         match plan_drift(event.root, session) {
             Ok(Some(found)) => decision["planDrift"] = found,
             Ok(None) => {}
-            Err(_) => recorder.report("state", "STATE_UNAVAILABLE", Map::new(), hook),
+            Err(_) => recorder.state_unavailable(State::Plan, hook),
         }
     }
     account(event, &settings, &mut decision, recorder, hook);
@@ -729,7 +730,7 @@ fn work_offer(
         }
     }
     if failed {
-        recorder.report("state", "STATE_UNAVAILABLE", Map::new(), hook);
+        recorder.state_unavailable(State::Ticket, hook);
     }
     due.then(|| {
         json!({"why": why, "command": format!(
@@ -1109,7 +1110,7 @@ fn account(
                 .filter(|s| !s.is_empty())
                 .map(|session| update_restore(event.root, session, restore::dropped));
             if matches!(left, Some(Err(_))) {
-                recorder.report("state", "STATE_UNAVAILABLE", Map::new(), hook);
+                recorder.state_unavailable(State::Restore, hook);
             }
             Some("dropped")
         }
@@ -1131,7 +1132,7 @@ fn account(
         && !shaped.context.is_empty()
         && crate::hook::next_call::hold(root, session, &shaped.context).is_err()
     {
-        recorder.report("state", "STATE_UNAVAILABLE", Map::new(), hook);
+        recorder.state_unavailable(State::NextCall, hook);
     }
     let compacted = matches!(event.lifecycle, "before-compact" | "after-compact");
     let eventful = delivery.context_bytes > 0
@@ -1151,12 +1152,12 @@ fn account(
         })
         .is_err()
     {
-        recorder.report("state", "STATE_UNAVAILABLE", Map::new(), hook);
+        recorder.state_unavailable(State::Delivered, hook);
     }
     // The repository's ledger keeps what the session counted, whether or not the host shows
     // the user a line.
     if event.lifecycle == "turn-end" && crate::ledger::record(root, session, now_ms()).is_err() {
-        recorder.report("state", "STATE_UNAVAILABLE", Map::new(), hook);
+        recorder.state_unavailable(State::Ledger, hook);
     }
     // One line for the user once the turn ends, never beside a held stop: what Craft did in
     // the session and, when Craft holds a fact that calls for one, the next step.
@@ -1192,7 +1193,7 @@ fn account(
                 }
             }
             Ok(None) => {}
-            Err(_) => recorder.report("state", "STATE_UNAVAILABLE", Map::new(), hook),
+            Err(_) => recorder.state_unavailable(State::Delivered, hook),
         }
     }
 }
@@ -1214,7 +1215,7 @@ fn decide(
         session,
     ) {
         (Some(verdict), Some(session)) => observe_run(root, session, event, verdict)
-            .map_err(|_| recorder.report("state", "STATE_UNAVAILABLE", Map::new(), hook))
+            .map_err(|_| recorder.state_unavailable(State::Tests, hook))
             .ok(),
         _ => None,
     };
@@ -1222,13 +1223,13 @@ fn decide(
         && delivery::test_runs(settings)
         && crate::test_runs::arrived(root, session, prompt).is_err()
     {
-        recorder.report("state", "STATE_UNAVAILABLE", Map::new(), hook);
+        recorder.state_unavailable(State::Tests, hook);
     }
     if event.lifecycle == "after-tool-failure" {
         return Ok(json!({"decision": "allow"}));
     }
     let task = active_task(root, session).unwrap_or_else(|_| {
-        recorder.report("state", "STATE_UNAVAILABLE", Map::new(), hook);
+        recorder.state_unavailable(State::Binding, hook);
         None
     });
     let source = if task.is_some() {
@@ -1253,7 +1254,7 @@ fn decide(
         };
         // Optional housekeeping never prevents delivery.
         if scratch::run(request, recorder, hook).is_err() {
-            recorder.report("state", "STATE_UNAVAILABLE", Map::new(), hook);
+            recorder.state_unavailable(State::Workspace, hook);
         }
     }
     if event.lifecycle == "session-start" {
@@ -1261,7 +1262,7 @@ fn decide(
         if let Some(session) = session
             && crate::hook::stop_review::baseline(root, session, settings).is_err()
         {
-            recorder.report("state", "STATE_UNAVAILABLE", Map::new(), hook);
+            recorder.state_unavailable(State::TurnReview, hook);
         }
     }
     let prompt = (event.lifecycle == "before-prompt").then(|| event.prompt.unwrap_or(""));
@@ -1307,7 +1308,7 @@ fn decide(
     };
     let record = intent_file.as_deref().map_or(Value::Null, |file| {
         read_intent(file).unwrap_or_else(|_| {
-            recorder.report("state", "STATE_UNAVAILABLE", Map::new(), hook);
+            recorder.state_unavailable(State::Intent, hook);
             Value::Null
         })
     });
@@ -1318,7 +1319,7 @@ fn decide(
         && craft_engine::ticket::delivers_change(record["intent"].as_str())
         && implicit_task(root, session, &edited, event.edit).is_err()
     {
-        recorder.report("state", "STATE_UNAVAILABLE", Map::new(), hook);
+        recorder.state_unavailable(State::Decisions, hook);
     }
     // What the record says a reopened session still holds. Without a record, after a compaction
     // or on a host not known to keep its context, everything is given again.
@@ -1469,7 +1470,7 @@ fn decide(
         })
         .is_err()
         {
-            recorder.report("state", "STATE_UNAVAILABLE", Map::new(), hook);
+            recorder.state_unavailable(State::Intent, hook);
         }
     }
     // A file written while the session plans is its planning evidence, by content hash.
@@ -1486,7 +1487,7 @@ fn decide(
                 None => Ok(()),
             });
             if recorded.is_err() {
-                recorder.report("state", "STATE_UNAVAILABLE", Map::new(), hook);
+                recorder.state_unavailable(State::Intent, hook);
             }
         }
     }
@@ -1510,7 +1511,7 @@ fn decide(
             record["since"].as_u64(),
         ) && planning_written(root, target, &checkpoint["state"]["status"], since).is_err()
         {
-            recorder.report("state", "STATE_UNAVAILABLE", Map::new(), hook);
+            recorder.state_unavailable(State::Intent, hook);
         }
     }
     // A bound task's records come back with its checkpoint; kept rules and the scope's
@@ -1531,7 +1532,7 @@ fn decide(
                 restore::compacted(record, event.host, at, restate)
             }) {
                 Ok(()) => restored = Some(if restate { "prepared" } else { "nothing" }),
-                Err(_) => recorder.report("state", "STATE_UNAVAILABLE", Map::new(), hook),
+                Err(_) => recorder.state_unavailable(State::Restore, hook),
             }
         }
     }
@@ -1563,7 +1564,7 @@ fn decide(
                 decision["conventions"] = offer;
             }
             Ok(None) => {}
-            Err(_) => recorder.report("state", "STATE_UNAVAILABLE", Map::new(), hook),
+            Err(_) => recorder.state_unavailable(State::Conventions, hook),
         }
     }
     // A project with no code host or tasks binding hears once which setup this machine's facts
@@ -1581,7 +1582,7 @@ fn decide(
                 decision["serviceSetup"] = offer;
             }
             Ok(None) => {}
-            Err(_) => recorder.report("state", "STATE_UNAVAILABLE", Map::new(), hook),
+            Err(_) => recorder.state_unavailable(State::Services, hook),
         }
     }
     // This package's runtime is not the one it was built with: said, never a reason to stop
@@ -1678,7 +1679,7 @@ fn decide(
         match status {
             Ok(Some(tests)) => decision["context"]["data"]["tests"] = tests,
             Ok(None) => {}
-            Err(_) => recorder.report("state", "STATE_UNAVAILABLE", Map::new(), hook),
+            Err(_) => recorder.state_unavailable(State::Tests, hook),
         }
     }
     // Whenever the context is rebuilt (a session starts, resumes, compacts or clears, or the
@@ -1692,13 +1693,13 @@ fn decide(
         match crate::kept_rules::shown(root) {
             Ok(rules) if !rules.is_empty() => decision["keptRules"] = json!(rules),
             Ok(_) => {}
-            Err(_) => recorder.report("state", "STATE_UNAVAILABLE", Map::new(), hook),
+            Err(_) => recorder.state_unavailable(State::KeptRules, hook),
         }
         // A bound task's resume carries its decisions; the session's own come back beside it.
         match session_decisions(root, session) {
             Ok(view) if !view.is_null() => decision["sessionDecisions"] = view,
             Ok(_) => {}
-            Err(_) => recorder.report("state", "STATE_UNAVAILABLE", Map::new(), hook),
+            Err(_) => recorder.state_unavailable(State::Decisions, hook),
         }
         // Without checkpoints nothing else clears the marker: delivered here, once.
         if pending && !plan.recover_checkpoint {
@@ -1712,9 +1713,7 @@ fn decide(
                 .then(|| cleared_scope(root, session, event.host))
                 .and_then(|found| {
                     found
-                        .map_err(|_| {
-                            recorder.report("state", "STATE_UNAVAILABLE", Map::new(), hook)
-                        })
+                        .map_err(|_| recorder.state_unavailable(State::Intent, hook))
                         .ok()
                         .flatten()
                 });
@@ -1780,25 +1779,25 @@ fn decide(
             match crate::handoff::offer(root, session) {
                 Ok(offered) if !offered.is_empty() => identity["handoff"] = json!(offered),
                 Ok(_) => {}
-                Err(_) => recorder.report("state", "STATE_UNAVAILABLE", Map::new(), hook),
+                Err(_) => recorder.state_unavailable(State::Handoff, hook),
             }
         }
         if plan.offer_handoff && task.is_none() {
             match earlier_planning(root, session) {
                 Ok(found) if !found.is_empty() => identity["planning"] = json!(found),
                 Ok(_) => {}
-                Err(_) => recorder.report("state", "STATE_UNAVAILABLE", Map::new(), hook),
+                Err(_) => recorder.state_unavailable(State::Intent, hook),
             }
         }
         if plan.offer_handoff {
             // Plans whose work is done are closed first; one that fails to close stays listed.
             if crate::plan::settle(root).is_err() {
-                recorder.report("state", "STATE_UNAVAILABLE", Map::new(), hook);
+                recorder.state_unavailable(State::Plan, hook);
             }
             match crate::plan::listing(root, session) {
                 Ok(plans) if !plans.is_empty() => identity["plans"] = json!(plans),
                 Ok(_) => {}
-                Err(_) => recorder.report("state", "STATE_UNAVAILABLE", Map::new(), hook),
+                Err(_) => recorder.state_unavailable(State::Plan, hook),
             }
         }
         if crate::package_launcher().is_some() {
@@ -1856,7 +1855,7 @@ fn decide(
                     decision["stopDeferred"] = json!(true);
                 }
             }
-            Err(_) => recorder.report("state", "STATE_UNAVAILABLE", Map::new(), hook),
+            Err(_) => recorder.state_unavailable(State::TurnReview, hook),
         }
     }
     let eligible = decision["context"]["kind"] == "routing"
@@ -2012,13 +2011,13 @@ fn session_scope(
     let record = intent_file(root, session, false)
         .and_then(|file| read_intent(&file))
         .unwrap_or_else(|_| {
-            recorder.report("state", "STATE_UNAVAILABLE", Map::new(), hook);
+            recorder.state_unavailable(State::Intent, hook);
             Value::Null
         });
     let task = match crate::session::active_binding(root, session) {
         Ok(binding) => binding.map(|binding| bound_task(root, session, &binding, recorder, hook)),
         Err(_) => {
-            recorder.report("state", "STATE_UNAVAILABLE", Map::new(), hook);
+            recorder.state_unavailable(State::Binding, hook);
             None
         }
     };
@@ -2650,7 +2649,7 @@ fn restore_delivered(
     }) {
         Ok(()) => "delivered",
         Err(_) => {
-            recorder.report("state", "STATE_UNAVAILABLE", Map::new(), hook);
+            recorder.state_unavailable(State::Restore, hook);
             "unavailable"
         }
     }

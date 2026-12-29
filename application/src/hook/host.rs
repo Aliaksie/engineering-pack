@@ -6,6 +6,7 @@ use crate::project::{absolute, project_root};
 use crate::telemetry::Recorder;
 use crate::{hook::delivery, project};
 use craft_engine::review;
+use craft_engine::telemetry::State;
 use craft_platform::state;
 use serde_json::{Map, Value, json};
 use std::path::Path;
@@ -405,7 +406,7 @@ pub fn run(input: &Value) -> Result<Value, String> {
                     })
                     .is_err()
                 {
-                    recorder.report("state", "STATE_UNAVAILABLE", Map::new(), &hook);
+                    recorder.state_unavailable(State::Delivered, &hook);
                 }
                 let enforcement =
                     facts.shell_only && crate::hook::precedes_command(facts.lifecycle);

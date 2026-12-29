@@ -5,6 +5,7 @@ use crate::failure::Failure;
 use crate::scratch::{self, Action};
 use crate::session::{self as records, BINDING_BYTES};
 use crate::telemetry::{Operation, Recorder};
+use craft_engine::telemetry::State;
 use craft_engine::values::{safe_integer, truthy};
 use craft_engine::{actions, repository, routing, session};
 use craft_platform::{repository::snapshot, state};
@@ -203,7 +204,7 @@ pub fn start(
         settings,
     };
     let workspace = scratch::run(maintain, recorder, parent).unwrap_or_else(|failure| {
-        recorder.report("state", "STATE_UNAVAILABLE", Map::new(), parent);
+        recorder.state_unavailable(State::Workspace, parent);
         json!({"status": "retained", "reason": failure.message})
     });
     let checkpoint = if truthy(&settings["checkpoint"]["enabled"]) {
@@ -619,7 +620,7 @@ pub fn step(
         settings,
     };
     let workspace = scratch::run(boundary, recorder, parent).unwrap_or_else(|failure| {
-        recorder.report("state", "STATE_UNAVAILABLE", Map::new(), parent);
+        recorder.state_unavailable(State::Workspace, parent);
         json!({"status": "retained", "reason": failure.message})
     });
     status["workspace"] = workspace.clone();

@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { marketplace } from './export/copilot/index.mjs';
 import { build } from './build.mjs';
 import { copy, releaseSource, rewriteLinks, write, writeJson } from './export/export.mjs';
+import { PACKAGE_FILES, recordPackageFiles } from './export/package-files.mjs';
 import { files } from './lib/capabilities.mjs';
 import { validateMarketplace } from './validate-marketplace.mjs';
 import { packVersion } from './version.mjs';
@@ -65,6 +66,9 @@ export function assembleDistribution(repo) {
         fs.writeFileSync(file, text);
       }
     }
+    // Links and Copilot's plugin files changed since each export recorded its packages.
+    const record = `${path.sep}${path.normalize(PACKAGE_FILES)}`;
+    for (const file of files(stage).filter(file => file.endsWith(record))) recordPackageFiles(file.slice(0, -record.length));
 
     writeJson(stage, marker, { formatVersion: 1, version, generatedFrom: 'packages/', targets });
     write(stage, 'README.md', '# Craft Capabilities distribution\n\nGenerated from the portable source; do not edit this branch.\n\nSee [installation and updates](docs/INSTALL.md).\nFor JetBrains native chat, use the complete [JetBrains bundle](jetbrains/AGENTS.md).\n');

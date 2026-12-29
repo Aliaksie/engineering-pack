@@ -118,7 +118,9 @@ test('invalid configuration, state and arguments retain original failures and st
   const sessionFile=fs.readdirSync(state).find(name=>name.startsWith('activity-')); fs.writeFileSync(path.join(state,sessionFile),'PRIVATE_BAD_STATE');
   assert.equal(command(root,'session','--task','task').usage.status,'unknown');
   events=readTelemetry(root);
-  assert.ok(events.some(event=>event.reasonCode==='STATE_UNAVAILABLE'));
+  const unavailable=events.filter(event=>event.reasonCode==='STATE_UNAVAILABLE');
+  assert.deepEqual([...new Set(unavailable.map(event=>event.attributes.state))].sort(),['task','workspace']);
+  assert.ok(command(root,'report').activity.failures.some(failure=>failure.reason==='STATE_UNAVAILABLE' && failure.state==='task'));
   assert.ok(!JSON.stringify(events).includes('PRIVATE_BAD_STATE'));
   assert.throws(()=>command(root,'route','--PRIVATE_UNKNOWN','secret'));
   assert.ok(readTelemetry(root).some(event=>event.name==='cli.command' && event.reasonCode==='INVALID_INPUT'));

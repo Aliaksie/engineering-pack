@@ -43,7 +43,7 @@ files to remove events.
 When the log rotates, the events it is about to drop are condensed into `summaries.json`
 beside it, so a session stays auditable after its raw events are gone. An entry is one
 session, by its pseudonym, or one UTC day of events that carry no session. It keeps counts
-only: events by name, failures by event, `craft` command and reason code, selected skills,
+only: events by name, failures by event, `craft` command, reason code and state, selected skills,
 lookups, and the number, total and slowest duration of hooks. Each event is either in the
 log or in a summary, never both, so reports that read the two never count an event twice.
 
@@ -109,6 +109,36 @@ A failed `craft` command records which command failed (`command`, or `unknown` w
 could not read the name), where it stopped (`failedAt`: `command`, `options` or `run`) and a
 stable reason code; never its arguments or message. `craft report` lists these failures by
 command and reason for its period, from the retained log and the summaries.
+
+A `STATE_UNAVAILABLE` failure names the state Craft could not read or write (`state`), never its
+path or content; `craft report` lists these failures by that value. Failures an earlier release
+recorded name none.
+
+| `state` | What could not be read or written |
+|---|---|
+| `binding` | Which task the session is bound to |
+| `change-record` | The evidence a commit carries over |
+| `checks` | The session's project check runs |
+| `conventions` | Which convention proposals were made |
+| `decisions` | The decisions the session holds |
+| `delivered` | What the session's hooks delivered and counted |
+| `discovery` | The session's lookup receipts |
+| `handoff` | Earlier sessions offered to a new one |
+| `intent` | What the session set out to do, its files and planning evidence |
+| `kept-rules` | The rules you kept |
+| `ledger` | The value ledger behind `craft report` |
+| `next-call` | Context held for the host's next tool call |
+| `plan` | Session plans |
+| `repository` | The Git state of the project's repositories |
+| `restore` | Whether a compaction's resume was given back |
+| `services` | The service setup proposal and the trackers prompts named |
+| `task` | A bound task's record |
+| `tests` | The test runs the session saw |
+| `ticket` | The ticket intake, its plan choice and its review offers |
+| `turn-review` | What the turn-end review compares |
+| `workspace` | Task workspaces |
+
+A checkpoint that cannot be read or saved has its own code, `CHECKPOINT_UNAVAILABLE`.
 
 A capture keeps one report snapshot for an evaluation milestone: up to eight snapshots,
 64 KiB in total, never replaced automatically. Captures hold counts only. They cannot replace

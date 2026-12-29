@@ -161,6 +161,70 @@ fn doctor_reads_host_installs_and_blocks_only_on_a_runtime_that_cannot_run() {
     assert_eq!(doctor(&repo, &homes).0, 0);
 }
 
+/// The digests a build records for the package at `dir`.
+fn record_files(dir: &Path) {
+    let mut digests = serde_json::Map::new();
+    for (path, bytes) in tree(dir) {
+        let name = path.strip_prefix(dir).unwrap().to_string_lossy();
+        let name = name.replace('\\', "/");
+        if !name.starts_with("support/native-bin/") {
+            digests.insert(name, json!(craft_engine::hash(&bytes)));
+        }
+    }
+    let record = json!({"formatVersion": 1, "files": digests});
+    fs::write(dir.join("support/files.json"), record.to_string()).unwrap();
+}
+
+/// A changed, a removed and an added file of an installed package are named without blocking,
+/// and the project's own copy of the same skill is never compared.
+#[test]
+fn doctor_names_the_package_files_that_are_not_as_built() {
+    let repo = Repo::new(
+        "doctor-files",
+        &[(".claude/skills/one/SKILL.md", "the project's own version\n")],
+    );
+    let homes = homes(&repo);
+    fs::write(
+        Path::new(repo.path()).join(".claude/settings.local.json"),
+        json!({"enabledPlugins": {"craft-delivery@mp": true}}).to_string(),
+    )
+    .unwrap();
+    let claude = homes.claude.join("plugins/cache/mp/craft-delivery/0.0.5");
+    let codex = homes.codex.join("plugins/cache/pack/craft-delivery/0.0.5");
+    let files = |name: &str| {
+        let (code, report) = doctor(&repo, &homes);
+        assert_eq!(code, 0, "{report}");
+        host(&report, name)["packages"][0]["checks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|check| check["check"] == "files")
+            .unwrap()
+            .clone()
+    };
+    assert_eq!(files("claude")["status"], "unknown", "nothing recorded");
+    for package in [&claude, &codex] {
+        fs::create_dir_all(package.join("skills/one/references")).unwrap();
+        fs::write(package.join("skills/one/SKILL.md"), "one\n").unwrap();
+        fs::write(package.join("skills/one/references/a.md"), "a\n").unwrap();
+        record_files(package);
+    }
+    assert_eq!(files("claude")["status"], "ok");
+    assert_eq!(files("codex")["status"], "ok");
+    for package in [&claude, &codex] {
+        fs::write(package.join("skills/one/SKILL.md"), "two\n").unwrap();
+        fs::remove_file(package.join("platform-hooks/hooks.json")).unwrap();
+        fs::write(package.join("skills/one/references/b.md"), "b\n").unwrap();
+    }
+    for name in ["claude", "codex"] {
+        let found = files(name);
+        assert_eq!(found["status"], "problem", "{found}");
+        assert_eq!(found["changed"], json!(["skills/one/SKILL.md"]));
+        assert_eq!(found["missing"], json!(["platform-hooks/hooks.json"]));
+        assert_eq!(found["extra"], json!(["skills/one/references/b.md"]));
+    }
+}
+
 /// Codex skips a hook whose approval was given to other plugin content, without a message:
 /// doctor compares each approval with the installed plugin and says when to approve again.
 #[test]

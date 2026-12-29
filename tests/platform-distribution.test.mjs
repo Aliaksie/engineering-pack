@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
+import { createHash } from 'node:crypto';
 import path from 'node:path';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
@@ -9,6 +10,7 @@ import { copy } from '../tooling/export/export.mjs';
 import { assembleDistribution } from '../tooling/distribution.mjs';
 import { validateMarketplace } from '../tooling/validate-marketplace.mjs';
 import { build } from '../tooling/build.mjs';
+import { PACKAGE_FILES } from '../tooling/export/package-files.mjs';
 import { files, loadCapabilities, packageExecutables } from '../tooling/lib/capabilities.mjs';
 
 const repo = fileURLToPath(new URL('../', import.meta.url));
@@ -26,6 +28,25 @@ test('Codex marketplace resolves every plugin within the generated bundle', () =
     assert.equal(manifest.name, plugin.name);
     assert.equal(plugin.policy.installation, 'AVAILABLE');
     assert.ok(fs.existsSync(path.join(root, plugin.source.path, 'skills')));
+  }
+});
+
+// `craft doctor` compares an install with this record: every package must ship one that is true.
+test('every exported package records the digest of each file it ships', () => {
+  for (const target of ['claude', 'codex', 'cursor', 'copilot', 'opencode', 'distribution']) {
+    const root = path.join(repo, 'dist', target);
+    const records = files(root).filter(file => file.endsWith(path.normalize(`/${PACKAGE_FILES}`)));
+    const launchers = files(root).filter(file => /[\\/]support[\\/]craft(?:-artifacts)?$/.test(file));
+    assert.ok(records.length > 0, target);
+    assert.equal(records.length, launchers.length, `${target}: one record per package`);
+    for (const record of records) {
+      const base = path.dirname(path.dirname(record));
+      const shipped = files(base).filter(file => file !== record && path.basename(file) !== '.DS_Store')
+        .map(file => [path.relative(base, file).split(path.sep).join('/'), file])
+        .filter(([name]) => !/^support\/(?:native|artifacts)-bin\//.test(name))
+        .map(([name, file]) => [name, createHash('sha256').update(fs.readFileSync(file)).digest('hex')]);
+      assert.deepEqual(read(record).files, Object.fromEntries(shipped), record);
+    }
   }
 });
 

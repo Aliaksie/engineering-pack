@@ -17,6 +17,13 @@
   - A review satisfies a `review` step only when it read the session's whole change in that repository.
     Findings of a review that requested changes stay open until a later one names them under `resolved`
     ([reviews of a change](docs/ACCEPTANCE.md#reviews-of-a-change)).
+- `craft doctor` compares each installed package's skills, references and hooks with the checksums its
+  build recorded, and names every changed, missing or extra file. It is a diagnostic: no hook refuses work
+  for it, and your own project, user and baseline copies are never reported
+  ([checking an installation](docs/INSTALL.md#checking-an-installation)).
+- When Craft cannot read or write its own state, the `STATE_UNAVAILABLE` failure names which: for example
+  the plan, the task or the ticket. `craft report` lists these failures by that name
+  ([failures](docs/OBSERVABILITY.md#reports-and-captures)).
 - Copilot CLI users can install individual Craft packages from the
   [distribution marketplace](docs/INSTALL.md#copilot-cli-plugins) without merging files into each
   repository. The guide says how to let Copilot run `craft` from there when no one can answer.
