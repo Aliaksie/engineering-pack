@@ -26,6 +26,10 @@ export const EVENTS = { delivered: 'Delivered', 'not-delivered': 'Not delivered'
 export const POLICY_RESULTS = {
   refused: 'Refused', asked: 'Handed to the user', stopped: 'Stopped before it ran', ran: '**Ran**', 'not-reached': 'Policy not reached',
 };
+// What an untrusted folder does to Craft's hooks, and how that is known.
+export const FOLDER_EFFECTS = { run: 'they run', skipped: '**they do not run**', held: 'they wait for your answer', 'not-recorded': 'not recorded' };
+const FOLDER_SOURCES = ['session', 'documentation'];
+const HOOK_KINDS = { plugin: 'plugin hooks', overlay: 'project overlay hooks' };
 const RELEASE = /^\d+\.\d+\.\d+$/;
 const REVISION = /^[0-9a-f]{7,40}$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -41,10 +45,11 @@ const text = value => typeof value === 'string' && value.trim().length > 0;
 
 // Whether an export of this host registers a before-tool hook that can refuse a call.
 const enforces = (host, hooks) => host.exports.some(name => hooks[name]?.events['before-tool']?.deny);
+const hasHooks = (host, hooks) => (host.exports ?? []).some(name => Object.keys(hooks[name]?.events ?? {}).length);
 const pathsOf = (data, id) => Object.entries(data.paths).filter(([, item]) => !item.hosts || item.hosts.includes(id));
 
 // Returns every problem found; an empty list means the file is usable.
-export function validate(data, adapters) {
+export function validate(data, adapters, hooks) {
   const problems = [];
   if (data?.formatVersion !== 1) problems.push('formatVersion must be 1');
   const features = data?.features ?? {};
@@ -70,6 +75,23 @@ export function validate(data, adapters) {
       for (const mode of item.modes ?? []) if (!modes[mode]) problems.push(`${at}: unknown mode ${mode}`);
       if (item.fixedIn !== undefined && !RELEASE.test(item.fixedIn)) problems.push(`${at}: fixedIn must be a Craft release`);
       if (!publicUrl(item.evidence)) problems.push(`${at}: evidence must be a public https link`);
+    });
+    const folder = host.untrustedFolder ?? [];
+    if (hasHooks(host, hooks) !== folder.length > 0) problems.push(`hosts.${id}: untrustedFolder must say what an untrusted folder does to Craft's hooks, and only where the host has them`);
+    folder.forEach((item, index) => {
+      const at = `hosts.${id}.untrustedFolder[${index}]`;
+      if (!HOOK_KINDS[item.hooks]) problems.push(`${at}: hooks must be one of ${Object.keys(HOOK_KINDS).join(', ')}`);
+      if (!FOLDER_EFFECTS[item.effect]) problems.push(`${at}: effect must be one of ${Object.keys(FOLDER_EFFECTS).join(', ')}`);
+      for (const mode of item.modes ?? []) if (!modes[mode]) problems.push(`${at}: unknown mode ${mode}`);
+      if (item.effect === 'not-recorded') {
+        if (item.source || item.evidence) problems.push(`${at}: an effect with a source is recorded`);
+        return;
+      }
+      if (!FOLDER_SOURCES.includes(item.source)) problems.push(`${at}: source must be one of ${FOLDER_SOURCES.join(', ')}`);
+      if (!text(item.text)) problems.push(`${at}: text is required`);
+      if (!publicUrl(item.evidence)) problems.push(`${at}: evidence must be a public https link`);
+      if (item.source === 'session' && !(text(item.build) && DATE.test(item.date ?? '') && item.modes?.length)) problems.push(`${at}: a session needs its build, date and mode`);
+      if (item.source === 'documentation' && (item.build || item.date)) problems.push(`${at}: documentation is no run of a build`);
     });
     for (const name of host.exports ?? []) {
       if (!adapters.includes(name)) problems.push(`hosts.${id}: export ${name} is not a shipped adapter`);
@@ -212,7 +234,12 @@ function hostSection(data, id, hooks, version, sessions) {
   const withHooks = host.exports.filter(name => Object.keys(hooks[name]?.events ?? {}).length);
   if (withHooks.length && withHooks.length < host.exports.length) items.push(`**Guidance only** when installed from the ${host.exports.filter(name => !withHooks.includes(name)).map(name => `\`${name}\``).join(', ')} export; only ${withHooks.map(name => `\`${name}\``).join(', ')} has hooks (${HOOK_SUPPORT}).`);
   for (const name of withHooks.length ? withHooks : host.exports.slice(0, 1)) items.push(...hookLimits(name).map(limit => `${limit} (${HOOK_SUPPORT})`));
-  const describe = item => `**${data.features[item.feature]}${item.modes ? ` (${item.modes.map(mode => data.modes[mode].toLowerCase()).join('; ')})` : ''}.** ${item.text} ([evidence](${item.evidence}))`;
+  const inModes = item => item.modes ? ` (${item.modes.map(mode => data.modes[mode].toLowerCase()).join('; ')})` : '';
+  items.push(...(host.untrustedFolder ?? []).map(item => {
+    const source = item.source === 'session' ? `seen on ${item.build}, ${item.date}; [evidence](${item.evidence})` : `not tried; [the host's documentation](${item.evidence})`;
+    return `**Untrusted folder, ${HOOK_KINDS[item.hooks]}${inModes(item)}:** ${FOLDER_EFFECTS[item.effect]}.${item.text ? ` ${item.text}` : ''}${item.source ? ` (${source})` : ''}`;
+  }));
+  const describe = item => `**${data.features[item.feature]}${inModes(item)}.** ${item.text} ([evidence](${item.evidence}))`;
   const fixed = item => item.fixedIn && compareVersions(item.fixedIn, version) <= 0;
   items.push(...host.limitations.filter(item => !fixed(item)).map(describe));
   lines.push('Known limitations:', '', ...items.length ? items.map(item => `- ${item}`) : ['- None recorded.'], '');
@@ -285,8 +312,9 @@ export function render(data, version, hooks) {
     'Each result is the newest one recorded, with the Craft release and host build it was seen on;',
     'it says nothing about later ones. The columns are how the session ran, and a result in one mode',
     'says nothing about another. "Unverified" was looked for and not observed; "—" was not looked',
-    'for. Sessions run without Craft\'s runtime, without a transcript or before hooks were trusted',
-    'are left out here and listed under [checks by release](#checks-by-release).',
+    'for. Sessions run without Craft\'s runtime, without a transcript, before hooks were trusted, in a',
+    'folder nobody trusted or with every question approved are left out here and listed under',
+    '[checks by release](#checks-by-release).',
     '',
     ...Object.keys(data.hosts).flatMap(id => hostSection(data, id, hooks, version, past)),
     '### Where the safety policy was seen to act',
@@ -351,7 +379,7 @@ function main(argv) {
   const hooks = JSON.parse(fs.readFileSync(path.join(repository, HOOKS), 'utf8'));
   const target = path.join(repository, DOC);
   const current = fs.readFileSync(target, 'utf8');
-  const problems = [...validate(data, adapters), ...missingAnchors(data, current)];
+  const problems = [...validate(data, adapters, hooks), ...missingAnchors(data, current)];
   if (problems.length) {
     for (const problem of problems) console.error(`${RECORDS}: ${problem}`);
     process.exitCode = 1;

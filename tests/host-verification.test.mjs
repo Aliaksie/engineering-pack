@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { BEGIN, CAPABILITIES, DOC, END, HOOKS, RECORDS, missingAnchors, render as renderWith, splice, supportLevel, update, validate } from '../tooling/host-verification.mjs';
+import { BEGIN, CAPABILITIES, DOC, END, HOOKS, RECORDS, missingAnchors, render as renderWith, splice, supportLevel, update, validate as validateWith } from '../tooling/host-verification.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const read = file => fs.readFileSync(new URL(file, `file://${root}`), 'utf8');
@@ -10,6 +10,7 @@ const data = () => JSON.parse(read(RECORDS));
 const adapters = Object.keys(JSON.parse(read(CAPABILITIES)));
 const hooks = JSON.parse(read(HOOKS));
 const render = (records, release) => renderWith(records, release, hooks);
+const validate = (records, exports) => validateWith(records, exports, hooks);
 const { version } = JSON.parse(read('package.json'));
 
 test('the verified-hosts records are valid and cover every shipped export', () => {
@@ -198,6 +199,35 @@ test('a limitation needs a known feature and public evidence, and every host a c
   assert.match(problems, /hosts\.cursor\.limitations\[0\]: evidence must be a public https link/);
   assert.match(problems, /hosts\.gemini: commitment must be one of/);
   assert.match(problems, /hosts\.codex: limitations must be a list/);
+});
+
+test('a host with hooks says what an untrusted folder does to them, with its source', () => {
+  const records = data();
+  delete records.hosts.cursor.untrustedFolder;
+  records.hosts.jetbrains.untrustedFolder = [{ hooks: 'overlay', effect: 'not-recorded' }];
+  const [seen] = records.hosts.claude.untrustedFolder;
+  records.hosts.claude.untrustedFolder = [{ ...seen, build: undefined }, { ...seen, evidence: undefined }, { ...seen, effect: 'fine' }];
+  records.hosts.gemini.untrustedFolder[0].build = '0.74.1';
+  records.hosts.codex.untrustedFolder = [{ hooks: 'plugin', effect: 'not-recorded' }];
+  const problems = validate(records, adapters);
+  assert.deepEqual(problems.map(problem => problem.split(': ')[0]).sort(), ['hosts.claude.untrustedFolder[0]', 'hosts.claude.untrustedFolder[1]',
+    'hosts.claude.untrustedFolder[2]', 'hosts.cursor', 'hosts.gemini.untrustedFolder[0]', 'hosts.jetbrains']);
+});
+
+test('an untrusted folder reads as seen, documented or not recorded', () => {
+  const records = data();
+  records.hosts.cursor.untrustedFolder = [{ hooks: 'overlay', effect: 'not-recorded' }];
+  const section = render(records, version), of = name => section.split(`#### ${name} results`)[1].split('\n#### ')[0];
+  assert.match(of('Copilot CLI'), /Untrusted folder, project overlay hooks \(one-shot\):\*\* \*\*they do not run\*\*.*\(seen on [\d.]+, \d{4}-\d\d-\d\d; \[evidence\]/);
+  assert.match(of('Gemini CLI'), /Untrusted folder, project overlay hooks:.*\(not tried; \[the host's documentation\]/);
+  assert.match(of('Cursor'), /Untrusted folder, project overlay hooks:\*\* not recorded\.\n/);
+  assert.doesNotMatch(of('JetBrains AI Assistant'), /Untrusted folder/);
+});
+
+test('a refusal in a trusted folder and a run in an untrusted one are separate rows', () => {
+  const rows = render(data(), '99.0.0').split('\n').filter(line => line.startsWith('| Copilot CLI | Ordinary command |'));
+  assert.ok(rows.some(row => /Folder not trusted .*Not delivered \| \*\*Ran\*\*/.test(row)), rows.join('\n'));
+  assert.ok(rows.some(row => /One-shot \| Host session \| Delivered \| Refused/.test(row)), rows.join('\n'));
 });
 
 test('a fixed limitation stays listed for earlier releases, and an unreleased fix is still open', () => {

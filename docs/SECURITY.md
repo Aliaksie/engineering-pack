@@ -71,8 +71,8 @@ it commits, detected checks included; `routing.commitGate: false` stops that.
 ## Safety policy
 
 Craft stops destructive shell commands and reads of secret files before they run, on hosts
-where a hook can refuse a tool call (Claude Code, Codex, Cursor, Copilot CLI, Gemini CLI). Each
-rule has an outcome: `forbid` refuses the call, `ask` hands it to you where the host's hook can,
+where a hook can refuse a tool call (Claude Code, Codex, Cursor, Copilot CLI, Gemini CLI,
+Antigravity, OpenCode). Each rule has an outcome: `forbid` refuses the call, `ask` hands it to you where the host's hook can,
 `allow` judges nothing. The policy is on with no configuration. `safety` in
 `.craft/project.json`, or in an organization or user file, leaves rules out, changes a
 built-in rule's outcome, adds the project's own or turns the policy off with `"enabled": false`:
