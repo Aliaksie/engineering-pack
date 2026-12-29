@@ -230,6 +230,157 @@ fn a_commit_that_runs_only_after_craft_check_passes_is_not_held() {
     }
 }
 
+/// A module check on the changed files and one on the whole module, and a standard's command.
+const NAMED: &str = r#"{"formatVersion":1,
+  "modules":[{"name":"api","path":"api","checks":[
+    {"command":"git","args":["diff","--check","--","{changedFiles}"],"id":"files"},
+    {"command":"git","args":["--version"],"id":"module"}]}],
+  "standards":[{"id":"lint","summary":"Lint","run":{"command":"git","args":["--version"]},
+    "scope":{"paths":["api/"]}}]}"#;
+
+/// `craft check` of the named files only, with the count each check left out.
+fn check_named(repo: &Repo, files: &[&str]) -> Vec<(String, u64)> {
+    let mut args = vec!["check", "--session", "S1", "--json"];
+    for file in files {
+        args.extend(["--file", file]);
+    }
+    let report = repo.cli(&args).unwrap();
+    let checks = report["checks"].as_array().unwrap().iter();
+    checks
+        .map(|check| {
+            let left = check["leftOut"]["count"].as_u64().unwrap();
+            (check["id"].as_str().unwrap().to_owned(), left)
+        })
+        .collect()
+}
+
+#[test]
+fn a_check_of_named_files_lets_a_commit_through_only_when_it_named_every_covered_one() {
+    let files = [
+        (".craft/project.json", NAMED),
+        ("api/good.txt", "a\n"),
+        ("api/other.txt", "a\n"),
+        ("docs/a.md", "a\n"),
+    ];
+    let repo = Repo::new("gate-named", &files);
+    repo.write("api/good.txt", "b\n");
+    repo.write("api/other.txt", "b \n");
+    repo.write("docs/a.md", "b\n");
+    let commit = "git commit -am x";
+    for (_, left) in check_named(&repo, &["api/good.txt"]) {
+        assert_eq!(left, 1);
+    }
+    let (held, said) = before(&repo, commit);
+    assert!(held);
+    for part in [
+        "left out changed files",
+        "files did not read api/other.txt",
+        "without --file",
+    ] {
+        assert!(said.contains(part), "{part}: {said}");
+    }
+    // Every covered file named, one no check covers left out: a full run.
+    repo.write("api/other.txt", "b\n");
+    let ran = check_named(&repo, &["api/good.txt", "./api/other.txt"]);
+    assert_eq!(ran.len(), 3);
+    assert!(ran.iter().all(|(_, left)| *left == 0), "{ran:?}");
+    assert!(!before(&repo, commit).0);
+    // A later run of fewer files takes nothing from the full one on the same content.
+    check_named(&repo, &["api/good.txt"]);
+    assert!(!before(&repo, commit).0);
+}
+
+#[test]
+fn a_run_stored_without_what_it_took_does_not_let_a_commit_through() {
+    let repo = Repo::new(
+        "gate-earlier-run",
+        &[(".craft/project.json", PROJECT), ("api/a.txt", "a\n")],
+    );
+    repo.write("api/a.txt", "b\n");
+    assert_eq!(check(&repo), "passed");
+    let file = craft_platform::state::file(
+        std::path::Path::new(repo.path()),
+        "check-runs.json",
+        false,
+        Some("S1"),
+    )
+    .unwrap();
+    let mut history: Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+    history["runs"][0]["checks"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("leftOut");
+    std::fs::write(&file, history.to_string()).unwrap();
+    assert!(before(&repo, "git commit -am x").0);
+}
+
+#[test]
+fn a_file_changed_after_it_was_staged_holds_a_commit_that_takes_it_as_staged() {
+    let repo = Repo::new(
+        "gate-partly",
+        &[
+            (".craft/project.json", PROJECT),
+            ("api/a.txt", "a\n"),
+            ("api/b.txt", "b\n"),
+            ("api/gone.txt", "g\n"),
+            ("docs/a.md", "a\n"),
+        ],
+    );
+    // The failing content is staged, the corrected one is what the check reads.
+    repo.write("api/a.txt", "bad \n");
+    repo.git(&["add", "api/a.txt"]);
+    repo.write("api/a.txt", "good\n");
+    assert_eq!(check(&repo), "passed");
+    for command in [
+        "git commit -m x",
+        "git commit -m x 2>&1 | tail -3",
+        "git add docs && git commit -m x",
+        "git commit -m x && git add -A",
+        "craft check --stage commit && git commit -m x",
+    ] {
+        let (held, said) = before(&repo, command);
+        assert!(held, "{command}");
+        assert!(
+            said.contains("api/a.txt changed after being staged"),
+            "{command}: {said}"
+        );
+        assert!(said.contains("git add"), "{said}");
+    }
+    for command in [
+        "git commit -am x",
+        "git commit --all -m x",
+        "git add -A && git commit -m x",
+        "git add api/a.txt && git commit -m x",
+        "cd api && git add . && git commit -m x",
+        "git commit -m x api/a.txt",
+    ] {
+        let (held, said) = before(&repo, command);
+        assert!(!held, "{command}: {said}");
+    }
+    repo.git(&["add", "-A"]);
+    assert!(!before(&repo, "git commit -m x").0);
+
+    // Files the same in the index and the working tree, others left out of the commit.
+    repo.write("docs/a.md", "staged\n");
+    repo.git(&["add", "docs/a.md"]);
+    repo.write("docs/a.md", "later\n");
+    repo.write("api/b.txt", "unstaged\n");
+    assert_eq!(check(&repo), "passed");
+    let (held, said) = before(&repo, "git commit -m x");
+    assert!(!held, "{said}");
+
+    // Staged as deleted and still there: the check read a file the commit removes.
+    repo.git(&["rm", "-q", "--cached", "api/gone.txt"]);
+    assert_eq!(check(&repo), "passed");
+    let (held, said) = before(&repo, "git commit -am x");
+    assert!(held && said.contains("api/gone.txt"), "{said}");
+    // Deleted in both places, nothing differs.
+    std::fs::remove_file(std::path::Path::new(repo.path()).join("api/gone.txt")).unwrap();
+    assert_eq!(check(&repo), "passed");
+    let (held, said) = before(&repo, "git commit -m x");
+    assert!(!held, "{said}");
+}
+
 /// The Claude hook as the host runs it for a session opened in `opened`, its shell in `cwd`:
 /// what it said to hold `command`, `None` to let it through.
 fn held(opened: &str, cwd: &str, command: &str, workdir: Option<&str>) -> Option<String> {

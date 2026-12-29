@@ -356,11 +356,16 @@ fn review(repo: &Repo, base: &str, name: &str) {
         ],
     );
     let taken: Value = serde_json::from_slice(&std::fs::read(&snapshot).unwrap()).unwrap();
+    let mut checked = vec!["public-text"];
+    // A review answers for each standard its snapshot names.
+    if taken.to_string().contains(r#""id":"lint""#) {
+        checked.push("lint");
+    }
     let result = repo.input(
         &format!("result-{name}"),
         &json!({"baseSha": taken["baseSha"], "headSha": taken["headSha"], "summary": "Read the diff",
             "findings": [], "verification": ["read the diff"], "recommendation": "approve",
-            "coverage": {"checked": ["public-text"], "unchecked": []}}),
+            "coverage": {"checked": checked, "unchecked": []}}),
     );
     let verdict = text(
         repo,
@@ -448,7 +453,133 @@ fn probe_a_review_recorded_after_the_last_plan_task() {
     assert_eq!(viewed(&repo, "review:public-text")["state"], "stale");
     let stop = turn_end(&repo);
     assert!(stop.contains("review:public-text, required by"), "{stop}");
+    // One of the last commit alone is not a review of the session's change.
+    review(&repo, "HEAD~1", "part.json");
+    assert_eq!(viewed(&repo, "review:public-text")["state"], "missing");
     review(&repo, "HEAD~2", "second.json");
     assert_eq!(viewed(&repo, "review:public-text")["state"], "satisfied");
     assert!(!turn_end(&repo).contains("review:public-text"));
+}
+
+/// The session's shell runs `script`, the hooks around it.
+fn shell(repo: &Repo, script: &[&[&str]]) {
+    let command: Vec<String> = script
+        .iter()
+        .map(|args| format!("git {}", args.join(" ")))
+        .collect();
+    let call = json!({"tool_name": "Bash", "tool_input": {"command": command.join(" && ")}});
+    claude(repo, "before-tool", call.clone());
+    for args in script {
+        repo.git(args);
+    }
+    let mut call = call;
+    call["tool_response"] = json!({"stdout": "", "stderr": "", "interrupted": false});
+    claude(repo, "after-tool", call);
+}
+
+/// A commit of everything Git tracks.
+const COMMIT: &[&str] = &["commit", "-qam", "x"];
+
+#[test]
+fn probe_only_a_commit_of_exactly_the_checked_content_keeps_its_results() {
+    let after = |name: &str, script: &[&[&str]]| {
+        let repo = repo(name, Some(PROJECT));
+        repo.git(&["checkout", "-q", "-b", "side"]);
+        repo.write("src/side.rs", "side\n");
+        repo.git(&["add", "-A"]);
+        repo.git(&["commit", "-qm", "side"]);
+        repo.git(&["checkout", "-q", "-"]);
+        repo.git(&["tag", "start"]);
+        edit(&repo, "src/value.rs", "pub fn value() -> u8 { 2 }\n");
+        repo.cli(&["check", "--session", SESSION]).unwrap();
+        shell(&repo, script);
+        viewed(&repo, "check:lint")["state"].clone()
+    };
+    let amend: &[&str] = &["commit", "-q", "--amend", "-m", "y"];
+    let add: &[&str] = &["add", "-A"];
+    let staged: &[&str] = &["commit", "-qm", "x"];
+    assert_eq!(after("carry-plain", &[COMMIT]), "satisfied");
+    assert_eq!(after("carry-staged", &[add, staged]), "satisfied");
+    assert_eq!(after("carry-amended", &[COMMIT, amend]), "satisfied");
+    let merge: &[&str] = &["merge", "-q", "--no-edit", "side"];
+    assert_eq!(after("carry-merge", &[COMMIT, merge]), "stale");
+    // On the other branch the change holds its file, and nothing ran on it.
+    assert_eq!(
+        after("carry-checkout", &[COMMIT, &["checkout", "-q", "side"]]),
+        "stale"
+    );
+    // The change was discarded; the merge after it leaves a change nothing ran on.
+    let discarded: [&[&str]; 3] = [
+        &["reset", "-q", "--hard"],
+        &["commit", "-q", "--allow-empty", "-m", "x"],
+        merge,
+    ];
+    assert_eq!(after("carry-discarded", &discarded), "stale");
+}
+
+#[test]
+fn probe_a_cut_list_of_changed_files_never_reads_as_complete() {
+    let record = |repo: &Repo| {
+        repo.cli(&["acceptance-view", "--view", "change", "--session", SESSION])
+            .unwrap()
+    };
+    // `src/value.rs` sorts after every file in `new/`, so the list is cut before it.
+    let many = |name: &str, new: usize| {
+        let repo = repo(name, Some(PROJECT));
+        repo.write("src/value.rs", "pub fn value() -> u8 { 2 }\n");
+        for at in 0..new {
+            repo.write(&format!("new/{at:03}.txt"), "n\n");
+        }
+        repo
+    };
+    let whole = many("cut-256", 255);
+    let seen = record(&whole);
+    assert_eq!(seen["unread"], json!([]));
+    assert_eq!(viewed(&whole, "check:lint")["state"], "missing");
+
+    let cut = many("cut-257", 256);
+    let seen = record(&cut);
+    assert_eq!(seen["quiet"], false);
+    assert_eq!(seen["unread"], json!(["changed-files"]));
+    assert_eq!(seen["unmet"], json!(["check:lint"]));
+    assert_eq!(viewed(&cut, "check:lint")["state"], "unknown");
+    // A completion, the turn's end and the report say the same.
+    start(&cut, &[]);
+    let receipt = complete(&cut, &[]);
+    assert!(
+        receipt.contains("the list of changed files is incomplete"),
+        "{receipt}"
+    );
+    let said = turn_end(&cut);
+    assert!(
+        said.contains("check:lint, required by standard:lint: unknown"),
+        "{said}"
+    );
+    assert!(
+        said.contains("the list of changed files is incomplete"),
+        "{said}"
+    );
+}
+
+#[test]
+fn probe_an_unreadable_status_leaves_earlier_results_unknown() {
+    let project = PROJECT.replacen(
+        r#""standards":["#,
+        r#""standards":[{"id":"public-text","summary":"Public text","checklist":["Holds"]},"#,
+        1,
+    );
+    let repo = repo("status-unreadable", Some(&project));
+    repo.git(&["tag", "start"]);
+    edit(&repo, "src/value.rs", "pub fn value() -> u8 { 2 }\n");
+    repo.cli(&["check", "--session", SESSION]).unwrap();
+    commit(&repo, "two");
+    review(&repo, "start", "whole");
+    for id in ["check:lint", "review:public-text"] {
+        assert_eq!(viewed(&repo, id)["state"], "satisfied", "{id}");
+    }
+    // An index Git cannot read fails its status, not the commit it is on.
+    std::fs::write(Path::new(repo.path()).join(".git/index"), "broken").unwrap();
+    for id in ["check:lint", "review:public-text"] {
+        assert_eq!(viewed(&repo, id)["state"], "unknown", "{id}");
+    }
 }

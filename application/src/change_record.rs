@@ -6,16 +6,20 @@ use crate::failure::Failure;
 use crate::session::read_record;
 use craft_engine::session::{self, change_record};
 use craft_engine::{checks, routing, standards};
-use craft_platform::{repository::snapshot::Reading, state};
+use craft_platform::{
+    repository::snapshot::{self, Reading},
+    state,
+};
 use serde_json::{Value, json};
 use std::path::Path;
 
+mod reviews;
+use reviews::{REVIEWS_BYTES, reviews_file};
+pub(crate) use reviews::{Returned, record_review, reviewed_commits};
+
 const CARRIED: &str = "carried-sources.json";
-const REVIEWS: &str = "reviews.json";
-const REVIEWS_BYTES: usize = 16_384;
-/// Reviews a session keeps, newest last.
-const KEPT_REVIEWS: usize = 8;
-const CARRIED_BYTES: usize = 16_384;
+/// The links, and while a commit runs the files it may take.
+const CARRIED_BYTES: usize = 131_072;
 /// The stop review's record, read for the commit each checkout was on when the session began.
 const STOP_REVIEW: &str = "stop-review.json";
 const STOP_REVIEW_BYTES: usize = 128 * 1024;
@@ -39,15 +43,18 @@ fn has_runs(root: &Path, session: &str) -> bool {
         .any(|name| state::file(root, name, false, Some(session)).is_ok_and(|file| file.exists()))
 }
 
-/// Before the session's own `git commit`: the content of the tree, which the commit carries
-/// forward if it takes all of it.
+/// Before the session's own `git commit`: the content of the tree with its uncommitted files,
+/// which the commit carries forward if it takes exactly that.
 pub(crate) fn commit_started(root: &Path, session: &str) -> Result<(), Failure> {
     if !has_runs(root, session) {
         return Ok(());
     }
     let repositories = repositories(root, session);
     let tree = Reading::of(root);
-    let (content, _) = crate::test_runs::content(&tree, repositories.as_ref())?;
+    let checkouts =
+        crate::test_runs::checkouts(&tree.task_changes(repositories.as_ref(), &|_| None)?);
+    let checkouts = Value::from(checkouts);
+    let content = checks::content(&checkouts);
     let source = crate::test_runs::source(&tree, repositories.as_ref())?;
     let file = carried_file(root, session, true)?;
     let Some(_lock) = state::lock(&file)? else {
@@ -59,12 +66,19 @@ pub(crate) fn commit_started(root: &Path, session: &str) -> Result<(), Failure> 
     }
     record["pending"] = content;
     record["pendingSource"] = source;
+    // Files that were not all read stand for no content.
+    record["pendingFiles"] = if record["pending"].is_null() {
+        Value::Null
+    } else {
+        checkouts
+    };
     Ok(state::write(&file, &record, CARRIED_BYTES, false)?)
 }
 
-/// After that command: when it left nothing uncommitted, it took the whole tree, and the
-/// content before it stands for the content now. A failed commit or one of part of the tree
-/// leaves files uncommitted and links nothing.
+/// After that command: when it left nothing uncommitted and every file holds what it held
+/// before, the content before it stands for the content now. A failed commit or one of part of
+/// the tree leaves files uncommitted, and a merge, pull, checkout, reset, stash or edit in the
+/// same command leaves files with other content: neither links anything.
 pub(crate) fn commit_made(root: &Path, session: &str) -> Result<(), Failure> {
     let file = carried_file(root, session, false)?;
     if !file.exists() {
@@ -81,11 +95,27 @@ pub(crate) fn commit_made(root: &Path, session: &str) -> Result<(), Failure> {
     let repositories = repositories(root, session);
     let tree = Reading::of(root);
     let (after, _) = crate::test_runs::content(&tree, repositories.as_ref())?;
-    let found = tree.task_changes(repositories.as_ref(), &|_| None)?;
-    let clean = found
-        .iter()
-        .all(|(_, changes)| changes.complete && changes.uncommitted.is_empty());
-    let (after, source_after) = if clean {
+    let before = &record["pendingFiles"];
+    let of = |path: &str| {
+        before
+            .as_array()
+            .into_iter()
+            .flatten()
+            .find(|checkout| checkout["path"] == path)
+    };
+    let found = tree.task_changes(repositories.as_ref(), &|path| {
+        of(path)?["head"].as_str().map(str::to_owned)
+    })?;
+    let same = found.iter().all(|(path, changes)| {
+        let top = tree.root().join(path);
+        let digest = |file: &str| snapshot::content_digest(&top, file);
+        changes.complete
+            && changes.uncommitted.is_empty()
+            && of(path).is_some_and(|before| {
+                change_record::took_exactly(before, changes.committed.as_deref(), &digest)
+            })
+    });
+    let (after, source_after) = if same {
         (
             after,
             crate::test_runs::source(&tree, repositories.as_ref())?,
@@ -98,47 +128,6 @@ pub(crate) fn commit_made(root: &Path, session: &str) -> Result<(), Failure> {
     let next = change_record::carried(&record, pending, &after);
     let next = change_record::carried(&next, &record["pendingSource"], &source_after);
     Ok(state::write(&file, &next, CARRIED_BYTES, false)?)
-}
-
-fn reviews_file(root: &Path, session: &str, create: bool) -> Result<std::path::PathBuf, Failure> {
-    session::identity(&json!(session), &json!("reviews"))?;
-    Ok(state::file(root, REVIEWS, create, Some(session))?)
-}
-
-/// Keep a valid review `verdict` of `snapshot` among the session's reviews: the revisions it
-/// covered, its recommendation and finding count, when it was checked. Never its text.
-pub(crate) fn record_review(
-    root: &Path,
-    session: &str,
-    snapshot: &Value,
-    verdict: &Value,
-    at: &str,
-) -> Result<(), Failure> {
-    let file = reviews_file(root, session, true)?;
-    let Some(_lock) = state::lock(&file)? else {
-        return Err("the session's review record is busy; check the review again".into());
-    };
-    let saved = read_record(&file, REVIEWS_BYTES)?;
-    let mut results: Vec<Value> = saved["results"].as_array().cloned().unwrap_or_default();
-    results.push(
-        json!({"baseSha": snapshot["baseSha"], "headSha": snapshot["headSha"],
-        "recommendation": verdict["recommendation"], "findings": verdict["findings"], "at": at}),
-    );
-    let excess = results.len().saturating_sub(KEPT_REVIEWS);
-    results.drain(..excess);
-    let record = json!({"formatVersion": 1, "results": results});
-    Ok(state::write(&file, &record, REVIEWS_BYTES, false)?)
-}
-
-/// The commits the session's checked reviews covered, newest first.
-pub(crate) fn reviewed_commits(root: &Path, session: &str) -> Vec<String> {
-    let saved = reviews_file(root, session, false)
-        .and_then(|file| read_record(&file, REVIEWS_BYTES))
-        .unwrap_or(Value::Null);
-    let results = saved["results"].as_array().into_iter().flatten().rev();
-    results
-        .filter_map(|result| result["headSha"].as_str().map(str::to_owned))
-        .collect()
 }
 
 /// The commit a checkout was on when the session began, as the stop review keeps it: under
@@ -155,7 +144,8 @@ fn session_start(record: &Value, path: &str) -> Option<String> {
 }
 
 /// The files the session's change holds: committed since the session began, where the stop
-/// review kept that commit, and uncommitted; and whether any is uncommitted.
+/// review kept that commit, and uncommitted; and whether they are all of them, which they are
+/// not when Git could not list them or listed too many.
 fn changed_files(
     tree: &Reading,
     session: &str,
@@ -167,9 +157,9 @@ fn changed_files(
         .unwrap_or(Value::Null);
     let found = tree.task_changes(repositories, &|path| session_start(&start, path))?;
     let mut files: Vec<String> = Vec::new();
-    let uncommitted = found
-        .iter()
-        .any(|(_, changes)| !changes.uncommitted.is_empty());
+    let complete = found.iter().all(|(path, changes)| {
+        changes.complete && (changes.committed.is_some() || session_start(&start, path).is_none())
+    });
     for (path, changes) in found {
         let named = changes
             .committed
@@ -189,7 +179,8 @@ fn changed_files(
     }
     files.sort();
     files.dedup();
-    Ok((files.into_iter().map(Value::from).collect(), uncommitted))
+    let files = files.into_iter().map(Value::from).collect();
+    Ok((files, complete))
 }
 
 /// What the caller already knows of the change: the intent of its work and, from a stop that
@@ -289,7 +280,6 @@ fn build_from(
     }
     let mut facts = json!({
         "current": {"identities": identities},
-        "head": tree.head(root).ok().flatten(),
     });
 
     if crate::ticket::plan_first(root, session) {
@@ -310,12 +300,20 @@ fn build_from(
             "approval": approval, "proceeded": proceeded});
     }
 
-    let (files, uncommitted) = changed_files(tree, session, repositories.as_ref())?;
+    let (files, complete) = changed_files(tree, session, repositories.as_ref())?;
+    if !complete {
+        unread.push("changed-files");
+    }
     let scope = routing::scope(settings, &files).ok();
     if let Some(scope) = &scope
         && checks::enabled(settings)
     {
         facts["checks"] = checks::plan(settings, scope, checks::DEFAULT_STAGE, false)?;
+        if !complete {
+            // Any declared check may cover a file that is not listed.
+            let every = checks::plan(settings, scope, checks::DEFAULT_STAGE, true)?;
+            facts["checks"] = change_record::possible(&facts["checks"], &every);
+        }
         facts["checkRuns"] = crate::checks::history(root, session).unwrap_or_else(|_| {
             unread.push("check-runs");
             json!({"unread": true})
@@ -353,14 +351,42 @@ fn build_from(
             reviewed.push(standard);
         }
     }
-    let results = reviews_file(root, session, false)
+    if !complete {
+        // Any of the project's review standards may cover a file that is not listed.
+        for mut standard in standards::reviews(settings, intent) {
+            if !reviewed.iter().any(|kept| kept["id"] == standard["id"]) {
+                standard["possible"] = json!(true);
+                reviewed.push(standard);
+            }
+        }
+    }
+    let saved = reviews_file(root, session, false)
         .and_then(|file| read_record(&file, REVIEWS_BYTES))
         .unwrap_or_else(|_| {
             unread.push("reviews");
             Value::Null
         });
-    facts["reviews"] = json!({"standards": reviewed, "uncommitted": uncommitted,
-        "results": results["results"]});
+    let reviewed_in = if reviewed.is_empty() {
+        Vec::new()
+    } else {
+        let covering = |files: &[Value]| -> Vec<Value> {
+            routing::scope(settings, files)
+                .map(|scope| standards::reviewed(settings, intent, &scope, &[]))
+                .unwrap_or_default()
+                .iter()
+                .map(|standard| standard["id"].clone())
+                .collect()
+        };
+        reviews::repositories(
+            tree,
+            session,
+            repositories.as_ref(),
+            &items(&saved["results"]),
+            &covering,
+        )?
+    };
+    facts["reviews"] = json!({"standards": reviewed, "repositories": reviewed_in,
+        "results": saved["results"], "open": saved["open"]});
     facts["unread"] = json!(unread);
     let mut record = change_record::record(&facts);
     record["source"] = source;
@@ -384,8 +410,12 @@ pub(crate) fn unmet(record: &Value, approval_said: bool) -> Option<Value> {
         })
         .filter(|step| !(approval_said && step["kind"] == "approval"))
         .map(|step| {
-            json!({"id": step["id"], "kind": step["kind"], "state": step["state"],
-                "basis": step["basis"], "requiredBy": step["requiredBy"], "stage": step["stage"]})
+            let mut said = json!({"id": step["id"], "kind": step["kind"], "state": step["state"],
+                "basis": step["basis"], "requiredBy": step["requiredBy"], "stage": step["stage"]});
+            if let Some(left) = step["observed"].get("leftOut") {
+                said["leftOut"] = left.clone();
+            }
+            said
         })
         .collect();
     let unread = record["unread"].as_array().filter(|u| !u.is_empty());

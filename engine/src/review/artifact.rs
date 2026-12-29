@@ -138,6 +138,19 @@ pub fn validate_review(snapshot: &Value, review: &Value) -> Result<Value, String
         }
         counts[severity] += 1;
     }
+    if let Some(resolved) = review.get("resolved") {
+        // A finding of an earlier review is either still there or resolved, never both.
+        let resolved = resolved
+            .as_array()
+            .filter(|_| nonblank_list(resolved))
+            .ok_or("review resolved must be an array of finding ids")?;
+        if resolved
+            .iter()
+            .any(|id| id.as_str().is_some_and(|id| ids.contains(&id)))
+        {
+            return Err("a finding cannot be both reported and resolved".into());
+        }
+    }
     if recommendation == "approve" && counts[0] + counts[1] > 0 {
         return Err("approve recommendation conflicts with high or medium findings".into());
     }
@@ -202,6 +215,7 @@ pub fn publication_plan(
         "recommendation",
         "context",
         "findings",
+        "resolved",
         "omitted",
         "coverage",
         "verification",
@@ -302,6 +316,21 @@ mod tests {
         ] {
             assert!(validate_review(&snapshot(), &review("context", context)).is_ok());
         }
+    }
+
+    #[test]
+    fn resolved_names_earlier_findings_the_review_no_longer_reports() {
+        let check = |resolved: Value| {
+            let mut review = review("resolved", resolved);
+            review["findings"] = json!([finding(json!("low"))]);
+            validate_review(&snapshot(), &review)
+        };
+        assert!(check(json!(["F1", "F2"])).is_ok());
+        assert!(check(json!([])).is_ok());
+        for invalid in [json!("F1"), json!([1]), json!([""]), json!(null)] {
+            assert!(check(invalid).unwrap_err().contains("resolved"));
+        }
+        assert!(check(json!(["F"])).unwrap_err().contains("both"));
     }
 
     #[test]

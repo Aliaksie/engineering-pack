@@ -463,7 +463,7 @@ pub struct Changes {
 
 /// The current content identity of one worktree file: a SHA-256 of its bytes, `missing`, or
 /// for a file too large or unreadable to hash, of its size and modification time.
-fn content_digest(root: &Path, relative: &str) -> String {
+pub fn content_digest(root: &Path, relative: &str) -> String {
     let mut content = Content {
         root: root.to_path_buf(),
         digest: Sha256::new(),

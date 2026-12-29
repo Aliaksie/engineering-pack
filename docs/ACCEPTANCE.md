@@ -238,7 +238,7 @@ none of them requires nothing:
 | `conflict:<id>`, `decision:<id>` | The contract has a required constraint in conflict or a blocking decision open | None while it is open |
 | `attempts` | The task has a contract or was reported complete, and a failed or blocked attempt is open | A later pass of that attempt |
 | `tests` | As for `attempts`, and Craft saw the tests of this tree fail (or cannot read its runs) where no criterion says so | A later run that covers the failed one |
-| `review:<id>` | A `review` standard's checklist covers the change | The session's newest review checked with `review-check --session` |
+| `review:<id>` | A `review` standard's checklist covers the change | A review of the whole change checked with `review-check --session`, in each repository the standard covers a change in |
 
 The change's files are those committed since the session began and those uncommitted. Each
 step has a `state`:
@@ -247,14 +247,16 @@ step has a `state`:
 - `deferred`: a check of the `pr` or `ci` stage, left to it and never counted as passed; or the
   approval of a plan carried out as it stands where [no one can answer](ROUTING.md#when-no-one-can-answer).
   It is still not approved, and `proceeded` names the revision.
-- `missing`: no evidence.
+- `missing`: no evidence, or evidence for only part of the change: a review of less than all of
+  it, or a `craft check --file` run that left out a changed file the check covers
+  (`observed.leftOut` names it).
 - `stale`: the evidence is for another revision, a plan changed since its approval, or a
   review of the head before uncommitted edits.
-- `failed`: current evidence failed; a review that requested changes.
+- `failed`: current evidence failed; a review that requested changes, or findings of one still open.
 - `contradicted`: a pass, reported or observed earlier, on a tree whose tests Craft then saw fail.
 - `not-applicable`: the criterion was judged not to apply; neither met nor failed.
 - `unknown`: Craft cannot tell: a tree it could not fingerprint, a review that needs
-  verification, a record it could not read (listed in `unread`), or a check the agent only
+  verification or whose range it cannot compare with the change, a record it could not read (listed in `unread`), or a check the agent only
   reported passed.
 
 `basis` keeps what the host observed apart from what the agent reported: a test run Craft saw,
@@ -265,8 +267,14 @@ criterion is met.
 
 A check run counts for the content it read, so staging since leaves it current. Test runs and
 acceptance evidence bind to the tree with its index, as [coverage](#coverage) does, so staging
-makes them stale. A commit the session made that left nothing uncommitted keeps all three
-current, here, in `task-step`, `session` and a resume: what was verified is what was committed.
+makes them stale. A commit the session made keeps all three current when it left nothing
+uncommitted and every file holds what it held before the command; a merge, pull, checkout,
+reset, stash or edit in the same command that brings other content leaves them stale. It is so
+here, in `task-step`, `session` and a resume: what was verified is what was committed.
+
+Craft reads at most 256 uncommitted files. With more, or when Git cannot list them, the record
+names `changed-files` in `unread` and is not quiet. Every declared check and `review` standard
+that may cover a file left out is then listed, as `unknown` until it has evidence for this tree.
 
 The record is quiet while every step is `satisfied` or `deferred` and every record it needs was
 read. Otherwise:
@@ -283,10 +291,28 @@ read. Otherwise:
   and the plan approval hold.
 - `craft report` counts them; see [Across sessions](SESSION.md#across-sessions).
 
+### Reviews of a change
+
+A review satisfies a `review` step only when it holds the whole change:
+
+- Its base is the commit the session began on, or an earlier one, and its head is the current
+  commit with nothing uncommitted. The step's `from` names the commit to start from. An empty
+  range, the last commit alone, a folder below the project or an unrelated range leaves the step
+  open. `observed.covers` says which: `whole`, `uncommitted`, `earlier`, `part` or `unknown`.
+- It was prepared in that repository. In a workspace each repository with a change the standard
+  covers needs its own review; a new commit there makes that one stale. `repositories` lists the
+  state of each.
+- No finding is open. The findings of a review that requested changes stay open until a later
+  review of the whole change names each of them, under [`resolved`](REVIEW.md#result) or, when it
+  approves, still among its findings. One that covers less, or leaves a finding out, closes
+  nothing it did not name. The step's `open` and the result's `openFindings` list them.
+
+`review-check --session` prints the same `covers`. A review an earlier release recorded, or one
+of a snapshot it prepared, does not say what was read, so it never satisfies a step.
+
 With `--session`, the `qa`, `product` and `architecture` views carry the same record as
 `changeRecord`. Limits: a review counts only when its result was checked with `--session`
-(the result says `"session": "not-recorded"` with the reason when Craft could not keep it), and
-the newest such review answers every `review` step, whichever repository or range it covered; a
+(the result says `"session": "not-recorded"` with the reason when Craft could not keep it); a
 `review` standard with `when` is required only at a stop that read its condition; the record is
 the session's, so work another session did in the same checkout is not in it.
 
@@ -314,7 +340,7 @@ These record an event and are no verdict on the work:
 | A checkpoint's `continuation`, a resume's `done` and `steps` | What was reported at the time |
 | A plan task's `completed` and `verified` | The completion as accepted, with the revision it was accepted at |
 | `craft check` | Its own checks on that tree; exits 1 when one failed. A criterion takes a run through its ledger record |
-| `review-check` | One review of one head; it answers `review` steps only |
+| `review-check` | One review of one range in one repository; it answers `review` steps only |
 | `craft report`, the session summary, telemetry | Counts of what was said and seen; the same event or refusal twice counts once |
 | Worker returns, a host command's exit code, a submitted deploy or publish | That it ran or was sent |
 | `eval:report`, `eval:summary`, `eval:audit` | Recorded evaluation results and session activity, not a task's acceptance |

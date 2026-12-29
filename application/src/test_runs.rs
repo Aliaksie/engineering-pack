@@ -4,7 +4,11 @@
 use crate::failure::Failure;
 use crate::session::read_record;
 use craft_engine::session::{self, test_runs};
-use craft_platform::{files, repository::snapshot::Reading, state};
+use craft_platform::{
+    files,
+    repository::snapshot::{Changes, Reading},
+    state,
+};
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 
@@ -29,17 +33,19 @@ pub fn source(tree: &Reading, repositories: Option<&Value>) -> Result<Value, Fai
 pub fn content(tree: &Reading, repositories: Option<&Value>) -> Result<(Value, bool), Failure> {
     let found = tree.task_changes(repositories, &|_| None)?;
     let unstaged = found.iter().any(|(_, changes)| changes.unstaged);
-    let checkouts: Vec<Value> = found
-        .into_iter()
+    let checkouts = Value::from(checkouts(&found));
+    Ok((craft_engine::checks::content(&checkouts), unstaged))
+}
+
+/// Each checkout of `found` as [`craft_engine::checks::content`] reads it.
+pub fn checkouts(found: &[(String, Changes)]) -> Vec<Value> {
+    found
+        .iter()
         .map(|(path, changes)| {
             serde_json::json!({"path": path, "head": changes.head,
                 "files": changes.uncommitted, "complete": changes.complete})
         })
-        .collect();
-    Ok((
-        craft_engine::checks::content(&Value::from(checkouts)),
-        unstaged,
-    ))
+        .collect()
 }
 
 /// A test command as the host reported it: where it ran and, when the host names it, the id

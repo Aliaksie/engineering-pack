@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+- Evidence no longer counts for more of a change than it covered:
+  - A `craft check --file` run no longer satisfies the commit gate or a check step while a changed file the
+    check covers was left out; the refusal and the change record name it. Runs an earlier release stored do
+    not say what they covered: run `craft check` once more
+    ([project checks](docs/ROUTING.md#project-checks)).
+  - A commit is held while a checked file changed after it was staged, since the commit would take the
+    staged content. `git commit -a` and `git add` in the same command work as before.
+  - Results stay current after a commit only when it holds exactly the content that was checked. A merge,
+    checkout or reset in the same command leaves the steps open.
+  - With more than 256 changed files, or when Git cannot list them, the change record says that the list is
+    incomplete and shows the checks and reviews that may apply as unknown
+    ([one record of the change](docs/ACCEPTANCE.md)).
+  - A review satisfies a `review` step only when it read the session's whole change in that repository.
+    Findings of a review that requested changes stay open until a later one names them under `resolved`
+    ([reviews of a change](docs/ACCEPTANCE.md#reviews-of-a-change)).
 - Copilot CLI users can install individual Craft packages from the
   [distribution marketplace](docs/INSTALL.md#copilot-cli-plugins) without merging files into each
   repository. The guide says how to let Copilot run `craft` from there when no one can answer.

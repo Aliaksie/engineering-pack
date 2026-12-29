@@ -6,10 +6,15 @@
 //! tree the commands ran on; an agent's commit waits for a passing run on its files.
 use crate::failure::Failure;
 use crate::session::read_record;
-use craft_engine::{checks, routing, session::test_runs, standards::rules as standards_rules};
+use craft_engine::{
+    checks, checks::staged, routing, session::test_runs, standards::rules as standards_rules,
+};
 use craft_platform::{process, repository::snapshot::Reading, state};
 use serde_json::{Value, json};
-use std::{path::Path, time::Duration};
+use std::{
+    path::{Path, PathBuf},
+    time::Duration,
+};
 
 pub mod gates;
 pub(crate) mod rules;
@@ -78,14 +83,10 @@ fn listing(directory: &Path, args: &[&str], what: &str) -> Result<Vec<String>, F
         .collect())
 }
 
-/// One checkout's changed files named from the project root: uncommitted ones (deleted too,
-/// a removal can break a build) and, with `base`, those committed since its merge base with
-/// `HEAD`. Private state is never a change.
-fn changed_files(
-    checkout: &crate::project::Checkout,
-    base: Option<&str>,
-) -> Result<Vec<String>, Failure> {
-    let directory = &checkout.directory;
+/// One checkout's uncommitted files, deleted ones too (a removal can break a build), each with
+/// the two letters Git gives its state in the index and in the working tree. Named from the
+/// top of the checkout.
+fn uncommitted(checkout: &crate::project::Checkout) -> Result<Vec<(String, String)>, Failure> {
     let status = [
         "status",
         "--porcelain=v1",
@@ -95,9 +96,29 @@ fn changed_files(
         "--",
         ".",
     ];
-    let mut paths: Vec<String> = listing(directory, &status, "the changed files")?
+    Ok(listing(&checkout.directory, &status, "the changed files")?
         .iter()
-        .filter_map(|entry| entry.get(3..).map(str::to_owned))
+        .filter_map(|entry| Some((entry.get(..2)?.to_owned(), entry.get(3..)?.to_owned())))
+        .collect())
+}
+
+/// `path`, named from the top of `checkout`, below the project's own folder there; `None` for a
+/// file outside it or Craft's private state.
+fn below<'a>(checkout: &crate::project::Checkout, path: &'a str) -> Option<&'a str> {
+    path.strip_prefix(&*checkout.prefix)
+        .filter(|path| !path.is_empty() && !routing::private_path(path))
+}
+
+/// One checkout's changed files named from the project root: uncommitted ones and, with
+/// `base`, those committed since its merge base with `HEAD`. Private state is never a change.
+fn changed_files(
+    checkout: &crate::project::Checkout,
+    base: Option<&str>,
+) -> Result<Vec<String>, Failure> {
+    let directory = &checkout.directory;
+    let mut paths: Vec<String> = uncommitted(checkout)?
+        .into_iter()
+        .map(|(_, path)| path)
         .collect();
     if let Some(base) = base {
         // A ref is resolved by Git itself; `--end-of-options` keeps it from reading as one.
@@ -130,16 +151,123 @@ fn changed_files(
         )?);
     }
     Ok(paths
-        .into_iter()
-        .filter_map(|path| path.strip_prefix(&*checkout.prefix).map(str::to_owned))
-        .filter(|path| !path.is_empty() && !routing::private_path(path))
+        .iter()
+        .filter_map(|path| below(checkout, path))
         .map(|path| format!("{}{path}", checkout.folder))
         .collect())
 }
 
+/// The uncommitted files of every checkout of `root`, sorted.
+fn all_changed(root: &Path, base: Option<&str>) -> Result<Vec<Value>, Failure> {
+    let mut changed = Vec::new();
+    for checkout in &crate::project::checkouts(root) {
+        changed.extend(changed_files(checkout, base)?);
+    }
+    changed.sort();
+    changed.dedup();
+    Ok(changed.into_iter().map(Value::from).collect())
+}
+
+/// One `git commit` of a command: the `git add` calls before it and the commit itself, each
+/// with what it takes of the working tree and the directory it runs in, `None` where the text
+/// does not name one.
+pub(crate) struct Taking {
+    pub calls: Vec<(staged::Takes, Option<PathBuf>)>,
+}
+
+/// An absolute path as [`staged`] compares it.
+fn slashed(path: &Path) -> String {
+    let path = path.to_string_lossy();
+    if cfg!(windows) {
+        path.replace('\\', "/")
+    } else {
+        path.into_owned()
+    }
+}
+
+/// The refusal of a commit that takes a covered file as it was staged while the working tree,
+/// which the checks read, holds other content.
+fn staged_hold(
+    root: &Path,
+    settings: &Value,
+    takings: &[Taking],
+    session: &str,
+    at: &str,
+) -> Result<Option<Value>, Failure> {
+    let (mut files, mut ids) = (Vec::new(), Vec::<String>::new());
+    for checkout in &crate::project::checkouts(root) {
+        let entries = uncommitted(checkout)?;
+        let untracked = |path: &str| entries.iter().any(|(state, p)| state == "??" && p == path);
+        let directory = state::canonical_root(&checkout.directory)?;
+        // Each file with its name in the project.
+        let mut found: Vec<(staged::Partly, String)> = Vec::new();
+        for (state, path) in &entries {
+            let letters = state.as_bytes();
+            if matches!(letters[0], b' ' | b'?' | b'!') {
+                continue;
+            }
+            let kept = untracked(path);
+            let Some(path) = below(checkout, path).filter(|_| letters[1] != b' ' || kept) else {
+                continue;
+            };
+            let partly = staged::Partly {
+                file: slashed(&directory.join(path)),
+                tracked: !kept,
+            };
+            found.push((partly, format!("{}{path}", checkout.folder)));
+        }
+        if found.is_empty() {
+            continue;
+        }
+        let top = directory
+            .ancestors()
+            .find(|dir| dir.join(".git").exists())
+            .unwrap_or(&directory);
+        let partly: Vec<staged::Partly> = found.iter().map(|(partly, _)| partly.clone()).collect();
+        for taking in takings {
+            // A call in another checkout touches none of these files.
+            let here = |call: &Option<PathBuf>| {
+                call.as_ref().is_none_or(|dir| {
+                    state::canonical_root(dir).is_ok_and(|dir| {
+                        dir.ancestors().find(|dir| dir.join(".git").exists()) == Some(top)
+                    })
+                })
+            };
+            if !taking.calls.last().is_some_and(|(_, dir)| here(dir)) {
+                continue;
+            }
+            let calls: Vec<(staged::Takes, Option<String>)> = taking
+                .calls
+                .iter()
+                .filter(|(_, dir)| here(dir))
+                .map(|(takes, dir)| {
+                    let dir = dir.as_ref().and_then(|dir| state::canonical_root(dir).ok());
+                    (takes.clone(), dir.as_deref().map(slashed))
+                })
+                .collect();
+            for left in staged::staged_only(&partly, &calls, &slashed(top)) {
+                let Some((_, name)) = found.iter().find(|(partly, _)| partly == left) else {
+                    continue;
+                };
+                let covering = checks::covering(settings, &[json!(name)])?;
+                if covering.is_empty() || files.contains(name) {
+                    continue;
+                }
+                files.push(name.clone());
+                for id in covering.iter().filter_map(|check| check["id"].as_str()) {
+                    if !ids.iter().any(|known| known == id) {
+                        ids.push(id.to_owned());
+                    }
+                }
+            }
+        }
+    }
+    Ok((!files.is_empty()).then(|| staged::hold(&files, &ids, session, at)))
+}
+
 /// The project folder of the main checkout that answers to `root`, a folder of a linked
 /// worktree; read from Git's own files.
-fn in_main_checkout(root: &Path) -> Option<std::path::PathBuf> {
+fn in_main_checkout(root: &Path) -> Option<PathBuf> {
     let root = state::canonical_root(root).ok()?;
     let top = root.ancestors().find(|dir| dir.join(".git").exists())?;
     Some(state::main_checkout(top)?.join(root.strip_prefix(top).ok()?))
@@ -167,24 +295,28 @@ pub(crate) fn followed(
 
 /// The refusal of the session's `git commit` while a declared commit-stage check covers a
 /// changed file and has not passed on the current files in a `craft check` run of the
-/// session; `None` to let it through. Runs no check: reads the changes, the session's check
-/// history and the current tree and content digests.
+/// session, or while one of the commits `takings` describes would take such a file with other
+/// content than the working tree's; `None` to let it through. With `checked`, every commit
+/// runs only after `craft check` passed, and only that content is judged. Runs no check:
+/// reads the changes, the session's check history and the current tree and content digests.
 pub(crate) fn commit_gate(
     root: &Path,
     settings: &Value,
     session: &str,
     at: &str,
+    takings: &[Taking],
+    checked: bool,
 ) -> Result<Option<Value>, Failure> {
     if !checks::gates_commits(settings) {
         return Ok(None);
     }
-    let mut changed = Vec::new();
-    for checkout in &crate::project::checkouts(root) {
-        changed.extend(changed_files(checkout, None)?);
+    if let Some(held) = staged_hold(root, settings, takings, session, at)? {
+        return Ok(Some(held));
     }
-    changed.sort();
-    changed.dedup();
-    let changed: Vec<Value> = changed.into_iter().map(Value::from).collect();
+    if checked {
+        return Ok(None);
+    }
+    let changed = all_changed(root, None)?;
     let covering = checks::covering(settings, &changed)?;
     if covering.is_empty() {
         return Ok(None);
@@ -242,17 +374,10 @@ pub fn run(root: &Path, settings: &Value, request: &Request) -> Result<Value, Fa
     let changed: Vec<Value> = if request.all || !request.files.is_empty() {
         request.files.to_vec()
     } else {
-        let checkouts = crate::project::checkouts(root);
-        if checkouts.is_empty() {
+        if crate::project::checkouts(root).is_empty() {
             return empty(NO_CHECKOUT);
         }
-        let mut changed = Vec::new();
-        for checkout in &checkouts {
-            changed.extend(changed_files(checkout, request.base)?);
-        }
-        changed.sort();
-        changed.dedup();
-        changed.into_iter().map(Value::from).collect()
+        all_changed(root, request.base)?
     };
     if changed.is_empty() && !request.all {
         return empty(NO_CHANGES);
@@ -267,6 +392,15 @@ pub fn run(root: &Path, settings: &Value, request: &Request) -> Result<Value, Fa
         Some(session) => crate::session::active_binding(root, session)?
             .and_then(|binding| binding.get("repositories").cloned()),
         None => None,
+    };
+    // The changed files this run was not asked for; `None` when Git cannot list them.
+    let rest: Option<Vec<Value>> = if request.all || !request.files.is_empty() {
+        all_changed(root, None).ok().map(|mut rest| {
+            rest.retain(|file| !scope.files.iter().any(|named| file == named));
+            rest
+        })
+    } else {
+        Some(Vec::new())
     };
     let tree = Reading::of(root);
     let before = crate::test_runs::source(&tree, repositories.as_ref())?;
@@ -367,6 +501,27 @@ pub fn run(root: &Path, settings: &Value, request: &Request) -> Result<Value, Fa
         }
         results.push(verdict);
         started_on = crate::test_runs::source(&Reading::of(root), repositories.as_ref())?;
+    }
+    // What each check did not take of the change, so no reader counts the run for more.
+    if let Some(rest) = &rest {
+        for result in &mut results {
+            // A run over all files reads each one, but hands none to a check that takes the
+            // changed ones, and shows a rule the files Git tracks.
+            let unread: Vec<Value> = if !request.all || checks::takes_files(result) {
+                rest.clone()
+            } else if checks::is_rule(result) {
+                let kept = |file: &&Value| {
+                    let name = file.as_str().unwrap_or_default();
+                    result["result"] == "skipped"
+                        || !tracked.iter().any(|known| known == name)
+                            && std::fs::symlink_metadata(root.join(name)).is_ok()
+                };
+                rest.iter().filter(kept).cloned().collect()
+            } else {
+                Vec::new()
+            };
+            result["leftOut"] = checks::left_out(settings, result, &unread)?;
+        }
     }
     let after = started_on;
     let mut report = checks::report(&plan, results, &before, &after, &at);

@@ -372,7 +372,10 @@ fn a_check_run_is_evidence_for_its_own_check_on_the_current_tree() {
     let history = json!({"runs": [
         {"at": "t1", "source": "old", "content": "c0", "checks": [{"id": "lint", "result": "passed"}]},
         {"at": "t2", "source": "tree", "content": "c1", "checks": [
-            {"id": "unit", "result": "passed", "tests": {"runner": "cargo", "executed": 3, "failed": 0, "skipped": 0}},
+            {"id": "unit", "result": "passed", "leftOut": {"count": 0, "files": []},
+                "tests": {"runner": "cargo", "executed": 3, "failed": 0, "skipped": 0}},
+            {"id": "part", "result": "passed", "leftOut": {"count": 1, "files": ["a"]}},
+            {"id": "unsaid", "result": "passed"},
             {"id": "slow", "result": "timed-out"}, {"id": "gone", "result": "not-started"}]}]});
     let of = |id: &str| {
         check_evidence(
@@ -392,6 +395,8 @@ fn a_check_run_is_evidence_for_its_own_check_on_the_current_tree() {
     assert_eq!(unit["binding"]["identity"], "tree");
     assert_eq!(of("slow").unwrap()["execution"], "failed");
     assert_eq!(of("gone").unwrap()["execution"], "not-available");
+    // A pass on some of the changed files, or one that does not say, is no evidence.
+    assert!(of("part").is_err() && of("unsaid").is_err());
     assert!(
         of("lint")
             .unwrap_err()

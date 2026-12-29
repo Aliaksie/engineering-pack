@@ -576,6 +576,20 @@ pub fn reviewed(
         .collect()
 }
 
+/// Every declared `review` standard for `intent` without a `when`, whatever files it covers:
+/// those that may apply to a change whose files are not all known.
+pub fn reviews(settings: &Value, intent: &str) -> Vec<Value> {
+    declared(settings)
+        .iter()
+        .filter(|standard| level(settings, standard) == "review" && standard["when"].is_null())
+        .filter(|standard| {
+            let intents = intents(settings, standard);
+            intents.is_empty() || intents.iter().any(|known| known == intent)
+        })
+        .map(|standard| shown(settings, standard))
+        .collect()
+}
+
 /// The facts the declared `review` standards' `when` conditions name, so a stop computes
 /// only those.
 pub fn conditions(settings: &Value) -> Vec<&str> {

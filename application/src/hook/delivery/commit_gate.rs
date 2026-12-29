@@ -1,10 +1,14 @@
 //! The commit gate of a shell command: each commit it makes is judged in the checkout it
 //! takes files from, which for a linked worktree is the project's folder in that worktree.
 use super::{Event, git_calls, project_directory};
+use crate::checks::Taking;
 use crate::failure::Failure;
 use crate::project::{self, project_root};
 use crate::telemetry::{Operation, Recorder};
-use craft_engine::{checks, standards::CommitDirectory};
+use craft_engine::{
+    checks::{self, staged},
+    standards::CommitDirectory,
+};
 use craft_platform::state;
 use serde_json::{Map, Value};
 use std::path::{Path, PathBuf};
@@ -47,12 +51,14 @@ fn holds_project(folder: &Path) -> bool {
 }
 
 /// The refusal of the project folder `folder`, `None` to let its commit through. `from` is
-/// where the call's shell stands, so a command run there may check another folder.
+/// where the call's shell stands, so a command run there may check another folder; `takings`
+/// are its commits and `checked` whether each runs only after `craft check` passed.
 fn gate(
     event: &Event,
     settings: &Value,
     session: &str,
     (folder, from): (&Path, &Path),
+    (takings, checked): (&[Taking], bool),
     recorder: &mut Recorder,
     hook: &Operation,
 ) -> Result<Option<Value>, Failure> {
@@ -80,10 +86,20 @@ fn gate(
         &settings,
         session,
         at.as_deref().unwrap_or_default(),
+        takings,
+        checked,
     )
 }
 
-/// The first refusal among the checkouts `command`'s unchecked commits take: each must pass.
+/// A project folder with its commits, and whether each of them runs only after `craft check`
+/// passed.
+struct Folder {
+    path: PathBuf,
+    takings: Vec<Taking>,
+    checked: bool,
+}
+
+/// The first refusal among the checkouts `command`'s commits take: each must pass.
 /// A directory the text does not name is judged at the project root. A gate that cannot read
 /// its facts lets the commit through and says so in telemetry.
 pub(super) fn held(
@@ -98,29 +114,56 @@ pub(super) fn held(
         Some(Some(folder)) => event.cwd.join(folder),
         _ => event.cwd.to_path_buf(),
     };
-    let mut folders: Vec<PathBuf> = Vec::new();
-    for commit in git_calls(command, &|subcommand, _| subcommand == "commit") {
-        if commit.checked {
+    let directory = |of: &CommitDirectory| match of {
+        CommitDirectory::Unknown => None,
+        CommitDirectory::Changes(changes) => Some(
+            changes
+                .iter()
+                .fold(from.clone(), |directory, change| directory.join(change)),
+        ),
+    };
+    let calls = staged::Calls::default();
+    let found = git_calls(command, &|subcommand, words| {
+        calls.wanted(subcommand, words)
+    });
+    let mut folders: Vec<Folder> = Vec::new();
+    // What the command staged so far, and where.
+    let mut before = Vec::new();
+    for (commit, call) in found.iter().zip(calls.into_vec()) {
+        let at = directory(&commit.directory);
+        before.push((call.takes, at.clone()));
+        if !call.commits {
             continue;
         }
-        let folder = match &commit.directory {
-            CommitDirectory::Unknown => Some(event.root.to_path_buf()),
-            CommitDirectory::Changes(changes) => {
-                let directory = changes
-                    .iter()
-                    .fold(from.clone(), |directory, change| directory.join(change));
-                sibling(event.root, &directory).or_else(|| {
-                    project_directory(event.root, &directory).then(|| event.root.to_path_buf())
-                })
-            }
+        let calls = before.clone();
+        // A commit of named files stages nothing for the next one.
+        before.pop();
+        let folder = match &at {
+            None => Some(event.root.to_path_buf()),
+            Some(directory) => sibling(event.root, directory).or_else(|| {
+                project_directory(event.root, directory).then(|| event.root.to_path_buf())
+            }),
         };
         let judged = |f: &PathBuf| f == event.root || holds_project(f);
-        if let Some(folder) = folder.filter(|f| judged(f) && !folders.contains(f)) {
-            folders.push(folder);
+        let Some(path) = folder.filter(judged) else {
+            continue;
+        };
+        match folders.iter_mut().find(|folder| folder.path == path) {
+            Some(folder) => {
+                folder.takings.push(Taking { calls });
+                folder.checked &= commit.checked;
+            }
+            None => folders.push(Folder {
+                path,
+                takings: vec![Taking { calls }],
+                checked: commit.checked,
+            }),
         }
     }
     folders.iter().find_map(|folder| {
-        gate(event, settings, session, (folder, &from), recorder, hook).unwrap_or_else(|_| {
+        let place = (&*folder.path, &*from);
+        let commits = (&*folder.takings, folder.checked);
+        gate(event, settings, session, place, commits, recorder, hook).unwrap_or_else(|_| {
             recorder.report("state", "STATE_UNAVAILABLE", Map::new(), hook);
             None
         })
