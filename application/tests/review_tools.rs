@@ -146,6 +146,10 @@ fn prepare_matches_the_frozen_corpus() {
             let fields = written.as_object_mut().unwrap();
             assert_eq!(fields.remove("standards"), Some(json!([])), "{id}");
             assert_eq!(fields.remove("guides"), Some(json!([])), "{id}");
+            // So is where the range was read.
+            let checkout = fields.remove("checkout").unwrap();
+            assert_eq!(checkout["folder"], "", "{id}");
+            assert_eq!(checkout["id"].as_str().unwrap().len(), 64, "{id}");
             assert_eq!(pretty(&written), pretty(&case["artifact"]), "{id}");
             #[cfg(unix)]
             {
@@ -685,6 +689,9 @@ fn check_with_a_session_records_the_reviewed_revisions() {
     assert_eq!(recorded.exit_code, 0, "{}", recorded.stderr);
     let verdict: Value = serde_json::from_str(&recorded.stdout).unwrap();
     assert_eq!(verdict["session"], "recorded");
+    // The snapshot does not say where it was read, so what it covers cannot be told.
+    assert_eq!(verdict["covers"], "unknown");
+    assert!(verdict.get("openFindings").is_none(), "{verdict}");
     let sessions: Vec<PathBuf> = fs::read_dir(root.join(".craft/state/sessions"))
         .unwrap()
         .map(|entry| entry.unwrap().path())
@@ -699,7 +706,7 @@ fn check_with_a_session_records_the_reviewed_revisions() {
     assert_eq!(result["findings"], 0);
     assert_eq!(
         result.as_object().unwrap().len(),
-        5,
+        6,
         "revisions, recommendation, count and time only: {result}"
     );
 

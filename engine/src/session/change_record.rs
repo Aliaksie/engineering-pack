@@ -8,18 +8,18 @@
 //!
 //! The record is derived from facts other records already hold and is never stored. It checks
 //! that evidence exists and is current, never that a criterion is semantically met. A step
-//! without evidence is `missing`; evidence on another revision is `stale`; evidence on a
+//! without evidence for the whole change is `missing`; evidence on another revision is `stale`; evidence on a
 //! revision that cannot be told is `unknown`; a host observation that disagrees with what the
 //! agent reported is `contradicted`; a check the project runs at a later stage is `deferred`.
 //! Each step's `basis` says whether its evidence is the host's observation (`observed`) or
 //! the agent's statement (`reported`). A check the agent only reported passed stays `unknown`: a
-//! statement Craft could have observed and did not. A criterion judged `not-applicable` is
+//! statement Craft could have observed and did not. [`reviews`] decides the review steps. A criterion judged `not-applicable` is
 //! neither met nor failed and stays listed.
 //!
 //! Facts, each optional:
-//! `{current: {identities: [digest]}, head, plan: {id, delivery, approval}, checks: {run, left},
-//! checkRuns: {runs}, acceptance, reviews: {standards, uncommitted, results:
-//! [{headSha, recommendation, at}]}, claims: {complete}}`. `current.identities` are the
+//! `{current: {identities: [digest]}, plan: {id, delivery, approval}, checks: {run, left},
+//! checkRuns: {runs}, acceptance, reviews: {standards, repositories,
+//! results, open}, claims: {complete}}`. `current.identities` are the
 //! digests that stand for the content now: the tree's source and content, and each content a
 //! commit of the whole tree carried forward. `approval` is the plan approval view, `checks` the check plan for the change, `checkRuns`
 //! the session's check history (`{unread: true}` when it could not be read) and `acceptance`
@@ -27,6 +27,8 @@
 //! says what it could not tell rather than reporting a step absent.
 use super::acceptance;
 use serde_json::{Value, json};
+
+pub mod reviews;
 
 /// Step states, the settled ones first.
 pub const STATES: [&str; 8] = [
@@ -126,21 +128,60 @@ fn origin(check: &Value) -> String {
     format!("{kind}:{name}")
 }
 
-/// The newest result for check `id` in the session's history, with the run it came from.
-fn latest_result<'a>(runs: &'a Value, id: &Value) -> Option<(&'a Value, &'a Value)> {
-    items(&runs["runs"]).iter().rev().find_map(|run| {
-        ["checks", "skipped"].iter().find_map(|field| {
-            items(&run[*field])
-                .iter()
-                .find(|entry| &entry["id"] == id)
-                .map(|entry| (run, entry))
+/// The result that decides check `id` in the session's history, with the run it came from: the
+/// newest one, but not a pass that left out files the check covers where an earlier run on
+/// the content now says more.
+fn deciding_result<'a>(
+    runs: &'a Value,
+    id: &Value,
+    current: &[Value],
+) -> Option<(&'a Value, &'a Value)> {
+    let results: Vec<(&Value, &Value)> = items(&runs["runs"])
+        .iter()
+        .rev()
+        .filter_map(|run| {
+            ["checks", "skipped"].iter().find_map(|field| {
+                items(&run[*field])
+                    .iter()
+                    .find(|entry| &entry["id"] == id)
+                    .map(|entry| (run, entry))
+            })
         })
-    })
+        .collect();
+    let decides = |(run, entry): &&(&Value, &Value)| {
+        freshness(&[&run["source"], &run["content"]], current) == "current"
+            && (!passed(entry) || crate::checks::covers_all(entry))
+    };
+    results.iter().find(decides).or(results.first()).copied()
+}
+
+/// A check skipped for want of a file it takes has nothing of the change to read.
+fn passed(entry: &Value) -> bool {
+    matches!(entry["result"].as_str(), Some("passed" | "skipped"))
+}
+
+/// The check plan of a change whose files are not all known: `plan`, for the files that are,
+/// with the rest of `every` declared check marked `possible`, since each may cover another.
+pub fn possible(plan: &Value, every: &Value) -> Value {
+    let mut plan = plan.clone();
+    for field in ["run", "left"] {
+        let mut kept = items(&plan[field]).to_vec();
+        for check in items(&every[field]) {
+            if !kept.iter().any(|known| known["id"] == check["id"]) {
+                let mut check = check.clone();
+                check["possible"] = json!(true);
+                kept.push(check);
+            }
+        }
+        plan[field] = json!(kept);
+    }
+    plan
 }
 
 /// Declared checks: each one the change's stage runs, from the newest run of it in the
 /// session, unknown when that history could not be read; each one left to a later stage,
-/// deferred.
+/// deferred. A pass that left out changed files the check covers is no evidence for the
+/// change: `missing`, or `unknown` when the run does not say what it took.
 fn checks(facts: &Value, current: &[Value]) -> Vec<Value> {
     let unread = facts["checkRuns"]["unread"] == true;
     let mut steps = Vec::new();
@@ -150,7 +191,9 @@ fn checks(facts: &Value, current: &[Value]) -> Vec<Value> {
         entry["stage"] = check["stage"].clone();
         if unread {
             entry["state"] = json!("unknown");
-        } else if let Some((run, result)) = latest_result(&facts["checkRuns"], &check["id"]) {
+        } else if let Some((run, result)) =
+            deciding_result(&facts["checkRuns"], &check["id"], current)
+        {
             let verdict = result["result"].as_str().unwrap_or("unknown");
             entry["basis"] = json!("observed");
             entry["observed"] = json!({"result": verdict, "stage": run["stage"]});
@@ -158,14 +201,21 @@ fn checks(facts: &Value, current: &[Value]) -> Vec<Value> {
             // A run binds to the tree with its index and to the content alone: staging since
             // leaves the files it checked as they were.
             let bound = [&run["source"], &run["content"]];
+            if !result["leftOut"].is_null() && !crate::checks::covers_all(result) {
+                entry["observed"]["leftOut"] = result["leftOut"].clone();
+            }
             entry["state"] = json!(match (freshness(&bound, current), verdict) {
                 ("stale", _) => "stale",
                 ("unknown", _) => "unknown",
-                // A check skipped for want of a file it takes has nothing of the change to read.
-                (_, "passed" | "skipped") => "satisfied",
+                (_, "passed" | "skipped") if crate::checks::covers_all(result) => "satisfied",
+                (_, "passed" | "skipped") if !result["leftOut"].is_null() => "missing",
                 (_, "failed") => "failed",
                 _ => "unknown",
             });
+        }
+        // Whether the check covers a file of the change is itself not known.
+        if check["possible"] == true && entry["state"] == "missing" {
+            entry["state"] = json!("unknown");
         }
         steps.push(entry);
     }
@@ -271,42 +321,6 @@ fn holds(facts: &Value, criteria: &[Value]) -> Vec<Value> {
     steps
 }
 
-/// Review standards whose checklist applies, decided by the newest valid review of the session:
-/// on the current head with nothing uncommitted since, its recommendation decides (`approve`
-/// satisfied, `request-changes` failed, otherwise unknown); on an earlier head, or with
-/// changes the review never saw, stale. Craft checks the review exists for this revision,
-/// not that its findings are right.
-fn reviews(facts: &Value) -> Vec<Value> {
-    let head = &facts["head"];
-    let unreviewed = facts["reviews"]["uncommitted"] == true;
-    let results = items(&facts["reviews"]["results"]);
-    items(&facts["reviews"]["standards"])
-        .iter()
-        .map(|standard| {
-            let id = standard["id"].as_str().unwrap_or("?");
-            let mut entry = step(format!("review:{id}"), "review", format!("standard:{id}"));
-            if let Some(result) = results.iter().max_by_key(|r| r["at"].as_str()) {
-                entry["basis"] = json!("observed");
-                entry["observed"] = json!({"recommendation": result["recommendation"],
-                    "head": result["headSha"], "findings": result["findings"]});
-                entry["evidence"] = json!({"identity": result["headSha"], "at": result["at"]});
-                entry["state"] = json!(if head.is_null() || result["headSha"].is_null() {
-                    "unknown"
-                } else if &result["headSha"] != head || unreviewed {
-                    "stale"
-                } else {
-                    match result["recommendation"].as_str() {
-                        Some("approve") => "satisfied",
-                        Some("request-changes") => "failed",
-                        _ => "unknown",
-                    }
-                });
-            }
-            entry
-        })
-        .collect()
-}
-
 /// The record of one change from `facts` (see the module documentation):
 /// `{steps, unmet, quiet, overstated, unread, digest}`. `unmet` lists the ids of steps not satisfied
 /// or deferred, in step order; `quiet` is true when there are none and every record was read. `overstated` is true when
@@ -320,7 +334,7 @@ pub fn record(facts: &Value) -> Value {
     let holds = holds(facts, &criteria);
     steps.extend(criteria);
     steps.extend(holds);
-    steps.extend(reviews(facts));
+    steps.extend(reviews::steps(facts));
     let unmet: Vec<Value> = steps
         .iter()
         .filter(|entry| !settled(entry["state"].as_str().unwrap_or("unknown")))
@@ -357,6 +371,27 @@ pub fn carried(record: &Value, from: &Value, to: &Value) -> Value {
     let excess = links.len().saturating_sub(LINKS);
     links.drain(..excess);
     json!({"formatVersion": 1, "links": links})
+}
+
+/// Whether a commit took one checkout exactly as it was: `before` is its `{head, files:
+/// [[file, digest]]}` ahead of the command, `committed` the files that differ between that head
+/// and the one now (`None` when Git cannot say) and `now` the digest of a file's content now,
+/// with nothing left uncommitted.
+pub fn took_exactly(
+    before: &Value,
+    committed: Option<&[String]>,
+    now: &dyn Fn(&str) -> String,
+) -> bool {
+    let Some(committed) = committed else {
+        return false;
+    };
+    let files = items(&before["files"]);
+    committed
+        .iter()
+        .all(|file| files.iter().any(|entry| entry[0] == *file))
+        && files
+            .iter()
+            .all(|entry| entry[0].as_str().is_some_and(|file| entry[1] == now(file)))
 }
 
 /// The contents that stand for the content now: `source` itself and, link by link, each one a

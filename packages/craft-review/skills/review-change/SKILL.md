@@ -101,9 +101,9 @@ a nonempty `verification` list and a `recommendation`. Each finding includes a u
 `severity` (`high`, `medium`, `low`), `path`, positive `line`, `side` (`old` or `new`), `summary`,
 `evidence` and `rule`: the standard id or guide path it rests on, or `null`. `coverage` lists
 each standard and guide once, `checked` or `unchecked` with a reason. Within `bounds`, keep
-the most severe findings and count the rest in `omitted`. Optional `context` lists concise source identities, relevant requirements and
-access limitations without copying entire tickets or logs. `line` is the line on that `side`
-where the finding is anchored. A minimal result:
+the most severe findings and count the rest in `omitted`. Optional `context` lists sources, relevant
+requirements and access limits, never whole tickets. `resolved` lists earlier finding
+ids verified as fixed. `line` is the finding's line on that `side`. A minimal result:
 
 ```json
 {"baseSha": "<snapshot baseSha>", "headSha": "<snapshot headSha>",

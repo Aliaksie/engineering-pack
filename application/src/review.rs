@@ -215,6 +215,10 @@ fn snapshot(options: &Options) -> Result<Value, Failure> {
     if let Some(bounds) = bounds {
         snapshot["bounds"] = bounds;
     }
+    // Where the range was read, so a session's change record can tell which repository it covers.
+    if let Some(checkout) = comparison::checkout(&root) {
+        snapshot["checkout"] = json!({"id": checkout.id, "folder": checkout.folder});
+    }
     artifact::validate_snapshot(&snapshot)?;
     Ok(snapshot)
 }
@@ -425,8 +429,20 @@ fn evaluate(
         if let Some(session) = options.get("session").filter(|s| !s.is_empty()) {
             let root = absolute(options.get("root").unwrap_or("."));
             let at = timestamp::format(crate::telemetry::now_ms());
-            match crate::change_record::record_review(&root, session, &snapshot, &verdict, &at) {
-                Ok(()) => verdict["session"] = json!("recorded"),
+            let returned = crate::change_record::Returned {
+                snapshot: &snapshot,
+                review: &review,
+                verdict: &verdict,
+                at: &at,
+            };
+            match crate::change_record::record_review(&root, session, &returned) {
+                Ok(kept) => {
+                    verdict["session"] = json!("recorded");
+                    verdict["covers"] = json!(kept.covers);
+                    if !kept.open.is_empty() {
+                        verdict["openFindings"] = json!(kept.open);
+                    }
+                }
                 Err(failure) => {
                     verdict["session"] = json!("not-recorded");
                     verdict["sessionReason"] = json!(failure.message);

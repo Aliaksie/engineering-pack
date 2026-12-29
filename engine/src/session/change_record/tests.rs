@@ -30,7 +30,13 @@ fn check(id: &str, stage: &str) -> Value {
     json!({"id": id, "kind": "standard", "standard": id, "stage": stage})
 }
 
-fn run(source: Value, checks: Value) -> Value {
+/// A run that took every changed file its checks cover, unless an entry says otherwise.
+fn run(source: Value, mut checks: Value) -> Value {
+    for entry in checks.as_array_mut().into_iter().flatten() {
+        if entry.get("leftOut").is_none() {
+            entry["leftOut"] = json!({"count": 0, "files": []});
+        }
+    }
     json!({"at": "2026-12-09T08:00:00Z", "stage": "commit", "result": "passed",
         "source": source, "checks": checks, "skipped": [], "left": []})
 }
@@ -75,7 +81,6 @@ fn a_project_that_declares_nothing_requires_nothing() {
 fn every_step_satisfied_on_the_current_tree_is_quiet() {
     let facts = json!({
         "current": current(),
-        "head": "abc",
         "plan": {"id": "p", "delivery": "plan",
             "approval": {"revision": 2, "source": "host-observed", "current": true}},
         "checks": {"run": [check("fmt", "step"), check("lint", "commit")],
@@ -84,7 +89,10 @@ fn every_step_satisfied_on_the_current_tree_is_quiet() {
             run(json!(NOW), json!([{"id": "fmt", "result": "passed"}, {"id": "lint", "result": "passed"}]))]},
         "acceptance": acceptance(&[evidence("run", NOW, "passed", true)]),
         "reviews": {"standards": [{"id": "public-text"}],
-            "results": [{"headSha": "abc", "recommendation": "approve", "at": "2026-12-09T08:00:00Z"}]},
+            "repositories": [{"path": "", "id": "own", "folder": "", "start": "base", "head": "abc",
+                "uncommitted": false, "standards": ["public-text"], "ancestors": {"base": true}}],
+            "results": [{"baseSha": "base", "mergeBase": "base", "headSha": "abc", "repository": "own",
+                "folder": "", "recommendation": "approve", "at": "2026-12-09T08:00:00Z"}]},
         "claims": {"complete": true},
     });
     let record = record(&facts);
@@ -152,7 +160,7 @@ fn the_newest_result_of_a_check_decides_and_a_skipped_check_has_nothing_to_read(
     let runs = json!({"formatVersion": 1, "runs": [
         run(json!(NOW), json!([{"id": "lint", "result": "failed"}])),
         {"at": "2026-12-09T09:00:00Z", "stage": "commit", "result": "nothing-run", "source": NOW,
-            "checks": [], "skipped": [{"id": "lint", "result": "skipped"}], "left": []}]});
+            "checks": [], "skipped": [{"id": "lint", "result": "skipped", "leftOut": {"count": 0, "files": []}}], "left": []}]});
     let facts = json!({"current": current(),
         "checks": {"run": [check("lint", "commit")], "left": []}, "checkRuns": runs});
     assert_eq!(state(&record(&facts), "check:lint"), "satisfied");
@@ -330,13 +338,19 @@ fn criterion_evidence_on_an_earlier_tree_is_stale_and_none_is_missing() {
 }
 
 #[test]
-fn the_newest_review_of_the_current_head_decides_by_its_recommendation() {
+fn the_newest_review_of_the_whole_change_decides_by_its_recommendation() {
     let facts = |head: &str, recommendation: &str, uncommitted: bool| {
-        json!({"current": current(), "head": "new",
-            "reviews": {"standards": [{"id": "public-text"}], "uncommitted": uncommitted,
-                "results": [
-                    {"headSha": "old", "recommendation": "approve", "at": "2026-12-09T07:00:00Z"},
-                    {"headSha": head, "recommendation": recommendation, "at": "2026-12-09T08:00:00Z"}]}})
+        let result = |head: &str, recommendation: &str, at: &str| {
+            json!({"baseSha": "base", "mergeBase": "base", "headSha": head, "repository": "own",
+                "folder": "", "recommendation": recommendation, "findings": 0, "at": at})
+        };
+        json!({"current": current(),
+            "reviews": {"standards": [{"id": "public-text"}],
+                "repositories": [{"path": "", "id": "own", "folder": "", "start": "base",
+                    "head": "new", "uncommitted": uncommitted, "standards": ["public-text"],
+                    "ancestors": {"base": true}}],
+                "results": [result("old", "approve", "2026-12-09T07:00:00Z"),
+                    result(head, recommendation, "2026-12-09T08:00:00Z")]}})
     };
     let state_of = |head, recommendation, uncommitted| {
         record(&facts(head, recommendation, uncommitted))["steps"][0]["state"].clone()
@@ -353,6 +367,7 @@ fn the_newest_review_of_the_current_head_decides_by_its_recommendation() {
     let step = &record(&facts("new", "approve", false))["steps"][0];
     assert_eq!(step["basis"], "observed");
     assert_eq!(step["evidence"]["identity"], "new");
+    assert_eq!(step["observed"]["covers"], "whole");
 }
 
 #[test]
@@ -412,4 +427,88 @@ fn an_unread_check_history_leaves_checks_unknown_and_the_record_says_what_was_un
     assert_eq!(state(&record, "check:lint"), "unknown");
     assert_eq!(record["unread"], json!(["check-runs"]));
     assert_eq!(super::record(&json!({}))["unread"], json!([]));
+}
+
+#[test]
+fn a_pass_that_left_out_covered_files_leaves_the_check_open() {
+    let state_of = |runs: Value| {
+        let facts = json!({"current": current(),
+            "checks": {"run": [check("lint", "commit")], "left": []},
+            "checkRuns": {"formatVersion": 1, "runs": runs}});
+        state(&record(&facts), "check:lint").to_owned()
+    };
+    let entry =
+        |result: &str, left: Value| json!([{"id": "lint", "result": result, "leftOut": left}]);
+    let part = || json!({"count": 1, "files": ["src/other"]});
+    let whole = || json!({"count": 0, "files": []});
+    let now = |entries: Value| run(json!(NOW), entries);
+    assert_eq!(state_of(json!([now(entry("passed", part()))])), "missing");
+    // A run an earlier release stored does not say what it took.
+    assert_eq!(
+        state_of(json!([now(entry("passed", Value::Null))])),
+        "unknown"
+    );
+    // A full pass on the same content stands beside a later one of named files only.
+    let full = now(entry("passed", whole()));
+    assert_eq!(
+        state_of(json!([full, now(entry("passed", part()))])),
+        "satisfied"
+    );
+    // A failure counts whatever it left out, and an older tree's full pass does not.
+    assert_eq!(
+        state_of(json!([full, now(entry("failed", part()))])),
+        "failed"
+    );
+    let earlier = run(json!(BEFORE), entry("passed", whole()));
+    assert_eq!(
+        state_of(json!([earlier, now(entry("passed", part()))])),
+        "missing"
+    );
+}
+
+#[test]
+fn a_check_that_may_cover_an_unlisted_file_is_unknown_until_it_ran() {
+    let plan = |run: Value, left: Value| json!({"run": run, "left": left});
+    let possible = possible(
+        &plan(json!([check("fmt", "step")]), json!([])),
+        &plan(
+            json!([check("fmt", "step"), check("lint", "commit")]),
+            json!([check("full", "ci")]),
+        ),
+    );
+    let facts = |runs: Value| {
+        json!({"current": current(), "checks": possible, "unread": ["changed-files"],
+            "checkRuns": {"formatVersion": 1, "runs": runs}})
+    };
+    let open = record(&facts(json!([])));
+    assert_eq!(state(&open, "check:fmt"), "missing");
+    assert_eq!(state(&open, "check:lint"), "unknown");
+    assert_eq!(state(&open, "check:full"), "deferred");
+    let ran = json!([{"id": "fmt", "result": "passed"}, {"id": "lint", "result": "passed"}]);
+    let ran = record(&facts(json!([run(json!(NOW), ran)])));
+    assert_eq!(ran["unmet"], json!([]));
+    assert_eq!(ran["quiet"], false, "the list was cut");
+}
+
+#[test]
+fn a_commit_takes_the_tree_exactly_when_every_file_holds_what_it_held() {
+    let before = json!({"head": "h", "files": [["a", "1"], ["gone", "missing"]]});
+    let took = |committed: Option<&[&str]>, a: &str| {
+        let committed: Option<Vec<String>> =
+            committed.map(|files| files.iter().map(|file| (*file).to_owned()).collect());
+        let now = |file: &str| {
+            if file == "a" {
+                a.to_owned()
+            } else {
+                "missing".to_owned()
+            }
+        };
+        took_exactly(&before, committed.as_deref(), &now)
+    };
+    assert!(took(Some(&["a", "gone"]), "1"));
+    // Another file arrived, a file changed since, the changes were discarded, Git cannot say.
+    assert!(!took(Some(&["a", "gone", "side"]), "1"));
+    assert!(!took(Some(&["a", "gone"]), "2"));
+    assert!(!took(Some(&[]), "0"));
+    assert!(!took(None, "1"));
 }

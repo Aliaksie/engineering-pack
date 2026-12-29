@@ -8,6 +8,7 @@ use crate::standards;
 use serde_json::{Value, json};
 
 pub mod gates;
+pub mod staged;
 
 type Result<T = ()> = std::result::Result<T, String>;
 
@@ -169,30 +170,34 @@ pub fn takes_files(check: &Value) -> bool {
         .is_some_and(|args| args.iter().any(|arg| arg == CHANGED_FILES))
 }
 
-/// The files of `changed` a planned check covers, named from its `cwd`: for a module check
-/// those the module owns, for a standard's command those in the standard's scope. A file
-/// outside the check's directory is not passed to it.
+/// `file` as the project names it when a planned check covers it: for a module check a file
+/// the module owns, for a standard's command or a rule one in the standard's scope.
+fn covered(settings: &Value, check: &Value, file: &Value) -> Result<Option<String>> {
+    let scope = crate::routing::scope(settings, std::slice::from_ref(file))?;
+    let covered = match check["kind"].as_str() {
+        Some("rule") => scope.files.first().is_some_and(|file| {
+            standards::rules::declared(settings).iter().any(|rule| {
+                rule["id"] == check["standard"] && standards::rules::applies(settings, rule, file)
+            })
+        }),
+        Some("module") => scope
+            .modules
+            .iter()
+            .any(|module| module["name"] == check["module"]),
+        _ => standards::commands(settings, &scope, false)
+            .iter()
+            .any(|standard| standard["id"] == check["standard"]),
+    };
+    Ok(scope.files.into_iter().next().filter(|_| covered))
+}
+
+/// The files of `changed` a planned check covers, named from its `cwd`. A file outside the
+/// check's directory is not passed to it.
 pub fn files_for(settings: &Value, check: &Value, changed: &[Value]) -> Result<Vec<String>> {
     let cwd = check["cwd"].as_str().unwrap_or(".").trim_end_matches('/');
     let mut files = Vec::new();
     for file in changed {
-        let scope = crate::routing::scope(settings, std::slice::from_ref(file))?;
-        let covered = match check["kind"].as_str() {
-            Some("rule") => scope.files.first().is_some_and(|file| {
-                standards::rules::declared(settings).iter().any(|rule| {
-                    rule["id"] == check["standard"]
-                        && standards::rules::applies(settings, rule, file)
-                })
-            }),
-            Some("module") => scope
-                .modules
-                .iter()
-                .any(|module| module["name"] == check["module"]),
-            _ => standards::commands(settings, &scope, false)
-                .iter()
-                .any(|standard| standard["id"] == check["standard"]),
-        };
-        let Some(path) = scope.files.first().filter(|_| covered) else {
+        let Some(path) = covered(settings, check, file)? else {
             continue;
         };
         let named = if cwd == "." || cwd.is_empty() {
@@ -204,6 +209,52 @@ pub fn files_for(settings: &Value, check: &Value, changed: &[Value]) -> Result<V
         files.extend(named.filter(|name| !name.is_empty()).map(str::to_owned));
     }
     Ok(files)
+}
+
+/// Left-out files a run names; more are counted.
+const LEFT_OUT: usize = 5;
+
+/// The changed files a planned check covers that a run did not take, `{count, files}` with the
+/// first [`LEFT_OUT`] named: those of `rest`, the changed files the run was not asked for.
+pub fn left_out(settings: &Value, check: &Value, rest: &[Value]) -> Result<Value> {
+    let mut files = Vec::new();
+    for file in rest {
+        // A file the check could not be handed in any run is not one this run left out.
+        if takes_files(check) && files_for(settings, check, std::slice::from_ref(file))?.is_empty()
+        {
+            continue;
+        }
+        files.extend(covered(settings, check, file)?);
+    }
+    let count = files.len();
+    files.truncate(LEFT_OUT);
+    Ok(json!({"count": count, "files": files}))
+}
+
+/// Whether a run's `entry` for a check is known to have taken every changed file the check
+/// covers. A run an earlier release stored does not say, so it is not known.
+pub fn covers_all(entry: &Value) -> bool {
+    entry["leftOut"]["count"] == 0
+}
+
+/// The files an `entry` left out, as a sentence names them; `None` when it left none out or
+/// does not say.
+fn left_out_text(entry: &Value) -> Option<String> {
+    let left = &entry["leftOut"];
+    let count = left["count"].as_u64().filter(|count| *count > 0)?;
+    let named: Vec<&str> = left["files"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .collect();
+    let more = count.saturating_sub(named.len() as u64);
+    let more = if more > 0 {
+        format!(" and {more} more")
+    } else {
+        String::new()
+    };
+    Some(format!("{}{more}", named.join(", ")))
 }
 
 /// A planned check's arguments with each `{changedFiles}` replaced by `files`; `Err` when the
@@ -360,6 +411,10 @@ pub fn recorded(history: &Value, report: &Value) -> Value {
         if let Some(tests) = entry.get("tests") {
             brief["tests"] = tests.clone();
         }
+        // What the run did not take: without it a later reader cannot tell what it covered.
+        if let Some(left) = entry.get("leftOut") {
+            brief["leftOut"] = left.clone();
+        }
         brief
     };
     let entries = |field: &str| -> Vec<Value> {
@@ -434,6 +489,11 @@ pub fn text(report: &Value) -> String {
     };
     for entry in report["checks"].as_array().into_iter().flatten() {
         lines.push(line(entry));
+        if let Some(files) = left_out_text(entry) {
+            lines.push(format!(
+                "  not on {files}: this run does not count for the whole change"
+            ));
+        }
         for verdict in entry["findings"].as_array().into_iter().flatten() {
             let file = verdict["file"].as_str().unwrap_or("?");
             for finding in verdict["findings"].as_array().into_iter().flatten() {
@@ -569,8 +629,9 @@ pub fn content(checkouts: &Value) -> Value {
 
 /// The refusal of a commit while a check of `covering` has not passed on the current files
 /// in a run of the session's `history` at the commit stage or later; `None` once the newest
-/// such run on these files passed every one of them (a check skipped for want of a file it
-/// takes counts as covered). A run is on these files when it bound to `source`, the tree
+/// such run of each on these files passed (a check skipped for want of a file it takes counts
+/// as covered). A pass that left out changed files the check covers, or does not say, decides
+/// nothing. A run is on these files when it bound to `source`, the tree
 /// digest with the index, or to `whole`: the [`content`] of a working tree the commit takes
 /// in full, so files staged since the run do not hold it. Nothing is run here.
 pub fn commit_hold(
@@ -590,53 +651,67 @@ pub fn commit_hold(
         .iter()
         .filter_map(|check| check["id"].as_str())
         .collect();
-    let on_these_files = history["runs"]
+    let on_these_files: Vec<&Value> = history["runs"]
         .as_array()
         .into_iter()
         .flatten()
         .rev()
-        .find(|run| {
+        .filter(|run| {
             run["stage"].as_str().and_then(rank) >= commit
                 && (run["source"] == *source || (!whole.is_null() && run["content"] == *whole))
-        });
-    let failed: Vec<&str> = match on_these_files {
-        Some(run) => {
-            let entries = |field: &str| -> Vec<&Value> {
-                run[field].as_array().into_iter().flatten().collect()
-            };
-            let (checks, skipped) = (entries("checks"), entries("skipped"));
-            let settled = |id: &str| {
-                checks
+        })
+        .collect();
+    let (mut open, mut failed, mut partial) = (false, Vec::new(), Vec::new());
+    for id in &ids {
+        let results = on_these_files.iter().filter_map(|run| {
+            ["checks", "skipped"].iter().find_map(|field| {
+                run[*field]
+                    .as_array()?
                     .iter()
-                    .any(|c| c["id"] == id && c["result"] == "passed")
-                    || skipped.iter().any(|c| c["id"] == id)
-            };
-            let open: Vec<&str> = ids.iter().copied().filter(|id| !settled(id)).collect();
-            if open.is_empty() {
-                return None;
+                    .find(|entry| entry["id"] == *id)
+            })
+        });
+        let mut left = None;
+        let mut settled = false;
+        for entry in results {
+            if !matches!(entry["result"].as_str(), Some("passed" | "skipped")) {
+                failed.push(*id);
+                break;
             }
-            // Not passed in that run: failed there, or not part of it.
-            open.into_iter()
-                .filter(|id| checks.iter().any(|c| c["id"] == *id))
-                .collect()
+            if covers_all(entry) {
+                settled = true;
+                break;
+            }
+            left = left.or_else(|| left_out_text(entry));
         }
-        None => Vec::new(),
-    };
+        if !settled {
+            open = true;
+            partial.extend(left.map(|files| format!("{id} did not read {files}")));
+        }
+    }
+    if !open {
+        return None;
+    }
     // `at` is empty, or the `--root` argument of the committed folder.
     let command = format!("craft check --stage commit --session {session}{at}");
-    let reason = if failed.is_empty() {
+    let reason = if !failed.is_empty() {
+        format!(
+            "Craft holds this commit: the declared commit-stage check{} {} did not pass on the current files. Fix it, run `{command}` again, then commit. (routing.commitGate: false turns this off.)",
+            if failed.len() == 1 { "" } else { "s" },
+            failed.join(", "),
+        )
+    } else if !partial.is_empty() {
+        format!(
+            "Craft holds this commit: the last check run left out changed files its checks cover ({}). Run `{command}` without --file, fix what it reports, then commit. (routing.commitGate: false turns this off.)",
+            partial.join("; "),
+        )
+    } else {
         format!(
             "Craft holds this commit: the declared commit-stage check{} {} cover{} changed files and {} not passed on the current files. Run `{command}`, fix what it reports, then commit. (routing.commitGate: false turns this off.)",
             if ids.len() == 1 { "" } else { "s" },
             ids.join(", "),
             if ids.len() == 1 { "s" } else { "" },
             if ids.len() == 1 { "has" } else { "have" },
-        )
-    } else {
-        format!(
-            "Craft holds this commit: the declared commit-stage check{} {} did not pass on the current files. Fix it, run `{command}` again, then commit. (routing.commitGate: false turns this off.)",
-            if failed.len() == 1 { "" } else { "s" },
-            failed.join(", "),
         )
     };
     Some(json!({"decision": "deny", "rule": "commit-gate", "reason": reason, "checks": ids}))

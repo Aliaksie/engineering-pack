@@ -348,7 +348,8 @@ fn a_commit_is_held_until_a_run_on_the_current_files_passed_every_covering_check
         3,
         "two api checks and the repository-wide standard: {ids:?}"
     );
-    let passed = |id: &str| json!({"id": id, "result": "passed"});
+    let passed =
+        |id: &str| json!({"id": id, "result": "passed", "leftOut": {"count": 0, "files": []}});
     let all_passed = json!(ids.iter().map(|id| passed(id)).collect::<Vec<_>>());
     let held = |history: Value| {
         commit_hold(
@@ -409,7 +410,9 @@ fn files_staged_since_a_passing_run_do_not_hold_a_commit_that_takes_them_all() {
     let all_passed = json!(
         covering
             .iter()
-            .map(|c| json!({"id": c["id"], "result": "passed"}))
+            .map(
+                |c| json!({"id": c["id"], "result": "passed", "leftOut": {"count": 0, "files": []}})
+            )
             .collect::<Vec<_>>()
     );
     let mut passed = run("commit", "unstaged", all_passed.clone(), json!([]));
@@ -563,4 +566,38 @@ fn the_named_folder_is_quoted_for_the_shell_that_runs_the_command() {
     ] {
         assert_eq!(root_argument(path, powershell), expected, "{path}");
     }
+}
+
+#[test]
+fn a_run_names_the_covered_files_it_left_out() {
+    let settings = settings();
+    let files = |files: &[&str]| -> Vec<Value> { files.iter().map(|file| json!(file)).collect() };
+    let rest = files(&["services/api/src/a.rs", "docs/a.md", "ui/a.ts"]);
+    let every = covering(&settings, &rest).unwrap();
+    let left = |id: &str| {
+        let check = every.iter().find(|check| check["id"] == id).unwrap();
+        left_out(&settings, check, &rest).unwrap()
+    };
+    assert_eq!(
+        left("api-1"),
+        json!({"count": 1, "files": ["services/api/src/a.rs"]})
+    );
+    assert_eq!(left("lint")["files"], json!(["ui/a.ts"]));
+    assert_eq!(left("licenses")["count"], 3, "a standard without a scope");
+    // Many files are counted, a few named.
+    let many: Vec<Value> = (0..9).map(|at| json!(format!("ui/{at}.ts"))).collect();
+    let lint = every.iter().find(|check| check["id"] == "lint").unwrap();
+    let many = left_out(&settings, lint, &many).unwrap();
+    assert_eq!(
+        (
+            many["count"].as_u64(),
+            many["files"].as_array().map(Vec::len)
+        ),
+        (Some(9), Some(5))
+    );
+    assert!(!covers_all(&json!({"id": "lint", "leftOut": many})));
+    assert!(
+        !covers_all(&json!({"id": "lint"})),
+        "an earlier release's run does not say"
+    );
 }

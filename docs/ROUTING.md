@@ -592,7 +592,11 @@ check on the current files; the refusal names the command, and the failed checks
 on these files failed. A file changed after the passing run holds the next commit again.
 Staging alone does not: once nothing is unstaged or untracked, the commit takes the working
 tree the run checked, so a run with the same `content` counts. A partly staged tree still
-needs a run on it. A command counts as a commit when one of its simple commands is `git
+needs a run on it. Checks read the working tree and a commit takes the index, so a covered
+file that changed after it was staged holds the commit, also after a passing run and behind
+`craft check && git commit`: stage it, or set the later edits aside with `git stash push
+--keep-index`, and check again. `git commit -a`, a commit that names the file and a `git add`
+of it earlier in the same command take the current content and are not held for this. A command counts as a commit when one of its simple commands is `git
 commit`; text in quotes or a here-document only names it. A commit runs in the project's
 repository unless an earlier `cd` or `pushd`, or its `git -C`, names another one: a scratch
 clone's commit is not held. A variable the command sets once to plain text
@@ -601,7 +605,10 @@ directory the text does not name, such as an unset variable, one set by a comman
 (`S=$(mktemp -d)`) or `cd -`, counts as the project's and is judged at the project root. A commit that runs only after
 `craft check` passes, joined to it by `&&` in the same directory, such as `craft check
 --stage commit && git commit`, is not held: the check's exit stops it. A check of an earlier
-stage, of named files only (`--file`) or of another root does not count. The hook only reads the changed
+stage or of another root does not count, nor does one of named files only (`--file`) while a
+changed file the check covers was left out; the refusal names those files. A run that named
+every covered file counts as a full one. A run an earlier release stored does not say what it
+took, so it does not count: run the check again. The hook only reads the changed
 files, the session's check runs and the tree and content digests; it starts no command. It
 needs a session id and a host whose hook can refuse a command (Claude Code, Codex, Cursor,
 Copilot CLI, Gemini CLI). Commits made outside the agent are not seen.

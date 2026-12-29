@@ -1281,14 +1281,19 @@ fn unmet_reason(step: &Value) -> &'static str {
     match (step["kind"].as_str(), step["state"].as_str()) {
         (Some("approval"), Some("missing")) => "the plan has no recorded approval",
         (Some("approval"), Some("stale")) => "the plan changed since it was approved",
-        (Some("review"), Some("missing")) => "no review of this change was recorded",
+        (Some("review"), Some("missing")) => "no review of the whole change was recorded",
         (Some("review"), Some("stale")) => "the recorded review saw an earlier revision",
-        (Some("review"), Some("failed")) => "the recorded review requested changes",
+        (Some("review"), Some("failed")) => {
+            "a review requested changes; once fixed, a review of the whole change has to name each open finding under `resolved`"
+        }
         (Some("conflict"), _) => "a required constraint is not accepted or conflicts",
         (Some("decision"), _) => "the decision is still open",
         (Some("attempt"), _) => "a failed or blocked attempt has no later pass",
         (Some("tests"), Some("failed")) => "Craft saw the tests of this tree fail",
         (Some("tests"), _) => "the session's test runs could not be read",
+        (_, Some("missing")) if step["leftOut"].is_object() => {
+            "the last run left out changed files it covers; run `craft check` without --file"
+        }
         (_, Some("missing")) => "no run on this change",
         (_, Some("stale")) => "it ran on an earlier revision; run it on this one",
         (_, Some("failed")) => "it failed on the current revision",
@@ -1303,7 +1308,7 @@ fn unmet_reason(step: &Value) -> &'static str {
     }
 }
 
-const REVIEW_RECORDING: &str = "- To record a review, also after the task is complete: commit the change, run `craft review-prepare --base <ref> --head HEAD --output <snapshot> --session <id>`, review it, then `craft review-check --snapshot <snapshot> --review <result> --session <id>`. One review answers every review step.";
+const REVIEW_RECORDING: &str = "- To record a review, also after the task is complete: commit the change, run `craft review-prepare --base <ref> --head HEAD --output <snapshot> --session <id>`, review it, then `craft review-check --snapshot <snapshot> --review <result> --session <id>`. `<ref>` is the commit the session began on (`from` in `craft acceptance-view --view change --session <id>`) or an earlier one: a review of less of the change does not count. In a workspace, each changed repository needs its own (`review-prepare --root <repository>`).";
 
 /// The lines a stop or a completion says of a change record's unmet steps.
 pub(crate) fn change_record_lines(record: &Value) -> Vec<String> {
@@ -1326,8 +1331,16 @@ pub(crate) fn change_record_lines(record: &Value) -> Vec<String> {
         .as_array()
         .into_iter()
         .flatten()
+        .filter(|record| *record != "changed-files")
         .map(said)
         .collect();
+    let every = record["unread"].as_array().map_or(0, Vec::len);
+    if every > unread.len() {
+        lines.push(
+            "- change record: the list of changed files is incomplete (Git could not give it, or it is too long); a step that may cover a file left out is unknown, not met"
+                .into(),
+        );
+    }
     if !unread.is_empty() {
         lines.push(format!(
             "- change record: Craft could not read {}; what they hold is unknown, not met",

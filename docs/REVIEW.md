@@ -144,6 +144,11 @@ findings, a missing or unknown `rule`, incomplete `coverage` and findings beyond
 is right or whether a rule listed as checked really was. `review-publication` also rejects missing authorization or a moved revision. It
 prints a comment-only plan and never contacts the code host.
 
+A review after requested changes lists the ids of earlier findings it found fixed in an optional
+`resolved` array: `"resolved": ["F1"]`. A finding cannot be both reported and resolved. In a
+session, a finding stays open until a review of the whole change names it
+([reviews of a change](ACCEPTANCE.md#reviews-of-a-change)).
+
 ## Follow-up
 
 ```sh

@@ -87,6 +87,50 @@ pub fn compare(root: &Path, base: &str, head: &str) -> Result<Comparison, String
     })
 }
 
+/// The repository a comparison was read in: a digest that names its Git directory, the same in
+/// each of its worktrees, and the folder of `root` below the top (`""` there, else `a/b/`).
+pub struct Checkout {
+    pub id: String,
+    pub folder: String,
+}
+
+/// The [`Checkout`] of `root`, or `None` when Git does not name one.
+pub fn checkout(root: &Path) -> Option<Checkout> {
+    let args = ["rev-parse", "--git-common-dir", "--show-prefix"];
+    let output = git(root, &args, String::new).ok()?;
+    let mut lines = output.lines();
+    let common = std::fs::canonicalize(root.join(lines.next()?)).ok()?;
+    Some(Checkout {
+        id: craft_engine::hash(common.to_string_lossy().as_bytes()),
+        folder: lines.next().unwrap_or_default().to_owned(),
+    })
+}
+
+/// Whether the commit `base` is `commit` or an ancestor of it; `None` when Git cannot compare
+/// them, as with a commit this repository does not hold.
+pub fn ancestor(root: &Path, base: &str, commit: &str) -> Option<bool> {
+    let ids = [base, commit];
+    if !ids
+        .iter()
+        .all(|id| craft_engine::review::artifact::object_id(id))
+    {
+        return None;
+    }
+    let found = process::git(root, &["merge-base", base, commit], 256).ok()?;
+    if let Some(found) = found {
+        return Some(String::from_utf8_lossy(&found).trim() == base);
+    }
+    // No common history is an answer; a commit that is not there is none.
+    let held = |id: &str| {
+        let commit = format!("{id}^{{commit}}");
+        matches!(
+            process::git(root, &["cat-file", "-e", &commit], 256),
+            Ok(Some(_))
+        )
+    };
+    ids.into_iter().all(held).then_some(false)
+}
+
 /// A file of a commit as [`files_at`] and [`file_at`] read it.
 pub struct Blob {
     pub path: String,

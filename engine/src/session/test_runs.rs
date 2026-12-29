@@ -709,7 +709,7 @@ pub fn check_evidence(
 ) -> Result<Value, String> {
     let missing = || {
         format!(
-            "no craft check run of {id} on the current tree in this session; run craft check with --session first"
+            "no craft check run of {id} on all its changed files of the current tree in this session; run craft check with --session first"
         )
     };
     let on_tree = |run: &&Value| {
@@ -725,6 +725,10 @@ pub fn check_evidence(
         .filter(on_tree)
         .find_map(|run| {
             let result = run["checks"].as_array()?.iter().find(|c| c["id"] == id)?;
+            // A pass that left out changed files, or does not say, is no evidence for the tree.
+            if result["result"] == "passed" && !crate::checks::covers_all(result) {
+                return None;
+            }
             Some((run, result))
         })
         .ok_or_else(missing)?;
