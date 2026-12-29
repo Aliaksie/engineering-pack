@@ -71,6 +71,9 @@ exists. Changing a commitment is a decision about the promise, never a result of
 `untrustedFolder` says what the host does to Craft's hooks in a folder nobody trusted: from a session,
 with its build and date, from the host's documentation, or `not-recorded`. Run it again when a host
 changes how it handles trust.
+`surfaces` holds what is known of an app such as Claude Desktop or claude.ai. `worked` and `failed` need a
+session in that very app; everything else is what its documentation says. These entries change no
+host's support level.
 A record that saw something go wrong which its release then fixed gets `fixedIn` as well, so the
 guide does not show the defect as a result of that release.
 

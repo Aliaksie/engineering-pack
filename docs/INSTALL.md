@@ -331,31 +331,47 @@ use their own installation above; an IDE-managed process may use a separate prof
 
 ## Claude Desktop, claude.ai and VS Code chat
 
-Craft has not run in a session on these surfaces. What follows is from vendor documentation,
-read on 2026-12-02.
+Craft was run in a local session of Claude Desktop's Code tab, and everything worked. The other
+apps have not been tried: the [results by app](#results-by-app) say what their documentation
+promises and how to install Craft there.
 
-| Surface | Installs | Runs | Guidance only |
-|---|---|---|---|
-| Claude Desktop, Code tab | The Claude Code plugins above, from the plugin browser; it shares Claude Code's settings | Everything Claude Code runs: it is Claude Code | — |
-| Claude Desktop, Cowork | The Claude Code plugins, from a marketplace or uploaded under Customize > Plugins; Cowork refuses a plugin with a top-level `bin/` folder, which Craft's plugins do not have. Not yet tried | Hooks load, per the documentation; whether Craft's hooks run there is unverified | — |
-| claude.ai chat and Projects | The Claude Code plugins, uploaded or from a marketplace. Not yet tried | Plugin hooks are ignored in chat | Skills uploaded as ZIP files run as instructions; their scripts run in a sandbox |
-| Claude Code on the web | Plugins added to the claude.ai account; a repository's `.claude/` folder comes with the clone | Hooks run on an Ubuntu x86-64 machine | — |
-| VS Code, Claude Code extension | The Claude Code plugins above | The same plugins, hooks and skills as the CLI | — |
-| VS Code, GitHub Copilot Chat agent mode | The [Copilot overlay](#local-builds-and-project-overlays): it reads `.github/hooks/*.json` and `.github/skills` | The Copilot hook format, including a refused tool call; hooks there are in preview | — |
-| VS Code, Codex and Gemini Code Assist | Not documented | Not documented | `AGENTS.md`, `GEMINI.md` |
+- **Claude Desktop, Code tab:** start a local session in your project, choose **+** > **Plugins**, add
+  the marketplace `Aliaksie/engineering-pack#distribution`, install `craft-engineering` and
+  `craft-delivery`, and start a new session.
+- **claude.ai chat:** the app ignores plugin hooks, except in a conversation with the
+  [unified Claude experience](https://support.claude.com/en/articles/16761823-claude-cowork-and-chat-are-one-claude).
+  Do not count on Craft's safety policy there; use the skills.
+- **A plugin added to your claude.ai account** also appears in Claude Code on your computer from the
+  next session. Remove the copy you installed there first, so that hooks do not run twice.
+- **VS Code, GitHub Copilot chat** also reads Claude Code hooks from `.claude/settings.json`. A project
+  that has both runs each hook twice. Craft's Claude plugins register no hooks there.
+- **VS Code, Codex and Gemini Code Assist** read `AGENTS.md` and `GEMINI.md`. Whether they load Craft's
+  skills or hooks is not documented ([Codex](https://learn.chatgpt.com/docs/codex/ide),
+  [Gemini Code Assist](https://docs.cloud.google.com/gemini/docs/codeassist/use-agentic-chat-pair-programmer)).
 
-VS Code Copilot Chat also reads Claude Code hooks from `.claude/settings.json`; a project that
-has both runs each hook twice. Craft's Claude plugins register no hooks there.
+If something does not work in one of these apps, please
+[open an issue](https://github.com/Aliaksie/engineering-pack/issues/new) with the app, its version
+and what you saw.
 
-Sources: [Claude Desktop](https://code.claude.com/docs/en/desktop),
-[plugin support by surface](https://claude.com/docs/plugins/platform-support),
-[Cowork plugins](https://claude.com/docs/cowork/guide/plugins),
-[Claude Code on the web](https://code.claude.com/docs/en/claude-code-on-the-web),
-[Claude Code in VS Code](https://code.claude.com/docs/en/vs-code),
-[VS Code hooks](https://code.visualstudio.com/docs/copilot/customization/hooks),
-[VS Code agent skills](https://code.visualstudio.com/docs/agents/reference/agent-skills-reference),
-[Codex IDE](https://learn.chatgpt.com/docs/codex/ide),
-[Gemini Code Assist agent mode](https://docs.cloud.google.com/gemini/docs/codeassist/use-agentic-chat-pair-programmer).
+### When the app runs no commands
+
+Product owners, analysts and testers can still use the skills: they read what you paste and change
+nothing. With `craft-stories` installed, paste a story and ask:
+
+```text
+Use the craft-stories skills. Check this story and change nothing: which acceptance criteria can a
+tester not check as written, what is missing, and what should I ask the author?
+
+Story: As a shop owner I want loyalty points only for larger orders.
+- An order above the threshold earns points.
+- Refunds are handled correctly.
+- The page is fast.
+```
+
+In Claude Code 2.1.358 with commands, file access and hooks switched off (Craft 0.0.14,
+2026-12-29), the answer found that none of the three can be checked as written. It asked for the
+threshold and whether an order of exactly that amount counts, what a refund does to the points, and
+a time limit for the page. An answer that only calls the story good has not used the skill.
 
 ## Verified hosts
 
@@ -566,6 +582,20 @@ No host session is recorded, so nothing is confirmed to work.
 Known limitations:
 
 - Lifecycle hooks are not installed: guidance only, and no safety policy is enforced. ([hook support](ADAPTERS.md#hook-support))
+
+### Results by app
+
+A result counts for the app and the kind of session it was seen in, never for another one.
+"Documented" means the vendor says the app loads this part of a plugin; Craft was not tried there.
+
+| App | Install | Runs on | Skills | `craft` runs | Hooks | Safety policy | Known from |
+|---|---|---|---|---|---|---|---|
+| Claude Desktop, Code tab, local session | The Claude Code plugins, from **+** > **Plugins** | Your computer | Worked | Worked | Worked | Worked | Session on 20.3155.2 with Claude Code 2.1.358 (macOS), 2026-12-29, Craft 0.0.14: [evidence](https://github.com/Aliaksie/engineering-pack/pull/450). A command the project forbids was refused, and an edit was held until its plan is approved. Docs: [Claude Desktop](https://code.claude.com/docs/en/desktop) |
+| Claude Desktop, Cowork | The Claude Code plugins, from a marketplace or uploaded under **Customize** > **Plugins** | Your computer or the cloud | Documented, not tried | Unknown | Documented, not tried | Unknown | Documentation read 2026-12-29: [Plugin support by app](https://claude.com/docs/plugins/platform-support), [Cowork plugins](https://claude.com/docs/cowork/guide/plugins) |
+| claude.ai chat, also in the desktop and mobile apps | The Claude Code plugins, from a marketplace or uploaded under **Customize** > **Plugins** | The cloud | Documented, not tried | Unknown | **Not loaded**, per the documentation | Unknown | Documentation read 2026-12-29: [Plugin support by app](https://claude.com/docs/plugins/platform-support) |
+| Claude Code on the web | Plugins added to your claude.ai account; those installed on your computer are not there | The cloud | Documented, not tried | Unknown | Documented, not tried | Unknown | Documentation read 2026-12-29: [Claude Code on the web](https://code.claude.com/docs/en/claude-code-on-the-web) |
+| VS Code, Claude Code extension | The Claude Code plugins | Your computer | Documented, not tried | Unknown | Documented, not tried | Unknown | Documentation read 2026-12-29: [Plugin support by app](https://claude.com/docs/plugins/platform-support), [Claude Code in VS Code](https://code.claude.com/docs/en/vs-code) |
+| VS Code, GitHub Copilot chat | The [Copilot overlay](#local-builds-and-project-overlays) | Your computer | Documented, not tried | Unknown | Documented, not tried | Unknown | Documentation read 2026-12-29: [VS Code hooks](https://code.visualstudio.com/docs/copilot/customization/hooks), [agent skills](https://code.visualstudio.com/docs/agents/reference/agent-skills-reference) |
 
 ### Where the safety policy was seen to act
 

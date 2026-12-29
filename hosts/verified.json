@@ -158,6 +158,14 @@
       "bound": { "minimum": null, "reason": "Not a host: the overlay is read by whichever agent the project uses." }
     }
   },
+  "surfaces": [
+    {"name":"Claude Desktop, Code tab, local session","install":"The Claude Code plugins, from **+** > **Plugins**","runsOn":"Your computer","skills":"worked","craft":"worked","hooks":"worked","policy":"worked","session":{"build":"20.3155.2 with Claude Code 2.1.358","os":"macOS","date":"2026-12-29","craft":{"release":"0.0.14","revision":"0609de34"},"note":"A command the project forbids was refused, and an edit was held until its plan is approved.","evidence":"https://github.com/Aliaksie/engineering-pack/pull/450"},"read":"2026-12-29","sources":[{"title":"Claude Desktop","url":"https://code.claude.com/docs/en/desktop"}]},
+    {"name":"Claude Desktop, Cowork","install":"The Claude Code plugins, from a marketplace or uploaded under **Customize** > **Plugins**","runsOn":"Your computer or the cloud","skills":"documented","craft":"unknown","hooks":"documented","policy":"unknown","read":"2026-12-29","sources":[{"title":"Plugin support by app","url":"https://claude.com/docs/plugins/platform-support"},{"title":"Cowork plugins","url":"https://claude.com/docs/cowork/guide/plugins"}]},
+    {"name":"claude.ai chat, also in the desktop and mobile apps","install":"The Claude Code plugins, from a marketplace or uploaded under **Customize** > **Plugins**","runsOn":"The cloud","skills":"documented","craft":"unknown","hooks":"ignored","policy":"unknown","read":"2026-12-29","sources":[{"title":"Plugin support by app","url":"https://claude.com/docs/plugins/platform-support"}]},
+    {"name":"Claude Code on the web","install":"Plugins added to your claude.ai account; those installed on your computer are not there","runsOn":"The cloud","skills":"documented","craft":"unknown","hooks":"documented","policy":"unknown","read":"2026-12-29","sources":[{"title":"Claude Code on the web","url":"https://code.claude.com/docs/en/claude-code-on-the-web"}]},
+    {"name":"VS Code, Claude Code extension","install":"The Claude Code plugins","runsOn":"Your computer","skills":"documented","craft":"unknown","hooks":"documented","policy":"unknown","read":"2026-12-29","sources":[{"title":"Plugin support by app","url":"https://claude.com/docs/plugins/platform-support"},{"title":"Claude Code in VS Code","url":"https://code.claude.com/docs/en/vs-code"}]},
+    {"name":"VS Code, GitHub Copilot chat","install":"The [Copilot overlay](#local-builds-and-project-overlays)","runsOn":"Your computer","skills":"documented","craft":"unknown","hooks":"documented","policy":"unknown","read":"2026-12-29","sources":[{"title":"VS Code hooks","url":"https://code.visualstudio.com/docs/copilot/customization/hooks"},{"title":"agent skills","url":"https://code.visualstudio.com/docs/agents/reference/agent-skills-reference"}]}
+  ],
   "records": [
     {
       "host": "copilot", "build": "1.0.127", "os": "macOS", "date": "2026-12-29",
