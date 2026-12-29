@@ -68,6 +68,9 @@ A host with `"commitment": "every-release"` in `hosts/verified.json` is promised
 each release: its row says "not run yet" until a record of an ordinary session for that release
 exists. Changing a commitment is a decision about the promise, never a result of a run. Update
 `limitations` with what a run showed, and set `fixedIn` to the release that removes one.
+`untrustedFolder` says what the host does to Craft's hooks in a folder nobody trusted: from a session,
+with its build and date, from the host's documentation, or `not-recorded`. Run it again when a host
+changes how it handles trust.
 A record that saw something go wrong which its release then fixed gets `fixedIn` as well, so the
 guide does not show the defect as a result of that release.
 

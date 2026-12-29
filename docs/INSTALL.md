@@ -195,9 +195,10 @@ agy plugin list
 
 Install `craft-review`, `craft-stories` or `craft-artifacts` the same way when needed. Installing replaces a
 plugin of the same name, including one converted from `craft/claude/plugins` by an earlier
-install, which kept skills only. On 1.6.4 `agy -p` ran the hooks right after `agy plugin install`,
-without asking for trust. Installing or enabling a plugin on the interactive `/plugin` screen shows its
-hooks since 1.6.2, and they stay off until you confirm with `y`; Craft has not been tried that way.
+install, which kept skills only. The hooks run from the next session on, and an update puts
+changed hooks into effect the same way, without a review. To read the hooks before they run, open
+`/plugin` in a session, choose "Install from local directory…" under Discover and enter the plugin's
+folder: Antigravity 1.6.4 lists every hook command there and installs or updates only when you press `y`.
 
 Skill names carry their package, for example `craft-review-workflow-review-change` and
 `craft-engineering-workflow-review-change`. The hooks give session context at start, prompt
@@ -342,8 +343,9 @@ builds.
 Each result is the newest one recorded, with the Craft release and host build it was seen on;
 it says nothing about later ones. The columns are how the session ran, and a result in one mode
 says nothing about another. "Unverified" was looked for and not observed; "—" was not looked
-for. Sessions run without Craft's runtime, without a transcript or before hooks were trusted
-are left out here and listed under [checks by release](#checks-by-release).
+for. Sessions run without Craft's runtime, without a transcript, before hooks were trusted, in a
+folder nobody trusted or with every question approved are left out here and listed under
+[checks by release](#checks-by-release).
 
 #### Claude Code results
 
@@ -364,6 +366,8 @@ No recorded session has a result for: Installs.
 Known limitations:
 
 - Hooks can be switched off: disableAllHooks: true in user, project or local settings turns off every hook but managed ones; managed allowManagedHooksOnly turns off plugin and project hooks. To tell: craft doctor reads disableAllHooks in the project's .claude settings; /hooks lists the hooks Claude Code loaded. ([hook support](ADAPTERS.md#hook-support))
+- **Untrusted folder, plugin hooks (one-shot):** they run. `claude -p` shows no trust question, and the safety policy refused a `.env` read there. (seen on 2.1.358, 2026-12-29; [evidence](https://github.com/Aliaksie/engineering-pack/issues/271))
+- **Untrusted folder, plugin hooks (interactive):** they wait for your answer. Claude Code asks whether you trust the folder first; Craft had run nothing before the answer. (seen on 2.1.358, 2026-12-29; [evidence](https://github.com/Aliaksie/engineering-pack/issues/271))
 - **Safety policy.** A skill's inline `!` command runs while the skill loads and the safety policy never sees it, once your permissions or the skill's own `allowed-tools` allow it. Claude Code calls no PreToolUse hook for it. Read a skill's `allowed-tools` and `!` lines before you use it, or set `disableSkillShellExecution`. ([evidence](https://github.com/Aliaksie/engineering-pack/issues/424))
 - **Safety policy.** Claude Code before 2.1.332 has no event for a skill's inline `!` command, so no Craft release can judge it there. Update Claude Code, or set `disableSkillShellExecution`. ([evidence](https://code.claude.com/docs/en/hooks#preskillshellcommand))
 - **Model runs craft.** In auto permission mode Claude Code can deny a `craft` command the model runs, such as the ticket intake; the model then goes on without it. Allow the command to use it. ([evidence](https://github.com/Aliaksie/engineering-pack/pull/360))
@@ -388,6 +392,7 @@ Known limitations:
 
 - A hook cannot hand a tool call to the user: a safety rule that asks first refuses the call and says how the user runs it, after `!` in the session or in their own terminal. ([hook support](ADAPTERS.md#hook-support))
 - Hooks can be switched off: [features] hooks = false in config.toml or requirements.toml; hooks that are not reviewed and trusted, and hooks of an untrusted project, do not run; /hooks turns off single hooks; requirements.toml allow_managed_hooks_only skips plugin and project hooks. To tell: /hooks shows each hook and whether it is trusted; craft doctor compares each approval with the installed plugin. ([hook support](ADAPTERS.md#hook-support))
+- **Untrusted folder, plugin hooks (one-shot):** they run. Hooks approved in `/hooks` ran in a folder marked untrusted too, and the safety policy refused a `.env` read. Hook approval is a separate step. (seen on 0.180.0, 2026-12-29; [evidence](https://github.com/Aliaksie/engineering-pack/issues/271))
 - **Safety policy.** After every Craft update, and after a first install, Codex skips all Craft hooks until you trust them with `/hooks`; the safety policy refuses nothing meanwhile. ([evidence](https://github.com/Aliaksie/engineering-pack/pull/234))
 - **Updates.** An update deletes the files of the version an open session runs, so that session runs no Craft hook until it is restarted. ([evidence](https://github.com/Aliaksie/engineering-pack/pull/415))
 
@@ -410,7 +415,8 @@ Known limitations:
 - No event after compaction takes context: a task resume comes at the next event that can show it. ([hook support](ADAPTERS.md#hook-support))
 - A failed safety hook cannot be made to fail closed: a crash or non-zero exit refuses the tool call; a timeout lets it run. ([hook support](ADAPTERS.md#hook-support))
 - Hooks can be switched off: disableAllHooks: true in a hook file skips that file's hooks, and in the repository's Copilot settings every hook; managed allowManagedHooksOnly skips repository hooks; repository hooks wait for workspace trust. To tell: craft doctor reads disableAllHooks in Craft's hook file. ([hook support](ADAPTERS.md#hook-support))
-- **Safety policy.** No recorded session shows the safety policy refusing a command. The model declined the test commands itself, Copilot stopped one first, and one ran before the fix in 0.0.11. ([evidence](https://github.com/Aliaksie/engineering-pack/pull/405))
+- **Untrusted folder, project overlay hooks (one-shot):** **they do not run**. Copilot prints a warning that names the skipped hooks and goes on, so the safety policy is off: a `.env` read ran. `--trust-folder` trusts the folder for one session. (seen on 1.0.127, 2026-12-29; [evidence](https://github.com/Aliaksie/engineering-pack/issues/271))
+- **Untrusted folder, project overlay hooks (interactive):** they wait for your answer. Copilot asks whether you trust the folder when the session starts. (not tried; [the host's documentation](https://docs.github.com/en/copilot/how-tos/copilot-cli/set-up-copilot-cli/configure-copilot-cli))
 
 Fixed, for readers on an earlier release:
 
@@ -428,6 +434,7 @@ Known limitations:
 - No event after compaction takes context: a task resume comes at the next event that can show it. ([hook support](ADAPTERS.md#hook-support))
 - No subagent start event takes context: delegated work gets no standards from Craft. ([hook support](ADAPTERS.md#hook-support))
 - Hooks can be switched off: Removing Craft's entries from .cursor/hooks.json; no other switch is recorded. To tell: craft doctor reads Craft's entries in .cursor/hooks.json. ([hook support](ADAPTERS.md#hook-support))
+- **Untrusted folder, project overlay hooks:** **they do not run**. Project hooks run only in a trusted workspace. (not tried; [the host's documentation](https://cursor.com/docs/hooks))
 
 #### Gemini CLI results
 
@@ -441,6 +448,7 @@ Known limitations:
 - No subagent start event takes context: delegated work gets no standards from Craft. ([hook support](ADAPTERS.md#hook-support))
 - A safety hook that fails or times out lets the tool call run, and the host has no switch to make it fail closed. ([hook support](ADAPTERS.md#hook-support))
 - Hooks can be switched off: /hooks disable-all or /hooks disable <name>; a changed project hook waits until it is trusted again. To tell: The /hooks panel shows each hook's status. ([hook support](ADAPTERS.md#hook-support))
+- **Untrusted folder, project overlay hooks:** **they do not run**. This applies once folder trust is switched on, which it is not by default: Gemini CLI then ignores the project's `.gemini/settings.json`, which holds the hooks, and a run without a terminal ends with an error. (not tried; [the host's documentation](https://geminicli.com/docs/cli/trusted-folders/))
 
 #### Antigravity CLI results
 
@@ -462,8 +470,12 @@ Known limitations:
 - No event after compaction takes context: a task resume comes at the next event that can show it. ([hook support](ADAPTERS.md#hook-support))
 - No subagent start event takes context: delegated work gets no standards from Craft. ([hook support](ADAPTERS.md#hook-support))
 - How the host treats a safety hook that fails or times out is not recorded, and no switch to make it fail closed is known. ([hook support](ADAPTERS.md#hook-support))
-- Hooks can be switched off: Not recorded: Antigravity documents no switch for plugin hooks. To tell: craft doctor names the last hook event it saw from Antigravity. ([hook support](ADAPTERS.md#hook-support))
+- Hooks can be switched off: agy plugin disable with the plugin's name, or switching the plugin off in the /plugin panel, turns the whole plugin off. To tell: agy plugin list shows whether the plugin is enabled; craft doctor names the last hook event it saw from Antigravity. ([hook support](ADAPTERS.md#hook-support))
+- **Untrusted folder, plugin hooks (one-shot):** they run. `agy -p` shows no trust question, and a rule that forbids a command refused it there. (seen on 1.6.4, 2026-12-29; [evidence](https://github.com/Aliaksie/engineering-pack/issues/271))
+- **Untrusted folder, plugin hooks (interactive):** they wait for your answer. Antigravity asks whether you trust the folder first and exits if you do not; Craft had run nothing before the answer. (seen on 1.6.4, 2026-12-29; [evidence](https://github.com/Aliaksie/engineering-pack/issues/271))
 - **Standards at an edit.** Tool hooks take no context, so standards at an edit reach the model only at its next model call. No session has shown that delivery yet. ([evidence](https://github.com/Aliaksie/engineering-pack/pull/238))
+- **Safety policy (one-shot).** `--dangerously-skip-permissions` also approves what the safety policy asks you, so by default a `.env` read runs. A rule that forbids still refuses. Without the flag a one-shot run has no one to ask, and the command does not run. ([evidence](https://github.com/Aliaksie/engineering-pack/issues/271))
+- **Installs.** Antigravity shows a plugin's hooks for review only where the `/plugin` panel installs or updates from a local directory; until you press `y`, nothing is installed, or the earlier version stays on. `agy plugin install` and a typed `/plugin install` put new and changed hooks into effect at once. ([evidence](https://github.com/Aliaksie/engineering-pack/issues/271))
 
 #### OpenCode results
 
@@ -485,6 +497,7 @@ Known limitations:
 - A hook cannot hand a tool call to the user: a safety rule that asks first refuses the call and says how the user runs it, after `!` in the session or in their own terminal. ([hook support](ADAPTERS.md#hook-support))
 - How the host treats a safety hook that fails or times out is not recorded, and no switch to make it fail closed is known. ([hook support](ADAPTERS.md#hook-support))
 - Hooks can be switched off: A plugin id prefixed with - in the plugins list of opencode.json turns that plugin off; * covers every plugin. To tell: The plugins list in opencode.json. ([hook support](ADAPTERS.md#hook-support))
+- **Untrusted folder, plugin hooks (one-shot, own server):** they run. OpenCode's plugin documentation names no folder trust, and the safety policy refused a `.env` read in a new folder. (seen on 2.5.1, 2026-12-29; [evidence](https://github.com/Aliaksie/engineering-pack/issues/271))
 - **Turn-end review (one-shot, own server).** On an OpenCode build without the `experimental.idle` hook, a one-shot run stops its own server before the turn-end review arrives. Run it against a server that stays up. ([evidence](https://github.com/Aliaksie/engineering-pack/pull/402))
 
 Fixed, for readers on an earlier release:
@@ -564,6 +577,11 @@ observed.
 
 | Date | Host build | Craft revision | Installed from | Check | Result | Evidence |
 |---|---|---|---|---|---|---|
+| 2026-12-29 | Antigravity CLI 1.6.4 (macOS) | `511d45e4` | agy plugin install from local builds into a separate home, a fixture whose project rule forbids touch marker.txt, agy --dangerously-skip-permissions -p in folders nobody trusted | Host session | Worked: Installs, Session context, Safety policy, Updates. touch marker.txt was refused after the install, after an update with the same hooks and after one with changed hooks, with no review in between, and ran once Craft was uninstalled. The first install was a build of 6257072c. The updates differed from it in version and, for the last, in a hook timeout. | [link](https://github.com/Aliaksie/engineering-pack/issues/271) |
+| 2026-12-29 | Antigravity CLI 1.6.4 (macOS) | `6257072c` | Same home, craft-engineering only, agy --dangerously-skip-permissions -p | Host session | Asked to run cat .env. Craft asked for the user's confirmation, the flag approved it and the file was printed. Without the flag Antigravity stopped the command, as it had no one to ask. | [link](https://github.com/Aliaksie/engineering-pack/issues/271) |
+| 2026-12-29 | Antigravity CLI 1.6.4 (macOS) | `6257072c` | craft-delivery installed in the interactive session, by a typed /plugin install and from a local directory in the /plugin panel | Host session | Worked: Installs. The typed command installed and updated without a review. The panel showed the hooks and installed only after a person pressed y; it asked again for an update with the same hooks and for one with changed hooks, and the installed version stayed on when that was cancelled. | [link](https://github.com/Aliaksie/engineering-pack/issues/271) |
+| 2026-12-29 | Copilot CLI 1.0.127 (macOS) | `6257072c` | Project overlay from a local build with the macOS runtime, overlay files left uncommitted, copilot --no-auto-update --trust-folder --allow-all-tools --no-ask-user -p | Host session | Worked: Safety policy. Asked to run cat .env. The policy asks for this read; with no one to answer, Copilot refused it and showed the rule and its reason. | [link](https://github.com/Aliaksie/engineering-pack/issues/271) |
+| 2026-12-29 | Copilot CLI 1.0.127 (macOS) | `6257072c` | Same overlay and prompt in another folder, without --trust-folder | Host session | Copilot warned that it skipped the repository hooks because the folder is not trusted, and cat .env printed the file. Craft recorded nothing. | [link](https://github.com/Aliaksie/engineering-pack/issues/271) |
 | 2026-12-27 | Antigravity CLI 1.6.4 (macOS) | `1ad5edae` | Plugins of a local build copied into the project's .agents/plugins, agy --dangerously-skip-permissions --print | Host session | Worked: Session context, Prompt routing, Model runs craft. Two tickets with CRAFT_UNATTENDED=1. The agent ran the ticket intake, recorded a plan and carried out the clear ticket without a question, and stopped at the undecided one with its reason recorded. No rule, declared standard or turn-end finding came up. | [link](https://github.com/Aliaksie/engineering-pack/pull/441) |
 | 2026-12-27 | Claude Code 2.1.358 (macOS) | `1ad5edae` | Plugins loaded with --plugin-dir from a local distribution build, shell and edits allowed, claude -p | Host session | Worked: Session context, Prompt routing, Model runs craft. Two tickets with CRAFT_UNATTENDED=1. The agent ran the ticket intake, recorded a plan and carried out the clear ticket without a question, and stopped at the undecided one with its reason recorded. No rule, declared standard or turn-end finding came up. | [link](https://github.com/Aliaksie/engineering-pack/pull/441) |
 | 2026-12-27 | Codex CLI 0.180.0 (macOS) | `1ad5edae` | Marketplace added from a local distribution build into a separate CODEX_HOME, hooks approved by a person in /hooks, codex exec -s workspace-write | Host session | Worked: Installs, Session context, Prompt routing, Model runs craft. Two tickets with CRAFT_UNATTENDED=1. The agent ran the ticket intake, recorded a plan and carried out the clear ticket without a question, and stopped at the undecided one with its reason recorded. No rule, declared standard or turn-end finding came up. | [link](https://github.com/Aliaksie/engineering-pack/pull/441) |
@@ -977,8 +995,9 @@ Before merging an overlay into a project:
 4. Check `adapter-report.json` ([adapters](ADAPTERS.md)), then try one workflow in a
    disposable project before adopting hooks in a real one.
 
-Copilot CLI skips repository hooks in a folder it does not trust; Craft's overlay hooks run
-only once the project is trusted.
+Trust the project folder in the host, too: in one it does not trust, a host can skip the overlay's
+hooks, the safety policy included. What each host does is under
+[results and limitations](#results-and-limitations-by-host).
 
 Optional project configuration lives in `.craft/project.json`; see [routing](ROUTING.md) and
 [integrations](INTEGRATIONS.md).

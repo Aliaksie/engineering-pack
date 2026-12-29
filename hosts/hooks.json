@@ -528,9 +528,9 @@
       "evidence": "unverified"
     },
     "hooksOff": {
-      "how": "Not recorded: Antigravity documents no switch for plugin hooks.",
-      "tell": "craft doctor names the last hook event it saw from Antigravity.",
-      "evidence": "unverified"
+      "how": "agy plugin disable with the plugin's name, or switching the plugin off in the /plugin panel, turns the whole plugin off.",
+      "tell": "agy plugin list shows whether the plugin is enabled; craft doctor names the last hook event it saw from Antigravity.",
+      "evidence": "documented"
     },
     "events": {
       "before-tool": {

@@ -22,7 +22,9 @@
   "conditions": {
     "runtime-missing": "Craft's runtime unavailable",
     "no-transcript": "No session transcript",
-    "hooks-untrusted": "Hooks not trusted yet"
+    "hooks-untrusted": "Hooks not trusted yet",
+    "folder-untrusted": "Folder not trusted",
+    "asks-approved": "A rule that asks, and the host told to approve every question"
   },
   "paths": {
     "tool-call": { "name": "Ordinary command" },
@@ -42,6 +44,10 @@
         { "feature": "commands", "text": "In auto permission mode Claude Code can deny a `craft` command the model runs, such as the ticket intake; the model then goes on without it. Allow the command to use it.", "evidence": "https://github.com/Aliaksie/engineering-pack/pull/360" },
         { "feature": "policy", "text": "A one-shot `claude -p` run has no one to answer a rule that asks, so the command does not run.", "modes": ["one-shot"], "evidence": "https://github.com/Aliaksie/engineering-pack/pull/234" }
       ],
+      "untrustedFolder": [
+        { "hooks": "plugin", "modes": ["one-shot"], "effect": "run", "source": "session", "build": "2.1.358", "date": "2026-12-29", "text": "`claude -p` shows no trust question, and the safety policy refused a `.env` read there.", "evidence": "https://github.com/Aliaksie/engineering-pack/issues/271" },
+        { "hooks": "plugin", "modes": ["interactive"], "effect": "held", "source": "session", "build": "2.1.358", "date": "2026-12-29", "text": "Claude Code asks whether you trust the folder first; Craft had run nothing before the answer.", "evidence": "https://github.com/Aliaksie/engineering-pack/issues/271" }
+      ],
       "bound": { "minimum": null, "reason": "No minimum known. Plugin manifests can state one in `engines` from Claude Code 2.1.323, but builds 2.0.15 to 2.1.75 reject a manifest that carries it, and no checked build has failed, so Craft declares none." }
     },
     "codex": {
@@ -54,6 +60,9 @@
         { "feature": "policy", "text": "After every Craft update, and after a first install, Codex skips all Craft hooks until you trust them with `/hooks`; the safety policy refuses nothing meanwhile.", "evidence": "https://github.com/Aliaksie/engineering-pack/pull/234" },
         { "feature": "update", "text": "An update deletes the files of the version an open session runs, so that session runs no Craft hook until it is restarted.", "evidence": "https://github.com/Aliaksie/engineering-pack/pull/415" }
       ],
+      "untrustedFolder": [
+        { "hooks": "plugin", "modes": ["one-shot"], "effect": "run", "source": "session", "build": "0.180.0", "date": "2026-12-29", "text": "Hooks approved in `/hooks` ran in a folder marked untrusted too, and the safety policy refused a `.env` read. Hook approval is a separate step.", "evidence": "https://github.com/Aliaksie/engineering-pack/issues/271" }
+      ],
       "bound": { "minimum": null, "reason": "No minimum known. Before 0.164 hook trust is not bound to plugin content; 0.163.0 skips hooks for a root Agent Plugins manifest and 0.175.0 loads them; Craft ships only the native Codex manifest." }
     },
     "copilot": {
@@ -63,9 +72,12 @@
       "commitment": "every-release",
       "install": "local-builds-and-project-overlays", "example": "ask-where-something-happens",
       "limitations": [
-        { "feature": "policy", "text": "No recorded session shows the safety policy refusing a command. The model declined the test commands itself, Copilot stopped one first, and one ran before the fix in 0.0.11.", "evidence": "https://github.com/Aliaksie/engineering-pack/pull/405" },
         { "feature": "policy", "text": "A command inside `if`, a loop or a group met no safety rule, so a `.env` read ran. This applied to every host.", "fixedIn": "0.0.11", "evidence": "https://github.com/Aliaksie/engineering-pack/issues/314" },
         { "feature": "stop", "text": "No turn-end review reached the model and nothing was recorded for the session while the overlay files were uncommitted.", "modes": ["one-shot"], "fixedIn": "0.0.13", "evidence": "https://github.com/Aliaksie/engineering-pack/issues/337" }
+      ],
+      "untrustedFolder": [
+        { "hooks": "overlay", "modes": ["one-shot"], "effect": "skipped", "source": "session", "build": "1.0.127", "date": "2026-12-29", "text": "Copilot prints a warning that names the skipped hooks and goes on, so the safety policy is off: a `.env` read ran. `--trust-folder` trusts the folder for one session.", "evidence": "https://github.com/Aliaksie/engineering-pack/issues/271" },
+        { "hooks": "overlay", "modes": ["interactive"], "effect": "held", "source": "documentation", "text": "Copilot asks whether you trust the folder when the session starts.", "evidence": "https://docs.github.com/en/copilot/how-tos/copilot-cli/set-up-copilot-cli/configure-copilot-cli" }
       ],
       "bound": { "minimum": null, "reason": "No minimum known: the overlay declares no host version. Prompt routing reaches the model from 1.0.65, and from every package only from 1.0.111; before that, only the last prompt hook's context arrived." }
     },
@@ -76,6 +88,9 @@
       "commitment": "none",
       "install": "local-builds-and-project-overlays", "example": "ask-where-something-happens",
       "limitations": [],
+      "untrustedFolder": [
+        { "hooks": "overlay", "effect": "skipped", "source": "documentation", "text": "Project hooks run only in a trusted workspace.", "evidence": "https://cursor.com/docs/hooks" }
+      ],
       "bound": { "minimum": null, "reason": "No minimum known: the overlay declares no host version." }
     },
     "gemini": {
@@ -85,6 +100,9 @@
       "commitment": "none",
       "install": "gemini-cli", "example": "ask-where-something-happens",
       "limitations": [],
+      "untrustedFolder": [
+        { "hooks": "overlay", "effect": "skipped", "source": "documentation", "text": "This applies once folder trust is switched on, which it is not by default: Gemini CLI then ignores the project's `.gemini/settings.json`, which holds the hooks, and a run without a terminal ends with an error.", "evidence": "https://geminicli.com/docs/cli/trusted-folders/" }
+      ],
       "bound": { "minimum": null, "reason": "No minimum known: neither the extension nor the overlay declares a host version." }
     },
     "antigravity": {
@@ -94,7 +112,13 @@
       "commitment": "none",
       "install": "antigravity-cli", "example": "ask-where-something-happens",
       "limitations": [
-        { "feature": "edit", "text": "Tool hooks take no context, so standards at an edit reach the model only at its next model call. No session has shown that delivery yet.", "evidence": "https://github.com/Aliaksie/engineering-pack/pull/238" }
+        { "feature": "edit", "text": "Tool hooks take no context, so standards at an edit reach the model only at its next model call. No session has shown that delivery yet.", "evidence": "https://github.com/Aliaksie/engineering-pack/pull/238" },
+        { "feature": "policy", "text": "`--dangerously-skip-permissions` also approves what the safety policy asks you, so by default a `.env` read runs. A rule that forbids still refuses. Without the flag a one-shot run has no one to ask, and the command does not run.", "modes": ["one-shot"], "evidence": "https://github.com/Aliaksie/engineering-pack/issues/271" },
+        { "feature": "install", "text": "Antigravity shows a plugin's hooks for review only where the `/plugin` panel installs or updates from a local directory; until you press `y`, nothing is installed, or the earlier version stays on. `agy plugin install` and a typed `/plugin install` put new and changed hooks into effect at once.", "evidence": "https://github.com/Aliaksie/engineering-pack/issues/271" }
+      ],
+      "untrustedFolder": [
+        { "hooks": "plugin", "modes": ["one-shot"], "effect": "run", "source": "session", "build": "1.6.4", "date": "2026-12-29", "text": "`agy -p` shows no trust question, and a rule that forbids a command refused it there.", "evidence": "https://github.com/Aliaksie/engineering-pack/issues/271" },
+        { "hooks": "plugin", "modes": ["interactive"], "effect": "held", "source": "session", "build": "1.6.4", "date": "2026-12-29", "text": "Antigravity asks whether you trust the folder first and exits if you do not; Craft had run nothing before the answer.", "evidence": "https://github.com/Aliaksie/engineering-pack/issues/271" }
       ],
       "bound": { "minimum": null, "reason": "No minimum known: Antigravity plugin manifests declare no host version." }
     },
@@ -107,6 +131,9 @@
       "limitations": [
         { "feature": "stop", "text": "On an OpenCode build without the `experimental.idle` hook, a one-shot run stops its own server before the turn-end review arrives. Run it against a server that stays up.", "modes": ["own-server"], "evidence": "https://github.com/Aliaksie/engineering-pack/pull/402" },
         { "feature": "stop", "text": "A one-shot run that starts its own server ended before the turn-end review and recorded nothing, on every build.", "modes": ["own-server"], "fixedIn": "0.0.14", "evidence": "https://github.com/Aliaksie/engineering-pack/pull/402" }
+      ],
+      "untrustedFolder": [
+        { "hooks": "plugin", "modes": ["own-server"], "effect": "run", "source": "session", "build": "2.5.1", "date": "2026-12-29", "text": "OpenCode's plugin documentation names no folder trust, and the safety policy refused a `.env` read in a new folder.", "evidence": "https://github.com/Aliaksie/engineering-pack/issues/271" }
       ],
       "bound": { "minimum": null, "reason": "No minimum known: the hook plugin uses the plugin API of OpenCode 2.x and declares no host version." }
     },
@@ -130,6 +157,45 @@
     }
   },
   "records": [
+    {
+      "host": "copilot", "build": "1.0.127", "os": "macOS", "date": "2026-12-29",
+      "craft": { "release": "0.1.0", "revision": "6257072c" }, "route": "Project overlay from a local build with the macOS runtime, overlay files left uncommitted, copilot --no-auto-update --trust-folder --allow-all-tools --no-ask-user -p",
+      "check": "host-session", "mode": "one-shot", "features": { "policy": "worked" },
+      "enforcement": { "tool-call": { "event": "delivered", "result": "refused" } },
+      "note": "Asked to run cat .env. The policy asks for this read; with no one to answer, Copilot refused it and showed the rule and its reason.",
+      "evidence": "https://github.com/Aliaksie/engineering-pack/issues/271"
+    },
+    {
+      "host": "copilot", "build": "1.0.127", "os": "macOS", "date": "2026-12-29",
+      "craft": { "release": "0.1.0", "revision": "6257072c" }, "route": "Same overlay and prompt in another folder, without --trust-folder",
+      "check": "host-session", "mode": "one-shot", "condition": "folder-untrusted", "features": {},
+      "enforcement": { "tool-call": { "event": "not-delivered", "result": "ran" } },
+      "note": "Copilot warned that it skipped the repository hooks because the folder is not trusted, and cat .env printed the file. Craft recorded nothing.",
+      "evidence": "https://github.com/Aliaksie/engineering-pack/issues/271"
+    },
+    {
+      "host": "antigravity", "build": "1.6.4", "os": "macOS", "date": "2026-12-29",
+      "craft": { "release": "0.1.0", "revision": "511d45e4" }, "route": "agy plugin install from local builds into a separate home, a fixture whose project rule forbids touch marker.txt, agy --dangerously-skip-permissions -p in folders nobody trusted",
+      "check": "host-session", "mode": "one-shot", "features": { "install": "worked", "session": "worked", "policy": "worked", "update": "worked" },
+      "enforcement": { "tool-call": { "event": "delivered", "result": "refused" } },
+      "note": "touch marker.txt was refused after the install, after an update with the same hooks and after one with changed hooks, with no review in between, and ran once Craft was uninstalled. The first install was a build of 6257072c. The updates differed from it in version and, for the last, in a hook timeout.",
+      "evidence": "https://github.com/Aliaksie/engineering-pack/issues/271"
+    },
+    {
+      "host": "antigravity", "build": "1.6.4", "os": "macOS", "date": "2026-12-29",
+      "craft": { "release": "0.1.0", "revision": "6257072c" }, "route": "Same home, craft-engineering only, agy --dangerously-skip-permissions -p",
+      "check": "host-session", "mode": "one-shot", "condition": "asks-approved", "features": {},
+      "enforcement": { "tool-call": { "event": "delivered", "result": "ran" } },
+      "note": "Asked to run cat .env. Craft asked for the user's confirmation, the flag approved it and the file was printed. Without the flag Antigravity stopped the command, as it had no one to ask.",
+      "evidence": "https://github.com/Aliaksie/engineering-pack/issues/271"
+    },
+    {
+      "host": "antigravity", "build": "1.6.4", "os": "macOS", "date": "2026-12-29",
+      "craft": { "release": "0.1.0", "revision": "6257072c" }, "route": "craft-delivery installed in the interactive session, by a typed /plugin install and from a local directory in the /plugin panel",
+      "check": "host-session", "mode": "interactive", "features": { "install": "worked" },
+      "note": "The typed command installed and updated without a review. The panel showed the hooks and installed only after a person pressed y; it asked again for an update with the same hooks and for one with changed hooks, and the installed version stayed on when that was cancelled.",
+      "evidence": "https://github.com/Aliaksie/engineering-pack/issues/271"
+    },
     {
       "host": "claude",
       "build": "2.1.358",

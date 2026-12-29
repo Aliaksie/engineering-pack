@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- The installation guide says per host what an untrusted folder does to Craft's hooks. Copilot CLI skips
+  them there, safety policy included, until you trust the folder
+  ([results and limitations](docs/INSTALL.md#results-and-limitations-by-host)).
+- The guide says when Antigravity CLI lets you review Craft's hooks before they run, and that its
+  `--dangerously-skip-permissions` also approves what the safety policy asks you. `craft doctor` now names
+  how to switch a plugin off there ([Antigravity CLI](docs/INSTALL.md#antigravity-cli)).
 - [First sessions](docs/FIRST-SESSIONS.md) shows one short session for each of eight roles, from product
   owner to tech lead: what to ask in your own project, a real answer, how to check it, what your host does
   without Craft and the limits. One rule is then handed through all of them.
