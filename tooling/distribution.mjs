@@ -2,13 +2,14 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { marketplace } from './export/copilot/index.mjs';
 import { build } from './build.mjs';
 import { copy, releaseSource, rewriteLinks, write, writeJson } from './export/export.mjs';
 import { files } from './lib/capabilities.mjs';
 import { validateMarketplace } from './validate-marketplace.mjs';
 import { packVersion } from './version.mjs';
 
-const targets = ['gemini-extension', 'claude', 'codex', 'jetbrains', 'antigravity', 'opencode'];
+const targets = ['gemini-extension', 'copilot', 'claude', 'codex', 'jetbrains', 'antigravity', 'opencode'];
 const marker = '.engineering-distribution.json';
 // Adapter roots copy these repository paths unchanged; other root files are generated.
 const sourceCopies = new Set(['docs', 'schemas', 'LICENSE']);
@@ -37,6 +38,7 @@ export function assembleDistribution(repo) {
     copy(path.join(dist, 'gemini-extension'), stage);
     for (const target of ['claude', 'codex', 'jetbrains', 'antigravity', 'opencode']) copy(path.join(dist, target), path.join(stage, target));
     const read = name => JSON.parse(fs.readFileSync(path.join(stage, name), 'utf8'));
+    const copilot = marketplace(path.join(dist, 'copilot'), stage);
     const claude = read('claude/.claude-plugin/marketplace.json');
     for (const plugin of claude.plugins) plugin.source = `./claude/${plugin.source.slice(2)}`;
     writeJson(stage, '.claude-plugin/marketplace.json', claude);
@@ -50,7 +52,7 @@ export function assembleDistribution(repo) {
     const source = releaseSource(version);
     // Antigravity installs each plugin from its folder; it has no local marketplace.
     const antigravity = fs.readdirSync(path.join(stage, 'antigravity/plugins')).map(name => `./antigravity/plugins/${name}`);
-    for (const directory of [...claude.plugins.map(plugin => plugin.source), ...codex.plugins.map(plugin => plugin.source.path), ...antigravity]) {
+    for (const directory of [...copilot.map(plugin => plugin.source), ...claude.plugins.map(plugin => plugin.source), ...codex.plugins.map(plugin => plugin.source.path), ...antigravity]) {
       const pluginRoot = path.join(stage, directory);
       for (const file of files(pluginRoot).filter(file => file.endsWith('.md'))) {
         const text = rewriteLinks(fs.readFileSync(file, 'utf8'), file, file, resolved => {

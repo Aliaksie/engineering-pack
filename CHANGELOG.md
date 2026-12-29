@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Copilot CLI users can install individual Craft packages from the [distribution marketplace](docs/INSTALL.md#copilot-cli-plugins) without merging files into each repository.
+
 - The installation guide says per host what an untrusted folder does to Craft's hooks. Copilot CLI skips
   them there, safety policy included, until you trust the folder
   ([results and limitations](docs/INSTALL.md#results-and-limitations-by-host)).
