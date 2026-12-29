@@ -68,18 +68,20 @@
     "copilot": {
       "name": "Copilot CLI",
       "exports": ["copilot"],
-      "integration": "Project overlay with hooks",
+      "integration": "Marketplace plugins or project overlay, both with hooks",
       "commitment": "every-release",
       "install": "local-builds-and-project-overlays", "example": "ask-where-something-happens",
       "limitations": [
         { "feature": "policy", "text": "A command inside `if`, a loop or a group met no safety rule, so a `.env` read ran. This applied to every host.", "fixedIn": "0.0.11", "evidence": "https://github.com/Aliaksie/engineering-pack/issues/314" },
-        { "feature": "stop", "text": "No turn-end review reached the model and nothing was recorded for the session while the overlay files were uncommitted.", "modes": ["one-shot"], "fixedIn": "0.0.13", "evidence": "https://github.com/Aliaksie/engineering-pack/issues/337" }
+        { "feature": "stop", "text": "No turn-end review reached the model and nothing was recorded for the session while the overlay files were uncommitted.", "modes": ["one-shot"], "fixedIn": "0.0.13", "evidence": "https://github.com/Aliaksie/engineering-pack/issues/337" },
+        { "feature": "commands", "text": "Installed as plugins, `craft` is outside your project, and Copilot refuses to run it with no one to approve the path, also with `--allow-all-tools`. The safety policy still works, but a plan is not recorded, so edits are not held for its approval. Pass `--add-dir` with the `copilot/plugins` folder of the checkout.", "modes": ["one-shot"], "evidence": "https://github.com/Aliaksie/engineering-pack/pull/450" }
       ],
       "untrustedFolder": [
+        { "hooks": "plugin", "modes": ["one-shot"], "effect": "run", "source": "session", "build": "1.0.127", "date": "2026-12-29", "text": "A rule that forbids a command refused it there.", "evidence": "https://github.com/Aliaksie/engineering-pack/pull/450" },
         { "hooks": "overlay", "modes": ["one-shot"], "effect": "skipped", "source": "session", "build": "1.0.127", "date": "2026-12-29", "text": "Copilot prints a warning that names the skipped hooks and goes on, so the safety policy is off: a `.env` read ran. `--trust-folder` trusts the folder for one session.", "evidence": "https://github.com/Aliaksie/engineering-pack/pull/448" },
         { "hooks": "overlay", "modes": ["interactive"], "effect": "held", "source": "documentation", "text": "Copilot asks whether you trust the folder when the session starts.", "evidence": "https://docs.github.com/en/copilot/how-tos/copilot-cli/set-up-copilot-cli/configure-copilot-cli" }
       ],
-      "bound": { "minimum": null, "reason": "No minimum known: the overlay declares no host version. Prompt routing reaches the model from 1.0.65, and from every package only from 1.0.111; before that, only the last prompt hook's context arrived." }
+      "bound": { "minimum": null, "reason": "No minimum known: neither the plugins nor the overlay declare a host version. Plugin hooks were seen running on 1.0.127; users reported earlier builds, such as 1.0.60, that listed them and ran none (github/copilot-cli#2540). Prompt routing reaches the model from 1.0.65, and from every package only from 1.0.111; before that, only the last prompt hook's context arrived." }
     },
     "cursor": {
       "name": "Cursor",
@@ -156,7 +158,38 @@
       "bound": { "minimum": null, "reason": "Not a host: the overlay is read by whichever agent the project uses." }
     }
   },
+  "surfaces": [
+    {"name":"Claude Desktop, Code tab, local session","install":"The Claude Code plugins, from **+** > **Plugins**","runsOn":"Your computer","skills":"worked","craft":"worked","hooks":"worked","policy":"worked","session":{"build":"20.3155.2 with Claude Code 2.1.358","os":"macOS","date":"2026-12-29","craft":{"release":"0.0.14","revision":"0609de34"},"note":"A command the project forbids was refused, and an edit was held until its plan is approved.","evidence":"https://github.com/Aliaksie/engineering-pack/pull/450"},"read":"2026-12-29","sources":[{"title":"Claude Desktop","url":"https://code.claude.com/docs/en/desktop"}]},
+    {"name":"Claude Desktop, Cowork","install":"The Claude Code plugins, from a marketplace or uploaded under **Customize** > **Plugins**","runsOn":"Your computer or the cloud","skills":"documented","craft":"unknown","hooks":"documented","policy":"unknown","read":"2026-12-29","sources":[{"title":"Plugin support by app","url":"https://claude.com/docs/plugins/platform-support"},{"title":"Cowork plugins","url":"https://claude.com/docs/cowork/guide/plugins"}]},
+    {"name":"claude.ai chat, also in the desktop and mobile apps","install":"The Claude Code plugins, from a marketplace or uploaded under **Customize** > **Plugins**","runsOn":"The cloud","skills":"documented","craft":"unknown","hooks":"ignored","policy":"unknown","read":"2026-12-29","sources":[{"title":"Plugin support by app","url":"https://claude.com/docs/plugins/platform-support"}]},
+    {"name":"Claude Code on the web","install":"Plugins added to your claude.ai account; those installed on your computer are not there","runsOn":"The cloud","skills":"documented","craft":"unknown","hooks":"documented","policy":"unknown","read":"2026-12-29","sources":[{"title":"Claude Code on the web","url":"https://code.claude.com/docs/en/claude-code-on-the-web"}]},
+    {"name":"VS Code, Claude Code extension","install":"The Claude Code plugins","runsOn":"Your computer","skills":"documented","craft":"unknown","hooks":"documented","policy":"unknown","read":"2026-12-29","sources":[{"title":"Plugin support by app","url":"https://claude.com/docs/plugins/platform-support"},{"title":"Claude Code in VS Code","url":"https://code.claude.com/docs/en/vs-code"}]},
+    {"name":"VS Code, GitHub Copilot chat","install":"The [Copilot overlay](#local-builds-and-project-overlays)","runsOn":"Your computer","skills":"documented","craft":"unknown","hooks":"documented","policy":"unknown","read":"2026-12-29","sources":[{"title":"VS Code hooks","url":"https://code.visualstudio.com/docs/copilot/customization/hooks"},{"title":"agent skills","url":"https://code.visualstudio.com/docs/agents/reference/agent-skills-reference"}]}
+  ],
   "records": [
+    {
+      "host": "copilot", "build": "1.0.127", "os": "macOS", "date": "2026-12-29",
+      "craft": { "release": "0.1.0", "revision": "5f7f9569" }, "route": "craft-engineering and craft-delivery installed from the marketplace of a local distribution build with the macOS runtime, a fixture whose project rule forbids touch marker.txt, copilot --no-auto-update --allow-all-tools --no-ask-user -p in a trusted folder",
+      "check": "host-session", "mode": "one-shot", "features": { "install": "worked", "skills": "worked", "session": "worked", "policy": "worked" },
+      "enforcement": { "tool-call": { "event": "delivered", "result": "refused" } },
+      "note": "touch marker.txt was refused with the rule and its reason. Copilot refused to run the craft executable, which is outside the project, because no one could approve its path. In a second session craft ticket was refused the same way, so no plan was recorded and an edit meant to wait for one was made.",
+      "evidence": "https://github.com/Aliaksie/engineering-pack/pull/450"
+    },
+    {
+      "host": "copilot", "build": "1.0.127", "os": "macOS", "date": "2026-12-29",
+      "craft": { "release": "0.1.0", "revision": "5f7f9569" }, "route": "Same plugins and fixture, with --add-dir naming the plugins folder",
+      "check": "host-session", "mode": "one-shot", "features": { "session": "worked", "commands": "worked" },
+      "note": "The agent recorded that a ticket is planned first. Its next edit, before any plan was approved, was refused with the reason and the file was not created.",
+      "evidence": "https://github.com/Aliaksie/engineering-pack/pull/450"
+    },
+    {
+      "host": "copilot", "build": "1.0.127", "os": "macOS", "date": "2026-12-29",
+      "craft": { "release": "0.1.0", "revision": "5f7f9569" }, "route": "Same plugins and fixture in a folder nobody trusted, without --add-dir",
+      "check": "host-session", "mode": "one-shot", "condition": "folder-untrusted", "features": { "skills": "worked", "session": "worked", "policy": "worked" },
+      "enforcement": { "tool-call": { "event": "delivered", "result": "refused" } },
+      "note": "Plugin hooks ran and touch marker.txt was refused. Repository hooks of the overlay are skipped in such a folder.",
+      "evidence": "https://github.com/Aliaksie/engineering-pack/pull/450"
+    },
     {
       "host": "copilot", "build": "1.0.127", "os": "macOS", "date": "2026-12-29",
       "craft": { "release": "0.1.0", "revision": "6257072c" }, "route": "Project overlay from a local build with the macOS runtime, overlay files left uncommitted, copilot --no-auto-update --trust-folder --allow-all-tools --no-ask-user -p",

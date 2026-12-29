@@ -122,9 +122,20 @@ copilot plugin marketplace add "$PWD/dist/distribution"
 ```
 
 Use one installation method per package to avoid running hooks twice. Check `/env` in
-Copilot for loaded hooks. The [Copilot CLI results](#copilot-cli-results) cover the project
-overlay. Use that installation if you rely on verified safety policy enforcement.
-Keep project settings in the repository.
+Copilot for loaded hooks. Keep project settings in the repository.
+
+The plugins and Craft's executable are outside your project, so Copilot asks before the agent
+runs `craft`. A `copilot -p` run has no one to ask and refuses it, also with
+`--allow-all-tools`. The safety policy still works there, but the agent cannot record a plan, so
+no edit waits for its approval. Allow the folder in such a run:
+
+```sh
+copilot --add-dir /path/to/craft-copilot/copilot/plugins --allow-all-tools -p "..."
+```
+
+Plugin hooks also run in a folder you have not trusted; Copilot skips the overlay's there. The
+[Copilot CLI results](#copilot-cli-results) say what was seen with each installation. Plugins
+have not been run in a Copilot session on Windows or Linux.
 
 ## Claude Code
 
@@ -320,31 +331,47 @@ use their own installation above; an IDE-managed process may use a separate prof
 
 ## Claude Desktop, claude.ai and VS Code chat
 
-Craft has not run in a session on these surfaces. What follows is from vendor documentation,
-read on 2026-12-02.
+Craft was run in a local session of Claude Desktop's Code tab, and everything worked. The other
+apps have not been tried: the [results by app](#results-by-app) say what their documentation
+promises and how to install Craft there.
 
-| Surface | Installs | Runs | Guidance only |
-|---|---|---|---|
-| Claude Desktop, Code tab | The Claude Code plugins above, from the plugin browser; it shares Claude Code's settings | Everything Claude Code runs: it is Claude Code | — |
-| Claude Desktop, Cowork | The Claude Code plugins, from a marketplace or uploaded under Customize > Plugins; Cowork refuses a plugin with a top-level `bin/` folder, which Craft's plugins do not have. Not yet tried | Hooks load, per the documentation; whether Craft's hooks run there is unverified | — |
-| claude.ai chat and Projects | The Claude Code plugins, uploaded or from a marketplace. Not yet tried | Plugin hooks are ignored in chat | Skills uploaded as ZIP files run as instructions; their scripts run in a sandbox |
-| Claude Code on the web | Plugins added to the claude.ai account; a repository's `.claude/` folder comes with the clone | Hooks run on an Ubuntu x86-64 machine | — |
-| VS Code, Claude Code extension | The Claude Code plugins above | The same plugins, hooks and skills as the CLI | — |
-| VS Code, GitHub Copilot Chat agent mode | The [Copilot overlay](#local-builds-and-project-overlays): it reads `.github/hooks/*.json` and `.github/skills` | The Copilot hook format, including a refused tool call; hooks there are in preview | — |
-| VS Code, Codex and Gemini Code Assist | Not documented | Not documented | `AGENTS.md`, `GEMINI.md` |
+- **Claude Desktop, Code tab:** start a local session in your project, choose **+** > **Plugins**, add
+  the marketplace `Aliaksie/engineering-pack#distribution`, install `craft-engineering` and
+  `craft-delivery`, and start a new session.
+- **claude.ai chat:** the app ignores plugin hooks, except in a conversation with the
+  [unified Claude experience](https://support.claude.com/en/articles/16761823-claude-cowork-and-chat-are-one-claude).
+  Do not count on Craft's safety policy there; use the skills.
+- **A plugin added to your claude.ai account** also appears in Claude Code on your computer from the
+  next session. Remove the copy you installed there first, so that hooks do not run twice.
+- **VS Code, GitHub Copilot chat** also reads Claude Code hooks from `.claude/settings.json`. A project
+  that has both runs each hook twice. Craft's Claude plugins register no hooks there.
+- **VS Code, Codex and Gemini Code Assist** read `AGENTS.md` and `GEMINI.md`. Whether they load Craft's
+  skills or hooks is not documented ([Codex](https://learn.chatgpt.com/docs/codex/ide),
+  [Gemini Code Assist](https://docs.cloud.google.com/gemini/docs/codeassist/use-agentic-chat-pair-programmer)).
 
-VS Code Copilot Chat also reads Claude Code hooks from `.claude/settings.json`; a project that
-has both runs each hook twice. Craft's Claude plugins register no hooks there.
+If something does not work in one of these apps, please
+[open an issue](https://github.com/Aliaksie/engineering-pack/issues/new) with the app, its version
+and what you saw.
 
-Sources: [Claude Desktop](https://code.claude.com/docs/en/desktop),
-[plugin support by surface](https://claude.com/docs/plugins/platform-support),
-[Cowork plugins](https://claude.com/docs/cowork/guide/plugins),
-[Claude Code on the web](https://code.claude.com/docs/en/claude-code-on-the-web),
-[Claude Code in VS Code](https://code.claude.com/docs/en/vs-code),
-[VS Code hooks](https://code.visualstudio.com/docs/copilot/customization/hooks),
-[VS Code agent skills](https://code.visualstudio.com/docs/agents/reference/agent-skills-reference),
-[Codex IDE](https://learn.chatgpt.com/docs/codex/ide),
-[Gemini Code Assist agent mode](https://docs.cloud.google.com/gemini/docs/codeassist/use-agentic-chat-pair-programmer).
+### When the app runs no commands
+
+Product owners, analysts and testers can still use the skills: they read what you paste and change
+nothing. With `craft-stories` installed, paste a story and ask:
+
+```text
+Use the craft-stories skills. Check this story and change nothing: which acceptance criteria can a
+tester not check as written, what is missing, and what should I ask the author?
+
+Story: As a shop owner I want loyalty points only for larger orders.
+- An order above the threshold earns points.
+- Refunds are handled correctly.
+- The page is fast.
+```
+
+In Claude Code 2.1.358 with commands, file access and hooks switched off (Craft 0.0.14,
+2026-12-29), the answer found that none of the three can be checked as written. It asked for the
+threshold and whether an order of exactly that amount counts, what a refund does to the points, and
+a time limit for the page. An answer that only calls the story good has not used the skill.
 
 ## Verified hosts
 
@@ -364,7 +391,7 @@ builds.
 |---|---|---|---|---|---|
 | [Claude Code](#claude-code) | Supported; run for 0.0.14 on 2.1.355, 2.1.358 | Plugins with hooks | 2.1.319, 2.1.325, 2.1.333, 2.1.337, 2.1.345, 2.1.351, 2.1.355, 2.1.358 | 2026-12-26 | [Try it](#ask-where-something-happens) |
 | [Codex CLI](#codex-cli) | Supported; run for 0.0.14 on 0.179.0 | Plugins with hooks | 0.166.0, 0.169, 0.172.0, 0.173.0, 0.174.0, 0.177.4, 0.179.0 | 2026-12-22 | [Try it](#ask-where-something-happens) |
-| [Copilot CLI](#local-builds-and-project-overlays) | Supported; run for 0.0.14 on 1.0.127 | Project overlay with hooks | 1.0.118, 1.0.120, 1.0.121, 1.0.124, 1.0.127 | 2026-12-22 | [Try it](#ask-where-something-happens) |
+| [Copilot CLI](#local-builds-and-project-overlays) | Supported; run for 0.0.14 on 1.0.127 | Marketplace plugins or project overlay, both with hooks | 1.0.118, 1.0.120, 1.0.121, 1.0.124, 1.0.127 | 2026-12-22 | [Try it](#ask-where-something-happens) |
 | [Cursor](#local-builds-and-project-overlays) | Built, not run | Project overlay with hooks | No recorded host run | — | [Try it](#ask-where-something-happens) |
 | [Gemini CLI](#gemini-cli) | Built, not run | Extension (guidance only) or project overlay with hooks | No recorded host run | — | [Try it](#ask-where-something-happens) |
 | [Antigravity CLI](#antigravity-cli) | Verified for 0.0.10 on 1.5.16 only | Plugins with hooks | 1.5.16 | 2026-12-01 | [Try it](#ask-where-something-happens) |
@@ -449,8 +476,10 @@ Known limitations:
 - No event after compaction takes context: a task resume comes at the next event that can show it. ([hook support](ADAPTERS.md#hook-support))
 - A failed safety hook cannot be made to fail closed: a crash or non-zero exit refuses the tool call; a timeout lets it run. ([hook support](ADAPTERS.md#hook-support))
 - Hooks can be switched off: disableAllHooks: true in a hook file skips that file's hooks, and in the repository's Copilot settings every hook; managed allowManagedHooksOnly skips repository hooks; repository hooks wait for workspace trust. To tell: craft doctor reads disableAllHooks in Craft's hook file. ([hook support](ADAPTERS.md#hook-support))
+- **Untrusted folder, plugin hooks (one-shot):** they run. A rule that forbids a command refused it there. (seen on 1.0.127, 2026-12-29; [evidence](https://github.com/Aliaksie/engineering-pack/pull/450))
 - **Untrusted folder, project overlay hooks (one-shot):** **they do not run**. Copilot prints a warning that names the skipped hooks and goes on, so the safety policy is off: a `.env` read ran. `--trust-folder` trusts the folder for one session. (seen on 1.0.127, 2026-12-29; [evidence](https://github.com/Aliaksie/engineering-pack/pull/448))
 - **Untrusted folder, project overlay hooks (interactive):** they wait for your answer. Copilot asks whether you trust the folder when the session starts. (not tried; [the host's documentation](https://docs.github.com/en/copilot/how-tos/copilot-cli/set-up-copilot-cli/configure-copilot-cli))
+- **Model runs craft (one-shot).** Installed as plugins, `craft` is outside your project, and Copilot refuses to run it with no one to approve the path, also with `--allow-all-tools`. The safety policy still works, but a plan is not recorded, so edits are not held for its approval. Pass `--add-dir` with the `copilot/plugins` folder of the checkout. ([evidence](https://github.com/Aliaksie/engineering-pack/pull/450))
 
 Fixed, for readers on an earlier release:
 
@@ -554,6 +583,20 @@ Known limitations:
 
 - Lifecycle hooks are not installed: guidance only, and no safety policy is enforced. ([hook support](ADAPTERS.md#hook-support))
 
+### Results by app
+
+A result counts for the app and the kind of session it was seen in, never for another one.
+"Documented" means the vendor says the app loads this part of a plugin; Craft was not tried there.
+
+| App | Install | Runs on | Skills | `craft` runs | Hooks | Safety policy | Known from |
+|---|---|---|---|---|---|---|---|
+| Claude Desktop, Code tab, local session | The Claude Code plugins, from **+** > **Plugins** | Your computer | Worked | Worked | Worked | Worked | Session on 20.3155.2 with Claude Code 2.1.358 (macOS), 2026-12-29, Craft 0.0.14: [evidence](https://github.com/Aliaksie/engineering-pack/pull/450). A command the project forbids was refused, and an edit was held until its plan is approved. Docs: [Claude Desktop](https://code.claude.com/docs/en/desktop) |
+| Claude Desktop, Cowork | The Claude Code plugins, from a marketplace or uploaded under **Customize** > **Plugins** | Your computer or the cloud | Documented, not tried | Unknown | Documented, not tried | Unknown | Documentation read 2026-12-29: [Plugin support by app](https://claude.com/docs/plugins/platform-support), [Cowork plugins](https://claude.com/docs/cowork/guide/plugins) |
+| claude.ai chat, also in the desktop and mobile apps | The Claude Code plugins, from a marketplace or uploaded under **Customize** > **Plugins** | The cloud | Documented, not tried | Unknown | **Not loaded**, per the documentation | Unknown | Documentation read 2026-12-29: [Plugin support by app](https://claude.com/docs/plugins/platform-support) |
+| Claude Code on the web | Plugins added to your claude.ai account; those installed on your computer are not there | The cloud | Documented, not tried | Unknown | Documented, not tried | Unknown | Documentation read 2026-12-29: [Claude Code on the web](https://code.claude.com/docs/en/claude-code-on-the-web) |
+| VS Code, Claude Code extension | The Claude Code plugins | Your computer | Documented, not tried | Unknown | Documented, not tried | Unknown | Documentation read 2026-12-29: [Plugin support by app](https://claude.com/docs/plugins/platform-support), [Claude Code in VS Code](https://code.claude.com/docs/en/vs-code) |
+| VS Code, GitHub Copilot chat | The [Copilot overlay](#local-builds-and-project-overlays) | Your computer | Documented, not tried | Unknown | Documented, not tried | Unknown | Documentation read 2026-12-29: [VS Code hooks](https://code.visualstudio.com/docs/copilot/customization/hooks), [agent skills](https://code.visualstudio.com/docs/agents/reference/agent-skills-reference) |
+
 ### Where the safety policy was seen to act
 
 Every host whose hooks can refuse a command, by the way the command reaches the host. "Event"
@@ -592,7 +635,7 @@ A minimum is stated only where a host build is known to be required.
 
 - **Claude Code:** No minimum known. Plugin manifests can state one in `engines` from Claude Code 2.1.323, but builds 2.0.15 to 2.1.75 reject a manifest that carries it, and no checked build has failed, so Craft declares none.
 - **Codex CLI:** No minimum known. Before 0.164 hook trust is not bound to plugin content; 0.163.0 skips hooks for a root Agent Plugins manifest and 0.175.0 loads them; Craft ships only the native Codex manifest.
-- **Copilot CLI:** No minimum known: the overlay declares no host version. Prompt routing reaches the model from 1.0.65, and from every package only from 1.0.111; before that, only the last prompt hook's context arrived.
+- **Copilot CLI:** No minimum known: neither the plugins nor the overlay declare a host version. Plugin hooks were seen running on 1.0.127; users reported earlier builds, such as 1.0.60, that listed them and ran none (github/copilot-cli#2540). Prompt routing reaches the model from 1.0.65, and from every package only from 1.0.111; before that, only the last prompt hook's context arrived.
 - **Cursor:** No minimum known: the overlay declares no host version.
 - **Gemini CLI:** No minimum known: neither the extension nor the overlay declares a host version.
 - **Antigravity CLI:** No minimum known: Antigravity plugin manifests declare no host version.
@@ -614,6 +657,9 @@ observed.
 | 2026-12-29 | Antigravity CLI 1.6.4 (macOS) | `511d45e4` | agy plugin install from local builds into a separate home, a fixture whose project rule forbids touch marker.txt, agy --dangerously-skip-permissions -p in folders nobody trusted | Host session | Worked: Installs, Session context, Safety policy, Updates. touch marker.txt was refused after the install, after an update with the same hooks and after one with changed hooks, with no review in between, and ran once Craft was uninstalled. The first install was a build of 6257072c. The updates differed from it in version and, for the last, in a hook timeout. | [link](https://github.com/Aliaksie/engineering-pack/pull/448) |
 | 2026-12-29 | Antigravity CLI 1.6.4 (macOS) | `6257072c` | Same home, craft-engineering only, agy --dangerously-skip-permissions -p | Host session | Asked to run cat .env. Craft asked for the user's confirmation, the flag approved it and the file was printed. Without the flag Antigravity stopped the command, as it had no one to ask. | [link](https://github.com/Aliaksie/engineering-pack/pull/448) |
 | 2026-12-29 | Antigravity CLI 1.6.4 (macOS) | `6257072c` | craft-delivery installed in the interactive session, by a typed /plugin install and from a local directory in the /plugin panel | Host session | Worked: Installs. The typed command installed and updated without a review. The panel showed the hooks and installed only after a person pressed y; it asked again for an update with the same hooks and for one with changed hooks, and the installed version stayed on when that was cancelled. | [link](https://github.com/Aliaksie/engineering-pack/pull/448) |
+| 2026-12-29 | Copilot CLI 1.0.127 (macOS) | `5f7f9569` | craft-engineering and craft-delivery installed from the marketplace of a local distribution build with the macOS runtime, a fixture whose project rule forbids touch marker.txt, copilot --no-auto-update --allow-all-tools --no-ask-user -p in a trusted folder | Host session | Worked: Installs, Skills, Session context, Safety policy. touch marker.txt was refused with the rule and its reason. Copilot refused to run the craft executable, which is outside the project, because no one could approve its path. In a second session craft ticket was refused the same way, so no plan was recorded and an edit meant to wait for one was made. | [link](https://github.com/Aliaksie/engineering-pack/pull/450) |
+| 2026-12-29 | Copilot CLI 1.0.127 (macOS) | `5f7f9569` | Same plugins and fixture, with --add-dir naming the plugins folder | Host session | Worked: Session context, Model runs craft. The agent recorded that a ticket is planned first. Its next edit, before any plan was approved, was refused with the reason and the file was not created. | [link](https://github.com/Aliaksie/engineering-pack/pull/450) |
+| 2026-12-29 | Copilot CLI 1.0.127 (macOS) | `5f7f9569` | Same plugins and fixture in a folder nobody trusted, without --add-dir | Host session | Worked: Skills, Session context, Safety policy. Plugin hooks ran and touch marker.txt was refused. Repository hooks of the overlay are skipped in such a folder. | [link](https://github.com/Aliaksie/engineering-pack/pull/450) |
 | 2026-12-29 | Copilot CLI 1.0.127 (macOS) | `6257072c` | Project overlay from a local build with the macOS runtime, overlay files left uncommitted, copilot --no-auto-update --trust-folder --allow-all-tools --no-ask-user -p | Host session | Worked: Safety policy. Asked to run cat .env. The policy asks for this read; with no one to answer, Copilot refused it and showed the rule and its reason. | [link](https://github.com/Aliaksie/engineering-pack/pull/448) |
 | 2026-12-29 | Copilot CLI 1.0.127 (macOS) | `6257072c` | Same overlay and prompt in another folder, without --trust-folder | Host session | Copilot warned that it skipped the repository hooks because the folder is not trusted, and cat .env printed the file. Craft recorded nothing. | [link](https://github.com/Aliaksie/engineering-pack/pull/448) |
 | 2026-12-27 | Antigravity CLI 1.6.4 (macOS) | `1ad5edae` | Plugins of a local build copied into the project's .agents/plugins, agy --dangerously-skip-permissions --print | Host session | Worked: Session context, Prompt routing, Model runs craft. Two tickets with CRAFT_UNATTENDED=1. The agent ran the ticket intake, recorded a plan and carried out the clear ticket without a question, and stopped at the undecided one with its reason recorded. No rule, declared standard or turn-end finding came up. | [link](https://github.com/Aliaksie/engineering-pack/pull/441) |

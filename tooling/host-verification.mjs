@@ -30,6 +30,9 @@ export const POLICY_RESULTS = {
 export const FOLDER_EFFECTS = { run: 'they run', skipped: '**they do not run**', held: 'they wait for your answer', 'not-recorded': 'not recorded' };
 const FOLDER_SOURCES = ['session', 'documentation'];
 const HOOK_KINDS = { plugin: 'plugin hooks', overlay: 'project overlay hooks' };
+// What is known of one part of Craft in an app: seen in a session of that app, or read in its vendor's documentation.
+export const SURFACE_PARTS = { skills: 'Skills', craft: '`craft` runs', hooks: 'Hooks', policy: 'Safety policy' };
+export const SURFACE_STATES = { worked: 'Worked', failed: '**Failed**', documented: 'Documented, not tried', ignored: '**Not loaded**, per the documentation', unknown: 'Unknown' };
 const RELEASE = /^\d+\.\d+\.\d+$/;
 const REVISION = /^[0-9a-f]{7,40}$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -103,6 +106,24 @@ export function validate(data, adapters, hooks) {
     else if (bound.minimum !== null && !text(bound.minimum)) problems.push(`hosts.${id}: bound.minimum must be a version or null`);
   }
   for (const name of adapters) if (!exported.has(name)) problems.push(`export ${name} belongs to no host`);
+  // A result belongs to the app it was seen in. Without a session of its own an app has only what
+  // its documentation says, and no documentation speaks of Craft's executable or safety policy.
+  (data?.surfaces ?? []).forEach((surface, index) => {
+    const at = `surfaces[${index}]`;
+    for (const key of ['name', 'install', 'runsOn']) if (!text(surface[key])) problems.push(`${at}: ${key} is required`);
+    for (const part of Object.keys(SURFACE_PARTS)) {
+      const state = surface[part];
+      if (!SURFACE_STATES[state]) problems.push(`${at}: ${part} must be one of ${Object.keys(SURFACE_STATES).join(', ')}`);
+      if (['worked', 'failed'].includes(state) && !surface.session) problems.push(`${at}: ${part} ${state} needs a session in this app`);
+      if (['craft', 'policy'].includes(part) && ['documented', 'ignored'].includes(state)) problems.push(`${at}: ${part} is known only from a session`);
+    }
+    if (!DATE.test(surface.read ?? '')) problems.push(`${at}: read must be the date its documentation was read`);
+    if (!surface.sources?.length || surface.sources.some(source => !text(source.title) || !publicUrl(source.url))) problems.push(`${at}: sources must be titled public https links`);
+    const { session } = surface;
+    if (session && !(text(session.build) && text(session.os) && DATE.test(session.date ?? '') && text(session.note)
+      && RELEASE.test(session.craft?.release ?? '') && REVISION.test(session.craft?.revision ?? '') && publicUrl(session.evidence)))
+      problems.push(`${at}: a session needs its build, os, date, Craft release and revision, note and evidence`);
+  });
   (data?.records ?? []).forEach((record, index) => {
     const at = `records[${index}]`;
     if (!hosts[record.host]) problems.push(`${at}: unknown host ${record.host}`);
@@ -248,6 +269,21 @@ function hostSection(data, id, hooks, version, sessions) {
   return lines;
 }
 
+// Apps that host Craft beside the terminal hosts. They have no support level and give none.
+function surfaceSection(surfaces) {
+  if (!surfaces?.length) return [];
+  const row = surface => {
+    const sources = surface.sources.map(source => `[${cell(source.title)}](${source.url})`).join(', ');
+    const { session } = surface;
+    const basis = session ? `Session on ${session.build} (${session.os}), ${session.date}, Craft ${session.craft.release}: [evidence](${session.evidence}). ${session.note} Docs: ${sources}`
+      : `Documentation read ${surface.read}: ${sources}`;
+    return `| ${[surface.name, surface.install, surface.runsOn, ...Object.keys(SURFACE_PARTS).map(part => SURFACE_STATES[surface[part]]), basis].map(cell).join(' | ')} |`;
+  };
+  return ['### Results by app', '', 'A result counts for the app and the kind of session it was seen in, never for another one.',
+    '"Documented" means the vendor says the app loads this part of a plugin; Craft was not tried there.', '',
+    `| App | Install | Runs on | ${Object.values(SURFACE_PARTS).join(' | ')} | Known from |`, '|---|---|---|---|---|---|---|---|', ...surfaces.map(row), ''];
+}
+
 // One row per execution path, mode and condition: the newest observation, and of the same
 // release and day the one where the command ran. A path no session
 // observed gets a row that says so, also when only a standalone check exists.
@@ -317,6 +353,7 @@ export function render(data, version, hooks) {
     '[checks by release](#checks-by-release).',
     '',
     ...Object.keys(data.hosts).flatMap(id => hostSection(data, id, hooks, version, past)),
+    ...surfaceSection(data.surfaces),
     '### Where the safety policy was seen to act',
     '',
     'Every host whose hooks can refuse a command, by the way the command reaches the host. "Event"',

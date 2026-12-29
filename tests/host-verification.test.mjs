@@ -284,3 +284,29 @@ test('degraded, candidate and failed sessions do not make a host look verified',
     assert.match(row(record), /Built, not run[^\n]*No recorded host run \| — \|/);
   assert.match(row(session({ features: { session: 'failed' } })), /Run, nothing seen working/);
 });
+
+test('an app takes no result from another app, and documentation proves no safety policy', () => {
+  const records = data();
+  const local = records.surfaces.find(surface => surface.session);
+  const others = records.surfaces.filter(surface => !surface.session);
+  assert.ok(others.length);
+  for (const { skills, craft, hooks: hook, policy } of others) for (const state of [skills, craft, hook, policy]) assert.ok(!['worked', 'failed'].includes(state));
+  records.surfaces = [local, { ...others[0], policy: local.policy }, { ...others[0], craft: 'documented' }, { ...local, session: { ...local.session, build: '' } }];
+  assert.deepEqual(validate(records, adapters).map(problem => problem.split(': ')[0]), ['surfaces[1]', 'surfaces[2]', 'surfaces[3]']);
+});
+
+test('a session in an app changes only the results by app', () => {
+  const records = data();
+  const other = splitApps(render({ ...records, surfaces: [] }, version));
+  const shown = splitApps(render(records, version));
+  assert.equal(other.apps, '');
+  assert.match(shown.apps, /\| Claude Desktop, Code tab, local session \|.*\| Worked \| Worked \| Worked \| Worked \|/);
+  assert.match(shown.apps, /\| claude\.ai chat.*Not loaded.*\| Unknown \| Documentation read/);
+  assert.equal(shown.rest, other.rest);
+});
+
+function splitApps(section) {
+  const [before, apps = ''] = section.split('### Results by app\n');
+  const end = apps.indexOf('\n### ') + 1;
+  return { apps: apps.slice(0, end), rest: before + apps.slice(end) };
+}

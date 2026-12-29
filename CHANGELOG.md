@@ -2,10 +2,15 @@
 
 ## Unreleased
 
-- Copilot CLI users can install individual Craft packages from the [distribution marketplace](docs/INSTALL.md#copilot-cli-plugins) without merging files into each repository.
-
+- Copilot CLI users can install individual Craft packages from the
+  [distribution marketplace](docs/INSTALL.md#copilot-cli-plugins) without merging files into each
+  repository. The guide says how to let Copilot run `craft` from there when no one can answer.
+- The installation guide says per app what is known of Craft in Claude Desktop, claude.ai, Cowork, Claude
+  Code on the web and VS Code chat. It was run in Claude Desktop's Code tab; the rest is from
+  documentation and marked so. A story check needs no commands
+  ([apps](docs/INSTALL.md#claude-desktop-claudeai-and-vs-code-chat)).
 - The installation guide says per host what an untrusted folder does to Craft's hooks. Copilot CLI skips
-  them there, safety policy included, until you trust the folder
+  those of the project overlay there, safety policy included, until you trust the folder
   ([results and limitations](docs/INSTALL.md#results-and-limitations-by-host)).
 - The guide says when Antigravity CLI lets you review Craft's hooks before they run, and that its
   `--dangerously-skip-permissions` also approves what the safety policy asks you. `craft doctor` now names
