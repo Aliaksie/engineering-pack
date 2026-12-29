@@ -233,7 +233,8 @@ Install only what you need; packages work alone and use each other when present.
 | Claude Code, Codex | Plugins | Yes |
 | Antigravity CLI | Plugins, installed per folder | Yes; none at an edit or around compaction |
 | OpenCode | Skills folder from the distribution | Yes, through Craft's plugin |
-| Cursor, Copilot, Gemini CLI | Project overlay (Gemini also as an extension) | Yes, in the overlay |
+| Copilot CLI | [Marketplace plugins](docs/INSTALL.md#copilot-cli-plugins) or project overlay | Verified in the overlay |
+| Cursor, Gemini CLI | Project overlay (Gemini also as an extension) | Yes, in the overlay |
 | JetBrains AI Assistant | Project rule | No |
 | Any Agent Skills host | `.agents/skills` overlay | No |
 

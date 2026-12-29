@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
@@ -60,7 +61,7 @@ test('new distributions are reproducible and do not activate hooks or MCP', t =>
 test('GitHub branch exposes all native entry points and reproducible plugin sources', t => {
   const fixture = fs.mkdtempSync(path.join(os.tmpdir(), 'github-distribution-'));
   t.after(() => fs.rmSync(fixture, { recursive: true, force: true }));
-  for (const host of ['gemini-extension', 'claude', 'codex', 'jetbrains', 'antigravity', 'opencode']) copy(path.join(repo, 'dist', host), path.join(fixture, 'dist', host));
+  for (const host of ['gemini-extension', 'copilot', 'claude', 'codex', 'jetbrains', 'antigravity', 'opencode']) copy(path.join(repo, 'dist', host), path.join(fixture, 'dist', host));
   fs.copyFileSync(path.join(repo,'package.json'),path.join(fixture,'package.json'));
   const output = assembleDistribution(fixture);
   const snapshot = () => files(output).map(file => [path.relative(output, file), fs.readFileSync(file, 'utf8')]);
@@ -82,6 +83,43 @@ test('GitHub branch exposes all native entry points and reproducible plugin sour
     assert.equal(fs.existsSync(path.join(plugin, 'hooks.json')), read(path.join(repo, 'packages', name, 'capability.json')).hooks.length > 0, name);
     assert.ok(fs.existsSync(path.join(plugin, `support/${packageExecutables(read(path.join(repo, 'packages', name, 'capability.json')))[0]}`)), name);
   }
+  const catalog = read(path.join(output, '.github/plugin/marketplace.json'));
+  assert.equal(catalog.name, 'craft-capabilities');
+  assert.deepEqual(catalog.plugins.map(p => p.name), loadCapabilities(repo).map(p => p.manifest.name).sort());
+  for (const { name, source, version } of catalog.plugins) {
+    assert.equal(source, `./copilot/plugins/${name}`);
+    const plugin = path.join(output, source);
+    const manifest = read(path.join(plugin, 'plugin.json'));
+    assert.equal(manifest.name, name);
+    assert.equal(manifest.version, version);
+    assert.ok(fs.readdirSync(path.join(plugin, manifest.skills[0])).length);
+    const capability = read(path.join(plugin, 'source-capability.json'));
+    assert.ok(fs.existsSync(path.join(plugin, 'support', packageExecutables(capability)[0])));
+    assert.equal(Boolean(manifest.hooks), capability.hooks.length > 0);
+    if (!manifest.hooks) continue;
+    const { hooks } = read(path.join(plugin, manifest.hooks));
+    const commands = Object.values(hooks).flat();
+    const overlay = read(path.join(fixture, 'dist/copilot/.github/hooks/craft-capabilities.json'));
+    const events = Object.entries(overlay.hooks).flatMap(([event, entries]) =>
+      entries.filter(entry => entry.bash.includes(`--package ${name} `)).map(() => event));
+    assert.deepEqual(Object.entries(hooks).flatMap(([event, entries]) => entries.map(() => event)).sort(), events.sort());
+    for (const { bash, powershell } of commands) {
+      assert.ok(bash.includes('$COPILOT_HOOK_DIR') && powershell.includes('$env:COPILOT_HOOK_DIR'));
+      for (const command of [bash, powershell]) {
+        assert.ok(command.includes('hook copilot ') && command.includes(`--package ${name} `));
+        assert.ok(!command.includes('./packages/'));
+      }
+    }
+    if (name === 'craft-delivery' && process.platform !== 'win32') {
+      const installed = path.join(fixture, 'installed plugin');
+      copy(plugin, installed);
+      fs.writeFileSync(path.join(installed, 'support/craft'), '#!/bin/sh\necho "$PWD $*"\n');
+      const result = execFileSync('bash', ['-c', hooks.sessionStart[0].bash], {
+        cwd: fixture, encoding: 'utf8', env: { ...process.env, COPILOT_HOOK_DIR: installed, CRAFT_NATIVE_BINARY: '' }
+      });
+      assert.ok(result.includes('hook copilot session-start --package craft-delivery'), result);
+    }
+  }
   // Stable promotes candidate bytes unchanged: links must name the release, not a channel.
   const version = read(path.join(fixture, 'package.json')).version;
   const remoteLinks = files(output).filter(file => file.endsWith('.md')).flatMap(file => fs.readFileSync(file, 'utf8').match(/https:\/\/github\.com\/Aliaksie\/engineering-pack\/blob\/[^)\s]*/g) ?? []);
@@ -92,7 +130,7 @@ test('GitHub branch exposes all native entry points and reproducible plugin sour
     const target = link.slice(link.indexOf(`/v${version}/`) + `/v${version}/`.length).split('#')[0];
     assert.ok(fs.existsSync(path.join(repo, ...target.split('/').map(decodeURIComponent))), `${link} has no source file`);
   }
-  assert.ok(!files(output).some(file => /(?:^|[/\\])(?:\.git|\.plan|node_modules|\.github)(?:[/\\]|$)/.test(path.relative(output, file))));
+  assert.ok(!files(output).some(file => path.relative(output, file) !== path.join('.github', 'plugin', 'marketplace.json') && /(?:^|[/\\])(?:\.git|\.plan|node_modules|\.github)(?:[/\\]|$)/.test(path.relative(output, file))));
   fs.unlinkSync(path.join(output, '.engineering-distribution.json'));
   assert.throws(() => assembleDistribution(fixture), /unmanaged/);
 });
@@ -100,7 +138,7 @@ test('GitHub branch exposes all native entry points and reproducible plugin sour
 test('GitHub branch rejects plugin links to generated files outside the plugin', t => {
   const fixture = fs.mkdtempSync(path.join(os.tmpdir(), 'github-distribution-'));
   t.after(() => fs.rmSync(fixture, { recursive: true, force: true }));
-  for (const host of ['gemini-extension', 'claude', 'codex', 'jetbrains', 'antigravity', 'opencode']) copy(path.join(repo, 'dist', host), path.join(fixture, 'dist', host));
+  for (const host of ['gemini-extension', 'copilot', 'claude', 'codex', 'jetbrains', 'antigravity', 'opencode']) copy(path.join(repo, 'dist', host), path.join(fixture, 'dist', host));
   fs.copyFileSync(path.join(repo, 'package.json'), path.join(fixture, 'package.json'));
   const plugin = read(path.join(fixture, 'dist/claude/.claude-plugin/marketplace.json')).plugins[0].source;
   fs.writeFileSync(path.join(fixture, 'dist/claude', plugin, 'EXTRA.md'), '[report](../../adapter-report.json)\n');

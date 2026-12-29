@@ -92,6 +92,40 @@ The checksum detects damage and mixed files. It is no proof of origin: whoever c
 runtime can replace the checksum beside it, or make the runtime skip the check. To verify where a
 release came from, use the attestation of its GitHub Release asset ([releasing](RELEASING.md)).
 
+## Copilot CLI plugins
+
+For a distribution that includes `.github/plugin/marketplace.json`, check out the
+Copilot packages and register that directory. Keep it in place because Copilot loads
+local marketplace plugins directly from it.
+
+```sh
+git clone --branch distribution --depth 1 --filter=blob:none --sparse https://github.com/Aliaksie/engineering-pack.git craft-copilot
+git -C craft-copilot sparse-checkout set .github/plugin copilot
+copilot plugin marketplace add "$PWD/craft-copilot"
+copilot plugin install craft-engineering@craft-capabilities
+copilot plugin install craft-delivery@craft-capabilities
+copilot plugin list
+```
+
+Choose packages individually. The same marketplace includes `craft-review`, `craft-stories`
+and `craft-artifacts`. To update the stable checkout, run
+`git -C craft-copilot pull --ff-only` and restart Copilot.
+
+For an unreleased checkout, run these commands from a clean source tree in place
+of the clone, sparse checkout and marketplace registration above.
+
+```sh
+npm run build:distribution
+npm run build:native
+node tooling/native-install.mjs dist/project-evidence dist/distribution/copilot --current-target
+copilot plugin marketplace add "$PWD/dist/distribution"
+```
+
+Use one installation method per package to avoid running hooks twice. Check `/env` in
+Copilot for loaded hooks. The [Copilot CLI results](#copilot-cli-results) cover the project
+overlay. Use that installation if you rely on verified safety policy enforcement.
+Keep project settings in the repository.
+
 ## Claude Code
 
 ```sh
